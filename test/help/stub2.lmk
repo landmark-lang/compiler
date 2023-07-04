@@ -1,0 +1,23 @@
+__declared function makeMe() {
+	str: string = "Meh";
+
+	for(i: int = 0; i < 100; i++) {
+		print(i);
+	}
+
+	print("\n");
+
+	if(str is "Tsk") {
+		print("Impossible");
+	}	else {
+		forever {
+			str = "Tsk";
+
+			if(str is "Tsk") {
+				break;
+			}
+		}
+	}
+
+	print(str);
+}
