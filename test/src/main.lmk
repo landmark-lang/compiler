@@ -1,0 +1,7 @@
+include std "io/console.lmk";
+include "help/stub2.lmk" as stub;
+
+su internal
+function main(args: array<string>, @env: Environment) {
+	print("Hello, World!");
+}
