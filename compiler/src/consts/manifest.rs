@@ -6,6 +6,14 @@
 
 use std::{fs::File, io::{BufReader, BufRead}};
 
+/**
+  Abstract structure representing the hierarchy and layout of a Landmark Manifest file.
+  Taking, all possible values into account.
+ */
+pub struct LmkManifest {
+
+}
+
 pub fn read_manifest(manifest: File) -> String {
 	let reader = BufReader::new(manifest);
 	let mut ret = String::new();
