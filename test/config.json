@@ -5,8 +5,16 @@
 	"description": "The official app that would be and was used to test Landmark.",
 	"author": "https://github.com/the-infinite",
 	"private": true,
-	"license": "UNLICENSED",
 	"entry": "src/main.lmk",
+	"repo": "https://github.com/the-infinite/testing-lmk",
+	"exclude": [],
+
+	"docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",
+
+	"license": {
+		"type": "MIT",
+		"file": "LICENSE.md"
+	},
 
 	"lmk": {
 		"min": "0.0.1",
