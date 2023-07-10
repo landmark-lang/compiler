@@ -12,8 +12,7 @@
 
 # MSVC Windows builds of rustc generate these, which store debugging information
 */*.pdb
+
+# Anything that has been built in the SDK to test, should be ignored.
 bin/
 
-# Hide away these two files.
-learning
-learning.rs
