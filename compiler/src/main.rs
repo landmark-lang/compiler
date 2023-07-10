@@ -1,8 +1,11 @@
 // Keeping the features up top
 #![feature(iter_advance_by)]
+#![allow(unused_assignments)]
 
 // Imports at about here.
-use std::env::{self, current_dir};
+use std::env::{ self, current_dir };
+
+use consts::error::{CompilerError, CompilationResult};
 
 // Local imports at about here.
 pub mod build;
@@ -14,7 +17,7 @@ pub mod lexer;
 pub mod parser;
 
 
-fn main() -> std::io::Result<()> {
+fn handle_args() -> CompilationResult {
 	let args: Vec<String> = env::args().collect();
 
 	// First thing to do is to check all the arguments the compiler was passed.
@@ -32,9 +35,19 @@ fn main() -> std::io::Result<()> {
 			// First, we need to check if we are building in debug mode.
 			let debug = !args.iter().any(|arg| arg.eq("--release"));
 
+			// Did we find the path specifier?
+			let mut found_path_specifier = false;
+
 			// Now we try to go around the argument list.
 			for arg in args {
+				if arg == "--release" {
+					continue; // Skip this argument in its entirety since we found it before.
+				}
+
 				if arg.starts_with("--path=") {
+					// You found a specifier for the current path.
+					found_path_specifier = true;
+
 					// Get the index of the equals to character so we know where we are going.
 					let split_point = arg.match_indices("=").next().unwrap().0;
 
@@ -42,12 +55,34 @@ fn main() -> std::io::Result<()> {
 					let broken = arg.split_at(split_point + 1).1;
 
 					// Build the project using this path and the 
-					return build::build_project(broken, debug);
+					match build::build_project(broken, debug) {
+						// Since this is Fine, just tell the user we built successfully.
+						Ok(_) => {
+							return Ok(String::from("[✅] Built project successfully."));
+						},
+	
+						// This is just because.
+						Err(error) => {
+							return Err(CompilerError::from(error));
+						}
+					}
 				}
 			}
 
-			// Then, just build the project.
-			return build::build_project(pwd, debug);
+			if !found_path_specifier { // If we did not find specific paths..
+				// Build the project using this path and the 
+				match build::build_project(pwd, debug) {
+					// Since this is Fine, just tell the user we built successfully.
+					Ok(_) => {
+						return Ok(String::from("[✅] Built project successfully."));
+					},
+
+					// This is just because.
+					Err(error) => {
+						return Err(CompilerError::from(error));
+					}
+				}
+			}
 		},
 
 		consts::verb::CLEAN 	=> {
@@ -62,6 +97,26 @@ fn main() -> std::io::Result<()> {
 			// So, we show the help message.
 		},
 
+		consts::verb::INSTALL	=> {
+			// So, we show the help message.
+		},
+
+		consts::verb::REMOVE	=> {
+			// So, we show the help message.
+		},
+
+		consts::verb::LOGIN		=> {
+			// So, we show the help message.
+		},
+
+		consts::verb::PUBLISH		=> {
+			// So, we publish a package
+		},
+
+		consts::verb::VERSION		=> {
+			// So, we show the help message.
+		},
+
 		_ => {
 			eprintln!("\nError: Unknown command verb '{}'. Expected '{}', '{}', '{}', or '{}'",
 				verb,
@@ -73,5 +128,18 @@ fn main() -> std::io::Result<()> {
 		}
 	}
 
-	Ok(())
+	Err(CompilerError::new(consts::error::CompilerErrorKind::UnknownError, String::from("We don't know what happened. This is weird.")))
+}
+
+fn main() {
+	match handle_args() {
+		Ok(message) => {
+			println!("{}\n", message);
+		}, // We do nothing if it is an Okay result.
+
+		// If there was an error, print the error message.
+		Err(error) => {
+			println!("{}\n", error.message);
+		}
+	}
 }

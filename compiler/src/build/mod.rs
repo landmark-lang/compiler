@@ -21,13 +21,13 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 
 	// Okay, so the path exists.
 	if path.exists() {
-		println!("[🗸] Found build directory.");
+		println!("[😄] Found build directory.");
 	}
 
 	else {
 		return Err(io::Error::new(
-			io::ErrorKind::NotFound, 
-			"Could not find the project root directory that was specified."
+			io::ErrorKind::NotFound,
+			"[😥] Could not find the project root directory that was specified."
 		));
 	}
 
@@ -48,12 +48,12 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 	if !manifest_file.exists() || !manifest_file.is_file() {
 		return Err(io::Error::new(
 			io::ErrorKind::NotFound, 
-			"Could not find a valid 'config.json' manifest file inside the project's root directory."
+			"[😥] Could not find a valid 'config.json' manifest file inside the project's root directory."
 		));
 	}
 
 	// 
 	manifest::read_manifest(File::open(manifest_file)?);
 
-	return Ok(());
+	Ok(())
 }
