@@ -2,13 +2,14 @@
 	"name": "nemesys-test",
 	"prettyName": "Test Landmark App",
 	"version": "0.0.1",
+	"versionCode": 1,
 	"description": "The official app that would be and was used to test Landmark.",
 	"author": "https://github.com/the-infinite",
-	"private": true,
+	"private": false,
+	"encrypted": false,
 	"entry": "src/main.lmk",
 	"repo": "https://github.com/the-infinite/testing-lmk",
-	"exclude": [],
-
+	"type": "app",
 	"docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",
 
 	"license": {
@@ -17,12 +18,17 @@
 	},
 
 	"lmk": {
-		"min": "0.0.1",
-		"max": "1.0.0"
+		"min": 1,
+		"max": 1
+	},
+
+	"dist": {
+		"full": {
+			"source": "self",
+			"exclude": []
+		}
 	},
 
 	"dependencies": {
-		"std": null,
-		"nemesys/deep-ml": "0.0.0"
 	}
 }

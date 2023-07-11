@@ -11,10 +11,7 @@ use consts::error::{CompilerError, CompilationResult};
 pub mod build;
 pub mod consts;
 pub mod create;
-pub mod emit;
 pub mod help;
-pub mod lexer;
-pub mod parser;
 
 
 fn handle_args() -> CompilationResult {
@@ -58,7 +55,7 @@ fn handle_args() -> CompilationResult {
 					match build::build_project(broken, debug) {
 						// Since this is Fine, just tell the user we built successfully.
 						Ok(_) => {
-							return Ok(String::from("[✅] Built project successfully."));
+							return Ok(String::from("✅ Built project successfully."));
 						},
 	
 						// This is just because.
@@ -74,7 +71,7 @@ fn handle_args() -> CompilationResult {
 				match build::build_project(pwd, debug) {
 					// Since this is Fine, just tell the user we built successfully.
 					Ok(_) => {
-						return Ok(String::from("[✅] Built project successfully."));
+						return Ok(String::from("✅ Built package successfully."));
 					},
 
 					// This is just because.

@@ -10,3 +10,4 @@ however starts with a checksum of all the source files. If any file is changed a
 checksum altered, the debugger would recompile that entire file and then inject it to
 the region it occupies in the `app.lmia` file. Bothersome, right?
 */
+use crate::build::{emit, lexer, parser};

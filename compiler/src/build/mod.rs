@@ -7,9 +7,12 @@ optimizations and release build optimizations.
 
 use std::{path::Path, io, fs::File};
 
-use crate::consts::manifest;
+mod manifest;
 
 pub mod package;
+mod lexer;
+mod parser;
+mod emit;
 mod debug;
 mod release;
 
@@ -21,23 +24,23 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 
 	// Okay, so the path exists.
 	if path.exists() {
-		println!("[😄] Found build directory.");
+		println!("😄 Found build directory.");
 	}
 
 	else {
 		return Err(io::Error::new(
 			io::ErrorKind::NotFound,
-			"[😥] Could not find the project root directory that was specified."
+			"😥 Could not find the project root directory that was specified."
 		));
 	}
 
 	// If we made it this far, check if the configuration is debug or release.
 	if !debug {
-		println!("[🎬] Building in release mode...");
+		println!("🎬 Building in release mode...");
 	}
 
 	else {
-		println!("[🪳] Building in debug mode...")
+		println!("🪳 Building in debug mode...")
 	}
 
 	// Now, if we are building in debug mode, we generate the debug mode ASTs
@@ -48,12 +51,27 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 	if !manifest_file.exists() || !manifest_file.is_file() {
 		return Err(io::Error::new(
 			io::ErrorKind::NotFound, 
-			"[😥] Could not find a valid 'config.json' manifest file inside the project's root directory."
+			"😥 Could not find a valid 'config.json' manifest file inside the project's root directory."
 		));
 	}
 
 	// 
-	manifest::read_manifest(File::open(manifest_file)?);
+	match manifest::read_manifest(File::open(manifest_file)?) {
+		Ok(manifest) => {
+			// We can proceed with using the manifest file.
+			println!("♾️  Building the package {}", manifest.name);
+		},
+
+		Err(error) => {
+			let mut report = String::from("❌  Unable to parse manifest: ");
+			report += error.to_string().as_str();
+
+			return Err(io::Error::new(
+				error.kind(),
+				report
+			));
+		}
+	}
 
 	Ok(())
 }
