@@ -26,19 +26,26 @@ impl fmt::Debug for CompilerErrorKind {
 pub type CompilationResult = result::Result<String, CompilerError>;
 
 pub struct CompilerError {
-	pub code: CompilerErrorKind,
-	pub message: String
+	code: CompilerErrorKind,
+	message: String
 }
 
 impl CompilerError {
 	pub const fn new(code: CompilerErrorKind, message: String) -> Self {
 		return Self { code, message };
 	}
-
 	
-	/*pub const fn get_code(self) -> CompilerErrorKind {
-		return self.code;
-	}*/
+	pub const fn get_code(&self) -> &CompilerErrorKind {
+		return &self.code;
+	}
+
+	pub const fn get_message(&self) -> &String {
+		return &self.message;
+	}
+
+	pub fn get_message_str(&self) -> &str {
+		return &self.message.as_str();
+	} 
 }
 
 impl fmt::Debug for CompilerError {

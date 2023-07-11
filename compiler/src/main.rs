@@ -118,12 +118,17 @@ fn handle_args() -> CompilationResult {
 		},
 
 		_ => {
-			eprintln!("\nError: Unknown command verb '{}'. Expected '{}', '{}', '{}', or '{}'",
+			eprintln!("\nError: Unknown command verb '{}'. Expected '{}', '{}', '{}', '{}', '{}', '{}', '{}', '{}' or '{}'",
 				verb,
 				consts::verb::BUILD,
 				consts::verb::CLEAN,
 				consts::verb::CREATE,
-				consts::verb::HELP
+				consts::verb::HELP,
+				consts::verb::INSTALL,
+				consts::verb::REMOVE,
+				consts::verb::PUBLISH,
+				consts::verb::VERSION,
+				consts::verb::LOGIN,
 			);
 		}
 	}
@@ -134,12 +139,12 @@ fn handle_args() -> CompilationResult {
 fn main() {
 	match handle_args() {
 		Ok(message) => {
-			println!("{}\n", message);
+			println!("\n{}\n", message);
 		}, // We do nothing if it is an Okay result.
 
 		// If there was an error, print the error message.
 		Err(error) => {
-			println!("{}\n", error.message);
+			println!("\n{}\n", error.get_message());
 		}
 	}
 }
