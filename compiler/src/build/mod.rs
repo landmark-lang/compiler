@@ -23,7 +23,7 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 	let path = Path::new(root);
 
 	// Okay, so the path exists.
-	if path.exists() {
+	if path.exists() && path.is_dir() {
 		println!("😄 Found build directory.");
 	}
 
@@ -58,8 +58,23 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 	// 
 	match manifest::read_manifest(File::open(manifest_file)?) {
 		Ok(manifest) => {
+			let entry_point = path.join(manifest.entry.as_str());
+
+			if !entry_point.exists() || !entry_point.is_file() {
+				return Err(io::Error::new(
+					io::ErrorKind::NotFound, 
+					"😥 Could not find the specified entry point inside the root directory."
+				));
+			}
+
 			// We can proceed with using the manifest file.
-			println!("♾️  Building the package {}", manifest.name);
+			println!("♾️  Building the package {} with {} as the entry point.", manifest.name, manifest.entry);
+
+			// Now, we read the main file and parse it as a namespace.
+			let lexer = lexer::Lexer::from(File::open(entry_point)?);
+
+			// Moving forward from this...
+			
 		},
 
 		Err(error) => {

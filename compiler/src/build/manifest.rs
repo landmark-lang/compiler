@@ -527,7 +527,7 @@ impl From<Value> for LmkManifest {
 		let mut entry: String = String::new();
 		let mut build_type: LmkPackageType = LmkPackageType::App;
 		let mut dependencies: Vec<Dependency> = Vec::new();
-		let mut devDependencies: Vec<Dependency> = Vec::new();
+		let mut dev_dependencies: Vec<Dependency> = Vec::new();
 		let mut author: String = String::new();
 		let mut dist: Vec<Distro> = Vec::new();
 
@@ -674,7 +674,7 @@ impl From<Value> for LmkManifest {
 					let dependency = Dependency::from(dependency);
 
 					// Now, add this to the list of dependencies.
-					devDependencies.push(dependency);
+					dev_dependencies.push(dependency);
 				}
 			},
 
