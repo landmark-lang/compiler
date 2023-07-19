@@ -1,4 +1,4 @@
-use std::{fs::File, io::{BufReader, Result}};
+use std::{fs::File, io::{BufReader, Result, BufRead, Error, ErrorKind}};
 
 pub enum TokenType {
 	// Symbolic operators
@@ -224,12 +224,131 @@ pub struct Lexer {
 
 pub fn tokenize_stream(value: File) -> Result<Lexer> {
 	let mut tokens = Vec::<Token>::new();
-	let reader = BufReader::new(value);
+	let mut reader = BufReader::new(value);
 	let mut line = 1i32;
 	let mut column = 1i32;
 
-	// Now, we populate this lexer with tokens...
+	// This is our buffer.
+	let mut buffer = Vec::<u8>::new();
+	let mut c: char;
 
+	// Are we in a comment block?
+	let mut in_comment_block: bool = false; 
+
+	// Now, we populate this lexer with tokens...
+	while reader.read_until(b'\n', &mut buffer).expect("read_until failed") != 0 {
+        // this moves the ownership of the read data to s
+        // there is no allocation
+        let s = String::from_utf8(buffer.clone()).expect("from_utf8 failed");
+        let arr: Vec<char> = s.chars().collect();
+		let mut i = 0;
+		let size = arr.len();
+
+		// If we are in a comment block...
+		if in_comment_block {
+			c = arr[i];
+
+			while i < size {
+				column += 1;
+				i += 1;
+
+				// If we have already reached the end of our spans...
+				if i >= size {
+					break; // We leave this to the next line.
+				}
+
+				// If we found the closing tag...
+				if c == '*' && arr[i] == '/' {
+					i += 1; // Move out of the comment block.
+					in_comment_block = false;
+					break;
+				}
+
+				c = arr[i];
+				continue;
+			}
+
+			// Increase the line count by 1.
+			line += 1;
+			column = 0;
+
+			// If we are still in a comment block, to the next line we go.
+			if in_comment_block {
+				continue; // Move to the next line in this file...
+			}
+		}
+
+		while i < size {
+			// First, we check to see the current character.
+			c = arr[i];
+
+			// First, we try to digest comments...
+			if c == '/' {
+				let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+				// If this is a line comment...
+				if next == '/' {
+					// Since we are eating this line by line... we can also just do this
+					while i < size {
+						column += 1;
+						i += 1;
+						continue;
+					}
+
+					line += 1;
+					column = 1;
+				}
+
+				else if next == '*' {
+					// Advance i two times to enter the first thing inside the comment
+					i += 2;
+					in_comment_block = true;
+				}
+
+				else {
+					tokens.push(Token {
+						token_type: TokenType::TokenColon,
+						value: String::from(':'),
+						line,
+						column
+					})
+				}
+			}
+
+			// Now we try to parse static contexts and stuff like that.
+			else if c == ':' {
+
+			}
+
+			else if c.is_alphabetic() || c == '_' {
+
+			}
+
+			else if c.is_whitespace() {
+				if c == '\n' {
+					line += 1;
+					column = 1;
+				}
+
+				else {
+					column += 1;
+				}
+			}
+
+			else {
+				println!("❌  Unexpected character {} on line {} ", c.to_string(), line);
+				std::process::exit(1);
+			}
+
+ 			// Increment this.
+			i += 1;
+		}
+
+        // this returns the ownership of the read data to buf
+        // there is no allocation
+        buffer = s.into_bytes();
+        buffer.clear();
+    }
 
 	return Ok(Lexer {
 		tokens,

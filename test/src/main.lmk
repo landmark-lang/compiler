@@ -1,5 +1,9 @@
-include std "io/console.lmk";
-include "help/stub2.lmk" as stub;
+// This is a line comment in Landmark.
+/*
+* This is a block comment
+* to do this is not even funny.
+*/include std::io::console;
+include self::help::stub2 as stub;
 
 su internal
 function main(args: array<string>, @env: Environment) {

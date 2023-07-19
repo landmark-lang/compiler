@@ -77,7 +77,7 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 				},
 
 				Err(error) => {
-
+					return Err(error);
 				}
 			}
 		},
