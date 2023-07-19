@@ -527,6 +527,7 @@ impl From<Value> for LmkManifest {
 		let mut entry: String = String::new();
 		let mut build_type: LmkPackageType = LmkPackageType::App;
 		let mut dependencies: Vec<Dependency> = Vec::new();
+		let mut devDependencies: Vec<Dependency> = Vec::new();
 		let mut author: String = String::new();
 		let mut dist: Vec<Distro> = Vec::new();
 
@@ -656,6 +657,29 @@ impl From<Value> for LmkManifest {
 
 			None => {
 				error_unfound_necessity("dependencies");
+			}
+		}
+
+		// Now for parsing dependencies.
+		match value.get("dev") {
+			Some(value) => {
+				if !value.is_object() {
+					error_incorrect_type("dev", "a JSON object that organizes developmental dependencies.");
+				}
+
+				let dependency_map =  value.as_object().unwrap();
+
+				for dependency in dependency_map {
+					// Now for each iteration of this...
+					let dependency = Dependency::from(dependency);
+
+					// Now, add this to the list of dependencies.
+					devDependencies.push(dependency);
+				}
+			},
+
+			None => {
+				error_unfound_necessity("dev");
 			}
 		}
 
