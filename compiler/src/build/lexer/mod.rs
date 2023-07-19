@@ -152,6 +152,10 @@ pub enum TokenType {
 	/// an asynchronous operation which does not block the execution of other tasks.
 	TokenDelete,
 
+	/// This is the `inject` keyword and it is used to place a field or function inside of
+	/// an object when it is not specified by the class that it implements.
+	TokenInject,
+
 	/// This is the `lock` keyword which is used to tell the compiler and runtime that a
 	/// given variable should NOW be treated like its constant. Only the same thread that
 	/// locked a variable can unlock it.
@@ -168,6 +172,11 @@ pub enum TokenType {
 	/// are like annotations in any other language that features them.  
 	TokenAttribute,
 
+	/// This is exactly like a Rust trait. A `base` is a kind of special class that can be
+	/// implemented and it  is the only way we have inheritance in Landmark. Landmark does not
+	/// feature extensions. 
+	TokenBase,
+
 	/// This is a modifier for a `class` method that means that each object might implement it
 	/// differently.
 	TokenDynamic,
@@ -179,10 +188,10 @@ pub enum TokenType {
 	TokenSelf,
 
 	/// This is the `super` keyword and a reference to the object but from the context of the
-	/// attribute that it is implementing. 
+	/// `base` that it is implementing. 
 	TokenSuper,
 
-	/// This is the `that` keyword and a reference to the attribute a class is overriding.
+	/// This is the `that` keyword and a reference to the `base` a class is overriding.
 	/// attribute that it is implementing.
 	TokenThat,
 
