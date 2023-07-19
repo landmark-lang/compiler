@@ -1,4 +1,4 @@
-use std::{fs::File, io::BufReader};
+use std::{fs::File, io::{BufReader, Result}};
 
 pub enum TokenType {
 	// Symbolic operators
@@ -222,20 +222,18 @@ pub struct Lexer {
 	column: i32,
 }
 
-impl From<File> for Lexer {
-    fn from(value: File) -> Self {
-        let mut tokens = Vec::<Token>::new();
-		let reader = BufReader::new(value);
-		let mut line = 1i32;
-		let mut column = 1i32;
+pub fn tokenize_stream(value: File) -> Result<Lexer> {
+	let mut tokens = Vec::<Token>::new();
+	let reader = BufReader::new(value);
+	let mut line = 1i32;
+	let mut column = 1i32;
 
-		// Now, we populate this lexer with tokens...
+	// Now, we populate this lexer with tokens...
 
 
-		return Lexer {
-			tokens,
-			line,
-			column,
-		};
-    }
+	return Ok(Lexer {
+		tokens,
+		line,
+		column,
+	});
 }

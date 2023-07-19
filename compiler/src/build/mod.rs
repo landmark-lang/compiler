@@ -71,10 +71,15 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 			println!("♾️  Building the package {} with {} as the entry point.", manifest.name, manifest.entry);
 
 			// Now, we read the main file and parse it as a namespace.
-			let lexer = lexer::Lexer::from(File::open(entry_point)?);
+			match lexer::tokenize_stream(File::open(entry_point)?) {
+				Ok(lexer) => {
 
-			// Moving forward from this...
-			
+				},
+
+				Err(error) => {
+
+				}
+			}
 		},
 
 		Err(error) => {
