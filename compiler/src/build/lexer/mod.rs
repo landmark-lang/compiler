@@ -264,8 +264,13 @@ fn terminate_unexpected_end_of_file(line: usize, column: usize) {
 
 /// This is used to compare the value of a string token to constant values to understand what
 /// kind of token it actually is.
-fn get_symbol_token(str: String) {
+fn get_symbol_token(str: String, line: usize, column: usize) -> Token {
+	let mut token_type = TokenType::TokenIdentifier;
+	
 
+	return Token{
+		token_type
+	};
 }
 
 pub fn tokenize_stream(value: File) -> Result<Lexer> {
@@ -448,7 +453,6 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 				c = arr[i];
 			}
 
-
 			// TODO: Match this against all reserved internal keywords.
 			tokens.push(Token {
 				token_type: TokenType::TokenIdentifier,
@@ -475,6 +479,9 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 			println!("❌  Unexpected character {} on line {} ", c.to_string(), line);
 			std::process::exit(1);
 		}
+
+		// Just to keep things going for now.
+		i += 1;
 	}
 
 	return Ok(Lexer {
