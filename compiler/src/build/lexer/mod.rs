@@ -403,7 +403,7 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 					// Push this token to the token stream.
 					tokens.push(Token {
 						token_type: TokenType::TokenLiteralFloat,
-						value: String::from(';'),
+						value,
 						line,
 						column
 					});					
@@ -452,7 +452,7 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 			// TODO: Match this against all reserved internal keywords.
 			tokens.push(Token {
 				token_type: TokenType::TokenIdentifier,
-				value: String::from(';'),
+				value,
 				line,
 				column
 			});
