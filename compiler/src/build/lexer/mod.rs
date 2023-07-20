@@ -117,6 +117,12 @@ pub enum TokenType {
 	/// This is the `from` keyword
 	TokenFrom,
 
+	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
+	TokenTypename,
+
+	/// This is the `instanceof` keyword which  is used to investigate if a value is descended from a given parent.
+	TokenInstanceOf,
+
 	/// This is the `include` keyword
 	TokenInclude,
 
@@ -330,6 +336,14 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"with" => {
 			token_type = TokenType::TokenWith;
+		},
+
+		"type" => {
+			token_type = TokenType::TokenTypename;
+		},
+
+		"instanceof" => {
+			token_type = TokenType::TokenInstanceOf;
 		},
 		
 		"use" => {
