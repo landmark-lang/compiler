@@ -1,4 +1,6 @@
-use std::{fs::File, io::{BufReader, Result, BufRead, Error, ErrorKind}};
+use std::{fs::File, io::{BufReader, Result, BufRead, Error, ErrorKind}, os::fd::AsFd, path::Path};
+
+use regex::Regex;
 
 pub enum TokenType {
 	// Symbolic operators
@@ -212,145 +214,230 @@ pub enum TokenType {
 pub struct Token {
 	token_type: TokenType,
 	value: String,
-	line: i32,
-	column: i32,
+	line: usize,
+	column: usize,
 }
 
 pub struct Lexer {
+	stream: Vec<char>,
 	tokens: Vec<Token>,
-	line: i32,
-	column: i32,
+	line: usize,
+	column: usize,
 }
 
-pub fn tokenize_stream(value: File) -> Result<Lexer> {
-	let mut tokens = Vec::<Token>::new();
-	let mut reader = BufReader::new(value);
-	let mut line = 1i32;
-	let mut column = 1i32;
-
+// The first pass the compiler goes through
+pub fn get_file_contents(value: File) -> Vec<char> {
 	// This is our buffer.
 	let mut buffer = Vec::<u8>::new();
-	let mut c: char;
-
-	// Are we in a comment block?
-	let mut in_comment_block: bool = false; 
+	let mut reader = BufReader::new(value);
+	let mut result = Vec::<char>::new();
 
 	// Now, we populate this lexer with tokens...
 	while reader.read_until(b'\n', &mut buffer).expect("read_until failed") != 0 {
         // this moves the ownership of the read data to s
         // there is no allocation
-        let s = String::from_utf8(buffer.clone()).expect("from_utf8 failed");
-        let arr: Vec<char> = s.chars().collect();
-		let mut i = 0;
-		let size = arr.len();
+        let s = String::from_utf8(buffer).expect("from_utf8 failed");
+		let mut buf_2: Vec<char> = s.chars().collect(); 
 
-		// If we are in a comment block...
-		if in_comment_block {
-			c = arr[i];
+		// Append the buffer to the result.
+		result.append(&mut buf_2);
 
-			while i < size {
-				column += 1;
-				i += 1;
+		// This is just for renormalization.
+		buffer = s.into_bytes();
+		buffer.clear();
+	}
 
-				// If we have already reached the end of our spans...
-				if i >= size {
-					break; // We leave this to the next line.
+	return result;
+}
+
+fn terminate_unexpected_end_of_file(line: usize, column: usize) {	
+	println!("❌  Unexpected end of file on line {} and column {}.", line, column);
+	std::process::exit(1);
+}
+
+/// This is used to compare the value of a string token to constant values to understand what
+/// kind of token it actually is.
+fn get_symbol_token(str: String) {
+
+}
+
+pub fn tokenize_stream(value: File) -> Result<Lexer> {
+	let mut tokens = Vec::<Token>::new();
+	let mut line = 1usize;
+	let mut column = 1usize;
+	let mut c: char;
+	let arr = get_file_contents(value);
+
+	let mut i = 0;
+	let size = arr.len();
+
+	/// Used to handle the new lines we encounter while parsing.
+	fn handle_new_line(line: &mut usize, column: &mut usize) {
+		*line += 1;
+		*column = 1;
+	}
+
+
+	'mainLoop: while i < size {
+		// First, we check to see the current character.
+		c = arr[i];
+
+		// First, we try to digest comments...
+		if c == '/' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			// If this is a line comment...
+			if next == '/' {
+				while i < size {
+					column += 1;
+					i += 1;
+
+					if i >= size {
+						terminate_unexpected_end_of_file(line, column);
+					}
+
+					// Since we are still in bounds... we are good.
+					c = arr[i];
+
+					if c == '\n' {
+						// Continue the main loop since we want to handle this newline
+						// normally.
+						continue 'mainLoop;
+					}
 				}
-
-				// If we found the closing tag...
-				if c == '*' && arr[i] == '/' {
-					i += 1; // Move out of the comment block.
-					in_comment_block = false;
-					break;
-				}
-
-				c = arr[i];
-				continue;
 			}
 
-			// Increase the line count by 1.
-			line += 1;
-			column = 0;
+			else if next == '*' {
+				// Advance i two times to enter the first thing inside the comment
+				i += 2;
 
-			// If we are still in a comment block, to the next line we go.
-			if in_comment_block {
-				continue; // Move to the next line in this file...
+				while i < size {
+					// Get the current character.
+					let c = arr[i];
+
+					if c == '\n' {
+						// Handle the new line if we find one...
+						handle_new_line(&mut line, &mut column);
+					}
+
+					else if c == '*' {
+						let n = i + 1;
+
+						if n >= size {
+							terminate_unexpected_end_of_file(line, column);
+						}
+
+						if arr[n] == '/' { // If this comment has finally closed.
+							i += 2; // Skip out of the comment entirely.
+							column += 2;
+							continue 'mainLoop; // Continue the main loop to move forward.
+						}
+
+						else {
+							// If not so, just advance by one and continue the loop.
+							i += 1;
+							column += 1;
+							continue;
+						}
+					}
+
+					// Increment i once. 
+					i += 1;
+				}
+
+				// If we managed to break out of this loop, we got ourselves an unexpected end of file.
+				terminate_unexpected_end_of_file(line, column);
+			} 
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenColon,
+					value: String::from(':'),
+					line,
+					column
+				})
 			}
 		}
 
-		while i < size {
-			// First, we check to see the current character.
-			c = arr[i];
+		// If this is a number...
+		else if c.is_ascii_digit() {
+			let mut index = i; 
+			let mut value: String = String::new();
+			let mut c = arr[index];
+			let fp = Regex::new(r"^[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$").unwrap();
 
-			// First, we try to digest comments...
-			if c == '/' {
-				let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+			// While this is still an ASCII digit and we are in the clear...
+			while c.is_ascii_digit() || c == '.' || c == 'e' 
+			|| c == 'E' || c == 'f' || c == 'F' || c == '-' || c == '+' {
+				// Get the current character.
+				c = arr[index];
 
-				// If this is a line comment...
-				if next == '/' {
-					// Since we are eating this line by line... we can also just do this
-					while i < size {
-						column += 1;
-						i += 1;
-						continue;
-					}
+				// Just increment the column and character.
+				index += 1;
+				value.push(c); // Push the character to the string.
 
-					line += 1;
-					column = 1;
-				}
-
-				else if next == '*' {
-					// Advance i two times to enter the first thing inside the comment
-					i += 2;
-					in_comment_block = true;
-				}
-
-				else {
-					tokens.push(Token {
-						token_type: TokenType::TokenColon,
-						value: String::from(':'),
-						line,
-						column
-					})
+				// If thi is not just right, we break it...
+				if index >= size {
+					terminate_unexpected_end_of_file(line, column);
 				}
 			}
 
-			// Now we try to parse static contexts and stuff like that.
-			else if c == ':' {
+			match fp.find(value.as_str()) {
+				Some(found_fp ) => {
+					let res =  found_fp.end();
+					println!("Where the floating point number ends is {}", column + res);
+					
+					i += res;
+					column += res;
+				},
 
-			}
-
-			else if c.is_alphabetic() || c == '_' {
-
-			}
-
-			else if c.is_whitespace() {
-				if c == '\n' {
-					line += 1;
-					column = 1;
+				None => {
+					println!("❌  Unexpected token {}. Expected a floating point literal.", value);
 				}
+			}
+		}
 
-				else {
-					column += 1;
-				}
+		// Now we try to parse static contexts and stuff like that.
+		else if c == ':' {
+
+		}
+
+		// Parsing semicolons...
+		else if c == ';' {
+			tokens.push(Token {
+				token_type: TokenType::TokenSemicolon,
+				value: String::from(';'),
+				line,
+				column
+			});
+		}
+
+		// If this starts an identifier.
+		else if c.is_alphabetic() || c == '_' {
+
+		}
+
+		else if c.is_whitespace() {
+			if c == '\n' {
+				handle_new_line(&mut line, &mut column);
 			}
 
 			else {
-				println!("❌  Unexpected character {} on line {} ", c.to_string(), line);
-				std::process::exit(1);
+				column += 1;
 			}
-
- 			// Increment this.
-			i += 1;
 		}
 
-        // this returns the ownership of the read data to buf
-        // there is no allocation
-        buffer = s.into_bytes();
-        buffer.clear();
-    }
+		else {
+			println!("❌  Unexpected character {} on line {} ", c.to_string(), line);
+			std::process::exit(1);
+		}
+
+		 // Increment this.
+		i += 1;
+	}
 
 	return Ok(Lexer {
+		stream: arr,
 		tokens,
 		line,
 		column,
