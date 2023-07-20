@@ -78,9 +78,13 @@ pub enum TokenType {
 	TokenLabel,
 
 	/// Looks like `.`	
-	TokenObjectReference,
+	TokenDotClass,
 	
 	///	Looks like `@`
+	TokenReference,
+
+	/// This is the annotation type in Landmark.
+	/// `#` Starts with a hashtag.
 	TokenAnnotation,
 
 	/// This looks like `?`
@@ -88,13 +92,18 @@ pub enum TokenType {
 
 	/// This looks like `??`
 	TokenWhenNull,
-	
+ 
 
 
 	// Now for text type tokens...
 	/// This means that it is a text string that might consist of underscores and numbers
 	/// as well.
 	TokenIdentifier,
+
+	/// This is the `use` keyword and it is pretty much identical to the `impl` keyword in rust. This is the source
+	///  of all our inheritance in Landmark.
+	TokenUse,
+
 
 	/// This is the `with` keyword
 	TokenWith,
@@ -111,8 +120,30 @@ pub enum TokenType {
 	/// This is the `include` keyword
 	TokenInclude,
 
-	/// This is the `for` keyword
+	/// This is the `script` keyword and it is used to indicate the start and end of runnable code which would usually
+	/// be HTML or something else that can be returned as a response from a web server. It is an internal function that
+	/// accepts either a string or a variable.
+	TokenScript,
+
+	/// This is the `__vm_native` keyword which makes the compiler understand that the entity that is beind described
+	/// is something native to the virtual meaning. Meaning, it is not defined in the standard library and the standard
+	/// library only provides an abstraction of sorts.
+	TokenNative,
+
+	/// This is the `su` keyword and it marks code that is very much... unsafe or cannot be executed without being
+	/// scheduled by the Landmark interpreter.
+	TokenSu,
+
+	/// This is the `for` keyword that is used for iterating in an iterator. The body of the for statement defines
 	TokenFor,
+
+	/// This is a keyword (`first`) that can only be found inside of a for loop. It is primarily used to address the first
+	/// element in the iteration.
+	TokenFirst,
+
+	/// This is a keyword (`last`) that can only be found inside of a for loop. It is primarily used to address the last
+	/// element in an iteration.
+	TokenLast,
 
 	/// This is the `forever` keyword
 	TokenForever,
@@ -132,15 +163,15 @@ pub enum TokenType {
 	/// This is the `when` keyword
 	TokenWhen,
 
-	/// This is the `using` keyword
-	TokenUsing,
-
 	/// This is the `await` keyword
 	TokenAwait,
 
 	/// This is the `block` keyword which makes a synchronous function wait until an asynchronous one completes
 	/// before moving forward.
 	TokenBlock,
+
+	/// This is the `defer` keyword which we might not need but we reserve it nonotheless.
+	TokenDefer,
 
 	/// This is the `runnable` keyword which is pretty much equivalent to async in any other
 	/// language.
@@ -150,7 +181,7 @@ pub enum TokenType {
 	/// this variable CAN change.
 	TokenMutable,
 
-	/// This is the `final` keyword which is used to tell the compiler that a given cannot
+	/// This is the `final` keyword which is used to tell the compiler that a given memory location cannot
 	/// be associated with any other variable but this one.
 	TokenFinal,
 
@@ -167,11 +198,13 @@ pub enum TokenType {
 
 	/// This is the `lock` keyword which is used to tell the compiler and runtime that a
 	/// given variable should NOW be treated like its constant. Only the same thread that
-	/// locked a variable can unlock it.
+	/// locked a variable can unlock it. Any variable that is locked cannot be cleaned up even when
+	/// it goes __out of scope__. It is up to *you* the programmer to remember to `unlock` all things
+	/// that you `lock`.
 	TokenLock,
 
 	/// This is the `unlock` keyword which is used to tell the compiler and runtime that a
-	/// given variable that was locked can now be open for use.
+	/// given variable that was locked can now be open for use. 
 	TokenUnlock,
 
 	/// This is a class declaration using the `class` keyword.
@@ -207,8 +240,20 @@ pub enum TokenType {
 	/// This is either `__declared`, or `internal`
 	TokenScopeNamespace,
 
-	/// This is a class level scope like `public`, `classified`, or `exclusive`
+	/// This is a class level scope like `public`, `classified`, or `exclusive`. The `public` modifier means that 
+	/// that field or class method is accessible from anywhere within the program's code. The `classified` modifier
+	/// means that the field or class method can only be accessed inside of the class that owns it. It is the highest
+	/// level of protection any class object or method has in Landmark. The `exclusive` modifier, you probably guessed
+	/// it, is middle ground between the `public` and `exclusive` scopes. You see, this particular modifier means that
+	/// the field or class method is only accessible WHEN you use the base. That means that a only `base`s can
+	/// contain fields and methods that are modified as `exclusive`.
 	TokenScopeClass,
+
+	/// This is the `global` keyword and it is used to make the runtime store the variable inside the super global 
+	/// `globals` object. It is actually a really bad implementation of something really useful. It is heavily
+	/// advised that you NEVER keep stuff inside there that is or might be useful when trying to retrieve sensitive
+	/// information.
+	TokenGlobal,
 
 	// Now for value literals...
 	TokenLiteralBoolean,
@@ -264,15 +309,196 @@ fn terminate_unexpected_end_of_file(line: usize, column: usize) {
 
 /// This is used to compare the value of a string token to constant values to understand what
 /// kind of token it actually is.
-fn get_symbol_token(str: String, line: usize, column: usize) -> Token {
-	let mut token_type = TokenType::TokenIdentifier;
+fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
+	let token_type;
+
+
+	match value.as_str() {
+		// We first check if it is a boolean literal.
+		"true"|"false" => {
+			token_type = TokenType::TokenLiteralBoolean;
+		},
+
+		// Next, we check if it is a null literal.
+		"null" => {
+			token_type = TokenType::TokenLiteralNull;
+		},
+
+		"include" => {
+			token_type = TokenType::TokenInclude;
+		},
+
+		"with" => {
+			token_type = TokenType::TokenWith;
+		},
+		
+		"use" => {
+			token_type = TokenType::TokenUse;
+		},
+
+		"from" => {
+			token_type = TokenType::TokenFrom;
+		},
+
+		"jump" => {
+			token_type = TokenType::TokenJump;
+		}
+
+		"in" => {
+			token_type = TokenType::TokenIn;
+		},
+
+		"src" | "script" => {
+			token_type = TokenType::TokenScript;
+		},
+
+		"__vm_native" => {
+			token_type = TokenType::TokenNative;
+		},
+
+		"su" => {
+			token_type = TokenType::TokenSu;
+		},
+
+		"for" => {
+			token_type = TokenType::TokenFor;
+		},
+
+		"first" => {
+			token_type = TokenType::TokenFirst;
+		},
+
+		"last" => {
+			token_type = TokenType::TokenLast;
+		}
+
+		"forever" => {
+			token_type = TokenType::TokenForever;
+		},
+
+		"while" => {
+			token_type = TokenType::TokenWhile;
+		},
+
+		"if" => {
+			token_type = TokenType::TokenIf;
+		},
+
+		"else" => {
+			token_type = TokenType::TokenElse;
+		},
+
+		"test" => {
+			token_type = TokenType::TokenTest;
+		},
+
+		"when" => {
+			token_type = TokenType::TokenWhen;
+		},
+
+		"await" => {
+			token_type = TokenType::TokenAwait;
+		},
+
+		"block" => {
+			token_type = TokenType::TokenBlock;
+		},
+
+		"defer" => {
+			token_type = TokenType::TokenDefer;
+		},
+
+		"runnable" => {
+			token_type = TokenType::TokenRunnable;
+		},
+
+		"mut" => {
+			token_type = TokenType::TokenMutable;
+		},
+
+		"final" => {
+			token_type = TokenType::TokenFinal;
+		},
+
+		"delete" => {
+			token_type = TokenType::TokenDelete;
+		},
+
+		"inject" => {
+			token_type = TokenType::TokenInject;
+		},
+
+		"into" => {
+			token_type = TokenType::TokenInto;
+		},
+
+		"lock" => {
+			token_type = TokenType::TokenLock;
+		},
+
+		"unlock" => {
+			token_type = TokenType::TokenUnlock;
+		},
+
+		"class" => {
+			token_type = TokenType::TokenClass;
+		},
+
+		"attr" => {
+			token_type = TokenType::TokenAttribute;
+		},
+
+		"base" => {
+			token_type = TokenType::TokenBase;
+		},
+
+		"dynamic" => {
+			token_type = TokenType::TokenDynamic;
+		},
+
+		"this" => {
+			token_type = TokenType::TokenThis;
+		},
+
+		"self" => {
+			token_type = TokenType::TokenSelf;
+		},
+
+		"super" => {
+			token_type = TokenType::TokenSuper;
+		},
+
+		"that" => {
+			token_type = TokenType::TokenThat;
+		},
+
+		"__declared" | "internal" => {
+			token_type = TokenType::TokenScopeNamespace;
+		},
+
+		"public" | "exclusive" | "classified" => {
+			token_type = TokenType::TokenScopeClass;
+		},
+
+		"global" => {
+			token_type = TokenType::TokenGlobal;
+		},
+
+		_ => {
+			token_type = TokenType::TokenIdentifier;
+		}
+	}
 	
 
 	return Token{
-		token_type
+		token_type,
+		value,
+		line,
+		column
 	};
 }
 
+/// This function is used to convert the contents of any given Landmark file into a vector of tokens.
 pub fn tokenize_stream(value: File) -> Result<Lexer> {
 	let mut tokens = Vec::<Token>::new();
 	let mut line = 1usize;
@@ -453,13 +679,8 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 				c = arr[i];
 			}
 
-			// TODO: Match this against all reserved internal keywords.
-			tokens.push(Token {
-				token_type: TokenType::TokenIdentifier,
-				value,
-				line,
-				column
-			});
+			// Return what we get after matching this symbol against all internal symbols. 
+			tokens.push(get_symbol_token(value, line, column));
 
 			// Continue the main loop so we can handle the next character.
 			continue 'mainLoop;
@@ -484,6 +705,15 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 		i += 1;
 	}
 
+	// After everything... insert an end of file token.
+	tokens.push(Token {
+		token_type: TokenType::TokenEof,
+		value: String::from("EOF"),
+		line,
+		column
+	});
+
+	// Now... you can return the lexer.
 	return Ok(Lexer {
 		stream: arr,
 		tokens,

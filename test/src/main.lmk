@@ -6,6 +6,6 @@
 include self::help::stub2 as stub;
 
 su internal
-function main(args: array<string>, @env: Environment) {
+function main(@args: array<string>, @env: Environment) {
 	print("Hello, World!");
 }
