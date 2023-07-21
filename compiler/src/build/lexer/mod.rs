@@ -114,6 +114,9 @@ pub enum TokenType {
 	/// This is the `in` keyword.
 	TokenIn,
 
+	/// This is the `let` keyword which is used to initialize variables.
+	TokenLet,
+
 	/// This is the `from` keyword
 	TokenFrom,
 
@@ -344,6 +347,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"instanceof" => {
 			token_type = TokenType::TokenInstanceOf;
+		},
+
+		"let" => {
+			token_type = TokenType::TokenLet;
 		},
 		
 		"use" => {
@@ -617,7 +624,7 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 			let mut value: String = String::new();
 			let mut c = arr[index];
 			let fp = Regex::new(r"^[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$").unwrap();
-			let int = Regex::new(r"").unwrap();
+			let int = Regex::new(r"^[\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$").unwrap();
 
 			// While this is still an ASCII digit and we are in the clear...
 			while c.is_ascii_digit() || c == '.' || c == 'e' 
@@ -635,35 +642,61 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 				c = arr[index];
 			}
 
-
-			// TODO: First match this against an integer regular expression.
-			match fp.find(value.as_str()) {
-				Some(found_fp ) => {
-					let res =  found_fp.end();
-					println!("Where the floating point number ends is {}", column + res);
+			match int.find(value.as_str()) {
+				Some(found_int ) => {
+					let res =  found_int.end();
+					println!("Where the integer ends is {} on line #{}", column + res, line);
 					
 					i += res;
 					column += res;
 
 					// Push this token to the token stream.
 					tokens.push(Token {
-						token_type: TokenType::TokenLiteralFloat,
+						token_type: TokenType::TokenLiteralInt,
 						value,
 						line,
 						column
-					});					
+					});
+
+					// Continue on ahead with the main loop since we are done with this end.
+					continue 'mainLoop;
 				},
 
+				// If it is not an integer...
 				None => {
-					println!("❌  Unexpected token {}. Expected a floating point literal.", value);
-					std::process::exit(1);
+					// Match it as a floating ponit literal.
+					match fp.find(value.as_str()) {
+						Some(found_fp ) => {
+							let res =  found_fp.end();
+							println!("Where the floating point number ends is {}", column + res);
+							
+							i += res;
+							column += res;
+
+							// Push this token to the token stream.
+							tokens.push(Token {
+								token_type: TokenType::TokenLiteralFloat,
+								value,
+								line,
+								column
+							});
+
+							// Continue on ahead with the main loop since we are done with this end.
+							continue 'mainLoop;		
+						},
+
+						None => {
+							println!("❌  Unexpected token {}. Expected a floating point or integer literal.", value);
+							std::process::exit(1);
+						}
+					}
 				}
 			}
 		}
 
 		// Now we try to parse static contexts and stuff like that.
 		else if c == ':' {
-
+			
 		}
 
 		// Parsing semicolons...

@@ -5,6 +5,8 @@
 */include std::io::console;
 include self::help::stub2 as stub;
 
+internal let final mut i: int  33.3e+10 32;
+
 su internal
 function main(@args: array<string>, @env: Environment) {
 	print("Hello, World!");
