@@ -1,11 +1,10 @@
-use std::{fs::File, io::{BufReader, Result, BufRead, Error, ErrorKind}, os::fd::AsFd, path::Path};
+use std::{fs::File, io::{BufReader, Result, BufRead}};
 
 use regex::Regex;
 
 pub enum TokenType {
 	// Symbolic operators
 	TokenEof,
-	TokenDoc,
 
 
 
@@ -510,7 +509,6 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 		}
 	}
 	
-
 	return Token{
 		token_type,
 		value,
@@ -610,11 +608,11 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 
 			else {
 				tokens.push(Token {
-					token_type: TokenType::TokenColon,
-					value: String::from(':'),
+					token_type: TokenType::TokenDivide,
+					value: String::from('/'),
 					line,
 					column
-				})
+				});
 			}
 		}
 
@@ -645,8 +643,7 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 			match int.find(value.as_str()) {
 				Some(found_int ) => {
 					let res =  found_int.end();
-					println!("Where the integer ends is {} on line #{}", column + res, line);
-					
+
 					i += res;
 					column += res;
 
@@ -668,8 +665,7 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 					match fp.find(value.as_str()) {
 						Some(found_fp ) => {
 							let res =  found_fp.end();
-							println!("Where the floating point number ends is {}", column + res);
-							
+
 							i += res;
 							column += res;
 
@@ -694,9 +690,92 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 			}
 		}
 
+		else if c == '\'' || c == '\"' {
+			// We need to remember what opened this up.
+			let opener = c;
+			let mut value = String::new();
+
+			// To parse string literals...
+			loop {
+				i += 1;
+				column += 1;
+
+				if i == size {
+					terminate_unexpected_end_of_file(line, column);
+				}
+
+				// Eat the next character.
+				let c = arr[i];
+
+				// This is fair enough...
+				if c == opener {
+					// Stop parsing this string.
+					break;
+				}
+
+				else if c == '\\' {
+					let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+					match next {
+						'n' => {
+							
+						},
+
+						_ => {
+
+						}
+					}
+				}
+
+				else {
+					// Add this to the string
+					value.push(c);
+				}
+			}
+
+			i += 1;
+			column += 1;
+
+			// This is fair.
+			tokens.push(Token {
+				token_type: TokenType::TokenLiteralString,
+				value,
+				line,
+				column
+			});
+		}
+
 		// Now we try to parse static contexts and stuff like that.
 		else if c == ':' {
-			
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == ':' {
+				tokens.push(Token {
+					token_type: TokenType::TokenStaticReferece,
+					value: String::from("::"),
+					line,
+					column
+				});
+
+				// Leave the static operator completely
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenColon,
+					value: String::from(':'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			// Continue on with the main loop since we are done.
+			continue 'mainLoop;
 		}
 
 		// Parsing semicolons...
@@ -707,6 +786,185 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 				line,
 				column
 			});
+		}
+
+		else if c == '=' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenLogicalEquals,
+					value: String::from("=="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else if next == '>' {
+				tokens.push(Token {
+					token_type: TokenType::TokenArrow,
+					value: String::from("=>"),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				// Then it is a simple equals to
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignEqual,
+					value: String::from('='),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			continue 'mainLoop;
+		}
+
+		else if c == '$' {
+			// Then it is a simple equals to
+			tokens.push(Token {
+				token_type: TokenType::TokenLabel,
+				value: String::from('$'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+
+			// Continue to the main loop
+			continue 'mainLoop;
+		}
+
+		else if c == ',' {
+			// Then it is a simple equals to
+			tokens.push(Token {
+				token_type: TokenType::TokenComma,
+				value: String::from(','),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+
+			// Continue to the main loop
+			continue 'mainLoop;	
+		}
+
+		else if c == '#' {
+			// Then it is a simple equals to
+			tokens.push(Token {
+				token_type: TokenType::TokenAnnotation,
+				value: String::from('#'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+
+			// Continue to the main loop
+			continue 'mainLoop;
+		}
+
+		else if c == '@' {
+			// Then it is a simple equals to
+			tokens.push(Token {
+				token_type: TokenType::TokenReference,
+				value: String::from('@'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+
+			// Continue to the main loop
+			continue 'mainLoop;
+		}
+
+		else if c == '.' {
+			// Then it is a simple equals to
+			tokens.push(Token {
+				token_type: TokenType::TokenDotClass,
+				value: String::from('.'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+
+			// Continue to the main loop
+			continue 'mainLoop;
+		}
+
+		else if c == '?' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '?' {
+				tokens.push(Token {
+					token_type: TokenType::TokenWhenNull,
+					value: String::from("??"),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				// Then it is a simple equals to
+				tokens.push(Token {
+					token_type: TokenType::TokenQuestionMark,
+					value: String::from('?'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			// Continue to the main loop
+			continue 'mainLoop;
+		}
+
+
+
+
+		// Now for math operators.
+		else if c == '+' {
+
+		}
+
+		else if c == '-' {
+			
+		}
+
+		else if c == '/' {
+			
+		}
+
+		else if c == '*' {
+			
+		}
+
+		else if c == '%' {
+			
 		}
 
 		// If this starts an identifier.

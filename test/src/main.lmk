@@ -8,6 +8,9 @@ include self::help::stub2 as stub;
 internal
 let final mut i: int = 33.3e+10;
 
+internal
+let str: string = "Hello \u2355 World!";
+
 su internal
 function main(@args: array<string>, @env: Environment) {
 	print("Hello, World!");
