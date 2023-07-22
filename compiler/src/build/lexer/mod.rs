@@ -1,5 +1,6 @@
 use std::{fs::File, io::{BufReader, Result, BufRead}};
 
+use colored::Colorize;
 use regex::Regex;
 
 pub enum TokenType {
@@ -278,13 +279,6 @@ pub struct Token {
 	column: usize,
 }
 
-pub struct Lexer {
-	stream: Vec<char>,
-	tokens: Vec<Token>,
-	line: usize,
-	column: usize,
-}
-
 // The first pass the compiler goes through
 pub fn get_file_contents(value: File) -> Vec<char> {
 	// This is our buffer.
@@ -518,7 +512,7 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 }
 
 /// This function is used to convert the contents of any given Landmark file into a vector of tokens.
-pub fn tokenize_stream(value: File) -> Result<Lexer> {
+pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 	let mut tokens = Vec::<Token>::new();
 	let mut line = 1usize;
 	let mut column = 1usize;
@@ -718,11 +712,14 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 
 					match next {
 						'n' => {
-							
+							value.push('\n');
+
+							i += 1;
+							column += 1;
 						},
 
 						_ => {
-
+							println!("  {} '\\{}'","Warning: found an unknown escape character".bright_yellow(), next);
 						}
 					}
 				}
@@ -1019,10 +1016,5 @@ pub fn tokenize_stream(value: File) -> Result<Lexer> {
 	});
 
 	// Now... you can return the lexer.
-	return Ok(Lexer {
-		stream: arr,
-		tokens,
-		line,
-		column,
-	});
+	return Ok(tokens);
 }
