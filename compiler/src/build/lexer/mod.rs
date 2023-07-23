@@ -1,7 +1,7 @@
 use std::{fs::File, io::{BufReader, Result, BufRead}};
-
-use colored::Colorize;
 use regex::Regex;
+
+use crate::util::console::lmk_print_warning;
 
 pub enum TokenType {
 	// Symbolic operators
@@ -26,7 +26,11 @@ pub enum TokenType {
 	TokenAssignModulus,
 	TokenAssignPow,
 	TokenAssignOr,
-	TokenNegate,
+
+	/**
+	 * This is the `??=` operator which is used to assign a value to a variable only if it was previously null.
+	 */
+	TokenAssignWhenNull,
 
 
 	// Logical operators.
@@ -104,10 +108,6 @@ pub enum TokenType {
 	///  of all our inheritance in Landmark.
 	TokenUse,
 
-
-	/// This is the `with` keyword
-	TokenWith,
-
 	/// This is the `jump` keyword.
 	TokenJump,
 
@@ -160,6 +160,9 @@ pub enum TokenType {
 	/// This is the `while` keyword
 	TokenWhile,
 
+	/// This is the `return` keyword used to indicate the return value of a function. 
+	TokenReturn,
+
 	/// This is the `if` keyword
 	TokenIf,
 
@@ -199,8 +202,25 @@ pub enum TokenType {
 	TokenDelete,
 
 	/// This is the `inject` keyword and it is used to place a field or function inside of
-	/// an object when it is not specified by the class that it implements.
+	/// an object when it is not specified by the class that it implements. Only the same thread that
+	/// created a variable is allowed to inject any member to it.
 	TokenInject,
+
+	/// This is the `update` keyword and it is used to change the memory location a given identifier points to.
+	/// This is typically only useful when you want to hide something or create someting new called the concept
+	/// of aliases. Where, you can have two variables that point to the same exact spot in memory. It is kind of
+	/// like pointing by value. However, one interesting part is that if one of the different aliases is locked, it
+	/// does not necessarily mean that all of them have to be locked. 😉 You can actually lock the address you use
+	/// to reference the variable on your own and create another variable to access the value that would be treated
+	/// as a kind of read-only alias.
+	/// 
+	/// Meaning, internally, you not only have a pointer that can perform legitimate CRUD on a variable but also 
+	/// have a referece that has ONLY read access to the value of the said variable.
+	TokenUpdate,
+
+	/// This is the `to` keyword that is only found in the scope of a correlating update keyword. You see, this is
+	/// typically useful only when there is a corresponding `update` keyword in the range.
+	TokenTo,
 
 	/// The `into` keyword accompanies the inject keyword.
 	TokenInto,
@@ -330,8 +350,12 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 			token_type = TokenType::TokenInclude;
 		},
 
-		"with" => {
-			token_type = TokenType::TokenWith;
+		"update" => {
+			token_type = TokenType::TokenUpdate;
+		},
+
+		"to" => {
+			token_type = TokenType::TokenTo;
 		},
 
 		"type" => {
@@ -352,6 +376,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"from" => {
 			token_type = TokenType::TokenFrom;
+		},
+
+		"return" => {
+			token_type = TokenType::TokenReturn;
 		},
 
 		"jump" => {
@@ -699,7 +727,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				}
 
 				// Eat the next character.
-				let c = arr[i];
+				let mut c = arr[i];
 
 				// This is fair enough...
 				if c == opener {
@@ -718,10 +746,142 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 							column += 1;
 						},
 
+						'r' => {
+							value.push('\r');
+
+							i += 1;
+							column += 1;
+						},
+
+						't' => {
+							value.push('\t');
+
+							i += 1;
+							column += 1;
+						},
+
+						'\'' => {
+							value.push('\'');
+
+							i += 1;
+							column += 1;
+						},
+
+						'\"' => {
+							value.push('\"');
+
+							i += 1;
+							column += 1;
+						},
+
+						' ' | '\n' | '\t' | '\r' => {
+							i += 1;
+							column += 1;
+
+							// First advance c so we can check it again
+							c = arr[i];
+
+							// While this is a whitespace character...
+							while c.is_ascii_whitespace() {
+								i += 1;
+								column += 1;
+
+								// If this is the end... terminate the iteration.
+								if i == size {
+									terminate_unexpected_end_of_file(line, column);
+								}
+
+								c = arr[i];
+							}
+
+							// Add this here.
+							value.push(c);
+						},
+
+						// Now it is time to parse unicode escapes.
+						'u' => {
+							// First, leave the entire unicode escape behind.
+							i += 2;
+							column += 2;
+
+							let mut uni_str = String::new();
+							c = arr[i]; // Move the cursor of characters here...
+
+							// While this is a hexadecimal digit (it is a unicode digit)
+							while c.is_ascii_hexdigit() {
+								uni_str.push(c); // First, push the character to the unicode string.
+								
+								// Increase the column and index sha... 
+								i += 1;
+								column += 1;
+
+								// If this is the end... terminate the iteration.
+								if i == size {
+									terminate_unexpected_end_of_file(line, column);
+								}
+
+								// Update the value of the character pointer.
+								c = arr[i];
+							}
+
+
+							// Normalize because of the overcount this might introduce.
+							i -= 1;
+							column -= 1;
+
+							// Since we have finished the unicode string...
+							let uni_val: u32 = u32::from_str_radix(uni_str.as_str(), 16).unwrap_or(0);
+							let uni_ch = char::from_u32(uni_val);
+
+							if uni_val == 0 {
+								lmk_print_warning("Unexpected unicode character", uni_str, line, column);
+							}
+
+							match uni_ch {
+								Some(ch) => {
+									value.push(ch);
+								},
+
+								None => {
+									lmk_print_warning("Unexpected unicode character", uni_val, line, column);
+								}
+							}
+						},
+
 						_ => {
-							println!("  {} '\\{}'","Warning: found an unknown escape character".bright_yellow(), next);
+							lmk_print_warning("Unexpected escape character", next, line, column);
 						}
 					}
+				}
+
+				else if c.is_whitespace() {
+					if opener == '\"' {
+						if c == '\n' {
+							handle_new_line(&mut line, &mut column);
+						}
+
+						value.push(c);
+						continue;
+					}
+
+					// While this is a whitespace character...
+					while c.is_ascii_whitespace() {
+						i += 1;
+						column += 1;
+
+						// If this is the end... terminate the iteration.
+						if i == size {
+							terminate_unexpected_end_of_file(line, column);
+						}
+
+						c = arr[i]; // Do nothing with it. Just consume it.
+					}
+
+					i -= 1;
+					column -= 1;
+
+					// After the incessant looping, add a single space to the stream.
+					value.push(' ');
 				}
 
 				else {
@@ -730,7 +890,6 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				}
 			}
 
-			i += 1;
 			column += 1;
 
 			// This is fair.
@@ -909,18 +1068,37 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 		}
 
 		else if c == '?' {
-			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+			let mut next = if i < size - 2 { arr[i + 1] } else { '\0' };
 
 			if next == '?' {
-				tokens.push(Token {
-					token_type: TokenType::TokenWhenNull,
-					value: String::from("??"),
-					line,
-					column
-				});
-
 				i += 2;
 				column += 2;
+
+				// First skip past the two question marks hence the WhenNull operator.
+				next = arr[i];
+
+				// This is is an 'assign when null' operation..
+				if next == '=' {
+					tokens.push(Token {
+						token_type: TokenType::TokenAssignWhenNull,
+						value: String::from("??="),
+						line,
+						column
+					});
+
+					// Now you need to skip past the complete assign when null operator.
+					i += 1;
+					column += 1; 
+				}
+
+				else {
+					tokens.push(Token {
+						token_type: TokenType::TokenWhenNull,
+						value: String::from("??"),
+						line,
+						column
+					});
+				}
 			}
 
 			else {
@@ -999,7 +1177,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 		}
 
 		else {
-			println!("❌  Unexpected character {} on line {} ", c.to_string(), line);
+			println!("❌  Unexpected character '{}' on line {} ", c.to_string(), line);
 			std::process::exit(1);
 		}
 

@@ -12,6 +12,7 @@ pub mod build;
 pub mod consts;
 pub mod create;
 pub mod help;
+pub mod util;
 
 
 fn handle_args() -> CompilationResult {
