@@ -13,6 +13,7 @@ pub enum TokenType {
 	TokenPlus,
 	TokenMinus,
 	TokenDivide,
+	TokenDivideFloor,
 	TokenMultiply,
 	TokenModulus,
 	TokenPow,
@@ -24,8 +25,6 @@ pub enum TokenType {
 	TokenAssignDivide,
 	TokenAssignMultiply,
 	TokenAssignModulus,
-	TokenAssignPow,
-	TokenAssignOr,
 
 	/**
 	 * This is the `??=` operator which is used to assign a value to a variable only if it was previously null.
@@ -39,21 +38,19 @@ pub enum TokenType {
 	TokenLesserOrEqual,
 	TokenGreaterOrEqual, //Lexed
 	TokenLogicalEquals,
-	TokenLogicalNot,
 	TokenLogicalAnd,
 	TokenLogicalOr,
 
 
 
 	// Bitwise operators...
-	TokenBitwiseNot,
-	TokenBitwiseAnd,
-	TokenBitwiseOr,
-	TokenBitwiseXor,
-	TokenBitwiseOc,
-	TokenBitwiseTc,
-	TokenBitwiseLshift,
-	TokenBitwiseRshift,
+	TokenNot, // !
+	TokenBitwiseAnd, // &
+	TokenBitwiseOr,  // |
+	TokenBitwiseXor, // ^
+	TokenBitwiseLshift, // <<
+	TokenBitwiseRshift, // >>
+	TokenBitwiseRshiftZero, // >>>
 
 
 
@@ -128,6 +125,9 @@ pub enum TokenType {
 
 	/// This is the `include` keyword
 	TokenInclude,
+
+	/// This is the `as` keyword used for typecasting and modular imports.
+	TokenAs,
 
 	/// This is the `script` keyword and it is used to indicate the start and end of runnable code which would usually
 	/// be HTML or something else that can be returned as a response from a web server. It is an internal function that
@@ -356,6 +356,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"to" => {
 			token_type = TokenType::TokenTo;
+		},
+
+		"as" => {
+			token_type = TokenType::TokenAs;
 		},
 
 		"type" => {
@@ -626,9 +630,37 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 				// If we managed to break out of this loop, we got ourselves an unexpected end of file.
 				terminate_unexpected_end_of_file(line, column);
-			} 
+			}
+
+			// If this is a divide no remainder operation...
+			else if next == '~' {
+				i += 2;
+				column += 2;
+
+				tokens.push(Token {
+					token_type: TokenType::TokenDivideFloor,
+					value: String::from('/'),
+					line,
+					column
+				});
+			}
+
+			else if next == '=' {
+				i += 2;
+				column += 2;
+
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignDivide,
+					value: String::from("/="),
+					line,
+					column
+				});
+			}
 
 			else {
+				i += 1;
+				column += 1;
+
 				tokens.push(Token {
 					token_type: TokenType::TokenDivide,
 					value: String::from('/'),
@@ -636,6 +668,8 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 					column
 				});
 			}
+
+			continue 'mainLoop;
 		}
 
 		// If this is a number...
@@ -722,7 +756,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				i += 1;
 				column += 1;
 
-				if i == size {
+				if i >= size {
 					terminate_unexpected_end_of_file(line, column);
 				}
 
@@ -787,7 +821,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 								column += 1;
 
 								// If this is the end... terminate the iteration.
-								if i == size {
+								if i >= size {
 									terminate_unexpected_end_of_file(line, column);
 								}
 
@@ -816,7 +850,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 								column += 1;
 
 								// If this is the end... terminate the iteration.
-								if i == size {
+								if i >= size {
 									terminate_unexpected_end_of_file(line, column);
 								}
 
@@ -870,7 +904,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 						column += 1;
 
 						// If this is the end... terminate the iteration.
-						if i == size {
+						if i >= size {
 							terminate_unexpected_end_of_file(line, column);
 						}
 
@@ -890,6 +924,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				}
 			}
 
+			i += 1;
 			column += 1;
 
 			// This is fair.
@@ -899,6 +934,8 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				line,
 				column
 			});
+
+			continue 'mainLoop;
 		}
 
 		// Now we try to parse static contexts and stuff like that.
@@ -1074,6 +1111,10 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				i += 2;
 				column += 2;
 
+				if i >= size {
+					terminate_unexpected_end_of_file(line, column);
+				}
+
 				// First skip past the two question marks hence the WhenNull operator.
 				next = arr[i];
 
@@ -1123,24 +1164,469 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 		// Now for math operators.
 		else if c == '+' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
 
+			if next == '+' {
+				tokens.push(Token {
+					token_type: TokenType::TokenIncrement,
+					value: String::from("++"),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignPlus,
+					value: String::from("=="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenPlus,
+					value: String::from('+'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			continue 'mainLoop;
 		}
 
 		else if c == '-' {
-			
-		}
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
 
-		else if c == '/' {
-			
+			if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignMinus,
+					value: String::from("-="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else if next == '-' {
+				tokens.push(Token {
+					token_type: TokenType::TokenDecrement,
+					value: String::from("--"),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenMinus,
+					value: String::from('-'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			continue 'mainLoop;
 		}
 
 		else if c == '*' {
-			
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignMultiply,
+					value: String::from("*="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else if next == '*' {
+				// First, move past the entire line and column.
+				i += 2;
+				column += 2;
+
+				// Add the raised to the power of something token
+				tokens.push(Token {
+					token_type: TokenType::TokenPow,
+					value: String::from("**"),
+					line,
+					column
+				});
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenMultiply,
+					value: String::from('*'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			continue 'mainLoop;
 		}
 
 		else if c == '%' {
-			
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenAssignModulus,
+					value: String::from("%="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenModulus,
+					value: String::from('%'),
+					line,
+					column
+				});
+
+				i += 1;
+				column += 1;
+			}
+
+			continue 'mainLoop;
 		}
+
+
+
+		// Now for our logical operators...
+		else if c == '!' {
+			tokens.push(Token {
+				token_type: TokenType::TokenNot,
+				value: String::from('!'),
+				line,
+				column
+			});
+
+			// Move the indices forward.
+			i += 1;
+			column += 1;
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+		else if c == '^' {
+			tokens.push(Token {
+				token_type: TokenType::TokenBitwiseXor,
+				value: String::from('^'),
+				line,
+				column
+			});
+
+			// Move the indices forward.
+			i += 1;
+			column += 1;
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+		else if c == '|' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '|' {
+				tokens.push(Token {
+					token_type: TokenType::TokenLogicalOr,
+					value: String::from("||"),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenBitwiseOr,
+					value: String::from('|'),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 1;
+				column += 1;
+			}
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+		else if c == '&' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '&' {
+				tokens.push(Token {
+					token_type: TokenType::TokenLogicalAnd,
+					value: String::from("&&"),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenBitwiseAnd,
+					value: String::from('&'),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 1;
+				column += 1;
+			}
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+		else if c == '<' {
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '<' {
+				tokens.push(Token {
+					token_type: TokenType::TokenBitwiseLshift,
+					value: String::from("<<"),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+			}
+
+			else if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenLesserOrEqual,
+					value: String::from("<="),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenLesser,
+					value: String::from('<'),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 1;
+				column += 1;
+			}
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+		else if c == '>' {
+			let mut next = if i < size - 2 { arr[i + 1] } else { '\0' };
+
+			if next == '>' {
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+
+				if i >= size {
+					terminate_unexpected_end_of_file(line, column);
+				}
+
+				next = arr[i];
+
+				if next == '>' {
+					tokens.push(Token {
+						token_type: TokenType::TokenBitwiseRshiftZero,
+						value: String::from(">>>"),
+						line,
+						column
+					});
+
+					i += 1;
+					column += 1;
+				}
+
+				else {
+					tokens.push(Token {
+						token_type: TokenType::TokenBitwiseRshift,
+						value: String::from(">>"),
+						line,
+						column
+					});
+				}
+			}
+
+			else if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenGreaterOrEqual,
+					value: String::from(">="),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 2;
+				column += 2;
+			}
+
+			else {
+				tokens.push(Token {
+					token_type: TokenType::TokenGreater,
+					value: String::from('>'),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 1;
+				column += 1;
+			}
+
+			// This is fine
+			continue 'mainLoop;
+		}
+
+
+		// Now... for delimiters
+		else if c == '(' {
+			tokens.push(Token {
+				token_type: TokenType::TokenLparen,
+				value: String::from('('),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+		else if c == ')' {
+			tokens.push(Token {
+				token_type: TokenType::TokenRparen,
+				value: String::from(')'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+		else if c == '[' {
+			tokens.push(Token {
+				token_type: TokenType::TokenLbracket,
+				value: String::from('['),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+		else if c == ']' {
+			tokens.push(Token {
+				token_type: TokenType::TokenRbracket,
+				value: String::from(']'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+		else if c == '{' {
+			tokens.push(Token {
+				token_type: TokenType::TokenLbrace,
+				value: String::from('{'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+		else if c == '}' {
+			tokens.push(Token {
+				token_type: TokenType::TokenRbrace,
+				value: String::from('}'),
+				line,
+				column
+			});
+
+			i += 1;
+			column += 1;
+			
+
+			continue 'mainLoop;
+		}
+
+
 
 		// If this starts an identifier.
 		else if c.is_ascii_alphabetic() || c == '_' {
@@ -1181,7 +1667,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 			std::process::exit(1);
 		}
 
-		// Just to keep things going for now.
+		// Something depends on this and I am honestly too lazy to try to figure out what.
 		i += 1;
 	}
 
