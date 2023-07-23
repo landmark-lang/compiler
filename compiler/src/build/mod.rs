@@ -72,8 +72,9 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 
 			// Now, we read the main file and parse it as a namespace.
 			match lexer::tokenize_stream(File::open(entry_point)?) {
-				Ok(lexer) => {
-
+				Ok(tokens) => {
+					// So... now we have tokens we can give to the parser. That is excellent.
+					
 				},
 
 				Err(error) => {

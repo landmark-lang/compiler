@@ -114,6 +114,9 @@ pub enum TokenType {
 	/// This is the `let` keyword which is used to initialize variables.
 	TokenLet,
 
+	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
+	TokenFunction,
+
 	/// This is the `from` keyword
 	TokenFrom,
 
@@ -230,14 +233,28 @@ pub enum TokenType {
 	/// locked a variable can unlock it. Any variable that is locked cannot be cleaned up even when
 	/// it goes __out of scope__. It is up to *you* the programmer to remember to `unlock` all things
 	/// that you `lock`.
+	/// 
+	/// Hence locking a variable does two things:
+	/// - persists the variable and gives it an infinite lifetime.
+	/// - protects the variable from write access on other threads but its creator.
+	/// 
+	/// In the future, I'd probably expand this so that you could even choose the threads that can write the
+	/// locked values inside of a program scope.
 	TokenLock,
 
-	/// This is the `unlock` keyword which is used to tell the compiler and runtime that a
-	/// given variable that was locked can now be open for use. 
+	/// This is the `unlock` keyword which is used to tell the compiler and runtime that a given variable that
+	///  was locked can now be open for use. 
 	TokenUnlock,
 
 	/// This is a class declaration using the `class` keyword.
 	TokenClass,
+
+	/// This is a the method in a class that represents its default value. It is worth noting that this can also
+	/// be a single assignment.
+	TokenDefault,
+
+	/// This is a the keyword used when a class method or field should exist at the static scope.
+	TokenStatic,
 
 	/// This is an attribute declaration using the `attr` keyword. Attributes in Landmark
 	/// are like annotations in any other language that features them.  
@@ -488,6 +505,18 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"class" => {
 			token_type = TokenType::TokenClass;
+		},
+
+		"function" => {
+			token_type = TokenType::TokenFunction;
+		},
+
+		"static" => {
+			token_type = TokenType::TokenStatic;
+		},
+
+		"default" => {
+			token_type = TokenType::TokenDefault;
 		},
 
 		"attr" => {
