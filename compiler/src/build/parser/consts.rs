@@ -512,25 +512,24 @@ pub enum LmkSymbolType {
 
 pub struct LmkSymbol {
 	/// The name of this symbol.
-	name: String,
+	pub name: String,
 
 	/// The type of this symbol.
-	symbol_type: LmkSymbolType,
+	pub symbol_type: LmkSymbolType,
 
 	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
-	data_type: String,
+	pub data_type: String,
 
 	/// Is this symbol mutable?
-	mutable: bool,
+	pub mutable: bool,
 
 	/// The 
-	value: LmkAst
+	pub value: LmkAst
 }
 
 impl LmkAst {
 	pub fn to_string(&self) -> String {
 		let mut value = String::new();
-
 		return value;
 	}
 }
