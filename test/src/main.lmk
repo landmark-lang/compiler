@@ -2,8 +2,8 @@
 /*
 * This is a block comment
 * to do this is not even funny.
-*/include std::io::console;
-include self::help::stub2 as stub;
+*/include "std://io/console";
+include "self://help/stub2" as stub;
 
 internal
 let final mut i: int = 33.3e+10;

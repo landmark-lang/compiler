@@ -450,7 +450,7 @@ pub enum LmkAstDirectives {
 
 pub struct LmkAst {
 	/// The type of this Abstract Syntax Tree
-	pub ast_type: AstType,
+	pub ast_type: u32,
 
 	/// The identifier of this abstract syntax tree.
 	pub id: Box<String>,
@@ -472,7 +472,7 @@ pub struct LmkAst {
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
 	/// is a block of code. Othwewise, it is meaningless.
-	pub children: Vec<LmkAst>,
+	pub children: Vec<Box<LmkAst>>,
 
 	/// This is the value of this AST. This is typically only used by unary operations and artithmetic operations.
 	pub value: Option<Box<LmkAst>>,
@@ -515,7 +515,7 @@ pub struct LmkSymbol {
 	pub name: String,
 
 	/// The type of this symbol.
-	pub symbol_type: LmkSymbolType,
+	pub symbol_type: u32,
 
 	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
 	pub data_type: String,
@@ -523,8 +523,40 @@ pub struct LmkSymbol {
 	/// Is this symbol mutable?
 	pub mutable: bool,
 
-	/// The 
-	pub value: LmkAst
+	/// The abstract syntax tree that wraps this symbol.
+	pub value: Box<LmkAst>
+}
+
+impl Clone for LmkSymbol {
+    fn clone(&self) -> Self {
+        Self {
+			name: self.name.clone(),
+			symbol_type: self.symbol_type.clone(),
+			data_type: self.data_type.clone(),
+			mutable: self.mutable.clone(),
+			value: self.value.clone() 
+		}
+    }
+}
+
+impl Clone for LmkAst {
+    fn clone(&self) -> Self {
+        Self {
+			ast_type: self.ast_type.clone(),
+			id: self.id.clone(),
+			flags: self.flags.clone(),
+			scope: self.scope.clone(),
+			op: self.op.clone(),
+			directive: self.directive.clone(),
+			parent: self.parent.clone(),
+			children: self.children.clone(),
+			value: self.value.clone(),
+			lhs: self.lhs.clone(),
+			rhs: self.rhs.clone(),
+			context: self.context.clone(),
+			symbols: self.symbols.clone() 
+		}
+    }
 }
 
 impl LmkAst {

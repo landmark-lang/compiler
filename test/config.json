@@ -7,7 +7,7 @@
 	"author": "https://github.com/the-infinite",
 	"private": false,
 	"encrypted": false,
-	"entry": "src/main.lmk",
+	"entry": "main.lmk",
 	"repo": "https://github.com/the-infinite/testing-lmk",
 	"type": "app",
 	"docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",

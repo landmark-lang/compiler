@@ -1,9 +1,9 @@
-use std::{path::PathBuf, io::Result};
+use std::{path::PathBuf, io::Result, env};
 
 use crate::util::console::lmk_print_error;
 
-use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives};
-use super::lexer::{Token, TokenType};
+use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
+use super::{lexer::{Token, TokenType}, manifest::LmkManifest};
 
 pub mod consts;
 
@@ -19,6 +19,12 @@ pub struct LmkParser {
 
 	/// The absolute path to the file that is running 
 	pub file: String,
+
+	/// The
+	root: String,
+
+	/// The Landmark manifest associated with the entire namespace importation.
+	manifest: Option<LmkManifest>
 }
 
 impl LmkParser {
@@ -26,7 +32,9 @@ impl LmkParser {
 		let parser: LmkParser = LmkParser { 
 			tokens,
 			index: 0,
-			file: String::from(file.to_str().unwrap_or("??")),
+			root: String::new(),
+			manifest: None,
+			file: String::from(file.canonicalize().unwrap().to_str().unwrap_or("??")),
 			imports: Vec::<LmkSymbol>::new() 
 		};
 
@@ -35,7 +43,7 @@ impl LmkParser {
 		return parser;
 	}
 
-	fn eat(&mut self, expected: TokenType, error_message: String) -> Token {
+	fn eat(&mut self, expected: TokenType, error_message: &str) -> Token {
 		let tok = self.tokens[self.index].clone();
 
 		if tok.token_type != expected {
@@ -49,7 +57,7 @@ impl LmkParser {
 		return tok;
 	}
 
-	fn peek(&mut self) -> Token {
+	fn peek_next(&mut self) -> Token {
 		if self.index + 1 > self.tokens.len() {
 			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens[self.index].line, self.tokens[self.index].column)
 		}
@@ -57,24 +65,129 @@ impl LmkParser {
 		return self.tokens[self.index + 1].clone();
 	}
 
-	pub fn parse(&mut self, id: &str) -> Result<LmkAst> {
+	fn peek(&mut self) -> Token{
+		if self.index > self.tokens.len() {
+			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens[self.index].line, self.tokens[self.index].column)
+		}
+
+		return self.tokens[self.index].clone();
+	}
+
+	fn parse_inclusion_specific(&mut self, symbols: &mut Vec<LmkSymbol>) {
+		// First, we resolve the import
+	}
+
+	fn parse_end_of_line(&mut self) {
+		self.eat(TokenType::TokenSemicolon, "a statement termination");
+	}
+
+	fn get_lmk_root(&mut self) -> PathBuf {
+		let args: Vec<String> = env::args().collect();
+		let path = args[0].clone();
+		let mut path = PathBuf::from(path).canonicalize().unwrap_or(PathBuf::from("/"));
+		let path_val = path.to_str().unwrap_or("/bin/lmc").to_string();
+		let index = path_val.rfind("/bin/lmc").unwrap_or(0);
+		
+		// Split the strings so we know what's up.
+		let (first, _) = path_val.split_at(index);
+
+		// Clear the previous contents of the path.
+		path.clear();
+
+		// Push the first part.
+		path = path.join(first);
+
+		// Now we can return this.
+		return path;
+	}
+
+	fn get_lib_path(&mut self) -> PathBuf {
+		return self.get_lmk_root().join("lib");
+	}
+
+	fn get_self_path(&mut self) -> PathBuf {
+		return PathBuf::from(self.root.clone());
+	}
+
+	fn parse_inclusion(&mut self, symbols: &mut Vec<LmkSymbol>) {
+		// First, eat the include statement. We do not need it.
+		self.eat(TokenType::TokenInclude, "????");
+
+		// Next we expect to see a string.
+		let path = self.eat(TokenType::TokenLiteralString, "a valid string that denotes a namespace URI");
+
+		// If this is an importation from the standard library...
+		if path.value.starts_with("std://") {
+			// Get the standard library path
+			let lmk_std = self.get_lmk_root().join("std");
+
+			if !lmk_std.exists() || !lmk_std.is_dir() {
+				lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standar library. This is a ciritical error.", 1, 1);
+			}
+		}
+
+		else if path.value.starts_with("self://") {
+			let src =  self.get_self_path();
+
+			if !src.exists() || !src.is_dir() {
+				lmk_print_error(src.to_str().unwrap_or("???"), "Could not find the sources directory.", 1, 1);
+			}
+
+			// Now... we ride.
+		}
+
+		else {
+			// Time to check manifest files.
+			let libs = self.get_lib_path();
+
+			if !libs.exists() || !libs.is_dir() {
+				lmk_print_error(libs.to_str().unwrap_or("???"), "Could not find the path of all third-party libraries in the landmark root", 1, 1);
+			}
+		}
+
+		let next = self.peek();
+
+		// If the next token happens to be an as....
+		if next.token_type == TokenType::TokenAs {
+			// First, eat that as
+			self.eat(TokenType::TokenAs, "??");
+
+			// Next eat the identifier.
+			let ns_id = self.eat(TokenType::TokenIdentifier, "an identifier for the alias import");
+		}
+
+		// Now, just eat through this.
+		self.parse_end_of_line();
+	}
+
+	pub fn parse(&mut self, id: &str, root: &str, manifest_file: LmkManifest) -> Result<LmkAst> {
+		// First, we update the necessary stuff.
+		self.root.push_str(root); // Append the project's root directory to this
+		self.manifest = Some(manifest_file);
+
+		// Second, we break this bad boy. Break him, real good.
 		let size = self.tokens.len();
 		let flags = LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32();
 		let scope = LmkAstScope::Internal.to_u32();
 		let op = LmkAstOperands::None.to_u32();
 		let directive = LmkAstDirectives::None.to_u32();
-		let mut children: Vec<LmkAst> = Vec::new();
+		let mut children: Vec<Box<LmkAst>> = Vec::new();
 		let mut symbols: Vec<LmkSymbol> = Vec::new();
 
 		while self.index < size {
 			let mut token = self.tokens[self.index].clone();
 
 			if token.token_type == TokenType::TokenInclude {
-				// Now, we should be seeing something else next.
+				// We expect a string literal next.
+				self.parse_inclusion(&mut symbols);
+			}
+
+			else if token.token_type == TokenType::TokenFrom {
+
 			}
 
 			else {
-				println!("{}", token.to_string());
+				println!("Unimplemented parser for {}", token.to_string());
 				self.index += 1;
 			}
 
@@ -86,7 +199,7 @@ impl LmkParser {
 		}
 
 		Ok(LmkAst{
-			ast_type: consts::AstType::Namespace,
+			ast_type: consts::AstType::Namespace.to_u32(),
 			id: Box::new(String::from(id)),
 			flags, 
 			scope,

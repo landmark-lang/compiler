@@ -7,8 +7,6 @@ optimizations and release build optimizations.
 
 use std::{path::Path, io, fs::File};
 
-use crate::build::parser::LmkParser;
-
 mod manifest;
 
 pub mod package;
@@ -36,14 +34,52 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 		));
 	}
 
-	// If we made it this far, check if the configuration is debug or release.
-	if debug {
-		println!("🪳 Building in debug mode...");
-		return debug::debug_build(root);
+	let path = Path::new(root);
+
+	// Now, if we are building in debug mode, we generate the debug mode ASTs
+	// Kind of.
+	let manifest_file = path.join("config.json");
+
+	// If we cannot find the manifest file...
+	if !manifest_file.exists() || !manifest_file.is_file() {
+		return Err(io::Error::new(
+			io::ErrorKind::NotFound, 
+			"😥 Could not find a valid 'config.json' manifest file inside the project's root directory."
+		));
 	}
 
-	else {
-		println!("🎬 Building in release mode...");
-		return release::release_build(root);
+	// 
+	match manifest::read_manifest(File::open(manifest_file.clone())?) {
+		Ok(manifest) => {
+			let entry_point = path.join("src").join(manifest.entry.as_str());
+
+			if !entry_point.exists() || !entry_point.is_file() {
+				return Err(io::Error::new(
+					io::ErrorKind::NotFound, 
+					"😥 Could not find the specified entry point inside the root directory."
+				));
+			}
+
+			// If we made it this far, check if the configuration is debug or release.
+			if debug {
+				println!("🪳 Building the package in debug mode '{}' with '{}' as the entry point.", manifest.name, manifest.entry);
+				return debug::debug_build(path.join("src").canonicalize().unwrap().to_str().unwrap(), entry_point, manifest);
+			}
+
+			else {
+				println!("🎬 Building the package in release mode '{}' with '{}' as the entry point.", manifest.name, manifest.entry);
+				return release::release_build(path.join("src").canonicalize().unwrap().to_str().unwrap(), entry_point, manifest);
+			}
+		},
+
+		Err(error) => {
+			let mut report = String::from("❌  Unable to parse manifest: ");
+			report += error.to_string().as_str();
+
+			return Err(io::Error::new(
+				error.kind(),
+				report
+			));
+		}
 	}
 }
