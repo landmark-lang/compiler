@@ -110,6 +110,32 @@ pub enum AstType {
 
 	/// Basically, anything in a class body that starts with the keyword `default`.
 	Constructor = 29,
+
+	/// This is an array literal which looks like...
+	/// ```lmk
+	/// let arr: array<int> = [1, 2, 3];
+	/// ```
+	ArrayLiteral = 30,
+
+	/// This is the access of a given offset inside an array this looks like
+	/// ```
+	/// arr[0]; // Should show 0
+	/// ```
+	ArrayAccess = 31,
+
+	/// This is the literal of a map or a map body. This can typically be represented like a JSON obect.
+	/// ```
+	/// let map = {
+	/// 	"key": 1 // Value.
+	/// };
+	/// ``` 
+	MapLiteral = 32,
+
+	/// This is the access of a given object that resides inside of a field and it usually looks like 
+	/// ```
+	/// map["key"]; // Should show 1
+	/// ```
+	MapAccess = 33,
 }
 
 pub enum LmkAstOperands {
@@ -422,42 +448,125 @@ pub enum LmkAstDirectives {
 	Unlock = 18,
 }
 
-
-pub struct LmkAst<'a> {
+pub struct LmkAst {
 	/// The type of this Abstract Syntax Tree
-	ast_type: AstType,
+	pub ast_type: AstType,
 
 	/// The identifier of this abstract syntax tree.
-	id: Box<String>,
+	pub id: Box<String>,
 
 	/// The flags bound to this abstract syntax tree.
-	flags: u32,
+	pub flags: u32,
 
 	/// The namespace, and class level scope of this abstract syntax tree.
-	scope: u32,
+	pub scope: u32,
 
 	/// The operation performed by this abstract syntax tree.
-	op: u32, 
+	pub op: u32, 
 
 	/// The directive performed with this abstract syntax tree.
-	directive: u32,
+	pub directive: u32,
 
 	/// A reference to the AST that made this one. This is usually kepy
-	parent:  Option<&'a LmkAst<'a>>,
+	pub parent:  Option<Box<LmkAst>>,
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
 	/// is a block of code. Othwewise, it is meaningless.
-	children: Vec<LmkAst<'a>>,
+	pub children: Vec<LmkAst>,
 
 	/// This is the value of this AST. This is typically only used by unary operations and artithmetic operations.
-	value: Option<Box<LmkAst<'a>>>,
+	pub value: Option<Box<LmkAst>>,
 
 	/// This is the left hand side of the abstract syntax tree.
-	lhs: Option<&'a LmkAst<'a>>,
+	pub lhs: Option<Box<LmkAst>>,
 
 	/// This is the right hand side of the abstract syntax tree.
-	rhs: Option<&'a LmkAst<'a>>,
+	pub rhs: Option<Box<LmkAst>>,
 
 	/// This is the context this AST belongs to. You see, this must ALWAYS be a function and it is used to know when loops are our of line.
-	context: Option<&'a LmkAst<'a>>,
+	pub context: Option<Box<LmkAst>>,
+
+	/// The symbols that have been declared at this scope. Something like that.
+	pub symbols: Vec<LmkSymbol>
+}
+
+pub enum LmkSymbolType {
+	/// This symbol is a namespace
+	Namespace 	= 0,
+
+	/// This symbol is a closure. Basically, a function inside a function.
+	Closure 	= 1,
+
+	/// This symbol is a class.
+	Class		= 2,
+
+	/// This symbol is a method.
+	Method 		= 3,
+
+	/// This is an attribute declaration.
+	Attribute	= 4,
+
+	/// This is a base declaration.
+	Base		= 5,
+}
+
+pub struct LmkSymbol {
+	/// The name of this symbol.
+	name: String,
+
+	/// The type of this symbol.
+	symbol_type: LmkSymbolType,
+
+	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
+	data_type: String,
+
+	/// Is this symbol mutable?
+	mutable: bool,
+
+	/// The 
+	value: LmkAst
+}
+
+impl LmkAst {
+	pub fn to_string(&self) -> String {
+		let mut value = String::new();
+
+		return value;
+	}
+}
+
+impl LmkAstFlags {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
+}
+
+impl LmkAstScope {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
+}
+
+impl LmkAstOperands {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
+}
+
+impl LmkSymbolType {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
+}
+
+impl LmkAstDirectives {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
+}
+
+impl AstType {
+	pub fn to_u32(self) -> u32{
+		return self as u32;
+	}
 }

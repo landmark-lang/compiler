@@ -1,8 +1,9 @@
-use std::{fs::File, io::{BufReader, Result, BufRead}};
+use std::{fs::File, io::{BufReader, Result, BufRead}, path::PathBuf};
 use regex::Regex;
 
-use crate::util::console::lmk_print_warning;
+use crate::util::console::{lmk_print_warning, lmk_print_error};
 
+#[derive(Debug, PartialEq)]
 pub enum TokenType {
 	// Symbolic operators
 	TokenEof,
@@ -302,17 +303,142 @@ pub enum TokenType {
 }
 
 pub struct Token {
-	token_type: TokenType,
-	value: String,
-	line: usize,
-	column: usize,
+	pub token_type: TokenType,
+	pub value: String,
+	pub line: usize,
+	pub column: usize,
+}
+
+impl Token {
+	pub fn to_string(&self) -> String {
+		format!("<{:?} value='{}' position=#{}:{}/> ", self.token_type, self.value, self.line, self.column)
+	}
+} 
+
+impl Clone for TokenType {
+    fn clone(&self) -> Self {
+        match self {
+            Self::TokenEof => Self::TokenEof,
+            Self::TokenPlus => Self::TokenPlus,
+            Self::TokenMinus => Self::TokenMinus,
+            Self::TokenDivide => Self::TokenDivide,
+            Self::TokenDivideFloor => Self::TokenDivideFloor,
+            Self::TokenMultiply => Self::TokenMultiply,
+            Self::TokenModulus => Self::TokenModulus,
+            Self::TokenPow => Self::TokenPow,
+            Self::TokenDecrement => Self::TokenDecrement,
+            Self::TokenIncrement => Self::TokenIncrement,
+            Self::TokenAssignEqual => Self::TokenAssignEqual,
+            Self::TokenAssignPlus => Self::TokenAssignPlus,
+            Self::TokenAssignMinus => Self::TokenAssignMinus,
+            Self::TokenAssignDivide => Self::TokenAssignDivide,
+            Self::TokenAssignMultiply => Self::TokenAssignMultiply,
+            Self::TokenAssignModulus => Self::TokenAssignModulus,
+            Self::TokenAssignWhenNull => Self::TokenAssignWhenNull,
+            Self::TokenLesser => Self::TokenLesser,
+            Self::TokenGreater => Self::TokenGreater,
+            Self::TokenLesserOrEqual => Self::TokenLesserOrEqual,
+            Self::TokenGreaterOrEqual => Self::TokenGreaterOrEqual,
+            Self::TokenLogicalEquals => Self::TokenLogicalEquals,
+            Self::TokenLogicalAnd => Self::TokenLogicalAnd,
+            Self::TokenLogicalOr => Self::TokenLogicalOr,
+            Self::TokenNot => Self::TokenNot,
+            Self::TokenBitwiseAnd => Self::TokenBitwiseAnd,
+            Self::TokenBitwiseOr => Self::TokenBitwiseOr,
+            Self::TokenBitwiseXor => Self::TokenBitwiseXor,
+            Self::TokenBitwiseLshift => Self::TokenBitwiseLshift,
+            Self::TokenBitwiseRshift => Self::TokenBitwiseRshift,
+            Self::TokenBitwiseRshiftZero => Self::TokenBitwiseRshiftZero,
+            Self::TokenLparen => Self::TokenLparen,
+            Self::TokenRparen => Self::TokenRparen,
+            Self::TokenLbrace => Self::TokenLbrace,
+            Self::TokenRbrace => Self::TokenRbrace,
+            Self::TokenLbracket => Self::TokenLbracket,
+            Self::TokenRbracket => Self::TokenRbracket,
+            Self::TokenComma => Self::TokenComma,
+            Self::TokenArrow => Self::TokenArrow,
+            Self::TokenSemicolon => Self::TokenSemicolon,
+            Self::TokenColon => Self::TokenColon,
+            Self::TokenStaticReferece => Self::TokenStaticReferece,
+            Self::TokenLabel => Self::TokenLabel,
+            Self::TokenDotClass => Self::TokenDotClass,
+            Self::TokenReference => Self::TokenReference,
+            Self::TokenAnnotation => Self::TokenAnnotation,
+            Self::TokenQuestionMark => Self::TokenQuestionMark,
+            Self::TokenWhenNull => Self::TokenWhenNull,
+            Self::TokenIdentifier => Self::TokenIdentifier,
+            Self::TokenUse => Self::TokenUse,
+            Self::TokenJump => Self::TokenJump,
+            Self::TokenIn => Self::TokenIn,
+            Self::TokenLet => Self::TokenLet,
+            Self::TokenFunction => Self::TokenFunction,
+            Self::TokenFrom => Self::TokenFrom,
+            Self::TokenTypename => Self::TokenTypename,
+            Self::TokenInstanceOf => Self::TokenInstanceOf,
+            Self::TokenUses => Self::TokenUses,
+            Self::TokenInclude => Self::TokenInclude,
+            Self::TokenAs => Self::TokenAs,
+            Self::TokenScript => Self::TokenScript,
+            Self::TokenNative => Self::TokenNative,
+            Self::TokenForeign => Self::TokenForeign,
+            Self::TokenSu => Self::TokenSu,
+            Self::TokenFor => Self::TokenFor,
+            Self::TokenForever => Self::TokenForever,
+            Self::TokenBreak => Self::TokenBreak,
+            Self::TokenContinue => Self::TokenContinue,
+            Self::TokenWhile => Self::TokenWhile,
+            Self::TokenReturn => Self::TokenReturn,
+            Self::TokenIf => Self::TokenIf,
+            Self::TokenElse => Self::TokenElse,
+            Self::TokenTest => Self::TokenTest,
+            Self::TokenWhen => Self::TokenWhen,
+            Self::TokenAwait => Self::TokenAwait,
+            Self::TokenBlock => Self::TokenBlock,
+            Self::TokenDefer => Self::TokenDefer,
+            Self::TokenRunnable => Self::TokenRunnable,
+            Self::TokenMutable => Self::TokenMutable,
+            Self::TokenFinal => Self::TokenFinal,
+            Self::TokenDelete => Self::TokenDelete,
+            Self::TokenUpdate => Self::TokenUpdate,
+            Self::TokenTo => Self::TokenTo,
+            Self::TokenLock => Self::TokenLock,
+            Self::TokenUnlock => Self::TokenUnlock,
+            Self::TokenClass => Self::TokenClass,
+            Self::TokenDefault => Self::TokenDefault,
+            Self::TokenStatic => Self::TokenStatic,
+            Self::TokenAttribute => Self::TokenAttribute,
+            Self::TokenBase => Self::TokenBase,
+            Self::TokenDynamic => Self::TokenDynamic,
+            Self::TokenThis => Self::TokenThis,
+            Self::TokenSelf => Self::TokenSelf,
+            Self::TokenSuper => Self::TokenSuper,
+            Self::TokenThat => Self::TokenThat,
+            Self::TokenScopeNamespace => Self::TokenScopeNamespace,
+            Self::TokenScopeClass => Self::TokenScopeClass,
+            Self::TokenLiteralBoolean => Self::TokenLiteralBoolean,
+            Self::TokenLiteralNull => Self::TokenLiteralNull,
+            Self::TokenLiteralInt => Self::TokenLiteralInt,
+            Self::TokenLiteralFloat => Self::TokenLiteralFloat,
+            Self::TokenLiteralString => Self::TokenLiteralString,
+        }
+    }
+}
+
+impl Clone for Token {
+    fn clone(&self) -> Self {
+        Self { token_type: self.token_type.clone(), value: self.value.clone(), line: self.line.clone(), column: self.column.clone() }
+    }
+}
+
+fn get_file(value: PathBuf) -> Result<File> {
+	return Ok(File::open(value)?);
 }
 
 // The first pass the compiler goes through
-pub fn get_file_contents(value: File) -> Vec<char> {
+pub fn get_file_contents(value: PathBuf) -> Vec<char> {
 	// This is our buffer.
 	let mut buffer = Vec::<u8>::new();
-	let mut reader = BufReader::new(value);
+	let mut reader = BufReader::new(get_file(value).unwrap());
 	let mut result = Vec::<char>::new();
 
 	// Now, we populate this lexer with tokens...
@@ -333,9 +459,8 @@ pub fn get_file_contents(value: File) -> Vec<char> {
 	return result;
 }
 
-fn terminate_unexpected_end_of_file(line: usize, column: usize) {	
-	println!("❌  Unexpected end of file on line {} and column {}.", line, column);
-	std::process::exit(1);
+fn terminate_unexpected_end_of_file(file: &str, line: usize, column: usize) {	
+	lmk_print_error(file, "Unexpected end of file", line, column);
 }
 
 /// This is used to compare the value of a string token to constant values to understand what
@@ -561,12 +686,13 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 }
 
 /// This function is used to convert the contents of any given Landmark file into a vector of tokens.
-pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
+pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 	let mut tokens = Vec::<Token>::new();
 	let mut line = 1usize;
 	let mut column = 1usize;
 	let mut c: char;
-	let arr = get_file_contents(value);
+	let arr = get_file_contents(path.clone());
+	let path = path.to_str().unwrap();
 
 	let mut i = 0;
 	let size = arr.len();
@@ -593,7 +719,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 					i += 1;
 
 					if i >= size {
-						terminate_unexpected_end_of_file(line, column);
+						terminate_unexpected_end_of_file(path, line, column);
 					}
 
 					// Since we are still in bounds... we are good.
@@ -624,7 +750,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 						let n = i + 1;
 
 						if n >= size {
-							terminate_unexpected_end_of_file(line, column);
+							terminate_unexpected_end_of_file(path, line, column);
 						}
 
 						if arr[n] == '/' { // If this comment has finally closed.
@@ -646,7 +772,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				}
 
 				// If we managed to break out of this loop, we got ourselves an unexpected end of file.
-				terminate_unexpected_end_of_file(line, column);
+				terminate_unexpected_end_of_file(path, line, column);
 			}
 
 			// If this is a divide no remainder operation...
@@ -706,7 +832,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 				// If thi is not just right, we break it...
 				if index >= size {
-					terminate_unexpected_end_of_file(line, column);
+					terminate_unexpected_end_of_file(path, line, column);
 				}
 
 				// Get the current character.
@@ -768,13 +894,14 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 			let opener = c;
 			let mut value = String::new();
 
+			// Move away from the opener
+			i += 1;
+			column += 1;
+
 			// To parse string literals...
 			loop {
-				i += 1;
-				column += 1;
-
 				if i >= size {
-					terminate_unexpected_end_of_file(line, column);
+					terminate_unexpected_end_of_file(path, line, column);
 				}
 
 				// Eat the next character.
@@ -839,7 +966,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 								// If this is the end... terminate the iteration.
 								if i >= size {
-									terminate_unexpected_end_of_file(line, column);
+									terminate_unexpected_end_of_file(path, line, column);
 								}
 
 								c = arr[i];
@@ -868,7 +995,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 								// If this is the end... terminate the iteration.
 								if i >= size {
-									terminate_unexpected_end_of_file(line, column);
+									terminate_unexpected_end_of_file(path, line, column);
 								}
 
 								// Update the value of the character pointer.
@@ -885,7 +1012,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 							let uni_ch = char::from_u32(uni_val);
 
 							if uni_val == 0 {
-								lmk_print_warning("Unexpected unicode character", uni_str, line, column);
+								lmk_print_warning(path, "Unexpected unicode character", uni_str, line, column);
 							}
 
 							match uni_ch {
@@ -894,13 +1021,13 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 								},
 
 								None => {
-									lmk_print_warning("Unexpected unicode character", uni_val, line, column);
+									lmk_print_warning(path, "Unexpected unicode character", uni_val, line, column);
 								}
 							}
 						},
 
 						_ => {
-							lmk_print_warning("Unexpected escape character", next, line, column);
+							lmk_print_warning(path, "Unexpected escape character", next, line, column);
 						}
 					}
 				}
@@ -909,6 +1036,11 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 					if opener == '\"' {
 						if c == '\n' {
 							handle_new_line(&mut line, &mut column);
+						}
+
+						else {
+							i += 1;
+							column += 1;
 						}
 
 						value.push(c);
@@ -922,14 +1054,11 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 
 						// If this is the end... terminate the iteration.
 						if i >= size {
-							terminate_unexpected_end_of_file(line, column);
+							terminate_unexpected_end_of_file(path, line, column);
 						}
 
 						c = arr[i]; // Do nothing with it. Just consume it.
 					}
-
-					i -= 1;
-					column -= 1;
 
 					// After the incessant looping, add a single space to the stream.
 					value.push(' ');
@@ -938,11 +1067,11 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				else {
 					// Add this to the string
 					value.push(c);
+
+					i += 1;
+					column += 1;
 				}
 			}
-
-			i += 1;
-			column += 1;
 
 			// This is fair.
 			tokens.push(Token {
@@ -951,6 +1080,10 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				line,
 				column
 			});
+
+			// Then we can push forward with this.
+			i += 1;
+			column += 1;
 
 			continue 'mainLoop;
 		}
@@ -996,6 +1129,12 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				line,
 				column
 			});
+
+			i += 1;
+			column += 1;
+
+			// Continue on with the main loop since we are done.
+			continue 'mainLoop;
 		}
 
 		else if c == '=' {
@@ -1129,7 +1268,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				column += 2;
 
 				if i >= size {
-					terminate_unexpected_end_of_file(line, column);
+					terminate_unexpected_end_of_file(path, line, column);
 				}
 
 				// First skip past the two question marks hence the WhenNull operator.
@@ -1494,7 +1633,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 				column += 2;
 
 				if i >= size {
-					terminate_unexpected_end_of_file(line, column);
+					terminate_unexpected_end_of_file(path, line, column);
 				}
 
 				next = arr[i];

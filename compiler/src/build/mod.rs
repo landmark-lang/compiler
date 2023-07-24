@@ -7,6 +7,8 @@ optimizations and release build optimizations.
 
 use std::{path::Path, io, fs::File};
 
+use crate::build::parser::LmkParser;
+
 mod manifest;
 
 pub mod package;
@@ -35,64 +37,13 @@ pub fn build_project(root: &str, debug: bool) -> io::Result<()> {
 	}
 
 	// If we made it this far, check if the configuration is debug or release.
-	if !debug {
-		println!("🎬 Building in release mode...");
+	if debug {
+		println!("🪳 Building in debug mode...");
+		return debug::debug_build(root);
 	}
 
 	else {
-		println!("🪳 Building in debug mode...")
+		println!("🎬 Building in release mode...");
+		return release::release_build(root);
 	}
-
-	// Now, if we are building in debug mode, we generate the debug mode ASTs
-	// Kind of.
-	let manifest_file = path.join("config.json");
-
-	// If we cannot find the manifest file...
-	if !manifest_file.exists() || !manifest_file.is_file() {
-		return Err(io::Error::new(
-			io::ErrorKind::NotFound, 
-			"😥 Could not find a valid 'config.json' manifest file inside the project's root directory."
-		));
-	}
-
-	// 
-	match manifest::read_manifest(File::open(manifest_file)?) {
-		Ok(manifest) => {
-			let entry_point = path.join(manifest.entry.as_str());
-
-			if !entry_point.exists() || !entry_point.is_file() {
-				return Err(io::Error::new(
-					io::ErrorKind::NotFound, 
-					"😥 Could not find the specified entry point inside the root directory."
-				));
-			}
-
-			// We can proceed with using the manifest file.
-			println!("♾️  Building the package {} with {} as the entry point.", manifest.name, manifest.entry);
-
-			// Now, we read the main file and parse it as a namespace.
-			match lexer::tokenize_stream(File::open(entry_point)?) {
-				Ok(tokens) => {
-					// So... now we have tokens we can give to the parser. That is excellent.
-					
-				},
-
-				Err(error) => {
-					return Err(error);
-				}
-			}
-		},
-
-		Err(error) => {
-			let mut report = String::from("❌  Unable to parse manifest: ");
-			report += error.to_string().as_str();
-
-			return Err(io::Error::new(
-				error.kind(),
-				report
-			));
-		}
-	}
-
-	Ok(())
 }
