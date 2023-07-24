@@ -99,35 +99,38 @@ pub enum TokenType {
 	// Now for text type tokens...
 	/// This means that it is a text string that might consist of underscores and numbers
 	/// as well.
-	TokenIdentifier,
+	TokenIdentifier, // Implementation declared
 
 	/// This is the `use` keyword and it is pretty much identical to the `impl` keyword in rust. This is the source
 	///  of all our inheritance in Landmark.
-	TokenUse,
+	TokenUse, // Implementation declared
 
 	/// This is the `jump` keyword.
-	TokenJump,
+	TokenJump, //
 
 	/// This is the `in` keyword.
-	TokenIn,
+	TokenIn, //
 
 	/// This is the `let` keyword which is used to initialize variables.
-	TokenLet,
+	TokenLet, // Implementation declared
 
 	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
-	TokenFunction,
+	TokenFunction, // Implementation declared
 
 	/// This is the `from` keyword
-	TokenFrom,
+	TokenFrom, // Implementation declared
 
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 
-	/// This is the `instanceof` keyword which  is used to investigate if a value is descended from a given parent.
+	/// This is the `is` keyword which  is used to investigate if a value is descended from a given parent.
 	TokenInstanceOf,
 
+	/// This is the `uses` keyword which is used to check if a given variable's type implements some other type.
+	TokenUses,
+
 	/// This is the `include` keyword
-	TokenInclude,
+	TokenInclude, // Implementation delcared,
 
 	/// This is the `as` keyword used for typecasting and modular imports.
 	TokenAs,
@@ -142,6 +145,10 @@ pub enum TokenType {
 	/// library only provides an abstraction of sorts.
 	TokenNative,
 
+	/// This is the `foreign` keyword which is used to tell the compiler that this object, or function is declared in some
+	/// script written in another language which is typically a native one.
+	TokenForeign,
+
 	/// This is the `su` keyword and it marks code that is very much... unsafe or cannot be executed without being
 	/// scheduled by the Landmark interpreter.
 	TokenSu,
@@ -149,16 +156,14 @@ pub enum TokenType {
 	/// This is the `for` keyword that is used for iterating in an iterator. The body of the for statement defines
 	TokenFor,
 
-	/// This is a keyword (`first`) that can only be found inside of a for loop. It is primarily used to address the first
-	/// element in the iteration.
-	TokenFirst,
-
-	/// This is a keyword (`last`) that can only be found inside of a for loop. It is primarily used to address the last
-	/// element in an iteration.
-	TokenLast,
-
 	/// This is the `forever` keyword
 	TokenForever,
+
+	/// This is the `break` keyword which is used to leave the context of execution of a given loop and enter its parent
+	TokenBreak,
+
+	/// This is the `forever` keyword
+	TokenContinue,
 
 	/// This is the `while` keyword
 	TokenWhile,
@@ -204,11 +209,6 @@ pub enum TokenType {
 	/// an asynchronous operation which does not block the execution of other tasks.
 	TokenDelete,
 
-	/// This is the `inject` keyword and it is used to place a field or function inside of
-	/// an object when it is not specified by the class that it implements. Only the same thread that
-	/// created a variable is allowed to inject any member to it.
-	TokenInject,
-
 	/// This is the `update` keyword and it is used to change the memory location a given identifier points to.
 	/// This is typically only useful when you want to hide something or create someting new called the concept
 	/// of aliases. Where, you can have two variables that point to the same exact spot in memory. It is kind of
@@ -225,9 +225,6 @@ pub enum TokenType {
 	/// typically useful only when there is a corresponding `update` keyword in the range.
 	TokenTo,
 
-	/// The `into` keyword accompanies the inject keyword.
-	TokenInto,
-
 	/// This is the `lock` keyword which is used to tell the compiler and runtime that a
 	/// given variable should NOW be treated like its constant. Only the same thread that
 	/// locked a variable can unlock it. Any variable that is locked cannot be cleaned up even when
@@ -236,7 +233,8 @@ pub enum TokenType {
 	/// 
 	/// Hence locking a variable does two things:
 	/// - persists the variable and gives it an infinite lifetime.
-	/// - protects the variable from write access on other threads but its creator.
+	/// - protects the variable from write access on other threads or packes than the one that created it.
+	/// - permanently associates the identifier to the memory location at the time of the lock(its value).
 	/// 
 	/// In the future, I'd probably expand this so that you could even choose the threads that can write the
 	/// locked values inside of a program scope.
@@ -294,12 +292,6 @@ pub enum TokenType {
 	/// the field or class method is only accessible WHEN you use the base. That means that a only `base`s can
 	/// contain fields and methods that are modified as `exclusive`.
 	TokenScopeClass,
-
-	/// This is the `global` keyword and it is used to make the runtime store the variable inside the super global 
-	/// `globals` object. It is actually a really bad implementation of something really useful. It is heavily
-	/// advised that you NEVER keep stuff inside there that is or might be useful when trying to retrieve sensitive
-	/// information.
-	TokenGlobal,
 
 	// Now for value literals...
 	TokenLiteralBoolean,
@@ -383,7 +375,7 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 			token_type = TokenType::TokenTypename;
 		},
 
-		"instanceof" => {
+		"is" => {
 			token_type = TokenType::TokenInstanceOf;
 		},
 
@@ -419,6 +411,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 			token_type = TokenType::TokenNative;
 		},
 
+		"foreign" => {
+			token_type = TokenType::TokenForeign;
+		},
+
 		"su" => {
 			token_type = TokenType::TokenSu;
 		},
@@ -427,13 +423,17 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 			token_type = TokenType::TokenFor;
 		},
 
-		"first" => {
-			token_type = TokenType::TokenFirst;
+		"uses" => {
+			token_type = TokenType::TokenUses;
 		},
 
-		"last" => {
-			token_type = TokenType::TokenLast;
-		}
+		"break" => {
+			token_type = TokenType::TokenBreak;
+		},
+
+		"continue" => {
+			token_type = TokenType::TokenContinue;
+		},
 
 		"forever" => {
 			token_type = TokenType::TokenForever;
@@ -485,14 +485,6 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"delete" => {
 			token_type = TokenType::TokenDelete;
-		},
-
-		"inject" => {
-			token_type = TokenType::TokenInject;
-		},
-
-		"into" => {
-			token_type = TokenType::TokenInto;
 		},
 
 		"lock" => {
@@ -553,10 +545,6 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"public" | "exclusive" | "classified" => {
 			token_type = TokenType::TokenScopeClass;
-		},
-
-		"global" => {
-			token_type = TokenType::TokenGlobal;
 		},
 
 		_ => {
@@ -710,7 +698,7 @@ pub fn tokenize_stream(value: File) -> Result<Vec<Token>> {
 			let int = Regex::new(r"^[\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$").unwrap();
 
 			// While this is still an ASCII digit and we are in the clear...
-			while c.is_ascii_digit() || c == '.' || c == 'e' 
+			while c.is_ascii_digit() || c == '_' || c == '.' || c == 'e' 
 			|| c == 'E' || c == 'f' || c == 'F' || c == '-' || c == '+' {
 				// Just increment the column and character.
 				index += 1;
