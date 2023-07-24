@@ -2,8 +2,8 @@ use std::{path::PathBuf, io::Result, env};
 
 use crate::util::console::lmk_print_error;
 
-use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
-use super::{lexer::{Token, TokenType}, manifest::LmkManifest};
+use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives};
+use super::{lexer::{Token, TokenType, self}, manifest::LmkManifest};
 
 pub mod consts;
 
@@ -81,6 +81,86 @@ impl LmkParser {
 		self.eat(TokenType::TokenSemicolon, "a statement termination");
 	}
 
+	fn include_from_std(&mut self, path: &str) -> Option<LmkAst> {
+		// Get the standard library path
+		let lmk_std = self.get_lmk_root().join("std");
+
+		if !lmk_std.exists() || !lmk_std.is_dir() {
+			lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standar library. This is a ciritical error.", 1, 1);
+		}
+		
+		let mut ret: Box<LmkAst>;
+
+		let (_, path) = path.split_at(6);
+		let mut path = String::from(path);
+		path.push_str(".lmk");
+
+		let path = lmk_std.join(path);
+
+		return None;
+	}
+
+	fn include_from_self(&mut self, path: &str) -> Option<LmkAst>{
+		let src =  self.get_self_path();
+
+		if !src.exists() || !src.is_dir() {
+			lmk_print_error(src.to_str().unwrap_or("???"), "Could not find the sources directory.", 1, 1);
+		}
+
+		// Get the tail end of this string
+		let (_, path) = path.split_at(7);
+		let mut path = String::from(path);
+		path.push_str(".lmk");
+
+		// Now... we ride.
+		let ns_file = src.join(&path);
+
+		// If the path does not exist OR it is not a file...
+		if !ns_file.exists() || !ns_file.is_file() {
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+		}
+
+		let tokens = lexer::tokenize_stream(ns_file);
+		
+		// If there is an error...
+		if tokens.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Now you can unwrap the previous value.
+		let tokens = tokens.unwrap();
+
+		// Next, preserve the previous state of the entire parser.
+		let old_root = self.root.clone();
+		let old_tokens = self.tokens.clone();
+		let old_file = self.file.clone();
+		let old_imports = self.imports.clone();
+		let old_manifest = self.manifest.clone().unwrap();
+		let old_index = self.index.clone();
+
+		// Afterwards, update the state.
+		self.file 		= String::from(path.clone());
+		self.tokens		= tokens;
+		self.index		= 0; // This should start at 0 too.
+
+		let ast = self.parse(self.imports.len().to_string().as_str(), &old_root.as_str(), old_manifest.clone());
+
+		// If there is an error...
+		if ast.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Reset the state.
+		self.file = old_file;
+		self.tokens = old_tokens;
+		self.root = old_root;
+		self.imports = old_imports;
+		self.manifest = Some(old_manifest);
+		self.index = old_index;
+
+		return None;
+	}
+
 	fn get_lmk_root(&mut self) -> PathBuf {
 		let args: Vec<String> = env::args().collect();
 		let path = args[0].clone();
@@ -116,24 +196,17 @@ impl LmkParser {
 		// Next we expect to see a string.
 		let path = self.eat(TokenType::TokenLiteralString, "a valid string that denotes a namespace URI");
 
-		// If this is an importation from the standard library...
-		if path.value.starts_with("std://") {
-			// Get the standard library path
-			let lmk_std = self.get_lmk_root().join("std");
+		// Trim the white spaces.
+		let path = path.value.trim();
 
-			if !lmk_std.exists() || !lmk_std.is_dir() {
-				lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standar library. This is a ciritical error.", 1, 1);
-			}
+		// If this is an importation from the standard library...
+		if path.starts_with("std://") {
+			// This is the 
+			let ast = self.include_from_std(path);
 		}
 
-		else if path.value.starts_with("self://") {
-			let src =  self.get_self_path();
-
-			if !src.exists() || !src.is_dir() {
-				lmk_print_error(src.to_str().unwrap_or("???"), "Could not find the sources directory.", 1, 1);
-			}
-
-			// Now... we ride.
+		else if path.starts_with("self://") {
+			let ast = self.include_from_self(path);
 		}
 
 		else {
@@ -183,7 +256,7 @@ impl LmkParser {
 			}
 
 			else if token.token_type == TokenType::TokenFrom {
-
+				self.parse_inclusion_specific(&mut symbols);
 			}
 
 			else {

@@ -9,6 +9,7 @@ use serde_json::{self, Value};
 
 use crate::consts::VERSION_CODE;
 
+#[derive(Clone)]
 pub struct CompilerVersion {
 	pub min: u64,
 	pub max: u64
@@ -55,6 +56,8 @@ impl From<&serde_json::Map<String, Value>> for CompilerVersion {
     }
 }
 
+
+#[derive(Clone)]
 pub struct Dependency {
 	pub name: String,
 	pub version: String,
@@ -127,6 +130,8 @@ impl From<(&String, &Value)> for Dependency {
     }
 }
 
+
+#[derive(Clone)]
 pub struct License {
 	pub name: String,
 	pub file: String
@@ -173,6 +178,8 @@ impl From<&serde_json::Map<String, Value>> for License {
     }
 }
 
+
+#[derive(Clone)]
 pub struct Distro {
 	pub name: String,
 	pub source: String,
@@ -263,7 +270,7 @@ impl From<(&String,&Value)> for Distro {
 } 
 
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Clone)]
 pub enum LmkPackageType {
 	/**
 	  It is an app when it is supposed to be executable.
@@ -469,6 +476,29 @@ pub struct LmkManifest {
 	 result.
 	 */
 	pub dist: Vec<Distro>,
+}
+
+impl Clone for LmkManifest {
+    fn clone(&self) -> Self {
+        Self { 
+			name: self.name.clone(), 
+			pretty_name: self.pretty_name.clone(),
+			version: self.version.clone(),
+			build_type: self.build_type.clone(),
+			version_code: self.version_code.clone(),
+			description: self.description.clone(),
+			author: self.author.clone(),
+			private: self.private.clone(),
+			encrypted: self.encrypted.clone(),
+			entry: self.entry.clone(),
+			repo: self.repo.clone(),
+			docs: self.docs.clone(), 
+			license: self.license.clone(),
+			lmk: self.lmk.clone(),
+			dependencies: self.dependencies.clone(),
+			dist: self.dist.clone()
+		}
+    }
 }
 
 impl LmkManifest {
