@@ -1,0 +1,4 @@
+su internal
+function main(@args: array<string>, @env: Environment) {
+	printLine("Hello World!");
+}

@@ -478,6 +478,23 @@ pub struct LmkManifest {
 	pub dist: Vec<Distro>,
 }
 
+impl LmkManifest {
+	pub fn get_dependency(&self, name: &str) -> Option<Dependency> {
+		let size = self.dependencies.len();
+		let mut i = 0;
+
+		while i < size  {
+			let single = self.dependencies[i].clone();
+			if single.name == name {
+				return Some(single);
+			}
+			i += 1;
+		}
+		
+		None
+	}
+}
+
 impl Clone for LmkManifest {
     fn clone(&self) -> Self {
         Self { 

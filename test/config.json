@@ -33,5 +33,9 @@
 	},
 
 	"dependencies": {
+		"server": {
+			"versionCode": 1,
+			"dist": "full"
+		}
 	}
 }

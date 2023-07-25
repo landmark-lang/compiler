@@ -1,8 +1,8 @@
-use std::{path::PathBuf, io::Result, env};
+use std::{path::PathBuf, io::Result, env, fs::File};
 
-use crate::util::console::lmk_print_error;
+use crate::{util::console::lmk_print_error, build::manifest::{Dependency, self}};
 
-use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives};
+use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType};
 use super::{lexer::{Token, TokenType, self}, manifest::LmkManifest};
 
 pub mod consts;
@@ -43,6 +43,23 @@ impl LmkParser {
 		return parser;
 	}
 
+	fn add_import(&mut self, name: String, symbol: LmkSymbol) -> bool {
+		let size = self.imports.len();
+		let mut i = 0;
+
+		while i < size  {
+			let single = self.imports[i].clone();
+			if single.name == name {
+				return false;
+			}
+			i += 1;
+		}
+
+		// Then import this symbol
+		self.imports.push(symbol);
+		return true;
+	}
+
 	fn eat(&mut self, expected: TokenType, error_message: &str) -> Token {
 		let tok = self.tokens[self.index].clone();
 
@@ -81,7 +98,7 @@ impl LmkParser {
 		self.eat(TokenType::TokenSemicolon, "a statement termination");
 	}
 
-	fn include_from_std(&mut self, path: &str) -> Option<LmkAst> {
+	fn include_from_std(&mut self, path: &str) -> LmkAst {
 		// Get the standard library path
 		let lmk_std = self.get_lmk_root().join("std");
 
@@ -95,12 +112,56 @@ impl LmkParser {
 		let mut path = String::from(path);
 		path.push_str(".lmk");
 
-		let path = lmk_std.join(path);
+		// Now... we ride.
+		let ns_file = lmk_std.join(&path);
 
-		return None;
+		// If the path does not exist OR it is not a file...
+		if !ns_file.exists() || !ns_file.is_file() {
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+		}
+
+		let tokens = lexer::tokenize_stream(ns_file);
+		
+		// If there is an error...
+		if tokens.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Now you can unwrap the previous value.
+		let tokens = tokens.unwrap();
+
+		// Next, preserve the previous state of the entire parser.
+		let old_root = self.root.clone();
+		let old_tokens = self.tokens.clone();
+		let old_file = self.file.clone();
+		let old_imports = self.imports.clone();
+		let old_manifest = self.manifest.clone().unwrap();
+		let old_index = self.index.clone();
+
+		// Afterwards, update the state.
+		self.file 		= String::from(path.clone());
+		self.tokens		= tokens;
+		self.index		= 0; // This should start at 0 too.
+
+		let ast = self.parse(self.imports.len().to_string().as_str(), &old_root.as_str(), old_manifest.clone());
+
+		// If there is an error...
+		if ast.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Reset the state.
+		self.file = old_file;
+		self.tokens = old_tokens;
+		self.root = old_root;
+		self.imports = old_imports;
+		self.manifest = Some(old_manifest);
+		self.index = old_index;
+
+		return ast.unwrap();
 	}
 
-	fn include_from_self(&mut self, path: &str) -> Option<LmkAst>{
+	fn include_from_self(&mut self, path: &str) -> LmkAst {
 		let src =  self.get_self_path();
 
 		if !src.exists() || !src.is_dir() {
@@ -158,7 +219,89 @@ impl LmkParser {
 		self.manifest = Some(old_manifest);
 		self.index = old_index;
 
-		return None;
+		return ast.unwrap();
+	}
+
+	fn include_from_library(&mut self, path: &str)  -> LmkAst {
+		// Time to check manifest files.
+		let libs = self.get_lib_path();
+
+		if !libs.exists() || !libs.is_dir() {
+			lmk_print_error(libs.to_str().unwrap_or("???"), "Could not find the path of all third-party libraries in the landmark root", 1, 1);
+		}
+
+		let index = path.find("://");
+
+		if index.is_none() {
+			lmk_print_error(path, "Invalid namespace URI", 0, 0);
+		}
+
+		// First, fetch the name of the library and the path of the file inside the library we want to import.
+		let (library_name, path) = path.split_at(index.unwrap() + 3);
+		let library_name = library_name.replace("://", "");
+		let mut path = String::from(path);
+		path.push_str(".lmk"); // Append the necesary file extension to the URI
+
+		// Next, we much check dependencies...
+		let manifest = self.manifest.clone();
+		let manifest = manifest.unwrap();
+		let dependency = manifest.get_dependency(&library_name); // Locate the dependency with this identifier.
+
+		// If this manifest has no dependencies or...
+		if manifest.dependencies.is_empty() || dependency.is_none() { // If it does not exist...
+			lmk_print_error(path.as_str(), format!("Cannot find the dependecy '{}' declared inside of the manifest.", library_name).as_str(), 0, 0);
+		}
+
+		// Unwrap the dependency for cleaner code.
+		let dependency = dependency.unwrap();
+
+		// Now... we ride on by adding the library's name and version to the path buffer.
+		let lib_root = libs.join(library_name).join(dependency.version_code.to_string());
+		let ns_file  = lib_root.join("src").join(&path);
+
+		// If the path does not exist OR it is not a file...
+		if !ns_file.exists() || !ns_file.is_file() {
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+		}
+
+		// Tokenize the namespace.
+		let tokens = lexer::tokenize_stream(ns_file.clone());
+		
+		// If there is an error...
+		if tokens.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Now you can unwrap the previous value.
+		let tokens = tokens.unwrap();
+		let lib_manifest = File::open(lib_root.join("config.json"));
+
+		// If the manifest file could not be opened...
+		if lib_manifest.is_err() {
+			lmk_print_error(lib_root.join("config.json").to_str().unwrap(), "Unable to parse the manifest file of library. It is either corrupted or does not exist.", 1, 1);
+		}
+	
+		// Read the actual manifest file now~~
+		let lib_manifest = manifest::read_manifest(lib_manifest.unwrap());
+
+		// If the manifest file could not be read..
+		if lib_manifest.is_err() {
+			lmk_print_error(lib_root.join("config.json").to_str().unwrap(), "Unable to parse the manifest file of library. It is either corrupted or does not exist.", 1, 1);
+		}
+
+		// Unwrap the manifest just because....
+		let lib_manifest = lib_manifest.unwrap();
+
+		// Okay, spawn a new parser JUST to parse this one.
+		let mut lib_parser = LmkParser::new(tokens, ns_file);
+		let ast = lib_parser.parse(self.imports.len().to_string().as_str(), lib_root.join("src").to_str().unwrap(), lib_manifest);
+
+		// If there is an error...
+		if ast.is_err() {
+			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		return ast.unwrap();
 	}
 
 	fn get_lmk_root(&mut self) -> PathBuf {
@@ -199,23 +342,24 @@ impl LmkParser {
 		// Trim the white spaces.
 		let path = path.value.trim();
 
+		// This is the abstract syntax tree of the namespace we are importing.
+		let ast: LmkAst;
+
+		// The identifer we are importing this namespace as.
+		let ns_id: String;
+
 		// If this is an importation from the standard library...
 		if path.starts_with("std://") {
 			// This is the 
-			let ast = self.include_from_std(path);
+			ast = self.include_from_std(path);
 		}
 
 		else if path.starts_with("self://") {
-			let ast = self.include_from_self(path);
+			ast = self.include_from_self(path);
 		}
 
 		else {
-			// Time to check manifest files.
-			let libs = self.get_lib_path();
-
-			if !libs.exists() || !libs.is_dir() {
-				lmk_print_error(libs.to_str().unwrap_or("???"), "Could not find the path of all third-party libraries in the landmark root", 1, 1);
-			}
+			ast = self.include_from_library(path);
 		}
 
 		let next = self.peek();
@@ -226,8 +370,26 @@ impl LmkParser {
 			self.eat(TokenType::TokenAs, "??");
 
 			// Next eat the identifier.
-			let ns_id = self.eat(TokenType::TokenIdentifier, "an identifier for the alias import");
+			ns_id = self.eat(TokenType::TokenIdentifier, "an identifier for the alias import").value;
 		}
+
+		else {
+			ns_id = self.tokens.len().to_string();
+		}
+
+		let symbol = LmkSymbol { 
+			name: ns_id.clone(),
+			symbol_type: LmkSymbolType::Namespace.to_u32(),
+			data_type: String::from("$$___lmk__namespace$$"),
+			mutable: false,
+			value: Box::from(ast)
+		};
+
+		// This is fair.
+		symbols.push(symbol.clone());
+		if !self.add_import(ns_id, symbol) {
+			lmk_print_error("???", "Failed to full include a given file.", 0, 0);
+		} // Add this to the import pool if it does not exist.
 
 		// Now, just eat through this.
 		self.parse_end_of_line();
