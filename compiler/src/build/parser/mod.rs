@@ -1,8 +1,8 @@
 use std::{path::PathBuf, io::Result, env, fs::File};
 
-use crate::{util::console::lmk_print_error, build::manifest::{Dependency, self}};
+use crate::{util::console::{lmk_print_error, lmk_print_warning}, build::manifest::{Dependency, self}};
 
-use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType};
+use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
 use super::{lexer::{Token, TokenType, self}, manifest::LmkManifest};
 
 pub mod consts;
@@ -80,7 +80,7 @@ impl LmkParser {
 		}
 
 		return self.tokens[self.index + 1].clone();
-	}
+	} 
 
 	fn peek(&mut self) -> Token{
 		if self.index > self.tokens.len() {
@@ -90,8 +90,127 @@ impl LmkParser {
 		return self.tokens[self.index].clone();
 	}
 
+	fn parse_tuple_expression(&mut self, id: String, parent: Option<Box<LmkAst>>, context: &Box<LmkAst>) -> LmkAst {
+		// First eat the left parenthesis
+		let mut token = self.eat(TokenType::TokenLparen, "'('");
+		let mut children = Vec::<Box<LmkAst>>::new();
+
+		while token.token_type != TokenType::TokenRbrace {
+			children.push(Box::from(self.parse_statement(Some(context)).unwrap()));
+			token = self.peek();
+
+			// If this is a comma
+			if token.token_type == TokenType::TokenComma {
+				self.eat(TokenType::TokenComma, "??");
+				continue; // Move on ahead with the loop.
+			}
+
+			// If we make it this far, obviously the goal is to parse the right parenthesis at this point.
+			token = self.eat(TokenType::TokenRparen, "')'");
+		}
+
+		return LmkAst { 
+			ast_type: AstType::List.to_u32(),
+			id: Box::from(id),
+			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+			scope: LmkAstScope::Internal.to_u32(),
+			op: LmkAstOperands::None.to_u32(),
+			directive: LmkAstDirectives::None.to_u32(),
+			parent,
+			children,
+			value: None,
+			lhs: None,
+			rhs: None,
+			context: Some(context.clone()),
+			symbols: None
+		};
+	}
+
+	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>) -> Option<LmkAst> {
+		let token = self.tokens[self.index].clone();
+		println!("Unimplemented parser for {}", token.to_string());
+		self.index += 1;
+		None
+	}
+
 	fn parse_inclusion_specific(&mut self, symbols: &mut Vec<LmkSymbol>) {
-		// First, we resolve the import
+		// First, we eat the from token
+		self.eat(TokenType::TokenFrom, "??");
+
+		// After that, we collect the URI of the import
+		let token = self.eat(TokenType::TokenLiteralString, "a valid string that denotes a namespace URI");
+
+		// Trim the white spaces.
+		let path = token.value.trim();
+
+		// This is the abstract syntax tree of the namespace we are importing.
+		let ast: LmkAst;
+
+		// If this is an importation from the standard library...
+		if path.starts_with("std://") {
+			// This is the 
+			ast = self.include_from_std(path);
+		}
+
+		else if path.starts_with("self://") {
+			ast = self.include_from_self(path);
+		}
+
+		else {
+			ast = self.include_from_library(path);
+		}
+
+		// After the specific kini to import, we expect to see the include keyword.
+		self.eat(TokenType::TokenInclude, "the 'include' keyword");
+
+		// Keeping this here for space optimization.
+		let ns_id = String::from(path).replace("://", "::").replace("/", "::");
+
+		// Next, eat the opening parenthesis
+		let mut token = self.eat(TokenType::TokenLparen, "'('");
+
+		while token.token_type != TokenType::TokenRparen {
+			let symbol_token = self.eat(TokenType::TokenIdentifier, "an identifier denoting the name of a Symbol (a function, runnable, class, base, attribute, etc)");
+
+			// Retrieve the actual ID from the token.
+			let symbol_id = symbol_token.value;
+
+			// Get the symbol from its parent.
+			let ast = ast.get_symbol(symbol_id.as_str());
+
+			// IF this symbol was not defined.
+			if ast.is_none() {
+				lmk_print_error(self.file.as_str(), format!("No such symbol in the namespace with the name {}", symbol_id).as_str(), symbol_token.line, symbol_token.column);
+			}
+
+			// Just return this to them.
+			let ast = ast.unwrap().value;
+			
+			// Now to build the fully qualified name.
+			let mut data_type = ns_id.clone();
+			data_type.push_str("::"); // Push the namespace operator first.
+			data_type.push_str(&symbol_id);
+
+			// Finally, just push this to the symbols table.
+			symbols.push(LmkSymbol { 
+				name: symbol_id,
+				symbol_type: LmkSymbolType::Namespace.to_u32(),
+				data_type,
+				mutable: false,
+				value: ast
+			});
+
+			// Look ahead for the current token.
+			let next = self.peek();
+
+			if next.token_type == TokenType::TokenComma {
+				self.eat(TokenType::TokenComma, "??");
+			}
+
+			// If we made it this far,
+			token = self.eat(TokenType::TokenRparen, "')'");
+		}
+
 	}
 
 	fn parse_end_of_line(&mut self) {
@@ -337,10 +456,10 @@ impl LmkParser {
 		self.eat(TokenType::TokenInclude, "????");
 
 		// Next we expect to see a string.
-		let path = self.eat(TokenType::TokenLiteralString, "a valid string that denotes a namespace URI");
+		let token = self.eat(TokenType::TokenLiteralString, "a valid string that denotes a namespace URI");
 
 		// Trim the white spaces.
-		let path = path.value.trim();
+		let path = token.value.trim();
 
 		// This is the abstract syntax tree of the namespace we are importing.
 		let ast: LmkAst;
@@ -380,7 +499,7 @@ impl LmkParser {
 		let symbol = LmkSymbol { 
 			name: ns_id.clone(),
 			symbol_type: LmkSymbolType::Namespace.to_u32(),
-			data_type: String::from("$$___lmk__namespace$$"),
+			data_type: String::from(path).replace("://", "::").replace("/", "::"),
 			mutable: false,
 			value: Box::from(ast)
 		};
@@ -388,7 +507,7 @@ impl LmkParser {
 		// This is fair.
 		symbols.push(symbol.clone());
 		if !self.add_import(ns_id, symbol) {
-			lmk_print_error("???", "Failed to full include a given file.", 0, 0);
+			lmk_print_warning(self.file.as_str(), "Skipping an import because it has already been miportd", "", token.line, token.column - 7);
 		} // Add this to the import pool if it does not exist.
 
 		// Now, just eat through this.
@@ -422,15 +541,14 @@ impl LmkParser {
 			}
 
 			else {
-				println!("Unimplemented parser for {}", token.to_string());
-				self.index += 1;
+				self.parse_statement(None);
 			}
 
 			if self.index >= size {
 				break;
 			}
 
-			token = self.tokens[self.index].clone(); 
+			token = self.tokens[self.index].clone();
 		}
 
 		Ok(LmkAst{
@@ -446,7 +564,7 @@ impl LmkParser {
 			lhs: None,
 			rhs: None,
 			context: None,
-			symbols
+			symbols: Some(symbols)
 		})
 	}
 }

@@ -487,7 +487,30 @@ pub struct LmkAst {
 	pub context: Option<Box<LmkAst>>,
 
 	/// The symbols that have been declared at this scope. Something like that.
-	pub symbols: Vec<LmkSymbol>
+	pub symbols: Option<Vec<LmkSymbol>>
+}
+
+impl LmkAst {
+	pub fn get_symbol(&self, name: &str) -> Option<LmkSymbol> {
+		if self.symbols.is_none() {
+			return None;
+		}
+
+		let symbols = self.symbols.clone().unwrap();
+
+		let size = symbols.len();
+		let mut i = 0;
+
+		while i < size  {
+			let single = symbols[i].clone();
+			if single.name == name {
+				return Some(single);
+			}
+			i += 1;
+		}
+		
+		None
+	}
 }
 
 pub enum LmkSymbolType {
@@ -511,13 +534,14 @@ pub enum LmkSymbolType {
 }
 
 pub struct LmkSymbol {
-	/// The name of this symbol.
+	/// The name of this symbol. If this is a class, this is the class' name or something of the sort.
 	pub name: String,
 
 	/// The type of this symbol.
 	pub symbol_type: u32,
 
 	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
+	/// I don't know who has the strength to be drawing that mentally but good luck.
 	pub data_type: String,
 
 	/// Is this symbol mutable?
