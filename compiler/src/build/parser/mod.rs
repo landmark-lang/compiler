@@ -128,8 +128,18 @@ impl LmkParser {
 
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>) -> Option<LmkAst> {
 		let token = self.tokens[self.index].clone();
-		println!("Unimplemented parser for {}", token.to_string());
-		self.index += 1;
+
+		if token.token_type == TokenType::TokenSemicolon {
+			lmk_print_warning(&self.file, "Found an empty statement", "A stray semicolon", token.line, token.column);
+
+			// Discard the semicolon now.
+			self.eat(TokenType::TokenSemicolon, "??");
+		}
+
+		else {
+			println!("Unimplemented parser for {}", token.to_string());
+			self.index += 1;
+		}
 		None
 	}
 
@@ -210,6 +220,9 @@ impl LmkParser {
 			// If we made it this far,
 			token = self.eat(TokenType::TokenRparen, "')'");
 		}
+
+		// Eat the semicolon afterwards and then we are good.
+		self.parse_end_of_line();
 
 	}
 

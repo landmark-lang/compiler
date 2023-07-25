@@ -86,7 +86,7 @@ impl From<(&String, &Value)> for Dependency {
 					},
 
 					None => {
-						println!("⚠️  Didn't find any version included for the dependency '{}'. Defaulting to installed or latest version.", name);
+						println!("⚠️  Didn't find any version included for the dependency '{}'. Using the version code, else defaulting to installed or latest version.", name);
 						version.push_str("?"); // We just do this.
 					}
 				}
@@ -101,7 +101,7 @@ impl From<(&String, &Value)> for Dependency {
 					},
 
 					None => {
-						println!("⚠️  Didn't find any version code included for the dependency '{}'. Defaulting to installed or latest version.", name);
+						println!("⚠️  Didn't find any version code included for the dependency '{}'. Using the version alias, else defaulting to installed or latest version.", name);
 					}
 				}
 
