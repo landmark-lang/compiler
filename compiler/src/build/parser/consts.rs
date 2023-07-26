@@ -497,7 +497,10 @@ pub struct LmkAst {
 	pub context: Option<Box<LmkAst>>,
 
 	/// The symbols that this 
-	pub dependencies: Option<Vec<Box<LmkAst>>>
+	pub dependencies: Option<Vec<Box<LmkAst>>>,
+
+	/// The raw value of this abstract syntax tree. Useful only for strings, and literals.
+	pub raw: Option<String>
 }
 
 impl LmkAst {
@@ -521,6 +524,30 @@ impl LmkAst {
 		
 		None
 	}
+
+	pub fn to_string(&self) -> String {
+		let mut value = format!("<{}::{} type_id='{}'>\n", self.id, self.ast_type, self.data_type);
+		if self.children.is_some() {
+			let children = self.children.clone().unwrap();
+			let size = children.len();
+			let mut index = 0;
+
+			while index < size {
+				let current = children[index].clone();
+				value.push_str(&format!("<{}::{} type_id='{}' value='{}'/>\n", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
+				index += 1;
+			}
+
+			value.push_str(&format!("</{}::{}>", self.id, self.ast_type));
+		}
+		return value;
+	}
+}
+
+impl PartialEq for LmkAst {
+    fn eq(&self, other: &Self) -> bool {
+        self.symbol_type == other.symbol_type && self.data_type == other.data_type && self.mutable == other.mutable && self.ast_type == other.ast_type && self.id == other.id && self.flags == other.flags && self.scope == other.scope && self.op == other.op && self.directive == other.directive && self.parent == other.parent && self.children == other.children && self.value == other.value && self.lhs == other.lhs && self.rhs == other.rhs && self.context == other.context && self.dependencies == other.dependencies
+    }
 }
 
 pub enum LmkSymbolType {
@@ -543,7 +570,16 @@ pub enum LmkSymbolType {
 	Base		= 5,
 
 	/// A list of symbols separated by a comma
-	List 		= 6
+	List 		= 6,
+
+	/// This is a literal
+	Literal 	= 7,
+
+	/// This is a variable identifier
+	Identifier	= 8,
+
+	/// THis has nothing inside of it.
+	None 		= 999, 
 }
 
 impl Clone for LmkAst {
@@ -564,16 +600,10 @@ impl Clone for LmkAst {
 			lhs: self.lhs.clone(),
 			rhs: self.rhs.clone(),
 			context: self.context.clone(),
-			dependencies: self.dependencies.clone() 
+			dependencies: self.dependencies.clone(),
+			raw: self.raw.clone()
 		}
     }
-}
-
-impl LmkAst {
-	pub fn to_string(&self) -> String {
-		let mut value = String::new();
-		return value;
-	}
 }
 
 impl LmkAstFlags {

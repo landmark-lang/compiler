@@ -35,12 +35,81 @@ impl LmkParser {
 			root: String::new(),
 			manifest: None,
 			file: String::from(file.canonicalize().unwrap().to_str().unwrap_or("??")),
-			imports: Vec::<Box<LmkAst>>::new() 
+			imports: Vec::<Box<LmkAst>>::new()
 		};
 
 		// First order of business would be to build the import statements.
 
 		return parser;
+	}
+
+	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let token = self.tokens[self.index].clone();
+
+		if token.token_type == TokenType::TokenSemicolon {
+			lmk_print_warning(&self.file, "Found an empty statement", "A stray semicolon", token.line, token.column);
+
+			// Discard the semicolon now.
+			self.eat(TokenType::TokenSemicolon, "??");
+		}
+
+		// First, we parse unary addition or subtration
+		else if token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus {
+			let was_negative = token.token_type == TokenType::TokenMinus;
+			let number_type = token.token_type.clone();
+
+			// Just eat it. Whatever it was. We do not care.
+			self.eat(token.token_type, "??");
+
+			// We expect to find a number next.
+			let next = self.peek();
+
+			// If the next token is not an integer or floating point number.
+			if next.token_type != TokenType::TokenLiteralInt && next.token_type != TokenType::TokenLiteralFloat {
+				lmk_print_error(&self.file, &format!("Unexpected token after a unary operation. Expected an integer or floating point literal but found a '{:?}'", next.token_type), next.line, next.column)
+			}
+
+			// This works too
+			let mut next = self.eat(next.token_type, "??");
+
+			// If this was negative...
+			if was_negative {
+				let old = next.clone().value;
+				next.value.clear();
+				next.value.push_str("-");
+				next.value.push_str(&old);
+			}
+
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str(if number_type == TokenType::TokenLiteralFloat { "::<anonymous>::<std::types::float>::raw" } else { "::<anonymous>::<std::types::integer>::raw"});
+
+			// After swapping out the tokens
+			return Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from(if number_type == TokenType::TokenLiteralFloat { "std::types::float" } else { "std::types::integer"}),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: if number_type == TokenType::TokenLiteralFloat { AstType::Float.to_u32() } else { AstType::Integer.to_u32() },
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(next.value),
+				dependencies: None,
+			}));
+		}
+
+		else {
+			println!("Unimplemented parser for {}", token.to_string());
+			self.index += 1;
+		}
+		None
 	}
 
 	fn add_import(&mut self, name: String, symbol: Box<LmkAst>) -> bool {
@@ -116,13 +185,13 @@ impl LmkParser {
 		return self.tokens[self.index].clone();
 	}
 
-	fn parse_tuple_expression(&mut self, id: String, parent: Option<Box<LmkAst>>, context: &Box<LmkAst>) -> LmkAst {
+	fn parse_lmk_list(&mut self, id: String, parent: Option<&Box<LmkAst>>, context: Box<LmkAst>) -> LmkAst {
 		// First eat the left parenthesis
 		let mut token = self.eat(TokenType::TokenLparen, "'('");
 		let mut children = Vec::<Box<LmkAst>>::new();
 
 		while token.token_type != TokenType::TokenRbrace {
-			children.push(Box::from(self.parse_statement(Some(context), None).unwrap()));
+			children.push(Box::from(self.parse_statement(Some(&context), None).unwrap()));
 			token = self.peek();
 
 			// If this is a comma
@@ -145,39 +214,18 @@ impl LmkParser {
 			scope: LmkAstScope::Internal.to_u32(),
 			op: LmkAstOperands::None.to_u32(),
 			directive: LmkAstDirectives::None.to_u32(),
-			parent,
+			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone() ) },
 			children: Some(children),
 			value: None,
 			lhs: None,
 			rhs: None,
+			raw: None,
 			context: Some(context.clone()),
 			dependencies: None
 		};
 	}
 
-	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, children: Option<&mut Vec<Box<LmkAst>>>) -> Option<LmkAst> {
-		let token = self.tokens[self.index].clone();
-
-		if token.token_type == TokenType::TokenSemicolon {
-			lmk_print_warning(&self.file, "Found an empty statement", "A stray semicolon", token.line, token.column);
-
-			// Discard the semicolon now.
-			self.eat(TokenType::TokenSemicolon, "??");
-		}
-
-		// First, we parse unary operations.
-		else if token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus {
-			
-		}
-
-		else {
-			println!("Unimplemented parser for {}", token.to_string());
-			self.index += 1;
-		}
-		None
-	}
-
-	fn parse_inclusion_specific(&mut self, symbols: &mut Vec<Box<LmkAst>>) {
+	fn parse_inclusion_specific(&mut self) {
 		// First, we eat the from token
 		self.eat(TokenType::TokenFrom, "??");
 
@@ -232,8 +280,12 @@ impl LmkParser {
 			data_type.push_str("::"); // Push the namespace operator first.
 			data_type.push_str(&symbol_id);
 
-			// Finally, just push this to the symbols table.
-			symbols.push(ast.unwrap());
+			let mut ast = ast.unwrap();
+			ast.id.clear();
+			ast.id.push_str(&data_type);
+
+			// Finally, properly add this import.
+			self.add_import(data_type, ast); 
 
 			// Look ahead for the current token.
 			let next = self.peek();
@@ -492,7 +544,7 @@ impl LmkParser {
 		return PathBuf::from(self.root.clone());
 	}
 
-	fn parse_inclusion(&mut self, symbols: &mut Vec<Box<LmkAst>>) {
+	fn parse_inclusion(&mut self) {
 		// First, eat the include statement. We do not need it.
 		self.eat(TokenType::TokenInclude, "????");
 
@@ -563,27 +615,48 @@ impl LmkParser {
 
 		// Second, we break this bad boy. Break him, real good.
 		let size = self.tokens.len();
-		let flags = LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32();
-		let scope = LmkAstScope::Internal.to_u32();
-		let op = LmkAstOperands::None.to_u32();
-		let directive = LmkAstDirectives::None.to_u32();
-		let mut children: Vec<Box<LmkAst>> = Vec::new();
-		let mut symbols: Vec<Box<LmkAst>> = Vec::new();
+
+		let mut children = Vec::<Box<LmkAst>>::new();
+
+		// The abstract syntax tree we would be returning.
+		let mut ast = Box::new(LmkAst{
+			ast_type: consts::AstType::Namespace.to_u32(),
+			id: Box::new(String::from(id)),
+			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(), 
+			scope: LmkAstScope::Internal.to_u32(),
+			op: LmkAstOperands::None.to_u32(),
+			directive: LmkAstDirectives::None.to_u32(),			
+			parent: None,
+			symbol_type: LmkSymbolType::Namespace.to_u32(),
+			mutable: false,
+			data_type: String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string(),
+			children: Some(Vec::new()),
+			value: None,
+			raw: None,
+			lhs: None,
+			rhs: None,
+			context: None,
+			dependencies: Some(Vec::new())
+		});
 
 		while self.index < size {
 			let mut token = self.tokens[self.index].clone();
 
 			if token.token_type == TokenType::TokenInclude {
 				// We expect a string literal next.
-				self.parse_inclusion(&mut symbols);
+				self.parse_inclusion();
 			}
 
 			else if token.token_type == TokenType::TokenFrom {
-				self.parse_inclusion_specific(&mut symbols);
+				self.parse_inclusion_specific();
 			}
 
 			else {
-				self.parse_statement(None, Some(&mut children));
+				let result = self.parse_statement(Some(&ast), Some(&ast));
+
+				if result.is_some() {
+					children.push(result.unwrap());
+				}
 			}
 
 			if self.index >= size {
@@ -593,23 +666,9 @@ impl LmkParser {
 			token = self.tokens[self.index].clone();
 		}
 
-		Ok(Box::new(LmkAst{
-			ast_type: consts::AstType::Namespace.to_u32(),
-			id: Box::new(String::from(id)),
-			flags, 
-			scope,
-			op,
-			directive,
-			parent: None,
-			symbol_type: LmkSymbolType::Namespace.to_u32(),
-			mutable: false,
-			data_type: String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string(),
-			children: Some(children),
-			value: None,
-			lhs: None,
-			rhs: None,
-			context: None,
-			dependencies: Some(symbols)
-		}))
+		// Finally, return the insertion of this operation.
+		let _ = ast.dependencies.insert(self.imports.clone());
+		ast.children = Some(children);
+		Ok(ast)
 	}
 }

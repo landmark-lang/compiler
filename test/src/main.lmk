@@ -5,9 +5,10 @@
 */
 include "server://main";
 include "self://help/stub2" as stub;
+// from "self://help/stub2" include ( makeMe );
 
 internal
-let final mut i: int = 33.3e+10;
+let final mut i: int = -33.3e+10;
 
 internal
 let str: string = "Hello \u2355 World!";
