@@ -1,8 +1,8 @@
 use std::{path::PathBuf, io::Result, env, fs::File};
 
-use crate::{util::console::{lmk_print_error, lmk_print_warning}, build::manifest::{Dependency, self}};
+use crate::{util::console::{lmk_print_error, lmk_print_warning}, build::manifest::{self}};
 
-use self::consts::{LmkSymbol, LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
+use self::consts::{LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
 use super::{lexer::{Token, TokenType, self}, manifest::LmkManifest};
 
 pub mod consts;
@@ -15,7 +15,7 @@ pub struct LmkParser {
 	pub index: usize,
 
 	/// The namespaces that this 
-	pub imports: Vec<LmkSymbol>,
+	pub imports: Vec<Box<LmkAst>>,
 
 	/// The absolute path to the file that is running 
 	pub file: String,
@@ -35,7 +35,7 @@ impl LmkParser {
 			root: String::new(),
 			manifest: None,
 			file: String::from(file.canonicalize().unwrap().to_str().unwrap_or("??")),
-			imports: Vec::<LmkSymbol>::new() 
+			imports: Vec::<Box<LmkAst>>::new() 
 		};
 
 		// First order of business would be to build the import statements.
@@ -43,21 +43,49 @@ impl LmkParser {
 		return parser;
 	}
 
-	fn add_import(&mut self, name: String, symbol: LmkSymbol) -> bool {
+	fn add_import(&mut self, name: String, symbol: Box<LmkAst>) -> bool {
 		let size = self.imports.len();
 		let mut i = 0;
 
 		while i < size  {
 			let single = self.imports[i].clone();
-			if single.name == name {
+			if *single.id == name {
 				return false;
 			}
 			i += 1;
 		}
 
+		println!("Imported the ast {} from {}", symbol.id, symbol.data_type);
+
 		// Then import this symbol
 		self.imports.push(symbol);
 		return true;
+	}
+
+	fn get_import(&mut self, name: &str) -> Option<Box<LmkAst>> {
+		let size = self.imports.len();
+		let mut i = 0;
+
+		while i < size  {
+			let single = self.imports[i].clone();
+
+			// If the path or name of this symbol is something that already exists in scope...
+			if single.data_type == name || *single.id == name {
+				return Some(single); // Then we have it here.
+			}
+			i += 1;
+		}
+
+		None
+	}
+
+	fn join_imports(&mut self, other: &Self) {
+		for import in other.imports.clone() {
+			if self.get_import(import.data_type.as_str()).is_none() 
+			&& self.get_import(import.id.as_str()).is_none()  {
+				self.add_import(import.data_type.clone(), import);
+			}
+		}
 	}
 
 	fn eat(&mut self, expected: TokenType, error_message: &str) -> Token {
@@ -96,7 +124,7 @@ impl LmkParser {
 		let mut children = Vec::<Box<LmkAst>>::new();
 
 		while token.token_type != TokenType::TokenRbrace {
-			children.push(Box::from(self.parse_statement(Some(context)).unwrap()));
+			children.push(Box::from(self.parse_statement(Some(context), None).unwrap()));
 			token = self.peek();
 
 			// If this is a comma
@@ -111,22 +139,25 @@ impl LmkParser {
 
 		return LmkAst { 
 			ast_type: AstType::List.to_u32(),
+			symbol_type: LmkSymbolType::List.to_u32(),
+			data_type: String::from("std::internal::types::List"),
 			id: Box::from(id),
+			mutable: false,
 			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
 			scope: LmkAstScope::Internal.to_u32(),
 			op: LmkAstOperands::None.to_u32(),
 			directive: LmkAstDirectives::None.to_u32(),
 			parent,
-			children,
+			children: Some(children),
 			value: None,
 			lhs: None,
 			rhs: None,
 			context: Some(context.clone()),
-			symbols: None
+			dependencies: None
 		};
 	}
 
-	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>) -> Option<LmkAst> {
+	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, children: Option<&mut Vec<Box<LmkAst>>>) -> Option<LmkAst> {
 		let token = self.tokens[self.index].clone();
 
 		if token.token_type == TokenType::TokenSemicolon {
@@ -136,14 +167,19 @@ impl LmkParser {
 			self.eat(TokenType::TokenSemicolon, "??");
 		}
 
+		// First, we parse unary operations.
+		else if token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus {
+			
+		}
+
 		else {
-			println!("Unimplemented parser for {}", token.to_string());
+			//println!("Unimplemented parser for {}", token.to_string());
 			self.index += 1;
 		}
 		None
 	}
 
-	fn parse_inclusion_specific(&mut self, symbols: &mut Vec<LmkSymbol>) {
+	fn parse_inclusion_specific(&mut self, symbols: &mut Vec<Box<LmkAst>>) {
 		// First, we eat the from token
 		self.eat(TokenType::TokenFrom, "??");
 
@@ -154,7 +190,7 @@ impl LmkParser {
 		let path = token.value.trim();
 
 		// This is the abstract syntax tree of the namespace we are importing.
-		let ast: LmkAst;
+		let ast: Box<LmkAst>;
 
 		// If this is an importation from the standard library...
 		if path.starts_with("std://") {
@@ -188,13 +224,10 @@ impl LmkParser {
 			// Get the symbol from its parent.
 			let ast = ast.get_symbol(symbol_id.as_str());
 
-			// IF this symbol was not defined.
+			// If this symbol was not defined.
 			if ast.is_none() {
 				lmk_print_error(self.file.as_str(), format!("No such symbol in the namespace with the name {}", symbol_id).as_str(), symbol_token.line, symbol_token.column);
 			}
-
-			// Just return this to them.
-			let ast = ast.unwrap().value;
 			
 			// Now to build the fully qualified name.
 			let mut data_type = ns_id.clone();
@@ -202,13 +235,7 @@ impl LmkParser {
 			data_type.push_str(&symbol_id);
 
 			// Finally, just push this to the symbols table.
-			symbols.push(LmkSymbol { 
-				name: symbol_id,
-				symbol_type: LmkSymbolType::Namespace.to_u32(),
-				data_type,
-				mutable: false,
-				value: ast
-			});
+			symbols.push(ast.unwrap());
 
 			// Look ahead for the current token.
 			let next = self.peek();
@@ -230,15 +257,13 @@ impl LmkParser {
 		self.eat(TokenType::TokenSemicolon, "a statement termination");
 	}
 
-	fn include_from_std(&mut self, path: &str) -> LmkAst {
+	fn include_from_std(&mut self, path: &str) -> Box<LmkAst> {
 		// Get the standard library path
 		let lmk_std = self.get_lmk_root().join("std");
 
 		if !lmk_std.exists() || !lmk_std.is_dir() {
 			lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standar library. This is a ciritical error.", 1, 1);
 		}
-		
-		let mut ret: Box<LmkAst>;
 
 		let (_, path) = path.split_at(6);
 		let mut path = String::from(path);
@@ -263,11 +288,8 @@ impl LmkParser {
 		let tokens = tokens.unwrap();
 
 		// Next, preserve the previous state of the entire parser.
-		let old_root = self.root.clone();
 		let old_tokens = self.tokens.clone();
 		let old_file = self.file.clone();
-		let old_imports = self.imports.clone();
-		let old_manifest = self.manifest.clone().unwrap();
 		let old_index = self.index.clone();
 
 		// Afterwards, update the state.
@@ -275,7 +297,8 @@ impl LmkParser {
 		self.tokens		= tokens;
 		self.index		= 0; // This should start at 0 too.
 
-		let ast = self.parse(self.imports.len().to_string().as_str(), &old_root.as_str(), old_manifest.clone());
+		// Doing this is fair enough.
+		let ast = self.parse(&path, self.root.clone().as_str(), self.manifest.clone().unwrap());
 
 		// If there is an error...
 		if ast.is_err() {
@@ -285,15 +308,12 @@ impl LmkParser {
 		// Reset the state.
 		self.file = old_file;
 		self.tokens = old_tokens;
-		self.root = old_root;
-		self.imports = old_imports;
-		self.manifest = Some(old_manifest);
 		self.index = old_index;
 
 		return ast.unwrap();
 	}
 
-	fn include_from_self(&mut self, path: &str) -> LmkAst {
+	fn include_from_self(&mut self, path: &str) -> Box<LmkAst> {
 		let src =  self.get_self_path();
 
 		if !src.exists() || !src.is_dir() {
@@ -324,11 +344,8 @@ impl LmkParser {
 		let tokens = tokens.unwrap();
 
 		// Next, preserve the previous state of the entire parser.
-		let old_root = self.root.clone();
 		let old_tokens = self.tokens.clone();
 		let old_file = self.file.clone();
-		let old_imports = self.imports.clone();
-		let old_manifest = self.manifest.clone().unwrap();
 		let old_index = self.index.clone();
 
 		// Afterwards, update the state.
@@ -336,7 +353,8 @@ impl LmkParser {
 		self.tokens		= tokens;
 		self.index		= 0; // This should start at 0 too.
 
-		let ast = self.parse(self.imports.len().to_string().as_str(), &old_root.as_str(), old_manifest.clone());
+		// Doing this is fair enough.
+		let ast = self.parse(&path, self.root.clone().as_str(), self.manifest.clone().unwrap());
 
 		// If there is an error...
 		if ast.is_err() {
@@ -346,15 +364,12 @@ impl LmkParser {
 		// Reset the state.
 		self.file = old_file;
 		self.tokens = old_tokens;
-		self.root = old_root;
-		self.imports = old_imports;
-		self.manifest = Some(old_manifest);
 		self.index = old_index;
 
 		return ast.unwrap();
 	}
 
-	fn include_from_library(&mut self, path: &str)  -> LmkAst {
+	fn include_from_library(&mut self, path: &str)  -> Box<LmkAst> {
 		// Time to check manifest files.
 		let libs = self.get_lib_path();
 
@@ -426,7 +441,10 @@ impl LmkParser {
 
 		// Okay, spawn a new parser JUST to parse this one.
 		let mut lib_parser = LmkParser::new(tokens, ns_file);
-		let ast = lib_parser.parse(self.imports.len().to_string().as_str(), lib_root.join("src").to_str().unwrap(), lib_manifest);
+		let ast = lib_parser.parse(&path, lib_root.join("src").to_str().unwrap(), lib_manifest);
+
+		// Mix with the imports from the library parser.
+		self.join_imports(&lib_parser);
 
 		// If there is an error...
 		if ast.is_err() {
@@ -464,7 +482,7 @@ impl LmkParser {
 		return PathBuf::from(self.root.clone());
 	}
 
-	fn parse_inclusion(&mut self, symbols: &mut Vec<LmkSymbol>) {
+	fn parse_inclusion(&mut self, symbols: &mut Vec<Box<LmkAst>>) {
 		// First, eat the include statement. We do not need it.
 		self.eat(TokenType::TokenInclude, "????");
 
@@ -475,7 +493,7 @@ impl LmkParser {
 		let path = token.value.trim();
 
 		// This is the abstract syntax tree of the namespace we are importing.
-		let ast: LmkAst;
+		let mut ast: Box<LmkAst>;
 
 		// The identifer we are importing this namespace as.
 		let ns_id: String;
@@ -503,34 +521,35 @@ impl LmkParser {
 
 			// Next eat the identifier.
 			ns_id = self.eat(TokenType::TokenIdentifier, "an identifier for the alias import").value;
+
+			// The new identifier of the abstract syntax tree is thus.
+			ast.id.clear(); // Clear the contents of the identifier...
+			ast.id.push_str(ns_id.as_str());
 		}
 
 		else {
-			ns_id = self.tokens.len().to_string();
+			ns_id = String::from(path);
 		}
 
-		let symbol = LmkSymbol { 
-			name: ns_id.clone(),
-			symbol_type: LmkSymbolType::Namespace.to_u32(),
-			data_type: String::from(path).replace("://", "::").replace("/", "::"),
-			mutable: false,
-			value: Box::from(ast)
-		};
+		let ast_data_type = ast.clone().data_type;
 
-		// This is fair.
-		symbols.push(symbol.clone());
-		if !self.add_import(ns_id, symbol) {
-			lmk_print_warning(self.file.as_str(), "Skipping an import because it has already been miportd", "", token.line, token.column - 7);
+		if !self.add_import(ns_id, ast) {
+			lmk_print_warning(self.file.as_str(), "Skipping an import because it has already been imported", ast_data_type, token.line, token.column - 7);
 		} // Add this to the import pool if it does not exist.
 
 		// Now, just eat through this.
 		self.parse_end_of_line();
 	}
 
-	pub fn parse(&mut self, id: &str, root: &str, manifest_file: LmkManifest) -> Result<LmkAst> {
+	pub fn parse(&mut self, id: &str, root: &str, manifest_file: LmkManifest) -> Result<Box<LmkAst>> {
 		// First, we update the necessary stuff.
-		self.root.push_str(root); // Append the project's root directory to this
-		self.manifest = Some(manifest_file);
+		if self.root.is_empty() { // If this has not been initialized... push this there. 
+			self.root.push_str(root); // Append the project's root directory to this
+		}
+
+		if self.manifest.is_none() {
+			self.manifest = Some(manifest_file);
+		}
 
 		// Second, we break this bad boy. Break him, real good.
 		let size = self.tokens.len();
@@ -539,7 +558,7 @@ impl LmkParser {
 		let op = LmkAstOperands::None.to_u32();
 		let directive = LmkAstDirectives::None.to_u32();
 		let mut children: Vec<Box<LmkAst>> = Vec::new();
-		let mut symbols: Vec<LmkSymbol> = Vec::new();
+		let mut symbols: Vec<Box<LmkAst>> = Vec::new();
 
 		while self.index < size {
 			let mut token = self.tokens[self.index].clone();
@@ -554,7 +573,7 @@ impl LmkParser {
 			}
 
 			else {
-				self.parse_statement(None);
+				self.parse_statement(None, Some(&mut children));
 			}
 
 			if self.index >= size {
@@ -564,7 +583,7 @@ impl LmkParser {
 			token = self.tokens[self.index].clone();
 		}
 
-		Ok(LmkAst{
+		Ok(Box::new(LmkAst{
 			ast_type: consts::AstType::Namespace.to_u32(),
 			id: Box::new(String::from(id)),
 			flags, 
@@ -572,12 +591,15 @@ impl LmkParser {
 			op,
 			directive,
 			parent: None,
-			children,
+			symbol_type: LmkSymbolType::Namespace.to_u32(),
+			mutable: false,
+			data_type: String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string(),
+			children: Some(children),
 			value: None,
 			lhs: None,
 			rhs: None,
 			context: None,
-			symbols: Some(symbols)
-		})
+			dependencies: Some(symbols)
+		}))
 	}
 }

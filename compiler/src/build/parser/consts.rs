@@ -449,6 +449,16 @@ pub enum LmkAstDirectives {
 }
 
 pub struct LmkAst {
+	/// The type of this symbol from a generalized perspective.
+	pub symbol_type: u32,
+
+	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
+	/// I don't know who has the strength to be drawing that mentally but good luck.
+	pub data_type: String,
+
+	/// Does this abstract syntax tree represent a mutable symbol/object?
+	pub mutable: bool,
+
 	/// The type of this Abstract Syntax Tree
 	pub ast_type: u32,
 
@@ -472,7 +482,7 @@ pub struct LmkAst {
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
 	/// is a block of code. Othwewise, it is meaningless.
-	pub children: Vec<Box<LmkAst>>,
+	pub children: Option<Vec<Box<LmkAst>>>,
 
 	/// This is the value of this AST. This is typically only used by unary operations and artithmetic operations.
 	pub value: Option<Box<LmkAst>>,
@@ -486,24 +496,24 @@ pub struct LmkAst {
 	/// This is the context this AST belongs to. You see, this must ALWAYS be a function and it is used to know when loops are our of line.
 	pub context: Option<Box<LmkAst>>,
 
-	/// The symbols that have been declared at this scope. Something like that.
-	pub symbols: Option<Vec<LmkSymbol>>
+	/// The symbols that this 
+	pub dependencies: Option<Vec<Box<LmkAst>>>
 }
 
 impl LmkAst {
-	pub fn get_symbol(&self, name: &str) -> Option<LmkSymbol> {
-		if self.symbols.is_none() {
+	pub fn get_symbol(&self, name: &str) -> Option<Box<LmkAst>> {
+		if self.children.is_none() {
 			return None;
 		}
 
-		let symbols = self.symbols.clone().unwrap();
+		let symbols = self.children.clone().unwrap();
 
 		let size = symbols.len();
 		let mut i = 0;
 
 		while i < size  {
 			let single = symbols[i].clone();
-			if single.name == name {
+			if *single.id == name {
 				return Some(single);
 			}
 			i += 1;
@@ -531,41 +541,17 @@ pub enum LmkSymbolType {
 
 	/// This is a base declaration.
 	Base		= 5,
-}
 
-pub struct LmkSymbol {
-	/// The name of this symbol. If this is a class, this is the class' name or something of the sort.
-	pub name: String,
-
-	/// The type of this symbol.
-	pub symbol_type: u32,
-
-	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
-	/// I don't know who has the strength to be drawing that mentally but good luck.
-	pub data_type: String,
-
-	/// Is this symbol mutable?
-	pub mutable: bool,
-
-	/// The abstract syntax tree that wraps this symbol.
-	pub value: Box<LmkAst>
-}
-
-impl Clone for LmkSymbol {
-    fn clone(&self) -> Self {
-        Self {
-			name: self.name.clone(),
-			symbol_type: self.symbol_type.clone(),
-			data_type: self.data_type.clone(),
-			mutable: self.mutable.clone(),
-			value: self.value.clone() 
-		}
-    }
+	/// A list of symbols separated by a comma
+	List 		= 6
 }
 
 impl Clone for LmkAst {
     fn clone(&self) -> Self {
         Self {
+			symbol_type: self.symbol_type.clone(),
+			data_type: self.data_type.clone(),
+			mutable: self.mutable.clone(),
 			ast_type: self.ast_type.clone(),
 			id: self.id.clone(),
 			flags: self.flags.clone(),
@@ -578,7 +564,7 @@ impl Clone for LmkAst {
 			lhs: self.lhs.clone(),
 			rhs: self.rhs.clone(),
 			context: self.context.clone(),
-			symbols: self.symbols.clone() 
+			dependencies: self.dependencies.clone() 
 		}
     }
 }
