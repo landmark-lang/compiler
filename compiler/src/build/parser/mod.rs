@@ -55,8 +55,6 @@ impl LmkParser {
 			i += 1;
 		}
 
-		println!("Imported the ast {} from {}", symbol.id, symbol.data_type);
-
 		// Then import this symbol
 		self.imports.push(symbol);
 		return true;
@@ -173,7 +171,7 @@ impl LmkParser {
 		}
 
 		else {
-			//println!("Unimplemented parser for {}", token.to_string());
+			println!("Unimplemented parser for {}", token.to_string());
 			self.index += 1;
 		}
 		None
@@ -297,8 +295,11 @@ impl LmkParser {
 		self.tokens		= tokens;
 		self.index		= 0; // This should start at 0 too.
 
+		let mut new_id = String::from("std::");
+		new_id.push_str(&path.replace(".lmk", ""));
+
 		// Doing this is fair enough.
-		let ast = self.parse(&path, self.root.clone().as_str(), self.manifest.clone().unwrap());
+		let ast = self.parse(&new_id, self.root.clone().as_str(), self.manifest.clone().unwrap());
 
 		// If there is an error...
 		if ast.is_err() {
@@ -354,7 +355,11 @@ impl LmkParser {
 		self.index		= 0; // This should start at 0 too.
 
 		// Doing this is fair enough.
-		let ast = self.parse(&path, self.root.clone().as_str(), self.manifest.clone().unwrap());
+		let mut new_id = String::from(self.manifest.clone().unwrap().name);
+		new_id.push_str("::"); 
+		new_id.push_str(&path.replace(".lmk", ""));
+
+		let ast = self.parse(&new_id, self.root.clone().as_str(), self.manifest.clone().unwrap());
 
 		// If there is an error...
 		if ast.is_err() {
@@ -403,7 +408,7 @@ impl LmkParser {
 		let dependency = dependency.unwrap();
 
 		// Now... we ride on by adding the library's name and version to the path buffer.
-		let lib_root = libs.join(library_name).join(dependency.version_code.to_string());
+		let lib_root = libs.join(library_name.clone()).join(dependency.version_code.to_string());
 		let ns_file  = lib_root.join("src").join(&path);
 
 		// If the path does not exist OR it is not a file...
@@ -441,16 +446,21 @@ impl LmkParser {
 
 		// Okay, spawn a new parser JUST to parse this one.
 		let mut lib_parser = LmkParser::new(tokens, ns_file);
-		let ast = lib_parser.parse(&path, lib_root.join("src").to_str().unwrap(), lib_manifest);
+		
 
-		// Mix with the imports from the library parser.
-		self.join_imports(&lib_parser);
+		let mut ns_id = String::from(library_name.clone());
+		ns_id.push_str("::");
+		ns_id.push_str(&path.replace(".lmk", ""));
+
+		let ast = lib_parser.parse(ns_id.as_str(), lib_root.join("src").to_str().unwrap(), lib_manifest);
 
 		// If there is an error...
 		if ast.is_err() {
 			lmk_print_error(path.as_str(), "Unable to parse the specified namespace file.", 0, 0);
 		}
 
+		// If there were no errors up to this point, join the dependencies together.
+		self.join_imports(&lib_parser); // If this was all
 		return ast.unwrap();
 	}
 
