@@ -311,19 +311,31 @@ impl LmkParser {
 		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(token.token_type, "??"); true } else { false };
 
 		// The next token
-		let token = self.peek();
+		let mut token = self.peek();
+		let mut lhs = lhs;
 
-		let lhs = if already_grouped { self.parse_statement(context, parent) } else { lhs };
+		// If this is a lready a grouped expression....
+		if already_grouped {
+			// Let's reorganize the left hand side.
+		 	lhs = self.parse_statement(context, parent);
+			token = self.peek(); // Now we are looking at the correct top.
+		}
 
-		// If this token is an arithmetic operator and this is NOT a grouped expression.
-		if !Self::is_arithmetic_operator(&token) && !already_grouped {
+		// If this token is an arithmetic operator and this is NOT a grouped expression OR this is a grouped expressino
+		// but... we are at the ending...
+		if !Self::is_arithmetic_operator(&token)
+			&& ((already_grouped && token.token_type == TokenType::TokenRparen) || !already_grouped) {
 			// If this is not an arithmetic operator... return the left hand side. Simple.
 			return lhs;
 		}
 
-		// Eat the operator first then.
-		let op = Self::get_matching_operator(&self.eat(token.token_type, "??").token_type).to_u32();
+		// First, we parse the operator.
+		let token = self.eat(token.token_type, "From OP assignment");
 
+		// Eat the operator first then.
+		let op = Self::get_matching_operator(&token.token_type).to_u32();
+
+		// Parse the right hand side as well...
 		let rhs = self.parse_statement(context, parent);
 
 		if rhs.is_none() {
@@ -332,6 +344,7 @@ impl LmkParser {
 
 		// if this was a grouped expression
 		if already_grouped {
+			println!("Ate it?");
 			self.eat(TokenType::TokenRparen, "a closing parenthesis.");
 		}
 
@@ -615,9 +628,7 @@ impl LmkParser {
 
 			// If the next token is an arithmetic operator....
 			if Self::is_arithmetic_operator(&token) {
-				let result = self.parse_expression(lhs, context, parent);
-				self.parse_end_of_line(); // After parsing the expression, always eat the end of the line.
-				return result;
+				return self.parse_expression(lhs, context, parent);
 			}
 
 			// Just return the identifier back anyways.
