@@ -600,6 +600,9 @@ pub enum LmkSymbolType {
 	/// This is a variable identifier
 	Identifier	= 8,
 
+	/// This is a mathematical expression.
+	Expression	= 9,
+
 	/// THis has nothing inside of it.
 	None 		= 999, 
 }

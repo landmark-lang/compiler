@@ -248,6 +248,50 @@ impl LmkParser {
 		return (scope, flags);
 	}
 
+	fn get_matching_operator(token_type: &TokenType) -> LmkAstOperands {
+		match token_type {
+			TokenType::TokenIncrement => {
+				LmkAstOperands::Increment
+			},
+
+			TokenType::TokenDecrement => {
+				LmkAstOperands::Decrement
+			},
+
+			TokenType::TokenPlus => {
+				LmkAstOperands::Addition
+			},
+			
+			TokenType::TokenMinus => {
+				LmkAstOperands::Substract
+			},
+
+			TokenType::TokenDivide => {
+				LmkAstOperands::Divide
+			},
+			
+			TokenType::TokenDivideFloor => {
+				LmkAstOperands::DivideFloor
+			},
+
+			TokenType::TokenMultiply => {
+				LmkAstOperands::Multiply
+			},
+			
+			TokenType::TokenPow => {
+				LmkAstOperands::RaiseToPower
+			},
+
+			TokenType::TokenModulus => {
+				LmkAstOperands::Modulo
+			},
+
+			_ => {
+				LmkAstOperands::None
+			}
+		}
+	} 
+
 	fn is_modifier_for_symbol(token: &Token) -> bool {
 		token.token_type == TokenType::TokenScopeClass || token.token_type == TokenType::TokenScopeNamespace 
 			|| token.token_type == TokenType::TokenSu || token.token_type == TokenType::TokenExternal 
@@ -277,10 +321,40 @@ impl LmkParser {
 			return lhs;
 		}
 
-		println!("OP: {}", token.to_string());
+		// Eat the operator first then.
+		let op = Self::get_matching_operator(&self.eat(token.token_type, "??").token_type).to_u32();
+
+		let rhs = self.parse_statement(context, parent);
+
+		if rhs.is_none() {
+			lmk_print_error(&self.file, "Unknown error.", token.line, token.column)
+		}
+
+		// if this was a grouped expression
+		if already_grouped {
+			self.eat(TokenType::TokenRparen, "a closing parenthesis.");
+		}
 
 		// If we found no other way, just return the LHS.
-		lhs
+		Some(Box::new(LmkAst {
+			symbol_type: LmkSymbolType::Expression.to_u32(),
+			data_type: String::from(""),
+			id: Box::from(String::new()),
+			mutable: false,
+			ast_type: AstType::Expression.to_u32(),
+			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+			scope: LmkAstScope::Internal.to_u32(),
+			op,
+			directive: LmkAstDirectives::None.to_u32(),
+			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+			children: None,
+			value: None,
+			lhs,
+			rhs,
+			context: if context.is_none() { None } else { Some( context.unwrap().clone()) },
+			raw: None,
+			dependencies: None,
+		}))
 	}
 
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
@@ -510,6 +584,7 @@ impl LmkParser {
 
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str("::");
 			id.push_str( &token.value);
 
 			// After swapping out the tokens
@@ -540,7 +615,9 @@ impl LmkParser {
 
 			// If the next token is an arithmetic operator....
 			if Self::is_arithmetic_operator(&token) {
-				return self.parse_expression(lhs, context, parent);
+				let result = self.parse_expression(lhs, context, parent);
+				self.parse_end_of_line(); // After parsing the expression, always eat the end of the line.
+				return result;
 			}
 
 			// Just return the identifier back anyways.
@@ -562,6 +639,7 @@ impl LmkParser {
 
 			// Then we update the scope and flags of the AST.
 			if ast.is_none() {
+				return None;
 				lmk_print_error(&self.file, "Unable to parse the file correctly. Encountered an error.", token.line, token.column);
 			}
 
@@ -578,6 +656,11 @@ impl LmkParser {
 
 		else if token.token_type == TokenType::TokenLet {
 			println!("Remember to implement the LET expression!!!");
+			self.index += 1;
+		}
+
+		else if token.token_type == TokenType::TokenReference {
+			println!("Remember to implement the Reference expression!!!");
 			self.index += 1;
 		}
 
@@ -646,7 +729,7 @@ impl LmkParser {
 	}
 
 	fn peek(&mut self) -> Token{
-		if self.index > self.tokens.len() {
+		if self.index >= self.tokens.len() {
 			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens.last().unwrap().line, self.tokens.last().unwrap().column)
 		}
 
@@ -684,29 +767,47 @@ impl LmkParser {
 
 		// While this is not a closing parenthesis.
 		while token.token_type != TokenType::TokenRparen {
-			token = self.eat(token.token_type, "??");
-
+			// First peek inwards..
+			token = self.peek();
+			
+			// After we look ahead, we parse this token.
 			let ast = self.parse_statement(context, parent);
 
+			// Yeah...if we couldn't parse s**t... 
 			if ast.is_none() {
-				lmk_print_error(&self.file, "Unexpected error though. Failed to parse the file.", token.line, token.column);
+				// Bail.
+				lmk_print_error(&self.file, &format!("Unexpected token {:?}", token.token_type), token.line, token.column);
 			}
 
 			// Now, we double check this to see if we are not seeing something we expect to see.
 			let ast = ast.unwrap(); 
 
+			// If this is not supposed to be in a tuple...
 			if is_problem_in_tuple(&ast) {
+				// Bail.
 				lmk_print_error(&self.file, &format!("Unexpected token '{:?}' in a tuple. Expected a value literal, identifer, or an expression.", token.token_type), token.line, token.column);
 			}
 
-			self.eat(TokenType::TokenComma, "a comma (',') to separate ist of entries in this tuple");
-
+			// Push this inside the abstract syntax tree.
 			children.push(ast);
+
+			// Update token to be the one after where we really are right now.
+			token = self.peek();
+
+			// If this is a closing parenthesis
+			if token.token_type == TokenType::TokenRparen {
+				break; // Leave
+			}
+
+			self.eat(TokenType::TokenComma, "a comma (',') to separate ist of entries in this tuple");
 		}
 
 		// Create the identifier for this literal.
 		let mut id = String::from(context.unwrap().clone().data_type);
 		id.push_str( "::<anonymous>::<std::types::tuple::tuple_i>::raw");
+
+		// Eat the closing parenthesis.
+		self.eat(TokenType::TokenRparen, "Expected a closing parenthesis ')'");
 
 		Some(Box::new(LmkAst {
 			symbol_type: LmkSymbolType::Literal.to_u32(),
@@ -732,9 +833,17 @@ impl LmkParser {
 	fn parse_parenthesis_lead(&mut self, parent: Option<&Box<LmkAst>>, context: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// After we look ahead of the first value... whaat exactly do we find?
 		let determinant = self.peek_by(2);
+		let next = self.peek_by(1);
 
-		// If this is a tuple
-		if determinant.token_type == TokenType::TokenComma {
+		// If this is an empty, typle, tell the user first.
+		if next.token_type == TokenType::TokenRparen {
+			lmk_print_warning(&self.file, "Found an empty tuple. This doesn't do anything and has no meaning.", "here", next.line, next.column);
+		}
+
+		// If this is a tuple — either because 2 tokens away, we have a comma meaning it contains a list,
+		// is in fact an empty pair of parentheses, or it has only one entry... — we parse it as a tuple.
+		if determinant.token_type == TokenType::TokenComma || next.token_type == TokenType::TokenRparen 
+		|| determinant.token_type == TokenType::TokenRparen {
 			self.parse_tuple(context, parent)
 		}
 
