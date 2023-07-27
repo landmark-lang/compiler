@@ -43,8 +43,248 @@ impl LmkParser {
 		return parser;
 	}
 
+	/// This is a function used to get the modifiers on a given object present inside a namespace. You see, this is used to
+	/// add specifity to the access level of any given obejct.
+	fn get_modifiers_in_namespace(&mut self) -> (u32, u32) {
+		let mut token = self.peek();
+
+		let mut scope = 0u32;
+		let mut flags = 0u32;
+		let mut found_ns_scope = false;
+		let mut found_location_scope = false;
+		let mut found_auth_scope = false;
+		let mut found_dynamic = false;
+
+		while Self::is_modifier_for_symbol(&token) {
+			// If the next token is still a modifier...
+			token = self.eat(token.token_type, "??"); // Just eat it.
+
+			match token.token_type {
+				TokenType::TokenScopeNamespace => {
+					if token.value == "__declared" {
+						if found_ns_scope {
+							lmk_print_error(&self.file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Declared.to_u32();
+						found_ns_scope = true;
+					}
+
+					else if token.value == "internal" {
+						if found_ns_scope {
+							lmk_print_error(&self.file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Internal.to_u32();
+						found_ns_scope = true;
+					}
+				},
+
+				TokenType::TokenSu => {
+					if found_auth_scope {
+						lmk_print_error(&self.file, "Duplicate authorization access specifier on a single symbol. One symbol can only have one authorization access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Su.to_u32();
+					found_auth_scope = true;
+				},
+
+				TokenType::TokenExternal => {
+					if found_location_scope {
+						lmk_print_error(&self.file, "Duplicate location access specifier on a single symbol. One symbol can only have one location access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::External.to_u32();
+					found_location_scope = true;
+				},
+
+				TokenType::TokenNative => {
+					if found_location_scope {
+						lmk_print_error(&self.file, "Duplicate location access specifier on a single symbol. One symbol can only have one location access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Native.to_u32();
+					found_location_scope = true;
+				},
+
+				TokenType::TokenDynamic => {
+					if found_dynamic {
+						lmk_print_error(&self.file, "As nice as it sounds to have 'dynamic dynamic' objects or 'dynamic dynamic dynamic' objects, you really can only add one dynamic at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Dynamic.to_u32();
+					found_dynamic = true;
+				},
+
+				_  => {}
+			}
+			
+			// First, peek for the next token.
+			token = self.peek();
+		}
+
+		// If you never found a namespace scope...
+		if !found_ns_scope {
+			// Then the default scope is private.
+			scope |= LmkAstScope::Private.to_u32();
+		}
+
+		return (scope, flags);
+	}
+
+	fn get_modifiers_in_class(&mut self) -> (u32, u32) {
+		let mut token = self.peek();
+
+		let mut scope = 0u32;
+		let mut flags = 0u32;
+		let mut found_ns_scope = false;
+		let mut found_class_scope = false;
+		let mut found_location_scope = false;
+		let mut found_auth_scope = false;
+		let mut found_dynamic = false;
+
+		while Self::is_modifier_for_symbol(&token) {
+			// If the next token is still a modifier...
+			token = self.eat(token.token_type, "??"); // Just eat it.
+
+			match token.token_type {
+				TokenType::TokenScopeNamespace => {
+					if token.value == "__declared" {
+						if found_ns_scope {
+							lmk_print_error(&self.file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Declared.to_u32();
+						found_ns_scope = true;
+					}
+
+					else if token.value == "internal" {
+						if found_ns_scope {
+							lmk_print_error(&self.file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Internal.to_u32();
+						found_ns_scope = true;
+					}
+				},
+
+				TokenType::TokenSu => {
+					if found_auth_scope {
+						lmk_print_error(&self.file, "Duplicate authorization access specifier on a single symbol. One symbol can only have one authorization access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Su.to_u32();
+					found_auth_scope = true;
+				},
+
+				TokenType::TokenExternal => {
+					if found_location_scope {
+						lmk_print_error(&self.file, "Duplicate location access specifier on a single symbol. One symbol can only have one location access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::External.to_u32();
+					found_location_scope = true;
+				},
+
+				TokenType::TokenNative => {
+					if found_location_scope {
+						lmk_print_error(&self.file, "Duplicate location access specifier on a single symbol. One symbol can only have one location access specifier at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Native.to_u32();
+					found_location_scope = true;
+				},
+
+				TokenType::TokenDynamic => {
+					if found_dynamic {
+						lmk_print_error(&self.file, "As nice as it sounds to have 'dynamic dynamic' objects or 'dynamic dynamic dynamic' objects, you really can only add one dynamic at a time.", token.line, token.column)
+					}
+
+					flags |= LmkAstFlags::Dynamic.to_u32();
+					found_dynamic = true;
+				},
+
+				TokenType::TokenScopeClass => {
+					if token.value == "exclusive" {
+						if found_class_scope {
+							lmk_print_error(&self.file, "Duplicate class level access specifier on a single symbol. One symbol can only have one class-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Exclusive.to_u32();
+						found_class_scope = true;
+					}
+	
+					else if token.value == "public" {
+						if found_class_scope {
+							lmk_print_error(&self.file, "Duplicate class level access specifier on a single symbol. One symbol can only have one class-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Public.to_u32();
+						found_class_scope = true;
+					}
+	
+					else if token.value == "classified" {
+						if found_class_scope {
+							lmk_print_error(&self.file, "Duplicate class level access specifier on a single symbol. One symbol can only have one class-level access specifier at a time.", token.line, token.column)
+						}
+	
+						scope |= LmkAstScope::Classified.to_u32();
+					}
+				},
+	
+				_ => {}
+			}
+
+			// First, peek for the next token.
+			token = self.peek();
+		}
+
+		// If you never found a class level scope...
+		if !found_class_scope {
+			// Then the default scope is exclusive.
+			scope |= LmkAstScope::Exclusive.to_u32();
+		}
+
+		return (scope, flags);
+	}
+
+	fn is_modifier_for_symbol(token: &Token) -> bool {
+		token.token_type == TokenType::TokenScopeClass || token.token_type == TokenType::TokenScopeNamespace 
+			|| token.token_type == TokenType::TokenSu || token.token_type == TokenType::TokenExternal 
+			|| token.token_type == TokenType::TokenNative || token.token_type == TokenType::TokenDynamic
+	}
+
+	fn is_arithmetic_operator(token: &Token) -> bool {
+		token.token_type == TokenType::TokenIncrement || token.token_type == TokenType::TokenDecrement ||
+		token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus ||
+		token.token_type == TokenType::TokenDivide || token.token_type == TokenType::TokenDivideFloor ||
+		token.token_type == TokenType::TokenMultiply || token.token_type == TokenType::TokenPow ||
+		token.token_type == TokenType::TokenModulus
+	}
+
+	fn parse_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let token = self.peek();
+		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(token.token_type, "??"); true } else { false };
+
+		// The next token
+		let token = self.peek();
+
+		let lhs = if already_grouped { self.parse_statement(context, parent) } else { lhs };
+
+		// If this token is an arithmetic operator and this is NOT a grouped expression.
+		if !Self::is_arithmetic_operator(&token) && !already_grouped {
+			// If this is not an arithmetic operator... return the left hand side. Simple.
+			return lhs;
+		}
+
+		println!("OP: {}", token.to_string());
+
+		// If we found no other way, just return the LHS.
+		lhs
+	}
+
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		let token = self.tokens[self.index].clone();
+		let mut token = self.peek();
 
 		if token.token_type == TokenType::TokenSemicolon {
 			lmk_print_warning(&self.file, "Found an empty statement", "A stray semicolon", token.line, token.column);
@@ -56,7 +296,6 @@ impl LmkParser {
 		// First, we parse unary addition or subtration
 		else if token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus {
 			let was_negative = token.token_type == TokenType::TokenMinus;
-			let number_type = token.token_type.clone();
 
 			// Just eat it. Whatever it was. We do not care.
 			self.eat(token.token_type, "??");
@@ -71,6 +310,7 @@ impl LmkParser {
 
 			// This works too
 			let mut next = self.eat(next.token_type, "??");
+			let number_type = next.token_type.clone();
 
 			// If this was negative...
 			if was_negative {
@@ -81,12 +321,12 @@ impl LmkParser {
 			}
 
 			let mut id = String::from(context.unwrap().clone().data_type);
-			id.push_str(if number_type == TokenType::TokenLiteralFloat { "::<anonymous>::<std::types::float>::raw" } else { "::<anonymous>::<std::types::integer>::raw"});
+			id.push_str(if number_type == TokenType::TokenLiteralFloat { "::<anonymous>::<std::types::float::float>::raw" } else { "::<anonymous>::<std::types::integer::int>::raw"});
 
 			// After swapping out the tokens
-			return Some(Box::new(LmkAst {
+			let lhs = Some(Box::new(LmkAst {
 				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from(if number_type == TokenType::TokenLiteralFloat { "std::types::float" } else { "std::types::integer"}),
+				data_type: String::from(if number_type == TokenType::TokenLiteralFloat { "std::types::float::float" } else { "std::types::integer::int"}),
 				id: Box::from(id),
 				mutable: false,
 				ast_type: if number_type == TokenType::TokenLiteralFloat { AstType::Float.to_u32() } else { AstType::Integer.to_u32() },
@@ -103,6 +343,242 @@ impl LmkParser {
 				raw: Some(next.value),
 				dependencies: None,
 			}));
+
+			// Okay, we check if this is an expression and then return what we parsed.
+			return self.parse_expression(lhs, context, parent);
+		}
+
+		else if token.token_type == TokenType::TokenLiteralInt {
+			// Just eat it.
+			token = self.eat(token.token_type, "??");
+
+			// Create the identifier for this literal.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str( "::<anonymous>::<std::types::integer::int>::raw");
+
+			// After swapping out the tokens
+			let lhs = Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from("std::types::integer::int"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::Integer.to_u32() ,
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+
+			// Okay, we check if this is an expression and then return what we parsed.
+			return self.parse_expression(lhs, context, parent);
+		}
+
+		else if token.token_type == TokenType::TokenLiteralFloat {
+			// Just eat it.
+			token = self.eat(token.token_type, "??");
+
+			// Create the identifier for this literal.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str( "::<anonymous>::<std::types::float::float>::raw");
+
+			// After swapping out the tokens
+			let lhs = Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from("std::types::float::float"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::Float.to_u32() ,
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+
+			// Okay, we check if this is an expression and then return what we parsed.
+			return self.parse_expression(lhs, context, parent);
+		}
+
+		else if token.token_type == TokenType::TokenLiteralString {
+			// First, eat the string itself.
+			self.eat(TokenType::TokenLiteralString, "??");
+
+			// Next it is time to push the value forward as an Ast.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str("::<anonymous>::<std::types::string::string>::raw");
+
+			// After swapping out the tokens
+			return Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from("std::types::string::string"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::String.to_u32(),
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+		}
+
+		else if token.token_type == TokenType::TokenLiteralNull {
+			// Just eat it.
+			token = self.eat(token.token_type, "??");
+
+			// Create the identifier for this literal.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str( "::<anonymous>::<std::types::option::nullable_i::<T>>::None");
+
+			// After swapping out the tokens
+			return Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from("std::types::option::nullable_i::<T>::None"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::Null.to_u32() ,
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+		}
+
+		else if token.token_type == TokenType::TokenLiteralBoolean {
+			// Just eat it.
+			token = self.eat(token.token_type, "??");
+
+			// Create the identifier for this literal.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str( "::<anonymous>::<std::types::bool::boolean>::raw");
+
+			// After swapping out the tokens
+			return Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+				data_type: String::from("std::types::bool::boolean::raw"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::Boolean.to_u32() ,
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+		}
+
+		else if token.token_type == TokenType::TokenIdentifier {
+			// Just eat it.
+			token = self.eat(token.token_type, "??");
+
+			// Create the identifier for this literal.
+			let mut id = String::from(context.unwrap().clone().data_type);
+			id.push_str( &token.value);
+
+			// After swapping out the tokens
+			let lhs = Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::Literal.to_u32(),
+
+				// TODO: You see, it would be more acceptable if we infer the data type of the object using 
+				data_type: String::from("<Identifier>"),
+				id: Box::from(id),
+				mutable: false,
+				ast_type: AstType::Boolean.to_u32() ,
+				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
+				scope: LmkAstScope::Internal.to_u32(),
+				op: LmkAstOperands::None.to_u32(),
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				children: None,
+				value: None,
+				lhs: None,
+				rhs: None,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+
+			// Look for the next token.
+			token = self.peek();
+
+			// If the next token is an arithmetic operator....
+			if Self::is_arithmetic_operator(&token) {
+				return self.parse_expression(lhs, context, parent);
+			}
+
+			// Just return the identifier back anyways.
+			return lhs;
+		}
+
+		else if token.token_type == TokenType::TokenLparen {
+			return self.parse_parenthesis_lead(parent, context);
+		}
+
+		else if Self::is_modifier_for_symbol(&token) {
+			let (scope, flags) = self.get_modifiers_in_namespace();
+
+			// First, we parse the ast that this is modifying.
+			let ast = self.parse_statement(context, parent);
+
+			// Now for what is on top of the check list is what we would inspect.
+			token = self.peek();
+
+			// Then we update the scope and flags of the AST.
+			if ast.is_none() {
+				lmk_print_error(&self.file, "Unable to parse the file correctly. Encountered an error.", token.line, token.column);
+			}
+
+			// Unwrap the abstract syntax tree.
+			let mut ast = ast.unwrap();
+
+			// Update the flags and scope of the abstract syntax tree.
+			ast.flags = flags;
+			ast.scope = scope; 
+
+			// Return this ast as a result
+			return Some(ast);
+		}
+
+		else if token.token_type == TokenType::TokenLet {
+			println!("Remember to implement the LET expression!!!");
+			self.index += 1;
 		}
 
 		else {
@@ -169,60 +645,102 @@ impl LmkParser {
 		return tok;
 	}
 
-	fn peek_next(&mut self) -> Token {
-		if self.index + 1 > self.tokens.len() {
-			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens[self.index].line, self.tokens[self.index].column)
-		}
-
-		return self.tokens[self.index + 1].clone();
-	} 
-
 	fn peek(&mut self) -> Token{
 		if self.index > self.tokens.len() {
-			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens[self.index].line, self.tokens[self.index].column)
+			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens.last().unwrap().line, self.tokens.last().unwrap().column)
 		}
 
 		return self.tokens[self.index].clone();
 	}
 
-	fn parse_lmk_list(&mut self, id: String, parent: Option<&Box<LmkAst>>, context: Box<LmkAst>) -> LmkAst {
-		// First eat the left parenthesis
-		let mut token = self.eat(TokenType::TokenLparen, "'('");
-		let mut children = Vec::<Box<LmkAst>>::new();
+	fn peek_by(&mut self, count: usize) -> Token {
+		let index = self.index + count;
 
-		while token.token_type != TokenType::TokenRbrace {
-			children.push(Box::from(self.parse_statement(Some(&context), None).unwrap()));
-			token = self.peek();
-
-			// If this is a comma
-			if token.token_type == TokenType::TokenComma {
-				self.eat(TokenType::TokenComma, "??");
-				continue; // Move on ahead with the loop.
-			}
-
-			// If we make it this far, obviously the goal is to parse the right parenthesis at this point.
-			token = self.eat(TokenType::TokenRparen, "')'");
+		if index > self.tokens.len() {
+			lmk_print_error(self.file.as_str(), "Unexpected end of file", self.tokens.last().unwrap().line, self.tokens.last().unwrap().column)
 		}
 
-		return LmkAst { 
-			ast_type: AstType::List.to_u32(),
-			symbol_type: LmkSymbolType::List.to_u32(),
-			data_type: String::from("std::internal::types::List"),
+		return self.tokens[index].clone();
+	}
+
+	fn parse_tuple(&mut self, parent: Option<&Box<LmkAst>>, context: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		self.eat(TokenType::TokenLparen, "Expected a parenthesis bro.");
+		
+		// Let this be.
+		let mut token = self.peek();
+		let mut children = Vec::<Box<LmkAst>>::new();
+
+		/// This is used to derive when an statement or parse is a problem in a tuple.
+		fn is_problem_in_tuple(ast: &Box<LmkAst>) -> bool {
+			ast.ast_type == AstType::Unused.to_u32() || (ast.ast_type != AstType::ArrayAccess.to_u32() && 
+			ast.ast_type != AstType::ArrayLiteral.to_u32() && ast.ast_type != AstType::Boolean.to_u32() &&
+			ast.ast_type != AstType::Expression.to_u32() && ast.ast_type != AstType::Float.to_u32() &&
+			ast.ast_type != AstType::FunctionCall.to_u32() && ast.ast_type != AstType::Identifier.to_u32() &&
+			ast.ast_type != AstType::Integer.to_u32() && ast.ast_type != AstType::MapAccess.to_u32() &&
+			ast.ast_type != AstType::MapLiteral.to_u32() && ast.ast_type != AstType::Null.to_u32() &&
+			ast.ast_type != AstType::RunnableCall.to_u32() && ast.ast_type != AstType::String.to_u32() &&
+			ast.ast_type != AstType::TupleAccess.to_u32())
+		}
+
+		// While this is not a closing parenthesis.
+		while token.token_type != TokenType::TokenRparen {
+			token = self.eat(token.token_type, "??");
+
+			let ast = self.parse_statement(context, parent);
+
+			if ast.is_none() {
+				lmk_print_error(&self.file, "Unexpected error though. Failed to parse the file.", token.line, token.column);
+			}
+
+			// Now, we double check this to see if we are not seeing something we expect to see.
+			let ast = ast.unwrap(); 
+
+			if is_problem_in_tuple(&ast) {
+				lmk_print_error(&self.file, &format!("Unexpected token '{:?}' in a tuple. Expected a value literal, identifer, or an expression.", token.token_type), token.line, token.column);
+			}
+
+			self.eat(TokenType::TokenComma, "a comma (',') to separate ist of entries in this tuple");
+
+			children.push(ast);
+		}
+
+		// Create the identifier for this literal.
+		let mut id = String::from(context.unwrap().clone().data_type);
+		id.push_str( "::<anonymous>::<std::types::tuple::tuple_i>::raw");
+
+		Some(Box::new(LmkAst {
+			symbol_type: LmkSymbolType::Literal.to_u32(),
+			data_type: String::from("std::types::tuple::tuple_i"),
 			id: Box::from(id),
 			mutable: false,
+			ast_type: AstType::TupleLiteral.to_u32() ,
 			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
 			scope: LmkAstScope::Internal.to_u32(),
 			op: LmkAstOperands::None.to_u32(),
 			directive: LmkAstDirectives::None.to_u32(),
-			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone() ) },
-			children: Some(children),
+			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+			children: None,
 			value: None,
 			lhs: None,
 			rhs: None,
-			raw: None,
-			context: Some(context.clone()),
-			dependencies: None
-		};
+			context: None,
+			raw: Some(token.value),
+			dependencies: None,
+		}))
+	}
+
+	fn parse_parenthesis_lead(&mut self, parent: Option<&Box<LmkAst>>, context: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// After we look ahead of the first value... whaat exactly do we find?
+		let determinant = self.peek_by(2);
+
+		// If this is a tuple
+		if determinant.token_type == TokenType::TokenComma {
+			self.parse_tuple(context, parent)
+		}
+
+		else {
+			self.parse_expression(None, context, parent)
+		}
 	}
 
 	fn parse_inclusion_specific(&mut self) {

@@ -1,4 +1,7 @@
+let str: string = "Meh";
+let i: int = 1;
+let j = i + 1;
+
 __declared function makeMe() {
-	str: string = "Meh";
 	printLine(str);
 }

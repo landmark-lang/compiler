@@ -143,19 +143,19 @@ pub enum TokenType {
 	/// This is the `as` keyword used for typecasting and modular imports.
 	TokenAs,
 
-	/// This is the `script` keyword and it is used to indicate the start and end of runnable code which would usually
-	/// be HTML or something else that can be returned as a response from a web server. It is an internal function that
-	/// accepts either a string or a variable.
-	TokenScript,
+	/// This is the `inject` keyword and it is used for adding fields or functions to an object outside of the 
+	/// schema described by its parent `class` or `base`. This directive keyword was made to make attributes
+	/// more meaningful which is why you can't inject into an `attr` and only really a `class` or `base`.
+	TokenInject,
 
 	/// This is the `__vm_native` keyword which makes the compiler understand that the entity that is beind described
 	/// is something native to the virtual meaning. Meaning, it is not defined in the standard library and the standard
 	/// library only provides an abstraction of sorts.
 	TokenNative,
 
-	/// This is the `foreign` keyword which is used to tell the compiler that this object, or function is declared in some
-	/// script written in another language which is typically a native one.
-	TokenForeign,
+	/// This is the `external` keyword which is used to tell the compiler that this object, or function is declared in
+	/// some script written in another language which is typically a native one.
+	TokenExternal,
 
 	/// This is the `su` keyword and it marks code that is very much... unsafe or cannot be executed without being
 	/// scheduled by the Landmark interpreter.
@@ -385,9 +385,9 @@ impl Clone for TokenType {
             Self::TokenUses => Self::TokenUses,
             Self::TokenInclude => Self::TokenInclude,
             Self::TokenAs => Self::TokenAs,
-            Self::TokenScript => Self::TokenScript,
             Self::TokenNative => Self::TokenNative,
-            Self::TokenForeign => Self::TokenForeign,
+            Self::TokenInject => Self::TokenInject,
+            Self::TokenExternal => Self::TokenExternal,
             Self::TokenSu => Self::TokenSu,
             Self::TokenFor => Self::TokenFor,
             Self::TokenForever => Self::TokenForever,
@@ -535,16 +535,12 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 			token_type = TokenType::TokenIn;
 		},
 
-		"src" | "script" => {
-			token_type = TokenType::TokenScript;
-		},
-
 		"__vm_native" => {
 			token_type = TokenType::TokenNative;
 		},
 
 		"foreign" => {
-			token_type = TokenType::TokenForeign;
+			token_type = TokenType::TokenExternal;
 		},
 
 		"su" => {
@@ -609,6 +605,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 		"mut" => {
 			token_type = TokenType::TokenMutable;
+		},
+
+		"inject" => {
+			token_type = TokenType::TokenInject;
 		},
 
 		"final" => {

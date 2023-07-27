@@ -46,7 +46,8 @@ pub enum AstType {
 	/// way of saying... `at there`.
 	Reference = 11,
 
-	/// This is an AST that annotes another one. It usually starts with a `#` and the name that follows MUST be a valid attr
+	/// This is an AST that annotes another one. It usually starts with a `#` and the name that follows MUST be a valid `attr`.
+	/// Think of this kind of like how you handle the annotations you make on Landmark objects in Landmark.
 	Annotation = 12,
 
 	/// This is an AST that is a boolean literal.
@@ -104,10 +105,6 @@ pub enum AstType {
 	/// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
 	TemplateUtilization = 27,
 
-	/// This is a collection of statements seperated by commas and it worth noting that this is typically only used when it is an array literal, a 
-	/// template literal, or something else like an argument list for a function call.
-	List = 28,
-
 	/// Basically, anything in a class body that starts with the keyword `default`.
 	Constructor = 29,
 
@@ -136,6 +133,16 @@ pub enum AstType {
 	/// map["key"]; // Should show 1
 	/// ```
 	MapAccess = 33,
+
+	/// This is an operation that involves the implementation of a base for a class or another base. It starts with
+	/// `use` and generally looks like `use (something) for (something else)`.
+	BaseImplementation = 34,
+
+	/// This is the declaration of a tuple in Landmark.
+	TupleLiteral = 35,
+
+	/// This is the access of a tuple offset in Landmark.
+	TupleAccess = 36
 }
 
 pub enum LmkAstOperands {
@@ -272,13 +279,28 @@ pub enum LmkAstOperands {
 }
 
 pub enum LmkAstScope {
+	/// This is local to a function or a block.
+	Local = 1,
+
+	/// This needs to be taken from the namespace or tagged from the namespace directly.
 	Private = 1 << 1,
+	
+	/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
 	Internal = 1 << 2,
+
+	/// This is something that is exported to the outside of the namespace. Even without manual importation.
 	Declared = 1 << 3,
 
+	/// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	/// it. 
 	Exclusive = 1 << 10,
+
+	/// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	/// it and any other classes, bases, or attributes that inherit from it. 
 	Classified = 1 << 11,
-	Public = 1 << 12
+
+	/// This is something that can be used and accessed by everyone. 
+	Public = 1 << 12,
 }
 
 pub enum LmkAstFlags {
@@ -303,7 +325,7 @@ pub enum LmkAstFlags {
 
 	/// This means that this is something declared in some library that is written in another — which is 
 	/// more than likely — a native language. 
-	Foreign = 1 << 23,
+	External = 1 << 23,
 }
 
 /**
@@ -534,7 +556,7 @@ impl LmkAst {
 
 			while index < size {
 				let current = children[index].clone();
-				value.push_str(&format!("<{}::{} type_id='{}' value='{}'/>\n", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
+				value.push_str(&format!("    <{}::{} type_id='{}' value='{}'/>\n", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
 				index += 1;
 			}
 
