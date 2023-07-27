@@ -352,8 +352,6 @@ impl LmkParser {
 			lmk_print_error(&self.file, &format!("Unknown error and the token type was {:?}", token.token_type), token.line, token.column)
 		}
 
-		println!("LHS: {}\nRHS: {}", lhs.clone().unwrap().to_string(), rhs.clone().unwrap().to_string());
-
 		// If we found no other way, just return the LHS.
 		Some(Box::new(LmkAst {
 			symbol_type: LmkSymbolType::Expression.to_u32(),
