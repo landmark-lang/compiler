@@ -306,9 +306,13 @@ impl LmkParser {
 		token.token_type == TokenType::TokenModulus
 	}
 
+	/*fn parse_inner_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+
+	}*/
+
 	fn parse_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let token = self.peek();
-		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(token.token_type, "??"); true } else { false };
+		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(TokenType::TokenLparen, "??"); true } else { false };
 
 		// The next token
 		let mut token = self.peek();
@@ -319,12 +323,17 @@ impl LmkParser {
 			// Let's reorganize the left hand side.
 		 	lhs = self.parse_statement(context, parent);
 			token = self.peek(); // Now we are looking at the correct top.
+
+			// Eat the closing parenthesis in and of itself.
+			self.eat(TokenType::TokenRparen, "a closing parenthesis ')'");
+
+			// Now, we want to parse the right hand side so we advance to what is probably another operation.
+			token = self.peek();
 		}
 
 		// If this token is an arithmetic operator and this is NOT a grouped expression OR this is a grouped expressino
 		// but... we are at the ending...
-		if !Self::is_arithmetic_operator(&token)
-			&& ((already_grouped && token.token_type == TokenType::TokenRparen) || !already_grouped) {
+		if !Self::is_arithmetic_operator(&token) {	
 			// If this is not an arithmetic operator... return the left hand side. Simple.
 			return lhs;
 		}
@@ -338,21 +347,18 @@ impl LmkParser {
 		// Parse the right hand side as well...
 		let rhs = self.parse_statement(context, parent);
 
+		// If the right hand side is not a valid AST...
 		if rhs.is_none() {
-			lmk_print_error(&self.file, "Unknown error.", token.line, token.column)
+			lmk_print_error(&self.file, &format!("Unknown error and the token type was {:?}", token.token_type), token.line, token.column)
 		}
 
-		// if this was a grouped expression
-		if already_grouped {
-			println!("Ate it?");
-			self.eat(TokenType::TokenRparen, "a closing parenthesis.");
-		}
+		println!("LHS: {}\nRHS: {}", lhs.clone().unwrap().to_string(), rhs.clone().unwrap().to_string());
 
 		// If we found no other way, just return the LHS.
 		Some(Box::new(LmkAst {
 			symbol_type: LmkSymbolType::Expression.to_u32(),
-			data_type: String::from(""),
-			id: Box::from(String::new()),
+			data_type: String::from("Expression"),
+			id: Box::from(format!("expr on line #{}", token.line)),
 			mutable: false,
 			ast_type: AstType::Expression.to_u32(),
 			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
@@ -381,18 +387,16 @@ impl LmkParser {
 		}
 
 		// First, we parse unary addition or subtration
-		else if token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus {
-			let was_negative = token.token_type == TokenType::TokenMinus;
-
+		else if token.token_type == TokenType::TokenMinus {
 			// Just eat it. Whatever it was. We do not care.
-			self.eat(token.token_type, "??");
+			self.eat(TokenType::TokenMinus, "??");
 
 			// We expect to find a number next.
 			let next = self.peek();
 
 			// If the next token is not an integer or floating point number.
 			if next.token_type != TokenType::TokenLiteralInt && next.token_type != TokenType::TokenLiteralFloat {
-				lmk_print_error(&self.file, &format!("Unexpected token after a unary operation. Expected an integer or floating point literal but found a '{:?}'", next.token_type), next.line, next.column)
+				lmk_print_error(&self.file, &format!("Unexpected token after a unary negation. Expected an integer or floating point literal but found a '{:?}'", next.token_type), next.line, next.column)
 			}
 
 			// This works too
@@ -400,7 +404,7 @@ impl LmkParser {
 			let number_type = next.token_type.clone();
 
 			// If this was negative...
-			if was_negative {
+			{
 				let old = next.clone().value;
 				next.value.clear();
 				next.value.push_str("-");
@@ -836,7 +840,7 @@ impl LmkParser {
 			lhs: None,
 			rhs: None,
 			context: None,
-			raw: Some(token.value),
+			raw: None,
 			dependencies: None,
 		}))
 	}
