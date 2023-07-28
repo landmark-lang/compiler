@@ -162,9 +162,6 @@ pub enum LmkAstOperands {
 	/// `=` operator.
 	InlineAssign =  1 << 28,
 
-	/// This means that it is NOT a postfix operation
-	Prefix = 1 << 27,
-
 
 	/* First, the region of methematical operations. */
 
@@ -522,7 +519,12 @@ pub struct LmkAst {
 	/// The symbols that this 
 	pub dependencies: Option<Vec<Box<LmkAst>>>,
 
-	/// The raw value of this abstract syntax tree. Useful only for strings, and literals.
+	/// The raw value of this abstract syntax tree. Useful mostly for strings, and other literals because this is where
+	/// we keep their true values. However, for most things else, this is where their true names are stored. True names
+	/// in the sense that we mean the names after the variable has been correctly identified in its context.
+	/// 
+	/// This would usually look something like `landmark-test::main:i` where i was the name of some variable declared
+	/// inside the package `landmark-test` and the namespace `main.lmk`
 	pub raw: Option<String>
 }
 
@@ -549,7 +551,7 @@ impl LmkAst {
 	}
 
 	pub fn to_string(&self) -> String {
-		let mut value = format!("<{}::{} type_id='{}'>\n", self.id, self.ast_type, self.data_type);
+		let mut value = format!("<{}::{} type_id='{}'>", self.id, self.ast_type, self.data_type);
 		if self.children.is_some() {
 			let children = self.children.clone().unwrap();
 			let size = children.len();
@@ -557,7 +559,7 @@ impl LmkAst {
 
 			while index < size {
 				let current = children[index].clone();
-				value.push_str(&format!("    <{}::{} type_id='{}' value='{}'/>\n", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
+				value.push_str(&format!("\n    <{}::{} type_id='{}' value='{}'/>", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
 				index += 1;
 			}
 

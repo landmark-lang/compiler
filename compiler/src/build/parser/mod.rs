@@ -406,7 +406,7 @@ impl LmkParser {
 				while j < size {
 					let current = children[j].clone();
 
-					if current.id.as_str() == identifier && current.ast_type == AstType::ClassDefinition.to_u32() {
+					if (current.id.as_str() == identifier || current.data_type.as_str() == identifier) && current.ast_type == AstType::ClassDefinition.to_u32() {
 						return Some(current);
 					}
 
@@ -820,6 +820,13 @@ impl LmkParser {
 
 			// We can move forward with some things in life, and this is one of them. NOW we can parse identifier.
 			let val_identifier = self.eat(TokenType::TokenIdentifier, "an identifier to accompany this let expression.");
+			let mut id = val_identifier.value;
+			let pure_id = id.clone();
+			id.clear();
+			id.push_str(&context.unwrap().raw.clone().unwrap());
+			id.push_str("::");
+			id.push_str(&pure_id);
+			let long_id = id; 
 
 			// Look at what we currently have at the top of the stack.
 			token = self.peek();
@@ -865,32 +872,31 @@ impl LmkParser {
 			let var = Some(Box::new(LmkAst {
 				symbol_type: LmkSymbolType::None.to_u32(),
 				data_type: String::from(if  val_type.is_some(){  val_type.unwrap().value } else { String::default() } ),
-				id: Box::from(val_identifier.value),
+				id: Box::from(pure_id),
 				mutable: flags & LmkAstFlags::Mutable.to_u32() > 0, // If this is mutable..
 				ast_type: AstType::VariableDeclaration.to_u32() ,
 				flags,
 				scope: 0,
 				op,
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
+				parent: parent.cloned(),
 				children: None,
 				value: type_class,
 				lhs: None,
 				rhs,
-				context: None,
-				raw: Some(token.value),
+				context: context.cloned(),
+				raw: Some(long_id.clone()), // The true name of this variable
 				dependencies: None,
 			}));
 
 			// Parse the end of the line.
 			self.parse_end_of_line();
-			println!("Parsed the let expression: {}", var.clone().unwrap().to_string());
+			println!("Parsed declaration for {}\nThe true name is {}\n", var.clone().unwrap().to_string(), long_id);
 			return var;
 		}
 
 		else if token.token_type == TokenType::TokenReference {
-			println!("Remember to implement the Reference expression!!!");
-			self.index += 1;
+			lmk_print_error(&self.file, "Unexpected use of the reference token. The reference token can only be used when declaring the arguments in a function or when passing arguments to a function call. For more information check the documentation about borrowing in Landmark.", token.line, token.column)
 		}
 
 		else {
@@ -1486,7 +1492,7 @@ impl LmkParser {
 			data_type: String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string(),
 			children: Some(Vec::new()),
 			value: None,
-			raw: None,
+			raw: Some(String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string()),
 			lhs: None,
 			rhs: None,
 			context: None,
