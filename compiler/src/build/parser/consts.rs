@@ -1,3 +1,4 @@
+#[derive(Debug)]
 pub enum AstType {
 	/// Any unused abstract syntax tree that neither represents a value nor operation.
 	Unused = 0,
@@ -581,6 +582,7 @@ impl PartialEq for LmkAst {
     }
 }
 
+
 pub enum LmkSymbolType {
 	/// This symbol is a namespace
 	Namespace 	= 0,
@@ -674,4 +676,48 @@ impl AstType {
 	pub fn to_u32(self) -> u32{
 		return self as u32;
 	}
+}
+
+impl From<u32> for AstType {
+    fn from(value: u32) -> Self {
+        match value {
+            1 => Self::Expression,
+            2 => Self::Statement,
+            3 => Self::Block,
+            4 => Self::FunctionDeclaration,
+            5 => Self::FunctionCall,
+        	6 => Self::ClassDefinition,
+            7 => Self::AttributeDefinition,
+            8 => Self::BaseDefinition,
+            9 => Self::Namespace,
+            10 => Self::Label,
+            11 => Self::Reference,
+            12 => Self::Annotation,
+            13 => Self::Boolean,
+            14 => Self::Integer,
+            15 => Self::Float,
+            16 => Self::String,
+            17 => Self::Null,
+            18 => Self::Identifier,
+            19 => Self::Implementation,
+            20 => Self::VariableDeclaration,
+            21 => Self::ScriptBody,
+            22 => Self::Include,
+            23 => Self::From,
+            24 => Self::RunnableDeclaration,
+            25 => Self::RunnableCall,
+            26 => Self::TemplateDefinition,
+            27 => Self::TemplateUtilization,
+            29 => Self::Constructor,
+            30 => Self::ArrayLiteral,
+            31 => Self::ArrayAccess,
+            32 => Self::MapLiteral,
+            33 => Self::MapAccess,
+            34 => Self::BaseImplementation,
+            35 => Self::TupleLiteral,
+            36 => Self::TupleAccess,
+            37 => Self::TypeIdentifier,
+            _ => Self::Unused,
+        }
+    }
 }

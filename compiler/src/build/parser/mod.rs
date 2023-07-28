@@ -43,6 +43,49 @@ impl LmkParser {
 		return parser;
 	}
 
+	fn get_operator_precedence(token: &Token) -> u32 {
+		match token.token_type {
+			// The operators with highest precedence
+			TokenType::TokenMultiply | TokenType::TokenDivideFloor | TokenType::TokenDivide |
+			TokenType::TokenModulus | TokenType::TokenPow => {
+				return 5;
+			},
+
+			// Next, we parse the operators with less precedence than that.
+			TokenType::TokenBitwiseAnd | TokenType::TokenBitwiseLshift | TokenType::TokenBitwiseXor |
+			TokenType::TokenBitwiseRshift | TokenType::TokenBitwiseRshiftZero | TokenType::TokenBitwiseOr  => {
+				return 4;
+			},
+
+			TokenType::TokenGreater |  TokenType::TokenGreaterOrEqual | TokenType::TokenLesser |
+			TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals => {
+				return 3;
+			},
+
+			// Next operators with less precedence than that.
+			TokenType::TokenLogicalAnd | TokenType::TokenLogicalOr |
+			TokenType::TokenInstanceOf | TokenType::TokenUses => {
+				return 2;
+			},
+
+			// The operators with even less precedence...
+			TokenType::TokenPlus | TokenType::TokenMinus => {
+				return 1;
+			},
+
+			// Finally the operators with the least precedence
+			TokenType::TokenAssignMultiply | TokenType::TokenAssignDivide | TokenType::TokenAssignEqual |
+			TokenType::TokenAssignModulus | TokenType::TokenAssignMinus | TokenType::TokenAssignWhenNull |
+			TokenType::TokenAssignPlus => {
+				return 0;
+			},
+
+			_ => {
+				return 999999;
+			}
+		}
+	}
+
 	/// This is a function used to get the modifiers on a given object present inside a namespace. You see, this is used to
 	/// add specifity to the access level of any given obejct.
 	fn get_modifiers_in_namespace(&mut self) -> (u32, u32) {
@@ -280,6 +323,68 @@ impl LmkParser {
 
 
 			// Now... for logical operators.
+			TokenType::TokenLogicalAnd => {
+				LmkAstOperands::ConditionalAnd
+			},
+
+			TokenType::TokenLogicalOr => {
+				LmkAstOperands::ConditionalOr
+			},
+
+			TokenType::TokenLogicalEquals => {
+				LmkAstOperands::Equals
+			},
+
+			TokenType::TokenGreater => {
+				LmkAstOperands::Greater
+			},
+
+			TokenType::TokenGreaterOrEqual => {
+				LmkAstOperands::GreaterOrEqual
+			},
+
+			TokenType::TokenLesser => {
+				LmkAstOperands::Lesser
+			},
+
+			TokenType::TokenLesserOrEqual => {
+				LmkAstOperands::LesserOrEqual
+			},
+
+			TokenType::TokenInstanceOf => {
+				LmkAstOperands::InstanceOf
+			},
+
+			TokenType::TokenUses => {
+				LmkAstOperands::Uses
+			},
+
+
+
+			// Now, onto bitwise operation.
+			TokenType::TokenBitwiseAnd => {
+				LmkAstOperands::And
+			},
+
+			TokenType::TokenBitwiseLshift => {
+				LmkAstOperands::LeftShift
+			},
+
+			TokenType::TokenBitwiseOr => {
+				LmkAstOperands::Or
+			},
+
+			TokenType::TokenBitwiseRshift => {
+				LmkAstOperands::RightShift
+			},
+
+			TokenType::TokenBitwiseRshiftZero => {
+				LmkAstOperands::RightShiftZero
+			},
+
+			TokenType::TokenBitwiseXor => {
+				LmkAstOperands::Xor
+			},
 
 			_ => {
 				LmkAstOperands::None
@@ -298,6 +403,37 @@ impl LmkParser {
 		token.token_type == TokenType::TokenDivide || token.token_type == TokenType::TokenDivideFloor ||
 		token.token_type == TokenType::TokenMultiply || token.token_type == TokenType::TokenPow ||
 		token.token_type == TokenType::TokenModulus
+	}
+
+	fn is_bitwise_operator(token: &Token) -> bool {
+		match token.token_type {
+			TokenType::TokenBitwiseAnd | TokenType::TokenBitwiseLshift | TokenType::TokenBitwiseXor |
+			TokenType::TokenBitwiseRshift | TokenType::TokenBitwiseRshiftZero | TokenType::TokenBitwiseOr => {
+				return true;
+			},
+
+			_ => {
+				false	
+			}
+		}	
+	}
+
+	fn is_logical_operator(token: &Token) -> bool {
+		match token.token_type {
+			TokenType::TokenLogicalAnd | TokenType::TokenGreater |  TokenType::TokenGreaterOrEqual |
+			TokenType::TokenLesser | TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals |
+			TokenType::TokenLogicalOr | TokenType::TokenInstanceOf | TokenType::TokenUses => {
+				true
+			},
+
+			_ => {
+				false
+			}
+		}
+	}
+
+	fn is_operator(token: &Token) -> bool {
+		Self::is_arithmetic_operator(token) || Self::is_logical_operator(token) || Self::is_bitwise_operator(token)
 	}
 
 	fn get_variable_by_id_locally(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
@@ -430,6 +566,14 @@ impl LmkParser {
 		None
 	}
 
+	fn rewind_by(&mut self, count: usize) {
+		if (self.index - count) > self.tokens.len() {
+			lmk_print_internal_error("rewind_by(count: usize)", "rewind_by");
+		}
+
+		self.index -= count;
+	}
+
 	fn parse_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let token = self.peek();
 		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(TokenType::TokenLparen, "??"); true } else { false };
@@ -441,7 +585,7 @@ impl LmkParser {
 		// If this is a lready a grouped expression....
 		if already_grouped {
 			// Let's reorganize the left hand side.
-		 	lhs = self.parse_statement(context, parent);
+		 	lhs = self.parse_statement(context, parent, false);
 
 			// Eat the closing parenthesis in and of itself.
 			self.eat(TokenType::TokenRparen, "a closing parenthesis ')'");
@@ -452,7 +596,8 @@ impl LmkParser {
 
 		// If this token is an arithmetic operator and this is NOT a grouped expression OR this is a grouped expressino
 		// but... we are at the ending...
-		if !Self::is_arithmetic_operator(&token) {	
+		if !Self::is_operator(&token) {
+			println!("Token is a {:?}", token.token_type);
 			// If this is not an arithmetic operator... return the left hand side. Simple.
 			return lhs;
 		}
@@ -460,11 +605,62 @@ impl LmkParser {
 		// First, we parse the operator.
 		let token = self.eat(token.token_type, "From OP assignment");
 
+		// Let us check out what comes afterwards.
+		let after = self.peek_by(1);
+
 		// Eat the operator first then.
-		let op = Self::get_matching_operator(&token.token_type).to_u32();
+		let mut op = Self::get_matching_operator(&token.token_type).to_u32();
 
 		// Parse the right hand side as well...
-		let rhs = self.parse_statement(context, parent);
+		let rhs: Option<Box<LmkAst>>;
+		// If we found another arithmetic operator...
+		if Self::is_operator(&after) {
+			println!("Current top token is {:?}", self.peek().token_type);
+			let mut curr_lhs = lhs;
+			let mut curr_rhs = self.parse_statement(context, parent, false);
+
+			// If the precedence of the operator after this one has higher precedence...
+			if Self::get_operator_precedence(&after) > Self::get_operator_precedence(&token) {
+				self.rewind_by(5);
+				println!("Current top token is {:?}", self.peek().token_type);
+
+				// Parse the left hand side as a standalone expression. Now, we parse the right hand side too. 
+				curr_lhs = self.parse_statement(context, parent, true);
+
+				let op_token = self.peek();
+
+				if !Self::is_operator(&token) {
+					lmk_print_internal_error("LmkParser::is_operator(&'is_operator token)", "LmkParser::parse_expression");
+				}
+
+				// Eat the token
+				let op_token = self.eat(op_token.token_type, &lmk_print_internal_error("eat(op_token.token_type)", "parse_expression")); 
+
+				// Parse the right hand side next.
+				curr_rhs = self.parse_statement(context, parent, false);
+				op = Self::get_matching_operator(&op_token.token_type).to_u32();
+			}
+
+			// The right hand side has become this in a strange manner.
+			rhs = curr_rhs;
+			lhs = curr_lhs;
+
+			{
+				let lhs = lhs.clone().unwrap();
+				let rhs = rhs.clone();
+
+				println!("The LHS was of type {:?} and op {:?}", AstType::from(lhs.ast_type), lhs.op);
+
+				if rhs.is_some() {
+					let rhs = rhs.unwrap();
+					println!("The RHS was of type {:?} and op {:?}", AstType::from(rhs.ast_type), rhs.op);
+				}
+			}
+		}
+
+		else {
+			rhs = self.parse_statement(context, parent, false);
+		}
 
 		// If the right hand side is not a valid AST...
 		if rhs.is_none() {
@@ -493,7 +689,7 @@ impl LmkParser {
 		}))
 	}
 
-	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
 		let mut token = self.peek();
 
 		if token.token_type == TokenType::TokenSemicolon {
@@ -552,6 +748,11 @@ impl LmkParser {
 				dependencies: None,
 			}));
 
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
+
 			// Okay, we check if this is an expression and then return what we parsed.
 			return self.parse_expression(lhs, context, parent);
 		}
@@ -584,6 +785,11 @@ impl LmkParser {
 				raw: Some(token.value),
 				dependencies: None,
 			}));
+
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
 
 			// Okay, we check if this is an expression and then return what we parsed.
 			return self.parse_expression(lhs, context, parent);
@@ -618,6 +824,11 @@ impl LmkParser {
 				dependencies: None,
 			}));
 
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
+
 			// Okay, we check if this is an expression and then return what we parsed.
 			return self.parse_expression(lhs, context, parent);
 		}
@@ -631,7 +842,7 @@ impl LmkParser {
 			id.push_str("::<anonymous>::<std::types::string::string>::raw");
 
 			// After swapping out the tokens
-			return Some(Box::new(LmkAst {
+			let lhs = Some(Box::new(LmkAst {
 				symbol_type: LmkSymbolType::Literal.to_u32(),
 				data_type: String::from("std::types::string::string"),
 				id: Box::from(id),
@@ -650,6 +861,13 @@ impl LmkParser {
 				raw: Some(token.value),
 				dependencies: None,
 			}));
+
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
+
+			return self.parse_expression(lhs, context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralNull {
@@ -661,7 +879,7 @@ impl LmkParser {
 			id.push_str( "::<anonymous>::<std::types::option::nullable_i::<T>>::None");
 
 			// After swapping out the tokens
-			return Some(Box::new(LmkAst {
+			let lhs = Some(Box::new(LmkAst {
 				symbol_type: LmkSymbolType::Literal.to_u32(),
 				data_type: String::from("std::types::option::nullable_i::<T>::None"),
 				id: Box::from(id),
@@ -680,6 +898,13 @@ impl LmkParser {
 				raw: Some(token.value),
 				dependencies: None,
 			}));
+
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
+
+			return self.parse_expression(lhs, context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralBoolean {
@@ -691,7 +916,7 @@ impl LmkParser {
 			id.push_str( "::<anonymous>::<std::types::bool::boolean>::raw");
 
 			// After swapping out the tokens
-			return Some(Box::new(LmkAst {
+			let lhs = Some(Box::new(LmkAst {
 				symbol_type: LmkSymbolType::Literal.to_u32(),
 				data_type: String::from("std::types::bool::boolean::raw"),
 				id: Box::from(id),
@@ -710,6 +935,13 @@ impl LmkParser {
 				raw: Some(token.value),
 				dependencies: None,
 			}));
+
+			if standalone {
+				// Return this if we stand alone.
+				return lhs;
+			}
+
+			return self.parse_expression(lhs, context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenIdentifier {
@@ -752,8 +984,12 @@ impl LmkParser {
 			// Look for the next token.
 			token = self.peek();
 
+			if standalone {
+				return lhs;
+			}
+
 			// If the next token is an arithmetic operator....
-			if Self::is_arithmetic_operator(&token) {
+			else if Self::is_arithmetic_operator(&token) {
 				return self.parse_expression(lhs, context, parent);
 			}
 
@@ -769,7 +1005,7 @@ impl LmkParser {
 			let (scope, flags) = self.get_modifiers_in_namespace();
 
 			// First, we parse the ast that this is modifying.
-			let ast = self.parse_statement(context, parent);
+			let ast = self.parse_statement(context, parent, false);
 
 			// Now for what is on top of the check list is what we would inspect.
 			token = self.peek();
@@ -862,7 +1098,7 @@ impl LmkParser {
 				op = LmkAstOperands::InlineAssign.to_u32();
 
 				// After that parse the statement on the right hand side as our value.
-				rhs = self.parse_statement(context, parent);
+				rhs = self.parse_statement(context, parent, false);
 
 				// TODO: try to infer the type of this kini.
 				
@@ -1005,7 +1241,7 @@ impl LmkParser {
 			token = self.peek();
 			
 			// After we look ahead, we parse this token.
-			let ast = self.parse_statement(context, parent);
+			let ast = self.parse_statement(context, parent, false);
 
 			// Yeah...if we couldn't parse s**t... 
 			if ast.is_none() {
@@ -1511,7 +1747,7 @@ impl LmkParser {
 			}
 
 			else {
-				let result = self.parse_statement(Some(&ast), Some(&ast));
+				let result = self.parse_statement(Some(&ast), Some(&ast), false);
 
 				// This works excellently.
 				if result.is_some() {
