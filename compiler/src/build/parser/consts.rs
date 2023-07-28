@@ -78,7 +78,12 @@ pub enum AstType {
 	/// `use` keyword and is in the general pattern `use BaseClass for SomeClass`
 	Implementation = 19,
 
-	/// This is an AST that declares a variable. It is usually in the form `let (mut) (final) `
+	/// This is an AST that declares a variable. It is usually in the form `let (mut) (final) identifier (= SomeValue);`.
+	/// For a variable declaration, the RHS is usually equals to the value it was assigned if it was initialized. If
+	/// it however was not, the RHS would be none.
+	/// 
+	/// It is also worth noting that in a variable declaration, the value would be the AST that represents its data
+	/// type. Just so you know.
 	VariableDeclaration = 20,
 
 	/// This AST represents a script body and it is usually in the format `script("<html>|<xml>|JSON|SQL|Something else.")` and it is worth noting that
@@ -142,7 +147,10 @@ pub enum AstType {
 	TupleLiteral = 35,
 
 	/// This is the access of a tuple offset in Landmark.
-	TupleAccess = 36
+	TupleAccess = 36,
+
+	/// Is this the identifier for a type?
+	TypeIdentifier = 37,
 }
 
 pub enum LmkAstOperands {
@@ -181,13 +189,6 @@ pub enum LmkAstOperands {
 
 	/// This is a raise to power operation
 	RaiseToPower = 7,
-
-	/// This is an increment operation
-	Increment = 8,
-
-	/// This is a decrement operation
-	Decrement = 9,
-
 
 
 	/* This is the region for comparation operations */
@@ -563,6 +564,12 @@ impl LmkAst {
 			value.push_str(&format!("</{}::{}>", self.id, self.ast_type));
 		}
 		return value;
+	}
+
+	pub fn add_child(&mut self, ast: Box<LmkAst>) {
+		if self.children.is_some() {
+			self.children.as_mut().unwrap().push(ast);
+		}
 	}
 }
 

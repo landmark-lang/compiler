@@ -18,8 +18,6 @@ pub enum TokenType {
 	TokenMultiply,
 	TokenModulus,
 	TokenPow,
-	TokenDecrement,
-	TokenIncrement,
 	TokenAssignEqual,
 	TokenAssignPlus,
 	TokenAssignMinus,
@@ -333,8 +331,6 @@ impl Clone for TokenType {
             Self::TokenMultiply => Self::TokenMultiply,
             Self::TokenModulus => Self::TokenModulus,
             Self::TokenPow => Self::TokenPow,
-            Self::TokenDecrement => Self::TokenDecrement,
-            Self::TokenIncrement => Self::TokenIncrement,
             Self::TokenAssignEqual => Self::TokenAssignEqual,
             Self::TokenAssignPlus => Self::TokenAssignPlus,
             Self::TokenAssignMinus => Self::TokenAssignMinus,
@@ -1329,22 +1325,10 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 		else if c == '+' {
 			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
 
-			if next == '+' {
-				tokens.push(Token {
-					token_type: TokenType::TokenIncrement,
-					value: String::from("++"),
-					line,
-					column
-				});
-
-				i += 2;
-				column += 2;
-			}
-
-			else if next == '=' {
+			if next == '=' {
 				tokens.push(Token {
 					token_type: TokenType::TokenAssignPlus,
-					value: String::from("=="),
+					value: String::from("+="),
 					line,
 					column
 				});
@@ -1375,18 +1359,6 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 				tokens.push(Token {
 					token_type: TokenType::TokenAssignMinus,
 					value: String::from("-="),
-					line,
-					column
-				});
-
-				i += 2;
-				column += 2;
-			}
-
-			else if next == '-' {
-				tokens.push(Token {
-					token_type: TokenType::TokenDecrement,
-					value: String::from("--"),
 					line,
 					column
 				});

@@ -1,6 +1,11 @@
-let str: string = "Meh";
-let i: int = 1;
-let j = (i + 1) + ((2 + 3) - 1);
+internal
+let final mut str: string = "Meh";
+
+__declared
+let final i: int = 1;
+
+internal su
+let final mut j = (i + 1) + ((2 + 3) - 1);
 
 __declared function makeMe() {
 	printLine(str);

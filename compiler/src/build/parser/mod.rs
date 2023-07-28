@@ -1,6 +1,6 @@
 use std::{path::PathBuf, io::Result, env, fs::File};
 
-use crate::{util::console::{lmk_print_error, lmk_print_warning}, build::manifest::{self}};
+use crate::{util::console::{lmk_print_error, lmk_print_warning, lmk_print_internal_error}, build::manifest::{self}};
 
 use self::consts::{LmkAst, LmkAstFlags, LmkAstScope, LmkAstOperands, LmkAstDirectives, LmkSymbolType, AstType};
 use super::{lexer::{Token, TokenType, self}, manifest::LmkManifest};
@@ -250,14 +250,6 @@ impl LmkParser {
 
 	fn get_matching_operator(token_type: &TokenType) -> LmkAstOperands {
 		match token_type {
-			TokenType::TokenIncrement => {
-				LmkAstOperands::Increment
-			},
-
-			TokenType::TokenDecrement => {
-				LmkAstOperands::Decrement
-			},
-
 			TokenType::TokenPlus => {
 				LmkAstOperands::Addition
 			},
@@ -286,6 +278,9 @@ impl LmkParser {
 				LmkAstOperands::Modulo
 			},
 
+
+			// Now... for logical operators.
+
 			_ => {
 				LmkAstOperands::None
 			}
@@ -299,16 +294,141 @@ impl LmkParser {
 	}
 
 	fn is_arithmetic_operator(token: &Token) -> bool {
-		token.token_type == TokenType::TokenIncrement || token.token_type == TokenType::TokenDecrement ||
 		token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus ||
 		token.token_type == TokenType::TokenDivide || token.token_type == TokenType::TokenDivideFloor ||
 		token.token_type == TokenType::TokenMultiply || token.token_type == TokenType::TokenPow ||
 		token.token_type == TokenType::TokenModulus
 	}
 
-	/*fn parse_inner_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+	fn get_variable_by_id_locally(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
+		let ast = ast.unwrap();
+		let children = ast.children.clone();
+		let size = children.unwrap().len();
 
-	}*/
+		// While the ASTs still have parents...
+		while ast.parent.is_some(){
+			let mut i = 0;
+
+			while i < size  {
+				let single = self.imports[i].clone();
+
+				// If the path or name of this symbol is something that already exists in scope...
+				if *single.id == identifier && single.ast_type == AstType::VariableDeclaration.to_u32() {
+					return Some(single); // Then we have it here.
+				}
+				i += 1;
+			}
+
+			// Move to your parent.
+			return self.get_variable_by_id_locally(ast.parent, identifier);
+		}
+
+		None
+	}
+ 
+	fn get_variable_by_id(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
+		// We keep this for future purposes to use all the way down.
+		let long_ast = ast.clone();
+
+		let ast = &ast.unwrap();
+		if ast.children.is_none() {
+			lmk_print_error(&self.file, &lmk_print_internal_error("? ast.childre.is_none()", "get_variable_by_id"), 0, 0);
+		}
+
+		// Count the number of kids this AST has...
+		let mut children = ast.children.clone();
+		let mut size = children.clone().unwrap().len();
+
+		// If this is a namespace... kind of.
+		if ast.parent.is_none() {
+			// The numer of imports inside of the namespace
+			let import_count = self.imports.len(); 
+			let mut i = 0;
+
+			loop  {
+				let mut j = 0;
+
+				{
+					let children = children.unwrap();
+
+					while j < size {
+						let current = children[j].clone();
+
+						if current.id.as_str() == identifier && current.ast_type == AstType::VariableDeclaration.to_u32() {
+							return Some(current);
+						}
+
+						// Increase the value of J by 1.
+						j += 1;
+					}
+
+				}
+
+				// When this is greater than or equal to the number of imports... just bail.
+				if i >= import_count {
+					break;
+				}
+
+				let single = self.imports[i].clone();
+				children = single.children;
+				size = children.clone().unwrap().len();
+				i += 1;
+			}
+		}
+
+		else {
+			// Return this value.
+			return self.get_variable_by_id_locally(long_ast, identifier);
+		}
+		None
+	}
+
+	fn get_type_by_id(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>>{
+		let ast = &ast.unwrap();
+		if ast.children.is_none() {
+			lmk_print_error(&self.file, &lmk_print_internal_error("? ast.childre.is_none()", "get_variable_by_id"), 0, 0);
+		}
+
+		// Count the number of kids this AST has...
+		let mut children = ast.children.clone();
+		let mut size = children.clone().unwrap().len();
+
+		// The numer of imports inside of the namespace
+		let import_count = self.imports.len(); 
+		let mut i = 0;
+
+		loop  {
+			let mut j = 0;
+
+			{
+				let children = children.unwrap();
+
+				while j < size {
+					let current = children[j].clone();
+
+					if current.id.as_str() == identifier && current.ast_type == AstType::ClassDefinition.to_u32() {
+						return Some(current);
+					}
+
+					// Increase the value of J by 1.
+					j += 1;
+				}
+
+			}
+
+			// When this is greater than or equal to the number of imports... just bail.
+			if i >= import_count {
+				break;
+			}
+
+			let single = self.imports[i].clone();
+			children = single.children;
+			size = children.clone().unwrap().len();
+			i += 1;
+		}
+
+		None
+	}
 
 	fn parse_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let token = self.peek();
@@ -322,7 +442,6 @@ impl LmkParser {
 		if already_grouped {
 			// Let's reorganize the left hand side.
 		 	lhs = self.parse_statement(context, parent);
-			token = self.peek(); // Now we are looking at the correct top.
 
 			// Eat the closing parenthesis in and of itself.
 			self.eat(TokenType::TokenRparen, "a closing parenthesis ')'");
@@ -363,12 +482,12 @@ impl LmkParser {
 			scope: LmkAstScope::Internal.to_u32(),
 			op,
 			directive: LmkAstDirectives::None.to_u32(),
-			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+			parent: None,
 			children: None,
 			value: None,
 			lhs,
 			rhs,
-			context: if context.is_none() { None } else { Some( context.unwrap().clone()) },
+			context: None,
 			raw: None,
 			dependencies: None,
 		}))
@@ -423,7 +542,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -456,7 +575,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -489,7 +608,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -522,7 +641,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -552,7 +671,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -582,7 +701,7 @@ impl LmkParser {
 				scope: LmkAstScope::Internal.to_u32(),
 				op: LmkAstOperands::None.to_u32(),
 				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+				parent: None,
 				children: None,
 				value: None,
 				lhs: None,
@@ -596,33 +715,38 @@ impl LmkParser {
 		else if token.token_type == TokenType::TokenIdentifier {
 			// Just eat it.
 			token = self.eat(token.token_type, "??");
+			let var = self.get_variable_by_id(context.cloned(), &token.value);
+
+			if var.is_none() {
+				lmk_print_error(&self.file, &format!("Use of an undeclared variable with the name '{}'", token.value), token.line, token.column);
+			}
+
+			let var = var.unwrap(); 
 
 			// Create the identifier for this literal.
-			let mut id = String::from(context.unwrap().clone().data_type);
+			let mut id = String::from(context.unwrap().clone().id.as_str());
 			id.push_str("::");
 			id.push_str( &token.value);
 
 			// After swapping out the tokens
 			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-
-				// TODO: You see, it would be more acceptable if we infer the data type of the object using 
-				data_type: String::from("<Identifier>"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::Boolean.to_u32() ,
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
+				symbol_type: LmkSymbolType::Identifier.to_u32(),
+				data_type: var.data_type,
+				id: var.id,
+				mutable: var.mutable,
+				ast_type: AstType::Identifier.to_u32() ,
+				flags: var.flags,
+				scope: var.scope,
+				op: var.op,
+				directive: var.directive,
+				parent: var.parent,
+				children: var.children,
+				value: var.value,
+				lhs: var.lhs,
+				rhs: var.rhs,
+				context: var.context,
+				raw: var.raw,
+				dependencies: var.dependencies,
 			}));
 
 			// Look for the next token.
@@ -652,24 +776,116 @@ impl LmkParser {
 
 			// Then we update the scope and flags of the AST.
 			if ast.is_none() {
-				return None;
-				lmk_print_error(&self.file, "Unable to parse the file correctly. Encountered an error.", token.line, token.column);
+				lmk_print_error(&self.file, &format!("Unable to parse the file correctly. Encountered an error while processing modifiers for a symbol. Problematic token was '{:?}'", token.token_type), token.line, token.column);
 			}
 
 			// Unwrap the abstract syntax tree.
 			let mut ast = ast.unwrap();
 
 			// Update the flags and scope of the abstract syntax tree.
-			ast.flags = flags;
-			ast.scope = scope; 
+			ast.flags |= flags;
+			ast.scope |= scope; 
 
 			// Return this ast as a result
 			return Some(ast);
 		}
 
 		else if token.token_type == TokenType::TokenLet {
-			println!("Remember to implement the LET expression!!!");
-			self.index += 1;
+			// Eat the LET token first.
+			self.eat(TokenType::TokenLet, &lmk_print_internal_error("eat(TokenLet) in parse(TokenLet)", "parse_statement"));
+
+			// These are the flags we identify the variable with.
+			let mut flags = 0u32;
+
+			// Let's take a look at the next token.
+			token = self.peek();
+
+			// If the type of the next token is final... meaning this is the declaration of a finalalized assignment...
+			if token.token_type == TokenType::TokenFinal {
+				flags |= LmkAstFlags::Final.to_u32(); // Yeah, now this is final
+				self.eat(TokenType::TokenFinal, &lmk_print_internal_error("eat(TokenFinal) in parse(TokenLet)", "parse_statement"));
+
+				// Move the token variable forward though so things are properly set up for parsing what comes after it.
+				token = self.peek();
+			}
+
+			// If the programmer declared the variable to be mutable...
+			if token.token_type == TokenType::TokenMutable {
+				flags |= LmkAstFlags::Mutable.to_u32();
+				self.eat(TokenType::TokenMutable, &lmk_print_internal_error("eat(TokenMutable) in parse(TokenLet)", "parse_statement"));
+
+				// Now, this token should be moved forward again so we can set things up for the identifier.
+				token = self.peek();
+			}
+
+			// We can move forward with some things in life, and this is one of them. NOW we can parse identifier.
+			let val_identifier = self.eat(TokenType::TokenIdentifier, "an identifier to accompany this let expression.");
+
+			// Look at what we currently have at the top of the stack.
+			token = self.peek();
+
+			// If it is in fact a colon...
+			let mut val_type: Option<Token> = None;
+			let mut type_class: Option<Box<LmkAst>> = None;
+			let mut rhs: Option<Box<LmkAst>> = None;
+	
+			// At first, you see, there is really no operation going on here.
+			let mut op = LmkAstOperands::None.to_u32();
+
+			// If this is a colon...
+			if token.token_type == TokenType::TokenColon {
+				self.eat(TokenType::TokenColon, &lmk_print_internal_error("eat(TokenColon) in parse(TokenLet)", "parse_statement"));
+
+				// Assign a type to the value.
+				val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+
+				// Now... let us lookup this type.
+				type_class = self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value);
+			}
+
+			// If we CAN move forward...
+			token  = self.peek();
+
+			// If this is an assignment operation...
+			if token.token_type == TokenType::TokenAssignEqual  {
+				// Eat the equals to sign
+				self.eat(TokenType::TokenAssignEqual, &lmk_print_internal_error("eat(TokenAssignEqual) in parse(TokenLet)", "parse_statement"));
+
+				// Then the operation becomes an assignment operation.
+				op = LmkAstOperands::InlineAssign.to_u32();
+
+				// After that parse the statement on the right hand side as our value.
+				rhs = self.parse_statement(context, parent);
+
+				// TODO: try to infer the type of this kini.
+				
+			}
+
+			// Return this expression...
+			let var = Some(Box::new(LmkAst {
+				symbol_type: LmkSymbolType::None.to_u32(),
+				data_type: String::from(if  val_type.is_some(){  val_type.unwrap().value } else { String::default() } ),
+				id: Box::from(val_identifier.value),
+				mutable: flags & LmkAstFlags::Mutable.to_u32() > 0, // If this is mutable..
+				ast_type: AstType::VariableDeclaration.to_u32() ,
+				flags,
+				scope: 0,
+				op,
+				directive: LmkAstDirectives::None.to_u32(),
+				parent: None,
+				children: None,
+				value: type_class,
+				lhs: None,
+				rhs,
+				context: None,
+				raw: Some(token.value),
+				dependencies: None,
+			}));
+
+			// Parse the end of the line.
+			self.parse_end_of_line();
+			println!("Parsed the let expression: {}", var.clone().unwrap().to_string());
+			return var;
 		}
 
 		else if token.token_type == TokenType::TokenReference {
@@ -832,7 +1048,7 @@ impl LmkParser {
 			scope: LmkAstScope::Internal.to_u32(),
 			op: LmkAstOperands::None.to_u32(),
 			directive: LmkAstDirectives::None.to_u32(),
-			parent: if parent.is_none() { None } else { Some( parent.unwrap().clone()) },
+			parent: None,
 			children: None,
 			value: None,
 			lhs: None,
@@ -1256,8 +1472,6 @@ impl LmkParser {
 		// Second, we break this bad boy. Break him, real good.
 		let size = self.tokens.len();
 
-		let mut children = Vec::<Box<LmkAst>>::new();
-
 		// The abstract syntax tree we would be returning.
 		let mut ast = Box::new(LmkAst{
 			ast_type: consts::AstType::Namespace.to_u32(),
@@ -1294,8 +1508,9 @@ impl LmkParser {
 			else {
 				let result = self.parse_statement(Some(&ast), Some(&ast));
 
+				// This works excellently.
 				if result.is_some() {
-					children.push(result.unwrap());
+					ast.add_child(result.unwrap());
 				}
 			}
 
@@ -1308,7 +1523,6 @@ impl LmkParser {
 
 		// Finally, return the insertion of this operation.
 		let _ = ast.dependencies.insert(self.imports.clone());
-		ast.children = Some(children);
 		Ok(ast)
 	}
 }
