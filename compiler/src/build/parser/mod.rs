@@ -891,7 +891,6 @@ impl LmkParser {
 
 			// Parse the end of the line.
 			self.parse_end_of_line();
-			println!("Parsed declaration for {}\nThe true name is {}\n", var.clone().unwrap().to_string(), long_id);
 			return var;
 		}
 
