@@ -1367,6 +1367,84 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 				column += 2;
 			}
 
+			// If this is a number...
+			else if next.is_ascii_digit() {
+				let mut index = i; 
+				let mut value: String = String::new();
+				let mut c = arr[index];
+				let fp = Regex::new(r"^[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$").unwrap();
+				let int = Regex::new(r"^[\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$").unwrap();
+
+				// While this is still an ASCII digit and we are in the clear...
+				while c.is_ascii_digit() || c == '_' || c == '.' || c == 'e' 
+				|| c == 'E' || c == 'f' || c == 'F' || c == '-' || c == '+' {
+					// Just increment the column and character.
+					index += 1;
+					value.push(c); // Push the character to the string.
+
+					// If thi is not just right, we break it...
+					if index >= size {
+						terminate_unexpected_end_of_file(path, line, column);
+					}
+
+					// Get the current character.
+					c = arr[index];
+				}
+
+				match int.find(value.as_str()) {
+					Some(found_int ) => {
+						let res =  found_int.end();
+
+						i += res;
+						column += res;
+
+						println!("Found unary negated number {}", value);
+
+						// Push this token to the token stream.
+						tokens.push(Token {
+							token_type: TokenType::TokenLiteralInt,
+							value,
+							line,
+							column
+						});
+
+						// Continue on ahead with the main loop since we are done with this end.
+						continue 'mainLoop;
+					},
+
+					// If it is not an integer...
+					None => {
+						// Match it as a floating ponit literal.
+						match fp.find(value.as_str()) {
+							Some(found_fp ) => {
+								let res =  found_fp.end();
+
+								i += res;
+								column += res;
+
+								println!("Found unary negated number {}", value);
+
+								// Push this token to the token stream.
+								tokens.push(Token {
+									token_type: TokenType::TokenLiteralFloat,
+									value,
+									line,
+									column
+								});
+
+								// Continue on ahead with the main loop since we are done with this end.
+								continue 'mainLoop;		
+							},
+
+							None => {
+								println!("❌  Unexpected token {}. Expected a floating point or integer literal.", value);
+								std::process::exit(1);
+							}
+						}
+					}
+				}
+			}
+
 			else {
 				tokens.push(Token {
 					token_type: TokenType::TokenMinus,

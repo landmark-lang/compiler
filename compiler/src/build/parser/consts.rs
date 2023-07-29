@@ -574,6 +574,28 @@ impl LmkAst {
 			self.children.as_mut().unwrap().push(ast);
 		}
 	}
+
+	pub fn new(ast_type: AstType) -> Self {
+		LmkAst {
+			symbol_type: LmkSymbolType::None.to_u32(),
+			data_type: String::default(),
+			id: Box::from(String::default()),
+			mutable: false,
+			ast_type: ast_type.to_u32(),
+			flags: 0,
+			scope: 0,
+			op: LmkAstOperands::None.to_u32(),
+			directive: LmkAstDirectives::None.to_u32(),
+			parent: None,
+			children: None,
+			value: None,
+			lhs: None,
+			rhs: None,
+			context: None,
+			raw: None,
+			dependencies: None,
+		}
+	}
 }
 
 impl PartialEq for LmkAst {

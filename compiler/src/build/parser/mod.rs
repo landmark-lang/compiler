@@ -48,36 +48,36 @@ impl LmkParser {
 			// The operators with highest precedence
 			TokenType::TokenMultiply | TokenType::TokenDivideFloor | TokenType::TokenDivide |
 			TokenType::TokenModulus | TokenType::TokenPow => {
-				return 5;
+				return 0;
 			},
 
 			// Next, we parse the operators with less precedence than that.
 			TokenType::TokenBitwiseAnd | TokenType::TokenBitwiseLshift | TokenType::TokenBitwiseXor |
 			TokenType::TokenBitwiseRshift | TokenType::TokenBitwiseRshiftZero | TokenType::TokenBitwiseOr  => {
-				return 4;
+				return 1;
 			},
 
 			TokenType::TokenGreater |  TokenType::TokenGreaterOrEqual | TokenType::TokenLesser |
 			TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals => {
-				return 3;
+				return 2;
 			},
 
 			// Next operators with less precedence than that.
 			TokenType::TokenLogicalAnd | TokenType::TokenLogicalOr |
 			TokenType::TokenInstanceOf | TokenType::TokenUses => {
-				return 2;
+				return 3;
 			},
 
 			// The operators with even less precedence...
 			TokenType::TokenPlus | TokenType::TokenMinus => {
-				return 1;
+				return 4;
 			},
 
 			// Finally the operators with the least precedence
 			TokenType::TokenAssignMultiply | TokenType::TokenAssignDivide | TokenType::TokenAssignEqual |
 			TokenType::TokenAssignModulus | TokenType::TokenAssignMinus | TokenType::TokenAssignWhenNull |
 			TokenType::TokenAssignPlus => {
-				return 0;
+				return 5;
 			},
 
 			_ => {
@@ -566,127 +566,200 @@ impl LmkParser {
 		None
 	}
 
-	fn rewind_by(&mut self, count: usize) {
-		if (self.index - count) > self.tokens.len() {
-			lmk_print_internal_error("rewind_by(count: usize)", "rewind_by");
+
+	// Parse expressions of the highest precedence.
+	fn parse_expression_term_0(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// The only thing with greater precedence, would be a literal or variable identifier.
+		let lhs: Option<Box<LmkAst>> = self.parse_statement(context, parent, true); 
+
+		// Look at what goes next.
+		let mut token = self.peek();
+
+		// While this has the precedence of 0....
+		if Self::get_operator_precedence(&token) == 0 {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 0)",
+				"parse_expression_term_0"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
 		}
 
-		self.index -= count;
+		// Just return the left hand side so the other one can build on it.
+		lhs
 	}
 
-	fn parse_expression(&mut self, lhs: Option<Box<LmkAst>>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		let token = self.peek();
-		let already_grouped = if token.token_type == TokenType::TokenLparen { self.eat(TokenType::TokenLparen, "??"); true } else { false };
+	fn parse_expression_term_1(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// Check if the left hand side is an expression with one-step higher precedence than yours.
+		let lhs = self.parse_expression_term_0(context, parent);
 
-		// The next token
+		// After parsing the statement with higher precedence from before... we expect an operator.
 		let mut token = self.peek();
-		let mut lhs = lhs;
 
-		// If this is a lready a grouped expression....
-		if already_grouped {
-			// Let's reorganize the left hand side.
-		 	lhs = self.parse_statement(context, parent, false);
+		// If this has the precedence of 1....
+		if Self::get_operator_precedence(&token) == 1 {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 1)",
+				"parse_expression_term_1"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
+		}
+
+		// Just return the left hand side so the other one can build on it.
+		lhs
+	}
+
+	fn parse_expression_term_2(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// Check if the left hand side is an expression with one-step higher precedence than yours.
+		let lhs = self.parse_expression_term_1(context, parent);
+
+		// After parsing the statement with higher precedence from before... we expect an operator.
+		let mut token = self.peek();
+
+		// If this has the precedence of 2....
+		if Self::get_operator_precedence(&token) == 2 {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 2)",
+				"parse_expression_term_2"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
+		}
+
+		// Just return the left hand side so the other one can build on it.
+		lhs
+	}
+
+	fn parse_expression_term_3(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// Check this with an expression with one-step higher precedence than yours.
+		let lhs = self.parse_expression_term_2(context, parent);
+
+		// After parsing the statement with higher precedence from before... we expect an operator.
+		let mut token = self.peek();
+
+		// If this has the precedence of 3....
+		if Self::get_operator_precedence(&token) == 3 {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 3)",
+				"parse_expression_term_3"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
+		}
+
+		// Just return the left hand side so the other one can build on it.
+		lhs
+	}
+
+	fn parse_expression_term_4(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// Check this with an expression with one-step higher precedence than yours.
+		let lhs = self.parse_expression_term_3(context, parent);
+
+		// After parsing the statement with higher precedence from before... we expect an operator.
+		let mut token = self.peek();
+
+		// If this has the precedence of 4....
+		if Self::get_operator_precedence(&token) == 4 {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 4)",
+				"parse_expression_term_4"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
+		}
+
+		// Just return the left hand side so the other one can build on it.
+		lhs
+	}
+
+	fn parse_expression(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		// Check this with an expression with one-step higher precedence than yours.
+		let mut token = self.peek();
+		let lhs: Option<Box<LmkAst>>;
+
+		let had_paren = token.token_type == TokenType::TokenLparen;
+
+		// If this is a grouped expression, since these are the only thing with precedence over 0....
+		if had_paren {
+			// First, eat the left parenthesis.
+			self.eat(TokenType::TokenLparen, "??");
+
+			// Parse the expression inside of it if it is a grouped expression.
+			lhs = self.parse_expression(context, parent);
 
 			// Eat the closing parenthesis in and of itself.
 			self.eat(TokenType::TokenRparen, "a closing parenthesis ')'");
-
-			// Now, we want to parse the right hand side so we advance to what is probably another operation.
-			token = self.peek();
-		}
-
-		// If this token is an arithmetic operator and this is NOT a grouped expression OR this is a grouped expressino
-		// but... we are at the ending...
-		if !Self::is_operator(&token) {
-			println!("Token is a {:?}", token.token_type);
-			// If this is not an arithmetic operator... return the left hand side. Simple.
-			return lhs;
-		}
-
-		// First, we parse the operator.
-		let token = self.eat(token.token_type, "From OP assignment");
-
-		// Let us check out what comes afterwards.
-		let after = self.peek_by(1);
-
-		// Eat the operator first then.
-		let mut op = Self::get_matching_operator(&token.token_type).to_u32();
-
-		// Parse the right hand side as well...
-		let rhs: Option<Box<LmkAst>>;
-		// If we found another arithmetic operator...
-		if Self::is_operator(&after) {
-			println!("Current top token is {:?}", self.peek().token_type);
-			let mut curr_lhs = lhs;
-			let mut curr_rhs = self.parse_statement(context, parent, false);
-
-			// If the precedence of the operator after this one has higher precedence...
-			if Self::get_operator_precedence(&after) > Self::get_operator_precedence(&token) {
-				self.rewind_by(5);
-				println!("Current top token is {:?}", self.peek().token_type);
-
-				// Parse the left hand side as a standalone expression. Now, we parse the right hand side too. 
-				curr_lhs = self.parse_statement(context, parent, true);
-
-				let op_token = self.peek();
-
-				if !Self::is_operator(&token) {
-					lmk_print_internal_error("LmkParser::is_operator(&'is_operator token)", "LmkParser::parse_expression");
-				}
-
-				// Eat the token
-				let op_token = self.eat(op_token.token_type, &lmk_print_internal_error("eat(op_token.token_type)", "parse_expression")); 
-
-				// Parse the right hand side next.
-				curr_rhs = self.parse_statement(context, parent, false);
-				op = Self::get_matching_operator(&op_token.token_type).to_u32();
-			}
-
-			// The right hand side has become this in a strange manner.
-			rhs = curr_rhs;
-			lhs = curr_lhs;
-
-			{
-				let lhs = lhs.clone().unwrap();
-				let rhs = rhs.clone();
-
-				println!("The LHS was of type {:?} and op {:?}", AstType::from(lhs.ast_type), lhs.op);
-
-				if rhs.is_some() {
-					let rhs = rhs.unwrap();
-					println!("The RHS was of type {:?} and op {:?}", AstType::from(rhs.ast_type), rhs.op);
-				}
-			}
 		}
 
 		else {
-			rhs = self.parse_statement(context, parent, false);
+			// Else, we try to build this starting with an expression of the 3rd realm in syntax.
+			lhs = self.parse_expression_term_4(context, parent);
 		}
 
-		// If the right hand side is not a valid AST...
-		if rhs.is_none() {
-			lmk_print_error(&self.file, &format!("Unknown error and the token type was {:?}", token.token_type), token.line, token.column)
+		// After parsing the statement with higher precedence from before... we expect an operator.
+		token = self.peek();
+
+		// If this is in face, still an operator...
+		if Self::is_operator(&token) {
+			token = self.eat(token.token_type, 
+				&lmk_print_internal_error("eat(token.token_type where precedence is 3)",
+				"parse_expression_term_3"
+				)
+			);
+
+			// This is an expression....
+			let mut binary_operation = LmkAst::new(AstType::Expression); 
+			binary_operation.lhs = lhs.clone();
+			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
+			binary_operation.rhs = self.parse_expression(context, parent);
+			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
+			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			return Some(Box::from(binary_operation));
 		}
 
-		// If we found no other way, just return the LHS.
-		Some(Box::new(LmkAst {
-			symbol_type: LmkSymbolType::Expression.to_u32(),
-			data_type: String::from("Expression"),
-			id: Box::from(format!("expr on line #{}", token.line)),
-			mutable: false,
-			ast_type: AstType::Expression.to_u32(),
-			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-			scope: LmkAstScope::Internal.to_u32(),
-			op,
-			directive: LmkAstDirectives::None.to_u32(),
-			parent: None,
-			children: None,
-			value: None,
-			lhs,
-			rhs,
-			context: None,
-			raw: None,
-			dependencies: None,
-		}))
+		// Just return the left hand side so the other one can build on it.
+		lhs	
 	}
 
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
@@ -699,68 +772,7 @@ impl LmkParser {
 			self.eat(TokenType::TokenSemicolon, "??");
 		}
 
-		// First, we parse unary addition or subtration
-		else if token.token_type == TokenType::TokenMinus {
-			// Just eat it. Whatever it was. We do not care.
-			self.eat(TokenType::TokenMinus, "??");
-
-			// We expect to find a number next.
-			let next = self.peek();
-
-			// If the next token is not an integer or floating point number.
-			if next.token_type != TokenType::TokenLiteralInt && next.token_type != TokenType::TokenLiteralFloat {
-				lmk_print_error(&self.file, &format!("Unexpected token after a unary negation. Expected an integer or floating point literal but found a '{:?}'", next.token_type), next.line, next.column)
-			}
-
-			// This works too
-			let mut next = self.eat(next.token_type, "??");
-			let number_type = next.token_type.clone();
-
-			// If this was negative...
-			{
-				let old = next.clone().value;
-				next.value.clear();
-				next.value.push_str("-");
-				next.value.push_str(&old);
-			}
-
-			let mut id = String::from(context.unwrap().clone().data_type);
-			id.push_str(if number_type == TokenType::TokenLiteralFloat { "::<anonymous>::<std::types::float::float>::raw" } else { "::<anonymous>::<std::types::integer::int>::raw"});
-
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from(if number_type == TokenType::TokenLiteralFloat { "std::types::float::float" } else { "std::types::integer::int"}),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: if number_type == TokenType::TokenLiteralFloat { AstType::Float.to_u32() } else { AstType::Integer.to_u32() },
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(next.value),
-				dependencies: None,
-			}));
-
-			if standalone {
-				// Return this if we stand alone.
-				return lhs;
-			}
-
-			// Okay, we check if this is an expression and then return what we parsed.
-			return self.parse_expression(lhs, context, parent);
-		}
-
 		else if token.token_type == TokenType::TokenLiteralInt {
-			// Just eat it.
-			token = self.eat(token.token_type, "??");
-
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::integer::int>::raw");
@@ -788,16 +800,15 @@ impl LmkParser {
 
 			if standalone {
 				// Return this if we stand alone.
+				self.eat(token.token_type, "??");
 				return lhs;
 			}
 
 			// Okay, we check if this is an expression and then return what we parsed.
-			return self.parse_expression(lhs, context, parent);
+			return self.parse_expression(context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralFloat {
-			// Just eat it.
-			token = self.eat(token.token_type, "??");
 
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
@@ -825,18 +836,15 @@ impl LmkParser {
 			}));
 
 			if standalone {
-				// Return this if we stand alone.
+				self.eat(token.token_type, "??");
 				return lhs;
 			}
 
 			// Okay, we check if this is an expression and then return what we parsed.
-			return self.parse_expression(lhs, context, parent);
+			return self.parse_expression(context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralString {
-			// First, eat the string itself.
-			self.eat(TokenType::TokenLiteralString, "??");
-
 			// Next it is time to push the value forward as an Ast.
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str("::<anonymous>::<std::types::string::string>::raw");
@@ -863,17 +871,15 @@ impl LmkParser {
 			}));
 
 			if standalone {
-				// Return this if we stand alone.
+				// Eat the string literal.
+				self.eat(TokenType::TokenLiteralString, "??");
 				return lhs;
 			}
 
-			return self.parse_expression(lhs, context, parent);
+			return self.parse_expression(context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralNull {
-			// Just eat it.
-			token = self.eat(token.token_type, "??");
-
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::option::nullable_i::<T>>::None");
@@ -900,17 +906,14 @@ impl LmkParser {
 			}));
 
 			if standalone {
-				// Return this if we stand alone.
+				self.eat(token.token_type, "??");
 				return lhs;
 			}
 
-			return self.parse_expression(lhs, context, parent);
+			return self.parse_expression(context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenLiteralBoolean {
-			// Just eat it.
-			token = self.eat(token.token_type, "??");
-
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::bool::boolean>::raw");
@@ -937,16 +940,14 @@ impl LmkParser {
 			}));
 
 			if standalone {
-				// Return this if we stand alone.
+				self.eat(token.token_type, "??");
 				return lhs;
 			}
 
-			return self.parse_expression(lhs, context, parent);
+			return self.parse_expression(context, parent);
 		}
 
 		else if token.token_type == TokenType::TokenIdentifier {
-			// Just eat it.
-			token = self.eat(token.token_type, "??");
 			let var = self.get_variable_by_id(context.cloned(), &token.value);
 
 			if var.is_none() {
@@ -985,12 +986,13 @@ impl LmkParser {
 			token = self.peek();
 
 			if standalone {
+				self.eat(token.token_type, "??");
 				return lhs;
 			}
 
 			// If the next token is an arithmetic operator....
-			else if Self::is_arithmetic_operator(&token) {
-				return self.parse_expression(lhs, context, parent);
+			else if Self::is_operator(&token) {
+				return self.parse_expression(context, parent);
 			}
 
 			// Just return the identifier back anyways.
@@ -1318,7 +1320,7 @@ impl LmkParser {
 		}
 
 		else {
-			self.parse_expression(None, context, parent)
+			self.parse_expression(context, parent)
 		}
 	}
 
@@ -1734,9 +1736,9 @@ impl LmkParser {
 			dependencies: Some(Vec::new())
 		});
 
-		while self.index < size {
-			let mut token = self.tokens[self.index].clone();
+		let mut token = self.tokens[self.index].clone();
 
+		while token.token_type != TokenType::TokenEof || self.index < size {
 			if token.token_type == TokenType::TokenInclude {
 				// We expect a string literal next.
 				self.parse_inclusion();

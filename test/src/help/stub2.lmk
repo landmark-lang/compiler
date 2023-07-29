@@ -5,7 +5,7 @@ __declared
 let final i: int = 1;
 
 internal su
-let final mut j = (i + 1) + (2 + i * (4 + 8));
+let final mut j = (i + 1) + (str + i / (4 ** 8));
 
 __declared function makeMe() {
 	printLine(str);
