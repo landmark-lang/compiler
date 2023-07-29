@@ -37,6 +37,7 @@ pub enum TokenType {
 	TokenLesserOrEqual,
 	TokenGreaterOrEqual, //Lexed
 	TokenLogicalEquals,
+	TokenLogicalNot, 
 	TokenLogicalAnd,
 	TokenLogicalOr,
 
@@ -343,6 +344,7 @@ impl Clone for TokenType {
             Self::TokenLesserOrEqual => Self::TokenLesserOrEqual,
             Self::TokenGreaterOrEqual => Self::TokenGreaterOrEqual,
             Self::TokenLogicalEquals => Self::TokenLogicalEquals,
+            Self::TokenLogicalNot => Self::TokenLogicalNot,
             Self::TokenLogicalAnd => Self::TokenLogicalAnd,
             Self::TokenLogicalOr => Self::TokenLogicalOr,
             Self::TokenNot => Self::TokenNot,
@@ -1398,8 +1400,6 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 						i += res;
 						column += res;
 
-						println!("Found unary negated number {}", value);
-
 						// Push this token to the token stream.
 						tokens.push(Token {
 							token_type: TokenType::TokenLiteralInt,
@@ -1421,8 +1421,6 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 
 								i += res;
 								column += res;
-
-								println!("Found unary negated number {}", value);
 
 								// Push this token to the token stream.
 								tokens.push(Token {
@@ -1538,16 +1536,32 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 
 		// Now for our logical operators...
 		else if c == '!' {
-			tokens.push(Token {
-				token_type: TokenType::TokenNot,
-				value: String::from('!'),
-				line,
-				column
-			});
+			let next = if i < size - 2 { arr[i + 1] } else { '\0' };
 
-			// Move the indices forward.
-			i += 1;
-			column += 1;
+			if next == '=' {
+				tokens.push(Token {
+					token_type: TokenType::TokenLogicalNot,
+					value: String::from("!="),
+					line,
+					column
+				});
+
+				i += 2;
+				column += 2;
+			}
+
+			else  {
+				tokens.push(Token {
+					token_type: TokenType::TokenNot,
+					value: String::from('!'),
+					line,
+					column
+				});
+
+				// Move the indices forward.
+				i += 1;
+				column += 1;
+			}
 
 			// This is fine
 			continue 'mainLoop;

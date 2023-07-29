@@ -213,68 +213,79 @@ pub enum LmkAstOperands {
 	/// Is the left hand side equivalent to the right hand side?
 	Equals = 16,
 
+	/// Is the left hand not equal to the right hand side?
+	NotEquals = 17,
+
 
 	/* Now it is time for bitwise expressions... */
 
 	/// The unary not operation
-	Not = 17,
+	Not = 18,
 
 	/// The bitwise and operation
-	And = 18,
+	And = 19,
 
 	/// The bitwise exclusive or operation.
-	Xor = 19,
+	Xor = 20,
 
 	/// The bitwise OR operation.
-	Or = 20,
+	Or = 21,
 
 	/// The bitwise left shift operation
-	LeftShift = 21,
+	LeftShift = 22,
 
 	/// The bitwise right shift operation
-	RightShift = 22,
+	RightShift = 23,
 
 	/// The bitwise right shift to zero operation
-	RightShiftZero = 23,
+	RightShiftZero = 24,
 
 
 	/* Now... for derived operations.... */
 
 	/// This is the `=>` operation used for... a lot of things I guess in the language.
-	FatArrow = 24,
+	FatArrow = 25,
 
 	/// This is the `::` operator and it usually means we want to fetch something from static context.
-	StaticReference = 25,
+	StaticReference = 26,
 
 	/// This is the `.` operator and it usually means we want to retrieve an object field or method.
-	ObjectReference = 26,
+	ObjectReference = 27,
 
 	/// This is the true part of ternary operation and is denoted by the `?` operation.
-	TernaryTrue = 27,
+	TernaryTrue = 28,
 
 	/// This is the false part of the ternary operation and is denoted by the ':' operator.
-	TernaryFalse = 28,
+	TernaryFalse = 29,
+
+	/// This is the operator used to check if a given field or function is defined in a given object. You see, this is
+	/// equivalent to the JS `!` expression and is denoted be a prefixed '?'
+	UnaryIsNull = 30, 
+
+	/// This is the operator that is used to check if a given field or function is not null or it is defined in a given
+	/// object and this is denoted with an expression prefixed with a `??`.
+	UnaryNotNull = 31, 
 
 	/// This is the operator that is used to execute a statement or expression if a nullable object dependency are not null. It is 
 	/// denoted by the `?` operator after the nullable object.
-	IfNonNull = 29, 
+	IfNonNull = 32, 
 
 	/// This is the operator that is used to execute a statement when and object is not null. It is denoted by an `!` after the
 	/// nullable object. Unlike the If-Non-Null operator, this WILL throw an error if the value is null.
-	RequireNonNull = 30,
+	RequireNonNull = 33,
 
 	/// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 	/// it would return the right hand side.
-	TernaryWhenNull = 31,
+	TernaryWhenNull = 34,
 
 	/// This is the operator used to cast an object from one type to another. It is denoted with the `as` operator.
-	Typecast = 32,
+	Typecast = 35,
 
 	/// This is used to check if the value on the left hand side is and instance of the type on the right hand side.
-	InstanceOf = 33,
+	InstanceOf = 36,
 
 	/// This is used to check if the value on the left hand side has a type that implements the type on the right hand side.
-	Uses = 34,
+	Uses = 37,
 }
 
 pub enum LmkAstScope {

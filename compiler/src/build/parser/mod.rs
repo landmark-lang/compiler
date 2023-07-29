@@ -47,7 +47,7 @@ impl LmkParser {
 		match token.token_type {
 			// The operators with highest precedence
 			TokenType::TokenMultiply | TokenType::TokenDivideFloor | TokenType::TokenDivide |
-			TokenType::TokenModulus | TokenType::TokenPow => {
+			TokenType::TokenModulus | TokenType::TokenPow | TokenType::TokenAs => {
 				return 0;
 			},
 
@@ -58,7 +58,7 @@ impl LmkParser {
 			},
 
 			TokenType::TokenGreater |  TokenType::TokenGreaterOrEqual | TokenType::TokenLesser |
-			TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals => {
+			TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals | TokenType::TokenLogicalNot => {
 				return 2;
 			},
 
@@ -175,6 +175,7 @@ impl LmkParser {
 		return (scope, flags);
 	}
 
+	/// This is a function used to retrieve the 
 	fn get_modifiers_in_class(&mut self) -> (u32, u32) {
 		let mut token = self.peek();
 
@@ -291,6 +292,7 @@ impl LmkParser {
 		return (scope, flags);
 	}
 
+	/// This is a function used to retrieve the operator a token represents.
 	fn get_matching_operator(token_type: &TokenType) -> LmkAstOperands {
 		match token_type {
 			TokenType::TokenPlus => {
@@ -334,6 +336,10 @@ impl LmkParser {
 			TokenType::TokenLogicalEquals => {
 				LmkAstOperands::Equals
 			},
+
+			TokenType::TokenLogicalNot => {
+				LmkAstOperands::NotEquals
+			}
 
 			TokenType::TokenGreater => {
 				LmkAstOperands::Greater
@@ -386,18 +392,34 @@ impl LmkParser {
 				LmkAstOperands::Xor
 			},
 
+			TokenType::TokenNot => {
+				LmkAstOperands::Not
+			},
+
+
+			TokenType::TokenAs => {
+				LmkAstOperands::Typecast
+			},
+
+			TokenType::TokenWhenNull => {
+				LmkAstOperands::TernaryWhenNull
+			},
+
 			_ => {
 				LmkAstOperands::None
 			}
 		}
 	} 
 
+	/// This is a function used to check if a given token is a modifier for a symbol. This can be called only inside of
+	/// namespaces. 
 	fn is_modifier_for_symbol(token: &Token) -> bool {
 		token.token_type == TokenType::TokenScopeClass || token.token_type == TokenType::TokenScopeNamespace 
 			|| token.token_type == TokenType::TokenSu || token.token_type == TokenType::TokenExternal 
 			|| token.token_type == TokenType::TokenNative || token.token_type == TokenType::TokenDynamic
 	}
 
+	/// This is a function used to check if a given operator is in fact an arithmetic operator.
 	fn is_arithmetic_operator(token: &Token) -> bool {
 		token.token_type == TokenType::TokenPlus || token.token_type == TokenType::TokenMinus ||
 		token.token_type == TokenType::TokenDivide || token.token_type == TokenType::TokenDivideFloor ||
@@ -405,10 +427,12 @@ impl LmkParser {
 		token.token_type == TokenType::TokenModulus
 	}
 
+	/// This is a function used to check if a given operator is in fact a bitwise operator.
 	fn is_bitwise_operator(token: &Token) -> bool {
 		match token.token_type {
 			TokenType::TokenBitwiseAnd | TokenType::TokenBitwiseLshift | TokenType::TokenBitwiseXor |
-			TokenType::TokenBitwiseRshift | TokenType::TokenBitwiseRshiftZero | TokenType::TokenBitwiseOr => {
+			TokenType::TokenBitwiseRshift | TokenType::TokenBitwiseRshiftZero | TokenType::TokenBitwiseOr
+			| TokenType::TokenNot => {
 				return true;
 			},
 
@@ -418,11 +442,15 @@ impl LmkParser {
 		}	
 	}
 
+	/**
+	 This is used to check if a given operator denotes a 
+	 */
 	fn is_logical_operator(token: &Token) -> bool {
 		match token.token_type {
 			TokenType::TokenLogicalAnd | TokenType::TokenGreater |  TokenType::TokenGreaterOrEqual |
-			TokenType::TokenLesser | TokenType::TokenLesserOrEqual | TokenType::TokenLogicalEquals |
-			TokenType::TokenLogicalOr | TokenType::TokenInstanceOf | TokenType::TokenUses => {
+			TokenType::TokenLesser | TokenType::TokenLesserOrEqual | TokenType::TokenLogicalNot |
+			TokenType::TokenLogicalEquals | TokenType::TokenLogicalOr | TokenType::TokenInstanceOf |
+			TokenType::TokenUses => {
 				true
 			},
 
@@ -432,17 +460,23 @@ impl LmkParser {
 		}
 	}
 
+	/**
+	 This is used to check if a given operator denotes a binary or unary operator.
+	 */
 	fn is_operator(token: &Token) -> bool {
-		Self::is_arithmetic_operator(token) || Self::is_logical_operator(token) || Self::is_bitwise_operator(token)
+		token.token_type == TokenType::TokenAs ||  Self::is_arithmetic_operator(token) || Self::is_logical_operator(token) || Self::is_bitwise_operator(token)
 	}
 
+	/**
+	This is used to lookup a variable but in this case, we know it is local to some scope.
+	 */
 	fn get_variable_by_id_locally(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
 		let ast = ast.unwrap();
 		let children = ast.children.clone();
 		let size = children.unwrap().len();
 
-		// While the ASTs still have parents...
-		while ast.parent.is_some(){
+		// If this ASTs still has a parent...
+		if ast.parent.is_some(){
 			let mut i = 0;
 
 			while i < size  {
@@ -462,6 +496,10 @@ impl LmkParser {
 		None
 	}
  
+	/**
+	This function is used to lookup a variable starting from the current scope. It is honestly a wasteful operation.
+	In my opinion, at least.
+	 */
 	fn get_variable_by_id(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
 		// We keep this for future purposes to use all the way down.
 		let long_ast = ast.clone();
@@ -477,7 +515,7 @@ impl LmkParser {
 
 		// If this is a namespace... kind of.
 		if ast.parent.is_none() {
-			// The numer of imports inside of the namespace
+			// The number of imports inside of the namespace
 			let import_count = self.imports.len(); 
 			let mut i = 0;
 
@@ -519,6 +557,10 @@ impl LmkParser {
 		None
 	}
 
+	/**
+	 This function is used to perform a thorough lookup to find the type of any given class, attribute,
+	 or base using its declared identifier. You see, this is kind of just something like that.
+	 */
 	fn get_type_by_id(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>>{
 		let ast = &ast.unwrap();
 		if ast.children.is_none() {
@@ -568,6 +610,10 @@ impl LmkParser {
 
 
 	// Parse expressions of the highest precedence.
+	/**
+	 This function is used to parse expressions with the highest amount of precedence. Therefore, it is also used to 
+	 parse typecasting.
+	 */
 	fn parse_expression_term_0(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// The only thing with greater precedence, would be a literal or variable identifier.
 		let lhs: Option<Box<LmkAst>> = self.parse_statement(context, parent, true); 
@@ -587,7 +633,16 @@ impl LmkParser {
 			let mut binary_operation = LmkAst::new(AstType::Expression); 
 			binary_operation.lhs = lhs.clone();
 			binary_operation.op = Self::get_matching_operator(&token.token_type).to_u32();
-			binary_operation.rhs = self.parse_expression(context, parent);
+
+			if binary_operation.op == LmkAstOperands::Typecast.to_u32() {
+				println!("Found a typecast operation. But those are not yet properly parsed.");
+				binary_operation.rhs = self.parse_statement(context, parent, true);
+			}
+
+			else {
+				binary_operation.rhs = self.parse_expression(context, parent);
+			}
+
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
 			return Some(Box::from(binary_operation));
@@ -597,6 +652,9 @@ impl LmkParser {
 		lhs
 	}
 
+	/**
+	 * This is the function call sued to parse expressions with the second highest amount of precedence.
+	 */
 	fn parse_expression_term_1(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// Check if the left hand side is an expression with one-step higher precedence than yours.
 		let lhs = self.parse_expression_term_0(context, parent);
@@ -626,6 +684,9 @@ impl LmkParser {
 		lhs
 	}
 
+	/**
+	 * This is the function call used to parse expressions with highest - 2 amount of precedence
+	 */
 	fn parse_expression_term_2(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// Check if the left hand side is an expression with one-step higher precedence than yours.
 		let lhs = self.parse_expression_term_1(context, parent);
@@ -655,6 +716,9 @@ impl LmkParser {
 		lhs
 	}
 
+	/**
+	 * This is the function call used to parse expressions with highest - 3 amount of precedence
+	 */
 	fn parse_expression_term_3(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// Check this with an expression with one-step higher precedence than yours.
 		let lhs = self.parse_expression_term_2(context, parent);
@@ -684,6 +748,9 @@ impl LmkParser {
 		lhs
 	}
 
+	/**
+	 * This is the function used to parse expressions with the least amount of precedence.
+	 */
 	fn parse_expression_term_4(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// Check this with an expression with one-step higher precedence than yours.
 		let lhs = self.parse_expression_term_3(context, parent);
@@ -713,6 +780,9 @@ impl LmkParser {
 		lhs
 	}
 
+	/**
+	 * This is the function call used to parse binary operations and expressions.
+	 */
 	fn parse_expression(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// Check this with an expression with one-step higher precedence than yours.
 		let mut token = self.peek();
@@ -762,6 +832,17 @@ impl LmkParser {
 		lhs	
 	}
 
+	/**
+	 This is the function used to parse the arguments list passed to function calls internally.
+	 */
+	fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
+	fn parse_args_for_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
 		let mut token = self.peek();
 
@@ -770,6 +851,51 @@ impl LmkParser {
 
 			// Discard the semicolon now.
 			self.eat(TokenType::TokenSemicolon, "??");
+		}
+
+		// If this is a unary not operation...
+		else if token.token_type == TokenType::TokenNot {
+			// First, eat the unary negation operation.
+			self.eat(TokenType::TokenNot, &lmk_print_internal_error("eat(TokenNot)", "parse_statement"));
+
+			let mut result = LmkAst::new(AstType::Expression);
+			let arg = self.parse_statement(context, parent, standalone);
+			result.lhs = arg;
+			result.op = LmkAstOperands::Not.to_u32();
+			result.symbol_type = LmkSymbolType::Expression.to_u32();
+			result.id = Box::from(format!("unary not expr on line #{}", token.line));
+			// Return this as our result.
+			return Some(Box::from(result));
+		}
+
+		// If this is a unary not null operation
+		else if token.token_type == TokenType::TokenQuestionMark {
+			// First, eat the unary negation operation.
+			self.eat(TokenType::TokenQuestionMark, &lmk_print_internal_error("eat(TokenQuestionMark)", "parse_statement"));
+
+			let mut result = LmkAst::new(AstType::Expression);
+			let arg = self.parse_statement(context, parent, standalone);
+			result.lhs = arg;
+			result.op = LmkAstOperands::UnaryNotNull.to_u32();
+			result.symbol_type = LmkSymbolType::Expression.to_u32();
+			result.id = Box::from(format!("unary not null expr on line #{}", token.line));
+			// Return this as our result.
+			return Some(Box::from(result));
+		}
+
+		// If this is a unary is null operation
+		else if token.token_type == TokenType::TokenWhenNull {
+			// First, eat the unary negation operation.
+			self.eat(TokenType::TokenWhenNull, &lmk_print_internal_error("eat(TokenWhenNull)", "parse_statement"));
+
+			let mut result = LmkAst::new(AstType::Expression);
+			let arg = self.parse_statement(context, parent, standalone);
+			result.lhs = arg;
+			result.op = LmkAstOperands::UnaryIsNull.to_u32();
+			result.symbol_type = LmkSymbolType::Expression.to_u32();
+			result.id = Box::from(format!("unary is null expr on line #{}", token.line));
+			// Return this as our result.
+			return Some(Box::from(result));
 		}
 
 		else if token.token_type == TokenType::TokenLiteralInt {
@@ -951,6 +1077,7 @@ impl LmkParser {
 			let var = self.get_variable_by_id(context.cloned(), &token.value);
 
 			if var.is_none() {
+				// First, we should check it names a type.
 				lmk_print_error(&self.file, &format!("Use of an undeclared variable with the name '{}'", token.value), token.line, token.column);
 			}
 
