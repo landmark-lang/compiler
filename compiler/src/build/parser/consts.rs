@@ -484,6 +484,12 @@ pub struct LmkAst {
 	/// The type of this symbol from a generalized perspective.
 	pub symbol_type: u32,
 
+	/// The exact line number that this abstract syntax tree comes from.
+	pub line: usize,
+
+	/// The exact column in said line that this abstract syntax tree comes from.
+	pub column: usize,
+
 	/// The name fully qualified type of this symbol. Should look something like `std::types::iterable::iterable_i___string`
 	/// I don't know who has the strength to be drawing that mentally but good luck.
 	pub data_type: String,
@@ -604,6 +610,8 @@ impl LmkAst {
 			rhs: None,
 			context: None,
 			raw: None,
+			line: 0,
+			column: 0,
 			dependencies: None,
 		}
 	}
@@ -670,7 +678,9 @@ impl Clone for LmkAst {
 			rhs: self.rhs.clone(),
 			context: self.context.clone(),
 			dependencies: self.dependencies.clone(),
-			raw: self.raw.clone()
+			raw: self.raw.clone(),
+			line: self.line.clone(),
+			column: self.column.clone()
 		}
     }
 }

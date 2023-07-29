@@ -506,7 +506,7 @@ impl LmkParser {
 
 		let ast = &ast.unwrap();
 		if ast.children.is_none() {
-			lmk_print_error(&self.file, &lmk_print_internal_error("? ast.childre.is_none()", "get_variable_by_id"), 0, 0);
+			lmk_print_error(&self.file, &lmk_print_internal_error("ast.children.is_none()", "get_variable_by_id"), line!() as usize, column!() as usize);
 		}
 
 		// Count the number of kids this AST has...
@@ -645,6 +645,8 @@ impl LmkParser {
 
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -677,6 +679,8 @@ impl LmkParser {
 			binary_operation.rhs = self.parse_expression(context, parent);
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -709,6 +713,8 @@ impl LmkParser {
 			binary_operation.rhs = self.parse_expression(context, parent);
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -741,6 +747,8 @@ impl LmkParser {
 			binary_operation.rhs = self.parse_expression(context, parent);
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -773,6 +781,8 @@ impl LmkParser {
 			binary_operation.rhs = self.parse_expression(context, parent);
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -825,6 +835,8 @@ impl LmkParser {
 			binary_operation.rhs = self.parse_expression(context, parent);
 			binary_operation.symbol_type = LmkSymbolType::Expression.to_u32();
 			binary_operation.id = Box::from(format!("expr on line #{}", token.line));
+			binary_operation.line = token.line;
+			binary_operation.column = token.column;
 			return Some(Box::from(binary_operation));
 		}
 
@@ -864,6 +876,8 @@ impl LmkParser {
 			result.op = LmkAstOperands::Not.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
 			result.id = Box::from(format!("unary not expr on line #{}", token.line));
+			result.line = token.line;
+			result.column = token.column;
 			// Return this as our result.
 			return Some(Box::from(result));
 		}
@@ -879,6 +893,8 @@ impl LmkParser {
 			result.op = LmkAstOperands::UnaryNotNull.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
 			result.id = Box::from(format!("unary not null expr on line #{}", token.line));
+			result.line = token.line;
+			result.column = token.column;
 			// Return this as our result.
 			return Some(Box::from(result));
 		}
@@ -894,6 +910,8 @@ impl LmkParser {
 			result.op = LmkAstOperands::UnaryIsNull.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
 			result.id = Box::from(format!("unary is null expr on line #{}", token.line));
+			result.line = token.line;
+			result.column = token.column;
 			// Return this as our result.
 			return Some(Box::from(result));
 		}
@@ -903,26 +921,13 @@ impl LmkParser {
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::integer::int>::raw");
 
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from("std::types::integer::int"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::Integer.to_u32() ,
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
-			}));
+			// Next, we push the literal value to the AST
+			let mut ast = LmkAst::new(AstType::Boolean);
+			ast.symbol_type = LmkSymbolType::Literal.to_u32();
+			ast.data_type = String::from("std::types::integer::int::raw");
+			ast.raw = Some(token.value);
+			ast.id = Box::from(id);
+			let lhs = Some(Box::new(ast));
 
 			if standalone {
 				// Return this if we stand alone.
@@ -940,26 +945,15 @@ impl LmkParser {
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::float::float>::raw");
 
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from("std::types::float::float"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::Float.to_u32() ,
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
-			}));
+			// Next, we push the literal value to the AST
+			let mut ast = LmkAst::new(AstType::Boolean);
+			ast.symbol_type = LmkSymbolType::Literal.to_u32();
+			ast.data_type = String::from("std::types::float::float::raw");
+			ast.raw = Some(token.value);
+			ast.id = Box::from(id);
+			ast.line = token.line;
+			ast.column = token.column;
+			let lhs = Some(Box::new(ast));
 
 			if standalone {
 				self.eat(token.token_type, "??");
@@ -975,26 +969,15 @@ impl LmkParser {
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str("::<anonymous>::<std::types::string::string>::raw");
 
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from("std::types::string::string"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::String.to_u32(),
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
-			}));
+			// Next, we push the literal value to the AST
+			let mut ast = LmkAst::new(AstType::Boolean);
+			ast.symbol_type = LmkSymbolType::Literal.to_u32();
+			ast.data_type = String::from("std::types::string::string::raw");
+			ast.raw = Some(token.value);
+			ast.id = Box::from(id);
+			ast.line = token.line;
+			ast.column = token.column;
+			let lhs = Some(Box::new(ast));
 
 			if standalone {
 				// Eat the string literal.
@@ -1008,28 +991,17 @@ impl LmkParser {
 		else if token.token_type == TokenType::TokenLiteralNull {
 			// Create the identifier for this literal.
 			let mut id = String::from(context.unwrap().clone().data_type);
-			id.push_str( "::<anonymous>::<std::types::option::nullable_i::<T>>::None");
+			id.push_str( "::<anonymous>::<std::types::base::nullable_i::<T>>::None");
 
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from("std::types::option::nullable_i::<T>::None"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::Null.to_u32() ,
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
-			}));
+			// Next, we push the literal value to the AST
+			let mut ast = LmkAst::new(AstType::Null);
+			ast.symbol_type = LmkSymbolType::Literal.to_u32();
+			ast.data_type = String::from("std::types::base::nullable_i::<T>::None");
+			ast.raw = Some(token.value);
+			ast.id = Box::from(id);
+			ast.line = token.line;
+			ast.column = token.column;
+			let lhs = Some(Box::new(ast));
 
 			if standalone {
 				self.eat(token.token_type, "??");
@@ -1044,26 +1016,15 @@ impl LmkParser {
 			let mut id = String::from(context.unwrap().clone().data_type);
 			id.push_str( "::<anonymous>::<std::types::bool::boolean>::raw");
 
-			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Literal.to_u32(),
-				data_type: String::from("std::types::bool::boolean::raw"),
-				id: Box::from(id),
-				mutable: false,
-				ast_type: AstType::Boolean.to_u32() ,
-				flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-				scope: LmkAstScope::Internal.to_u32(),
-				op: LmkAstOperands::None.to_u32(),
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: None,
-				children: None,
-				value: None,
-				lhs: None,
-				rhs: None,
-				context: None,
-				raw: Some(token.value),
-				dependencies: None,
-			}));
+			// Next, we push the literal value to the AST
+			let mut ast = LmkAst::new(AstType::Boolean);
+			ast.symbol_type = LmkSymbolType::Literal.to_u32();
+			ast.data_type = String::from("std::types::bool::boolean::raw");
+			ast.raw = Some(token.value);
+			ast.id = Box::from(id);
+			ast.line = token.line;
+			ast.column = token.column;
+			let lhs = Some(Box::new(ast));
 
 			if standalone {
 				self.eat(token.token_type, "??");
@@ -1089,25 +1050,26 @@ impl LmkParser {
 			id.push_str( &token.value);
 
 			// After swapping out the tokens
-			let lhs = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::Identifier.to_u32(),
-				data_type: var.data_type,
-				id: var.id,
-				mutable: var.mutable,
-				ast_type: AstType::Identifier.to_u32() ,
-				flags: var.flags,
-				scope: var.scope,
-				op: var.op,
-				directive: var.directive,
-				parent: var.parent,
-				children: var.children,
-				value: var.value,
-				lhs: var.lhs,
-				rhs: var.rhs,
-				context: var.context,
-				raw: var.raw,
-				dependencies: var.dependencies,
-			}));
+			let mut ast = LmkAst::new(AstType::Identifier);
+			ast.data_type = var.data_type;
+			ast.id = var.id;
+			ast.mutable = var.mutable;
+			ast.symbol_type = LmkSymbolType::Identifier.to_u32();
+			ast.flags = var.flags;
+			ast.scope =  var.scope;
+			ast.op = var.op;
+			ast.directive = var.directive;
+			ast.parent = var.parent;
+			ast.children = var.children;
+			ast.value = var.value;
+			ast.lhs = var.lhs;
+			ast.rhs = var.rhs;
+			ast.context = var.context;
+			ast.raw = var.raw;
+			ast.dependencies = var.dependencies;
+			ast.line = token.line;
+			ast.column = token.column;
+			let lhs = Some(Box::new(ast));
 
 			// Look for the next token.
 			token = self.peek();
@@ -1149,7 +1111,7 @@ impl LmkParser {
 
 			// Update the flags and scope of the abstract syntax tree.
 			ast.flags |= flags;
-			ast.scope |= scope; 
+			ast.scope |= scope;
 
 			// Return this ast as a result
 			return Some(ast);
@@ -1234,25 +1196,21 @@ impl LmkParser {
 			}
 
 			// Return this expression...
-			let var = Some(Box::new(LmkAst {
-				symbol_type: LmkSymbolType::None.to_u32(),
-				data_type: String::from(if  val_type.is_some(){  val_type.unwrap().value } else { String::default() } ),
-				id: Box::from(pure_id),
-				mutable: flags & LmkAstFlags::Mutable.to_u32() > 0, // If this is mutable..
-				ast_type: AstType::VariableDeclaration.to_u32() ,
-				flags,
-				scope: 0,
-				op,
-				directive: LmkAstDirectives::None.to_u32(),
-				parent: parent.cloned(),
-				children: None,
-				value: type_class,
-				lhs: None,
-				rhs,
-				context: context.cloned(),
-				raw: Some(long_id.clone()), // The true name of this variable
-				dependencies: None,
-			}));
+			let mut ast = LmkAst::new(AstType::VariableDeclaration);
+			ast.id = Box::from(pure_id);
+			ast.mutable=  flags & LmkAstFlags::Mutable.to_u32() != 0; // If this is mutable..
+			ast.ast_type = AstType::VariableDeclaration.to_u32();
+			ast.flags = flags;
+			ast.op = op; 
+			ast.parent = parent.cloned();
+			ast.value = type_class;
+			ast.context = context.cloned();
+			ast.raw = Some(long_id.clone());
+			ast.rhs = rhs;
+			ast.line = token.line;
+			ast.column = token.column;
+			
+			let var = Some(Box::from(ast));
 
 			// Parse the end of the line.
 			self.parse_end_of_line();
@@ -1408,25 +1366,18 @@ impl LmkParser {
 		// Eat the closing parenthesis.
 		self.eat(TokenType::TokenRparen, "Expected a closing parenthesis ')'");
 
-		Some(Box::new(LmkAst {
-			symbol_type: LmkSymbolType::Literal.to_u32(),
-			data_type: String::from("std::types::tuple::tuple_i"),
-			id: Box::from(id),
-			mutable: false,
-			ast_type: AstType::TupleLiteral.to_u32() ,
-			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(),
-			scope: LmkAstScope::Internal.to_u32(),
-			op: LmkAstOperands::None.to_u32(),
-			directive: LmkAstDirectives::None.to_u32(),
-			parent: None,
-			children: None,
-			value: None,
-			lhs: None,
-			rhs: None,
-			context: None,
-			raw: None,
-			dependencies: None,
-		}))
+		let mut ast = LmkAst::new(AstType::TupleLiteral);
+		ast.symbol_type = LmkSymbolType::Literal.to_u32();
+		ast.data_type = String::from("std::types::tuple::tuple_i");
+		ast.id = Box::from(id);
+		ast.line = token.line;
+		ast.column = token.column;
+		ast.ast_type = AstType::TupleLiteral.to_u32();
+		ast.flags = LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32();
+		ast.scope = LmkAstScope::Internal.to_u32();
+		ast.op = LmkAstOperands::None.to_u32();
+		ast.directive =  LmkAstDirectives::None.to_u32();
+		Some(Box::from(ast))
 	}
 
 	fn parse_parenthesis_lead(&mut self, parent: Option<&Box<LmkAst>>, context: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
@@ -1842,28 +1793,21 @@ impl LmkParser {
 		// Second, we break this bad boy. Break him, real good.
 		let size = self.tokens.len();
 
-		// The abstract syntax tree we would be returning.
-		let mut ast = Box::new(LmkAst{
-			ast_type: consts::AstType::Namespace.to_u32(),
-			id: Box::new(String::from(id)),
-			flags: LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32(), 
-			scope: LmkAstScope::Internal.to_u32(),
-			op: LmkAstOperands::None.to_u32(),
-			directive: LmkAstDirectives::None.to_u32(),			
-			parent: None,
-			symbol_type: LmkSymbolType::Namespace.to_u32(),
-			mutable: false,
-			data_type: String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string(),
-			children: Some(Vec::new()),
-			value: None,
-			raw: Some(String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string()),
-			lhs: None,
-			rhs: None,
-			context: None,
-			dependencies: Some(Vec::new())
-		});
+		let mut ast = LmkAst::new(AstType::Namespace);
+		ast.id = Box::new(String::from(id));
+		ast.flags = LmkAstFlags::Locked.to_u32() | LmkAstFlags::Su.to_u32() | LmkAstFlags::Final.to_u32();
+		ast.scope = LmkAstScope::Internal.to_u32();
+		ast.children = Some(Vec::new());
+		ast.symbol_type = LmkSymbolType::Namespace.to_u32();
+		ast.data_type = String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string();
+		ast.raw = Some(String::from(id).replace("://", "::").replace("/", "::").trim_end_matches(".lmk").to_string());
+		ast.dependencies = Some(Vec::new());
 
+		// The abstract syntax tree we would be returning.
+		let mut ast = Box::new(ast);
 		let mut token = self.tokens[self.index].clone();
+		ast.line = token.line;
+		ast.column = token.column;
 
 		while token.token_type != TokenType::TokenEof || self.index < size {
 			if token.token_type == TokenType::TokenInclude {
