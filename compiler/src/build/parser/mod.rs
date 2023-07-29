@@ -899,23 +899,86 @@ impl LmkParser {
 
 
 	/// This is a function used to parse statements that can only be found in function blocks.
-	fn parse_statement_in_block(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+	fn parse_statement_in_block(&mut self, block_parent: &mut LmkAst, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let mut token = self.peek();
+
+		if token.token_type == TokenType::TokenIf {
+			
+		}
+
+		else {
+			return self.parse_statement(context, parent, false);
+		}
+
 		None
 	}
 
-	fn parse_function_body(&mut self, function: &mut LmkAst, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+	/// This is the helper function used to parse function calls.
+	fn parse_function_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let identifier = self.eat(TokenType::TokenIdentifier, "");
+		self.eat(TokenType::TokenLparen, "expected an opening parenthesis '(' to show the start of the function arguments");
+
+		// create the function call we'd be returning.
+		let mut call = LmkAst::new(AstType::FunctionCall);
+		call.id = Box::from(identifier.clone().value);
+		
+		let mut token = self.peek();
+
+		// While we are not at the end of this argument list...
+		while token.token_type != TokenType::TokenRparen {
+			// Parse the single expression we have here.
+			let arg = self.parse_expression(context, parent);
+			
+			// If this is set...
+			if arg.is_some() {
+				call.add_child(arg.unwrap());
+			}
+
+			// Look after this again
+			token = self.peek();
+
+			// If this is a comma
+			if token.token_type == TokenType::TokenComma {
+				self.eat(TokenType::TokenComma, "??");
+				token = self.peek();
+			}
+
+			else {
+				// Leave the loop.
+				break;
+			}
+		}
+
+		self.eat(TokenType::TokenRparen, "expected a closing parenthesis ')' to mark the end of this argument list");
+		self.parse_end_of_line();
+
+		// Return this function call
+		Some(Box::from(call))
+	}
+
+	fn parse_function_body(&mut self, function: &mut LmkAst, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let mut body = LmkAst::new(AstType::Block);
+		let mut token = self.peek();
+
+		self.eat(TokenType::TokenLbrace, "an opening curly brace '{' to start the block body");
+		
+		while token.token_type != TokenType::TokenRbrace {
+			let child = self.parse_statement_in_block(function, context, parent);
+
+			if child.is_some() {
+				body.add_child(child.unwrap());
+			}
+
+			// Then again... look ahead.
+			token = self.peek();
+		}
+
+		// Eat the closing brace.
+		self.eat(TokenType::TokenRbrace, "a closing curly brace '}' to mark the end of the block");
 		Some(Box::from(body))
 	}
 
 	fn parse_runnable_body(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		None
-	}
-
-	/**
-	 This is the function used to parse the arguments list passed to function calls internally.
-	 */
-	fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		None
 	}
 
@@ -1171,6 +1234,10 @@ impl LmkParser {
 		}
 
 		else if token.token_type == TokenType::TokenIdentifier {
+			if self.peek_by(1).token_type == TokenType::TokenLparen {
+				return self.parse_function_call(context, parent);
+			}
+			
 			let var = self.get_variable_by_id(context.cloned(), &token.value);
 
 			if var.is_none() {
@@ -1376,6 +1443,22 @@ impl LmkParser {
 						}
 					}
 
+					else if rhs.ast_type == AstType::String.to_u32() {
+						return String::from("string");
+					}
+
+					else if rhs.ast_type == AstType::Integer.to_u32() {
+						return String::from("int");
+					}
+
+					else if rhs.ast_type == AstType::Boolean.to_u32() {
+						return String::from("boolean");
+					}
+
+					else if rhs.ast_type == AstType::Float.to_u32() {
+						return String::from("float");
+					}
+
 					String::from("any")
 				}
 
@@ -1383,7 +1466,11 @@ impl LmkParser {
 				tp.token_type = TokenType::TokenPrimitiveType;
 				tp.value.clear();
 				tp.value.push_str(&get_val_type(rhs));
-				val_type = Some(tp);
+				
+				// If this has not been set, update it.
+				if val_type.is_none() {
+					val_type = Some(tp);
+				}
 			}
 
 			// Return this expression...
@@ -1460,7 +1547,7 @@ impl LmkParser {
 			}
 
 			// Now... the parameters are the left hand side.
-			ast.rhs = self.parse_function_body(&mut ast, parent);
+			ast.rhs = self.parse_function_body(&mut ast, context, parent);
 
 			// If this is null
 			if ast.rhs.is_none() {
@@ -2004,6 +2091,8 @@ impl LmkParser {
 			ast = self.include_from_library(path);
 		}
 
+		println!("{}", ast.to_string());
+
 		let next = self.peek();
 
 		// If the next token happens to be an as....
@@ -2062,7 +2151,7 @@ impl LmkParser {
 		ast.line = token.line;
 		ast.column = token.column;
 
-		while token.token_type != TokenType::TokenEof || self.index < size {
+		while self.index < size {
 			if token.token_type == TokenType::TokenInclude {
 				// We expect a string literal next.
 				self.parse_inclusion();
@@ -2070,6 +2159,11 @@ impl LmkParser {
 
 			else if token.token_type == TokenType::TokenFrom {
 				self.parse_inclusion_specific();
+			}
+
+			else if token.token_type == TokenType::TokenEof {
+				self.eat(TokenType::TokenEof, "end of file");
+				break;
 			}
 
 			else {

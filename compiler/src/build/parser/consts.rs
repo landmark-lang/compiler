@@ -584,7 +584,7 @@ impl LmkAst {
 				index += 1;
 			}
 
-			value.push_str(&format!("</{}::{}>", self.id, self.ast_type));
+			value.push_str(&format!("\n</{}::{}>", self.id, self.ast_type));
 		}
 		return value;
 	}
