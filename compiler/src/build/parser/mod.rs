@@ -86,6 +86,43 @@ impl LmkParser {
 		}
 	}
 
+	fn get_type_id(&self, token: &Token) -> &str{
+		if token.token_type != TokenType::TokenPrimitiveType {
+			return "std::types::object::object_i";
+		}
+
+		match token.value.as_str() {
+			"boolean" => {
+				"std::types::boolean::boolean"
+			},
+			
+			"int" => {
+				"std::types::integer::int"
+			},
+			
+			"long" => {
+				"std::types::integer::long"
+			},
+			
+			"float" => {
+				"std::types::float::float"
+			},
+			
+			"string" => {
+				"std::types::string::string"
+			},
+			
+			"any" => {
+				"std::types::base::any"
+			},
+
+			reserved => {
+				lmk_print_error(&self.file, &format!("Attempted usage of the reserved keyword {}. No support has been added for this syntax yet in this version of Landmark because polls are still being conducted on its practicality.", reserved), token.line, token.column);
+				"std::types::internal"
+			},
+		}
+	}
+
 	/// This is a function used to get the modifiers on a given object present inside a namespace. You see, this is used to
 	/// add specifity to the access level of any given obejct.
 	fn get_modifiers_in_namespace(&mut self) -> (u32, u32) {
@@ -844,17 +881,6 @@ impl LmkParser {
 		lhs	
 	}
 
-	/**
-	 This is the function used to parse the arguments list passed to function calls internally.
-	 */
-	fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		None
-	}
-
-	fn parse_args_for_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		None
-	}
-
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
 		let mut token = self.peek();
 
@@ -1170,8 +1196,17 @@ impl LmkParser {
 			if token.token_type == TokenType::TokenColon {
 				self.eat(TokenType::TokenColon, &lmk_print_internal_error("eat(TokenColon) in parse(TokenLet)", "parse_statement"));
 
-				// Assign a type to the value.
-				val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+				// Let us check what comes after the colon.
+				token = self.peek();
+
+				// If this is a primitive type...
+				if token.token_type == TokenType::TokenPrimitiveType {
+					val_type = Some(self.eat(TokenType::TokenPrimitiveType, "??"));
+				}
+
+				else {
+					val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+				}
 
 				// Now... let us lookup this type.
 				type_class = self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value);
@@ -1188,11 +1223,57 @@ impl LmkParser {
 				// Then the operation becomes an assignment operation.
 				op = LmkAstOperands::InlineAssign.to_u32();
 
+				let tok = self.peek();
+
+				if tok.token_type == TokenType::TokenLet {
+					lmk_print_error(&self.file, "Unexpected use of the let keyword. I say, it is forbidden to chain variable declarations in such a manner 🧐", tok.line, tok.column);
+				}
+
 				// After that parse the statement on the right hand side as our value.
 				rhs = self.parse_statement(context, parent, false);
 
-				// TODO: try to infer the type of this kini.
-				
+				// To infer the type of this expression, this can never be none.
+				if rhs.is_none() {
+					lmk_print_error(&self.file, &lmk_print_internal_error("rhs.is_none() when parsing variable declaration and assignment with the let keyword", "pasrse_statement"), tok.line, tok.column)
+				}
+
+				let rhs = rhs.clone().unwrap();
+
+				// If this is an expression...
+				fn get_val_type(rhs: Box<LmkAst>) -> String {
+					if rhs.ast_type == AstType::Expression.to_u32() {
+						// If an arithmetic or bitwise operation is between them...
+						if rhs.is_arithmetic_operator() || rhs.is_bitwise_operator() {
+							return String::from("int");
+						}
+	
+						else if rhs.is_logical_operator() {
+							return String::from("boolean");
+						}
+	
+						else if rhs.is_unary_operation() {
+							let curr = rhs.lhs.clone();
+	
+							if curr.is_some() {
+								let current = curr.unwrap();
+								
+								if !current.is_unary_operation() {
+									return get_val_type(current);
+								}
+							}
+
+							return String::from("boolean");
+						}
+					}
+
+					String::from("any")
+				}
+
+				let mut tp = tok.clone();
+				tp.token_type = TokenType::TokenPrimitiveType;
+				tp.value.clear();
+				tp.value.push_str(&get_val_type(rhs));
+				val_type = Some(tp);
 			}
 
 			// Return this expression...
@@ -1200,6 +1281,20 @@ impl LmkParser {
 			ast.id = Box::from(pure_id);
 			ast.mutable=  flags & LmkAstFlags::Mutable.to_u32() != 0; // If this is mutable..
 			ast.ast_type = AstType::VariableDeclaration.to_u32();
+
+			let val_type = val_type.unwrap();
+
+			if val_type.token_type == TokenType::TokenPrimitiveType {
+				ast.data_type = String::from(self.get_type_id(&val_type));
+			}
+
+			else {
+				let type_class = type_class.clone();
+				if type_class.is_some() {
+					ast.data_type = type_class.unwrap().raw.unwrap_or(String::from("std::types::base::object_i"));
+				}
+			}
+			
 			ast.flags = flags;
 			ast.op = op; 
 			ast.parent = parent.cloned();
@@ -1228,6 +1323,19 @@ impl LmkParser {
 		None
 	}
 
+	/**
+	 This is the function used to parse the arguments list passed to function calls internally.
+	 */
+	 fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
+	/// This is the function used to parse the arguments in a function call when declaring the function. You see, the
+	/// entire premise of optional functionality.
+	fn parse_args_for_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+	
 	fn add_import(&mut self, name: String, symbol: Box<LmkAst>) -> bool {
 		let size = self.imports.len();
 		let mut i = 0;

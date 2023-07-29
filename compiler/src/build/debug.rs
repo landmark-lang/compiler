@@ -23,7 +23,7 @@ pub fn debug_build(root: &str, entry_point: PathBuf, manifest_file: LmkManifest)
 		Ok(tokens) => {
 			// So... now we have tokens we can give to the parser. That is excellent.
 			let mut parser = parser::LmkParser::new(tokens, entry_point.clone());
-			let main_ast = parser.parse("self://main", root, manifest_file);
+			let main_ast = parser.parse(&format!("{}::main", manifest_file.name), root, manifest_file);
 
 			if main_ast.is_err() {
 				lmk_print_error(entry_point.to_str().unwrap_or(""), "Unable to parse the file", 1, 1);

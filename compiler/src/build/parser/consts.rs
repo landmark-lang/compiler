@@ -615,6 +615,50 @@ impl LmkAst {
 			dependencies: None,
 		}
 	}
+
+	pub fn is_unary_operation(&self) -> bool {
+		self.op == LmkAstOperands::UnaryIsNull.to_u32() || self.op == LmkAstOperands::UnaryNotNull.to_u32() ||
+		self.op == LmkAstOperands::Not.to_u32()
+	}
+
+	/// This is a function used to check if a given operator is in fact an arithmetic operator.
+	pub fn is_arithmetic_operator(&self) -> bool {
+		self.op == LmkAstOperands::Addition.to_u32() || self.op == LmkAstOperands::Substract.to_u32() ||
+		self.op == LmkAstOperands::Divide.to_u32() || self.op == LmkAstOperands::DivideFloor.to_u32() ||
+		self.op == LmkAstOperands::Multiply.to_u32() || self.op == LmkAstOperands::RaiseToPower.to_u32() ||
+		self.op == LmkAstOperands::Modulo.to_u32()
+	}
+
+	/// This is a function used to check if this AST denotes a bitwise operator.
+	pub fn is_bitwise_operator(&self) -> bool {
+		self.op == LmkAstOperands::And.to_u32() || self.op == LmkAstOperands::LeftShift.to_u32() ||
+		self.op == LmkAstOperands::Xor.to_u32() || self.op == LmkAstOperands::RightShift.to_u32() ||
+		self.op == LmkAstOperands::RightShiftZero.to_u32() || self.op == LmkAstOperands::Or.to_u32() ||
+		self.op == LmkAstOperands::Not.to_u32()
+	}
+
+	/// This is a function used to check if this AST denotes a logical operation.
+	pub fn is_logical_operator(&self) -> bool {
+		self.op == LmkAstOperands::ConditionalAnd.to_u32() || self.op == LmkAstOperands::Greater.to_u32() ||
+		self.op == LmkAstOperands::GreaterOrEqual.to_u32() || self.op == LmkAstOperands::Lesser.to_u32() || 
+		self.op == LmkAstOperands::LesserOrEqual.to_u32() || self.op == LmkAstOperands::NotEquals.to_u32() ||
+		self.op == LmkAstOperands::Equals.to_u32() || self.op == LmkAstOperands::ConditionalOr.to_u32() ||
+		self.op == LmkAstOperands::InstanceOf.to_u32() || self.op == LmkAstOperands::Uses.to_u32()
+	}
+
+	/// This is a function used to check if this AST denotes an inline assignment.
+	pub fn is_inline_assignment(&self) -> bool {
+		self.op & LmkAstOperands::InlineAssign.to_u32() != 0
+	}
+
+	/// This is a function used to check if this ast denotes any kind of operation.
+	pub fn is_operator(&self) -> bool {
+		self.op != LmkAstOperands::None.to_u32()
+	}
+
+	pub fn is_directive(&self) -> bool {
+		self.directive != LmkAstDirectives::None.to_u32()
+	}
 }
 
 impl PartialEq for LmkAst {

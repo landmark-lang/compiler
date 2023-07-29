@@ -130,6 +130,9 @@ pub enum TokenType {
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 
+	/// This is an identifier type token that represents a primitive type in Landmark.
+	TokenPrimitiveType,
+
 	/// This is the `is` keyword which  is used to investigate if a value is descended from a given parent.
 	TokenInstanceOf,
 
@@ -340,6 +343,7 @@ impl Clone for TokenType {
             Self::TokenAssignModulus => Self::TokenAssignModulus,
             Self::TokenAssignWhenNull => Self::TokenAssignWhenNull,
             Self::TokenLesser => Self::TokenLesser,
+			Self::TokenPrimitiveType => Self::TokenPrimitiveType,
             Self::TokenGreater => Self::TokenGreater,
             Self::TokenLesserOrEqual => Self::TokenLesserOrEqual,
             Self::TokenGreaterOrEqual => Self::TokenGreaterOrEqual,
@@ -475,6 +479,10 @@ fn get_symbol_token(value: String, line: usize, column: usize) -> Token {
 
 
 	match value.as_str() {
+		"boolean" | "int" | "long" | "very_long" | "float" | "very_precise" | "string" | "any" => {
+			token_type = TokenType::TokenPrimitiveType;
+		},
+		
 		// We first check if it is a boolean literal.
 		"true"|"false" => {
 			token_type = TokenType::TokenLiteralBoolean;
@@ -1040,6 +1048,7 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 				else if c.is_whitespace() {
 					if opener == '\"' {
 						if c == '\n' {
+							i += 1; // You are still required to move forward by one character.
 							handle_new_line(&mut line, &mut column);
 						}
 
