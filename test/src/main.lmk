@@ -14,6 +14,6 @@ internal
 let str: string = "Hello \u2355 World!";
 
 su internal
-function main(@args: array<string>, @env: Environment) {
+function main(env: @mut Environment) {
 	print("Hello, World!");
 }

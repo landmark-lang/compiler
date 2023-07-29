@@ -645,6 +645,22 @@ impl LmkParser {
 		None
 	}
 
+	fn parse_typename(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let mut val_type: Option<Token> = None;
+		let token = self.peek();
+
+		// If this is a primitive type...
+		if token.token_type == TokenType::TokenPrimitiveType {
+			val_type = Some(self.eat(TokenType::TokenPrimitiveType, "??"));
+		}
+
+		else {
+			val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+		}
+
+		// Now... let us lookup this type.
+		self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value)
+	}
 
 	// Parse expressions of the highest precedence.
 	/**
@@ -860,8 +876,8 @@ impl LmkParser {
 		// If this is in face, still an operator...
 		if Self::is_operator(&token) {
 			token = self.eat(token.token_type, 
-				&lmk_print_internal_error("eat(token.token_type where precedence is 3)",
-				"parse_expression_term_3"
+				&lmk_print_internal_error("eat(token.token_type)",
+				"parse_expression"
 				)
 			);
 
@@ -879,6 +895,100 @@ impl LmkParser {
 
 		// Just return the left hand side so the other one can build on it.
 		lhs	
+	}
+
+
+	/// This is a function used to parse statements that can only be found in function blocks.
+	fn parse_statement_in_block(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
+	fn parse_function_body(&mut self, function: &mut LmkAst, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let mut body = LmkAst::new(AstType::Block);
+		Some(Box::from(body))
+	}
+
+	fn parse_runnable_body(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
+	/**
+	 This is the function used to parse the arguments list passed to function calls internally.
+	 */
+	fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		None
+	}
+
+	/// This is the function used to parse the arguments in a function call when declaring the function. You see, the
+	/// entire premise of optional functionality.
+	fn parse_args_for_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+		let mut args = LmkAst::new(AstType::SymbolList);
+		args.symbol_type = LmkSymbolType::List.to_u32();
+		args.children = Some(Vec::new());
+
+		self.eat(TokenType::TokenLparen, "a left parenthesis '(' to open up the list of arguments for this function");
+
+		// The current token we are looking at.
+		let mut token = self.peek();
+
+		// While this argument list is stil... listing....
+		while token.token_type != TokenType::TokenRparen {
+			let param_name: Token = self.eat(TokenType::TokenIdentifier, "a valid identifer that denotes the name of a function parameter.");
+			self.eat(TokenType::TokenColon, "a colon that would have been before the type of this parameter");
+
+			let mut ast = LmkAst::new(AstType::VariableDeclaration);
+			ast.id = Box::from(param_name.value);
+	
+			// The token that is currently on top.
+			token = self.peek();
+
+			// If this is a reference type of pass...
+			if token.token_type == TokenType::TokenReference {
+				// First, eat the reference.
+				self.eat(TokenType::TokenReference, &lmk_print_internal_error("", ""));
+
+				// Change this to a reference type.
+				ast.ast_type = AstType::Reference.to_u32();
+
+				// What is at the top right now?
+				let token = self.peek();
+
+				// If this is a mutable reference...
+				if token.token_type == TokenType::TokenMutable {
+					self.eat(TokenType::TokenMutable, "from parse_args_for_declaration while eat(TokenMutable)");
+					ast.flags |= LmkAstFlags::Mutable.to_u32();
+				}
+			}
+
+			// What is currently at the top... should be a typename.
+			let arg_type = self.parse_typename(context, parent);
+			
+
+			// If this is the way this is...
+			if arg_type.is_some() {
+				let arg_type = arg_type.unwrap();
+				ast.data_type = arg_type.raw.clone().unwrap();
+
+				// This is the right hand side.
+				ast.rhs = Some(arg_type);	
+			}
+
+			// Point this to the token at the top.
+			token = self.peek();
+
+			// If this is a comma...
+			if token.token_type == TokenType::TokenComma {
+				self.eat(TokenType::TokenComma, "from eat(TokenComma) in parse_args_for_declaration");
+
+				// After eating the comma, change the current token in focus.
+				token = self.peek();
+			}
+		}
+
+		// Eat the closing parenthesis.
+		self.eat(TokenType::TokenRparen, "a right parenthesis ')' to close up the list of arguments in the function.");
+
+		Some(Box::from(args))
 	}
 
 	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
@@ -1316,23 +1426,58 @@ impl LmkParser {
 			lmk_print_error(&self.file, "Unexpected use of the reference token. The reference token can only be used when declaring the arguments in a function or when passing arguments to a function call. For more information check the documentation about borrowing in Landmark.", token.line, token.column)
 		}
 
+		else if token.token_type == TokenType::TokenFunction {
+			self.eat(TokenType::TokenFunction, &lmk_print_internal_error("eat(TokenFunction)", "parse_statement"));
+
+			// Now... what comes next is the function's identifier.
+			let mut ast = LmkAst::new(AstType::FunctionDeclaration);
+
+
+			// Eat the identifier.
+			let identifier = self.eat(TokenType::TokenIdentifier, "a valid Landmark identifier which represents the name of this function");
+	
+			// Create the true name of this variable.
+			let mut id = String::from(context.unwrap().clone().id.as_str());
+			id.push_str("::");
+			id.push_str( &identifier.value);
+
+			// Assign the identifier to the simpler one.
+			ast.id = Box::from(identifier.value);
+			ast.line = identifier.line;
+			ast.column = identifier.column;
+			ast.children = Some(Vec::new());
+			ast.dependencies = Some(Vec::new());
+			ast.symbol_type = LmkSymbolType::Method.to_u32();
+			ast.parent = parent.cloned();
+			ast.context = context.cloned();
+
+			// Now... the parameters are the left hand side.
+			ast.lhs = self.parse_args_for_declaration(context, parent);
+
+			// If this is null
+			if ast.lhs.is_none() {
+				lmk_print_error(&self.file, &lmk_print_internal_error("ast.lhs.is_none() while parsing function declaration", "parse_statement"), token.line, token.column)
+			}
+
+			// Now... the parameters are the left hand side.
+			ast.rhs = self.parse_function_body(&mut ast, parent);
+
+			// If this is null
+			if ast.rhs.is_none() {
+				lmk_print_error(&self.file, &lmk_print_internal_error("ast.rhs.is_none() while parsing function body during declaration", "parse_statement"), token.line, token.column)
+			}
+
+			// This is the raw value of this thing
+			ast.raw = Some(id);
+
+
+			return Some(Box::from(ast));
+		}
+
 		else {
 			println!("Unimplemented parser for {}", token.to_string());
 			self.index += 1;
 		}
-		None
-	}
-
-	/**
-	 This is the function used to parse the arguments list passed to function calls internally.
-	 */
-	 fn parse_args_for_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		None
-	}
-
-	/// This is the function used to parse the arguments in a function call when declaring the function. You see, the
-	/// entire premise of optional functionality.
-	fn parse_args_for_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		None
 	}
 	

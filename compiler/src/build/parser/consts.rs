@@ -19,8 +19,11 @@ pub enum AstType {
 	Block = 3,
 
 	/// This is a function's declaration. It is usually in the format `function (param0: typename) {/* Body */}`.
-	/// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are on the left
-	/// hand side and the funcion body is on the right hand side.
+	/// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are the abstract
+	/// syntax tree itself, the parameters are the left hand side, and the funcion body is the right hand side.
+	/// 
+	/// For the parameters... the right hand side is the typename and the value of each parameter would either be
+	/// a Reference or VariableDeclaration
 	FunctionDeclaration = 4,
 
 	/// This is a function's call and it is what happens so that one function can run the executable body of code.
@@ -91,7 +94,7 @@ pub enum AstType {
 	/// scripts are probably the wierdes value types we have in Landmark for a good reason though. You see, a script in rust is a certain kind of string
 	/// that would be pushed forward by the server when it is running a given section of code. Kind of like an... automatic response.
 	/// It is worth noting however that these things do not really 
-	ScriptBody = 21,
+	SymbolList = 21,
 
 	/// This is an include statement that is used to import a namespace and use it to work in Landmark.
 	Include = 22,
@@ -788,7 +791,7 @@ impl From<u32> for AstType {
             18 => Self::Identifier,
             19 => Self::Implementation,
             20 => Self::VariableDeclaration,
-            21 => Self::ScriptBody,
+            21 => Self::SymbolList,
             22 => Self::Include,
             23 => Self::From,
             24 => Self::RunnableDeclaration,

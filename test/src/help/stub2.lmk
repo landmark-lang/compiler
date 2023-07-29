@@ -7,6 +7,6 @@ let final i: int = 1;
 internal su
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
-__declared function makeMe() {
+__declared function makeMe(str: @string) {
 	printLine(str);
 }

@@ -17,7 +17,7 @@ This is the you very first view of the Landmark language.
 ```lmk
 // Your first Landmark program.
 internal 
-function main(@mut env: Environment) {
+function main(env: @mut Environment) {
 	print("Hello world, from Landmark!");
 }
 ```
