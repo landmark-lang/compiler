@@ -155,6 +155,12 @@ pub enum AstType {
 
 	/// Is this the identifier for a type?
 	TypeIdentifier = 37,
+
+	/// This is an if block.
+	If = 38,
+
+	/// This is an else block.
+	Else = 39,
 }
 
 pub enum LmkAstOperands {
