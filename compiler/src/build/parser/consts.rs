@@ -300,9 +300,6 @@ pub enum LmkAstOperands {
 pub enum LmkAstScope {
 	/// This is local to a function or a block.
 	Local = 1,
-
-	/// This needs to be taken from the namespace or tagged from the namespace directly.
-	Private = 1 << 1,
 	
 	/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
 	Internal = 1 << 2,
@@ -524,14 +521,18 @@ pub struct LmkAst {
 	/// The directive performed with this abstract syntax tree.
 	pub directive: u32,
 
-	/// A reference to the AST that made this one. This is usually kepy
+	/// A reference to the AST that made this one. This is usually kept to know where to navigate to if a symbol cannot be found in this
+	/// scope. Think of it like a failsafe.
 	pub parent:  Option<Box<LmkAst>>,
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
 	/// is a block of code. Othwewise, it is meaningless.
 	pub children: Option<Vec<Box<LmkAst>>>,
 
-	/// This is the value of this AST. This is typically only used by unary operations and artithmetic operations.
+	/// This is the value of this AST. This is typically only used by unary operations, artithmetic operations, method
+	/// declarations, control structures, and so on. For control strucutres and method declarations, this is always going
+	/// to be the `parametric`. Meaning, for function delcarations this is where the parameters go and for control structures
+	/// this is where the conditions go.
 	pub value: Option<Box<LmkAst>>,
 
 	/// This is the left hand side of the abstract syntax tree.
@@ -540,7 +541,8 @@ pub struct LmkAst {
 	/// This is the right hand side of the abstract syntax tree.
 	pub rhs: Option<Box<LmkAst>>,
 
-	/// This is the context this AST belongs to. You see, this must ALWAYS be a function and it is used to know when loops are our of line.
+	/// This is the context this AST belongs to. You see, this must ALWAYS be a function or namespace and it is used to know when loops
+	/// are our of line.
 	pub context: Option<Box<LmkAst>>,
 
 	/// The symbols that this 

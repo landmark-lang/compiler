@@ -1877,6 +1877,11 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 				i += 1;
 				column += 1;
 
+				if i >= size {
+					terminate_unexpected_end_of_file(path, line, column);
+					break;
+				}
+
 				// Move the character cursor.
 				c = arr[i];
 			}

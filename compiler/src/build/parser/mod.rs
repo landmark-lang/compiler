@@ -24,7 +24,10 @@ pub struct LmkParser {
 	root: String,
 
 	/// The Landmark manifest associated with the entire namespace importation.
-	manifest: Option<LmkManifest>
+	manifest: Option<LmkManifest>,
+
+	/// The currently running import jobs
+	import_jobs: Vec<String>
 }
 
 impl LmkParser {
@@ -34,6 +37,7 @@ impl LmkParser {
 			index: 0,
 			root: String::new(),
 			manifest: None,
+			import_jobs: Vec::new(),
 			file: String::from(file.canonicalize().unwrap().to_str().unwrap_or("??")),
 			imports: Vec::<Box<LmkAst>>::new()
 		};
@@ -87,6 +91,11 @@ impl LmkParser {
 	}
 
 	fn get_type_id(&self, token: &Token) -> &str{
+		// If this is a method, treat it as such.
+		if token.token_type == TokenType::TokenFunction || token.token_type == TokenType::TokenRunnable {
+			return "std::types::method::method_i";
+		}
+
 		if token.token_type != TokenType::TokenPrimitiveType {
 			return "std::types::object::object_i";
 		}
@@ -206,7 +215,7 @@ impl LmkParser {
 		// If you never found a namespace scope...
 		if !found_ns_scope {
 			// Then the default scope is private.
-			scope |= LmkAstScope::Private.to_u32();
+			scope |= LmkAstScope::Internal.to_u32();
 		}
 
 		return (scope, flags);
@@ -324,6 +333,11 @@ impl LmkParser {
 		if !found_class_scope {
 			// Then the default scope is exclusive.
 			scope |= LmkAstScope::Exclusive.to_u32();
+		}
+
+		// If you never found a namespace level scope...
+		if !found_ns_scope {
+			scope |= LmkAstScope::Internal.to_u32();
 		}
 
 		return (scope, flags);
@@ -913,6 +927,20 @@ impl LmkParser {
 			let mut ast = LmkAst::new(AstType::If);
 			ast.line = token.line;
 			ast.column = token.column;
+			let condition = self.parse_expression(context, parent);
+
+			// This cannot ever return none
+			if condition.is_none() {
+				lmk_print_error(&self.file, &lmk_print_internal_error("condition.is_none()", "parse_statement_in_block"), token.line, token.column)
+			}
+
+			// Now, we are going to need to unwrap this lad.
+			let cond  = condition.unwrap();
+
+			// If this is a boolean expression....
+			if cond.ast_type == AstType::Expression.to_u32() {
+
+			}
 
 			// Return this AST.
 			return Some(Box::from(ast));
@@ -1083,7 +1111,11 @@ impl LmkParser {
 
 			// Eat the identifier.
 			let identifier = self.eat(TokenType::TokenIdentifier, "a valid Landmark identifier which represents the name of this function");
-	
+
+			// If it is in fact a colon...
+			let mut val_type: Option<Token> = None;
+			let mut type_class: Option<Box<LmkAst>> = None;
+
 			// Create the true name of this variable.
 			let mut id = String::from(context.unwrap().clone().id.as_str());
 			id.push_str("::");
@@ -1100,24 +1132,63 @@ impl LmkParser {
 			ast.context = context.cloned();
 
 			// Now... the parameters are the left hand side.
-			ast.lhs = self.parse_args_for_declaration(context, parent);
+			ast.value = self.parse_args_for_declaration(context, parent);
+
+			// If this is null
+			if ast.value.is_none() {
+				lmk_print_error(&self.file, &lmk_print_internal_error("ast.value.is_none() while parsing function declaration", "parse_statement"), token.line, token.column)
+			}
+
+			// Look at what is currently on top.
+			token = self.peek();
+
+			// Is this a function declaration?
+			if token.token_type == TokenType::TokenColon {
+				self.eat(TokenType::TokenColon, &lmk_print_internal_error("eat(TokenColon) in parse(TokenLet)", "parse_statement"));
+
+				// Let us check what comes after the colon.
+				token = self.peek();
+				ast.data_type.clear();
+
+				// If this is a primitive type...
+				if token.token_type == TokenType::TokenPrimitiveType {
+					val_type = Some(self.eat(TokenType::TokenPrimitiveType, "??"));
+					ast.data_type.push_str(self.get_type_id(&val_type.clone().unwrap()));
+				}
+
+				else {
+					val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+					ast.data_type.push_str(&val_type.clone().unwrap().value);
+				}
+
+				// Now... let us lookup this type.
+				type_class = self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value);
+			}
+
+			else {
+				let mut token = self.peek().clone();
+				token.value = String::from("function");
+				token.token_type = TokenType::TokenFunction;
+				
+				// Assign the type ID.
+				ast.data_type.push_str(self.get_type_id(&token));
+				type_class = self.get_type_by_id(parent.cloned(), self.get_type_id(&token));
+			}
+
+
+			// Now... the parameters are the left hand side.
+			ast.lhs = self.parse_function_body(&mut ast, context, parent);
 
 			// If this is null
 			if ast.lhs.is_none() {
-				lmk_print_error(&self.file, &lmk_print_internal_error("ast.lhs.is_none() while parsing function declaration", "parse_statement"), token.line, token.column)
-			}
-
-			// Now... the parameters are the left hand side.
-			ast.rhs = self.parse_function_body(&mut ast, context, parent);
-
-			// If this is null
-			if ast.rhs.is_none() {
-				lmk_print_error(&self.file, &lmk_print_internal_error("ast.rhs.is_none() while parsing function body during declaration", "parse_statement"), token.line, token.column)
-			}
+				lmk_print_error(&self.file, &lmk_print_internal_error("ast.lhs.is_none() while parsing function body during declaration", "parse_statement"), token.line, token.column)
+			}	
 
 			// This is the raw value of this thing
 			ast.raw = Some(id);
 
+			// This is the type of this function.
+			ast.rhs = type_class;
 
 			return Some(Box::from(ast));
 		}
@@ -1587,8 +1658,7 @@ impl LmkParser {
 		}
 
 		else {
-			println!("Unimplemented parser for {}", token.to_string());
-			self.index += 1;
+			lmk_print_error(&self.file, &format!("Unexpected token type '{:?}'. Expected a mathematical, logical, or bitwise expression; a string, boolean, integer, or floating-point literal; or an identifier, static reference, or object reference.", token.token_type), token.line, token.column)
 		}
 		None
 	}
@@ -1854,7 +1924,7 @@ impl LmkParser {
 		let lmk_std = self.get_lmk_root().join("std");
 
 		if !lmk_std.exists() || !lmk_std.is_dir() {
-			lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standar library. This is a ciritical error.", 1, 1);
+			lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standard library. This is a ciritical error.", 1, 1);
 		}
 
 		let (_, path) = path.split_at(6);
@@ -1866,7 +1936,7 @@ impl LmkParser {
 
 		// If the path does not exist OR it is not a file...
 		if !ns_file.exists() || !ns_file.is_file() {
-			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not find the specified file.", 0, 0);
 		}
 
 		let tokens = lexer::tokenize_stream(ns_file);
@@ -1925,7 +1995,7 @@ impl LmkParser {
 
 		// If the path does not exist OR it is not a file...
 		if !ns_file.exists() || !ns_file.is_file() {
-			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not find the specified file.", 0, 0);
 		}
 
 		let tokens = lexer::tokenize_stream(ns_file);
@@ -2007,7 +2077,7 @@ impl LmkParser {
 
 		// If the path does not exist OR it is not a file...
 		if !ns_file.exists() || !ns_file.is_file() {
-			lmk_print_error(path.as_str(), "Bad import. The compiler could not fnid the specified file.", 0, 0);
+			lmk_print_error(path.as_str(), "Bad import. The compiler could not find the specified file.", 0, 0);
 		}
 
 		// Tokenize the namespace.
@@ -2086,6 +2156,32 @@ impl LmkParser {
 		return PathBuf::from(self.root.clone());
 	}
 
+	fn is_import_job_running(&self, job: &str) -> bool {
+		let size = self.import_jobs.len();
+		let mut i = 0;
+
+		while i < size {
+			let current  = self.import_jobs[i].clone();
+
+			if current == job {
+				return true;
+			}
+
+			i += 1;
+		}
+
+		return false;
+	}
+
+	fn add_import_job(&mut self, job: &str) -> usize {
+		self.import_jobs.push(String::from(job));
+		return self.import_jobs.len() - 1;
+	}
+
+	fn remove_import_job(&mut self, job_id: usize) {
+		self.import_jobs.remove(job_id);
+	}
+
 	fn parse_inclusion(&mut self) {
 		// First, eat the include statement. We do not need it.
 		self.eat(TokenType::TokenInclude, "????");
@@ -2101,6 +2197,37 @@ impl LmkParser {
 
 		// The identifer we are importing this namespace as.
 		let ns_id: String;
+		
+		// Was this import done with some kind of alias.
+		let aliased_import: bool;
+
+		// The ID import the import job
+		let mut job_id = 0usize;
+
+		// If this is an attempt to import the main namespace...
+		if path == "self://main" {
+			lmk_print_error(&self.file, "Illegal import instruction. No namespace is authorized to import the main namespace.", token.line, token.column)
+		}
+
+		// URL index
+		let url_index = path.find("://");
+
+		// If the URL index does not exist.
+		if url_index.is_none() {
+			lmk_print_error(&self.file, "Expected a valid Landmark namespace URL", token.line, token.column);
+		}
+
+		// Now to check if an import job is running.
+		if self.is_import_job_running(path) {
+			lmk_print_error(&self.file, &format!("Found an infinitely recursive dependency to '{}'. This means that this was imported while an import job was already runnning for it.", path.clone()), token.line, token.column)
+		}
+
+		else {
+			// We are already importing this so... notify.
+			job_id = self.add_import_job(path.clone());
+		}
+
+		// Check this out.
 
 		// If this is an importation from the standard library...
 		if path.starts_with("std://") {
@@ -2116,6 +2243,7 @@ impl LmkParser {
 			ast = self.include_from_library(path);
 		}
 
+		// For now just spit the AST to the console window
 		println!("{}", ast.to_string());
 
 		let next = self.peek();
@@ -2131,20 +2259,106 @@ impl LmkParser {
 			// The new identifier of the abstract syntax tree is thus.
 			ast.id.clear(); // Clear the contents of the identifier...
 			ast.id.push_str(ns_id.as_str());
+
+			// This is an aliased import
+			aliased_import = true;
 		}
 
 		else {
 			ns_id = String::from(path);
+			aliased_import = false;
 		}
 
+		// This is the data type of the asy.
 		let ast_data_type = ast.clone().data_type;
 
+		// Add this to the import pool if it does not exist.
 		if !self.add_import(ns_id, ast) {
-			lmk_print_warning(self.file.as_str(), "Skipping an import because it has already been imported", ast_data_type, token.line, token.column - 7);
-		} // Add this to the import pool if it does not exist.
+			if aliased_import {
+				lmk_print_warning(self.file.as_str(), "Skipping an import because the import alias has already been used by another symbol in the scope. Skipped:", ast_data_type, token.line, token.column - 7);
+			}
+
+			else {
+				lmk_print_warning(self.file.as_str(), "Skipping an import because it has already been imported. Skipped:", ast_data_type, token.line, token.column - 7);
+			}
+		}
+
+		// Now, remove this import job.
+		self.remove_import_job(job_id);
 
 		// Now, just eat through this.
 		self.parse_end_of_line();
+	}
+
+	fn preprocess_include_file(&mut self, file_name: &str, manifest_file: LmkManifest) {
+		if self.get_import("??std_preload").is_some() {
+			return; // Just don't do anything.
+		}
+
+		let lmk_std = self.get_lmk_root().join("std");
+
+		if !lmk_std.exists() || !lmk_std.is_dir() {
+			lmk_print_error(lmk_std.to_str().unwrap_or("???"), "Could not find the standard library. This is a ciritical error.", 1, 1);
+		}
+
+		// Now... we ride.
+		let ns_file = lmk_std.join(file_name);
+
+		// If the path does not exist OR it is not a file...
+		if !ns_file.exists() || !ns_file.is_file() {
+			lmk_print_error(file_name, "Bad import. The compiler could not fnid the specified file.", 0, 0);
+		}
+
+		let tokens = lexer::tokenize_stream(ns_file);
+		
+		// If there is an error...
+		if tokens.is_err() {
+			lmk_print_error(file_name, "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Now you can unwrap the previous value.
+		let tokens = tokens.unwrap();
+
+		// Next, preserve the previous state of the entire parser.
+		let old_tokens = self.tokens.clone();
+		let old_file = self.file.clone();
+		let old_index = self.index.clone();
+
+		// Afterwards, update the state.
+		self.file 		= String::from(file_name);
+		self.tokens		= tokens;
+		self.index		= 0; // This should start at 0 too.
+
+		// The new ID of this file....
+		let mut new_id = String::from("std::");
+		new_id.push_str(&file_name.replace(".lmk", ""));
+
+		// Doing this is fair enough.
+		let ast = self.parse(&new_id, self.root.clone().as_str(), manifest_file);
+
+		// If there is an error...
+		if ast.is_err() {
+			lmk_print_error(file_name, "Unable to parse the specified namespace file.", 0, 0);
+		}
+
+		// Reset the state.
+		self.file = old_file;
+		self.tokens = old_tokens;
+		self.index = old_index;
+
+		// Hmm... an unnecessary waste of time
+		if !self.add_import(String::from("??std_preload"), ast.unwrap()) {
+			lmk_print_error(&self.file, "!self.add_import()", 0, 0);
+		}
+
+		// Clear this because this function would change its value.
+		self.root.clear();
+		self.manifest = None;
+	}
+
+	pub fn preprocess_include_std(&mut self, manifest_file: LmkManifest) {
+		// Include the standard library ahead of time.
+		self.preprocess_include_file("std.lmk", manifest_file);
 	}
 
 	pub fn parse(&mut self, id: &str, root: &str, manifest_file: LmkManifest) -> Result<Box<LmkAst>> {
