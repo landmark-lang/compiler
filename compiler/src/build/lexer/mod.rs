@@ -55,10 +55,10 @@ pub enum TokenType {
 
 
 	// Delimiting operators.
-	TokenLparen,
-	TokenRparen,
-	TokenLbrace,
-	TokenRbrace,
+	TokenLParen,
+	TokenRParen,
+	TokenLBrace,
+	TokenRBrace,
 	TokenLbracket,
 	TokenRbracket,
 
@@ -358,10 +358,10 @@ impl Clone for TokenType {
             Self::TokenBitwiseLshift => Self::TokenBitwiseLshift,
             Self::TokenBitwiseRshift => Self::TokenBitwiseRshift,
             Self::TokenBitwiseRshiftZero => Self::TokenBitwiseRshiftZero,
-            Self::TokenLparen => Self::TokenLparen,
-            Self::TokenRparen => Self::TokenRparen,
-            Self::TokenLbrace => Self::TokenLbrace,
-            Self::TokenRbrace => Self::TokenRbrace,
+            Self::TokenLParen => Self::TokenLParen,
+            Self::TokenRParen => Self::TokenRParen,
+            Self::TokenLBrace => Self::TokenLBrace,
+            Self::TokenRBrace => Self::TokenRBrace,
             Self::TokenLbracket => Self::TokenLbracket,
             Self::TokenRbracket => Self::TokenRbracket,
             Self::TokenComma => Self::TokenComma,
@@ -1774,7 +1774,7 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 		// Now... for delimiters
 		else if c == '(' {
 			tokens.push(Token {
-				token_type: TokenType::TokenLparen,
+				token_type: TokenType::TokenLParen,
 				value: String::from('('),
 				line,
 				column
@@ -1789,7 +1789,7 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 
 		else if c == ')' {
 			tokens.push(Token {
-				token_type: TokenType::TokenRparen,
+				token_type: TokenType::TokenRParen,
 				value: String::from(')'),
 				line,
 				column
@@ -1834,7 +1834,7 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 
 		else if c == '{' {
 			tokens.push(Token {
-				token_type: TokenType::TokenLbrace,
+				token_type: TokenType::TokenLBrace,
 				value: String::from('{'),
 				line,
 				column
@@ -1849,7 +1849,7 @@ pub fn tokenize_stream(path: PathBuf) -> Result<Vec<Token>> {
 
 		else if c == '}' {
 			tokens.push(Token {
-				token_type: TokenType::TokenRbrace,
+				token_type: TokenType::TokenRBrace,
 				value: String::from('}'),
 				line,
 				column

@@ -526,19 +526,21 @@ pub struct LmkAst {
 	pub parent:  Option<Box<LmkAst>>,
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
-	/// is a block of code. Othwewise, it is meaningless.
+	/// is a block of code. Otherwise, it is meaningless.
 	pub children: Option<Vec<Box<LmkAst>>>,
 
-	/// This is the value of this AST. This is typically only used by unary operations, artithmetic operations, method
-	/// declarations, control structures, and so on. For control strucutres and method declarations, this is always going
-	/// to be the `parametric`. Meaning, for function delcarations this is where the parameters go and for control structures
+	/// This is the value of this AST. This is typically only used by unary operations, arithmetic operations, method
+	/// declarations, control structures, and so on. For control structures and method declarations, this is always going
+	/// to be the `parametric`. Meaning, for function declarations this is where the parameters go and for control structures
 	/// this is where the conditions go.
 	pub value: Option<Box<LmkAst>>,
 
-	/// This is the left hand side of the abstract syntax tree.
+	/// This is the left hand side of the abstract syntax tree. For control structures, and method declarations,
+	/// the LHS is the block or single statement that makes up the entire body of code.
 	pub lhs: Option<Box<LmkAst>>,
 
-	/// This is the right hand side of the abstract syntax tree.
+	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the class that
+	/// represents the return type.
 	pub rhs: Option<Box<LmkAst>>,
 
 	/// This is the context this AST belongs to. You see, this must ALWAYS be a function or namespace and it is used to know when loops
@@ -581,14 +583,22 @@ impl LmkAst {
 
 	pub fn to_string(&self) -> String {
 		let mut value = format!("<{}::{} type_id='{}'>", self.id, self.ast_type, self.data_type);
-		if self.children.is_some() {
+
+		// For functions, methods and closures.
+		if self.lhs.is_some() {
+			let current = self.lhs.clone().unwrap();
+			value.push_str(&format!("\n{}", current.to_string()));
+			value.push_str(&format!("\n</{}::{}>", self.id, self.ast_type));
+		}
+
+		else if self.children.is_some() {
 			let children = self.children.clone().unwrap();
 			let size = children.len();
 			let mut index = 0;
 
 			while index < size {
 				let current = children[index].clone();
-				value.push_str(&format!("\n    <{}::{} type_id='{}' value='{}'/>", current.id, current.ast_type, current.data_type, current.raw.unwrap_or(String::from(""))));
+				value.push_str(&format!("\n{}", current.to_string()));
 				index += 1;
 			}
 
@@ -654,7 +664,8 @@ impl LmkAst {
 		self.op == LmkAstOperands::GreaterOrEqual.to_u32() || self.op == LmkAstOperands::Lesser.to_u32() || 
 		self.op == LmkAstOperands::LesserOrEqual.to_u32() || self.op == LmkAstOperands::NotEquals.to_u32() ||
 		self.op == LmkAstOperands::Equals.to_u32() || self.op == LmkAstOperands::ConditionalOr.to_u32() ||
-		self.op == LmkAstOperands::InstanceOf.to_u32() || self.op == LmkAstOperands::Uses.to_u32()
+		self.op == LmkAstOperands::InstanceOf.to_u32() || self.op == LmkAstOperands::Uses.to_u32() ||
+		self.op == LmkAstOperands::Not.to_u32()
 	}
 
 	/// This is a function used to check if this AST denotes an inline assignment.

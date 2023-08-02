@@ -133,7 +133,7 @@ impl LmkParser {
 	}
 
 	/// This is a function used to get the modifiers on a given object present inside a namespace. You see, this is used to
-	/// add specifity to the access level of any given obejct.
+	/// add specificity to the access level of any given obejct.
 	fn get_modifiers_in_namespace(&mut self) -> (u32, u32) {
 		let mut token = self.peek();
 
@@ -865,18 +865,18 @@ impl LmkParser {
 		let mut token = self.peek();
 		let lhs: Option<Box<LmkAst>>;
 
-		let had_paren = token.token_type == TokenType::TokenLparen;
+		let had_paren = token.token_type == TokenType::TokenLParen;
 
 		// If this is a grouped expression, since these are the only thing with precedence over 0....
 		if had_paren {
 			// First, eat the left parenthesis.
-			self.eat(TokenType::TokenLparen, "??");
+			self.eat(TokenType::TokenLParen, "??");
 
 			// Parse the expression inside of it if it is a grouped expression.
 			lhs = self.parse_expression(context, parent);
 
 			// Eat the closing parenthesis in and of itself.
-			self.eat(TokenType::TokenRparen, "a closing parenthesis ')'");
+			self.eat(TokenType::TokenRParen, "a closing parenthesis ')'");
 		}
 
 		else {
@@ -911,13 +911,202 @@ impl LmkParser {
 		lhs	
 	}
 
+	/// This is a helper function used internally to parse the syntax that is a variable declaration.
+	fn parse_variable_declaration(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, local: bool) -> Option<Box<LmkAst>> {
+		// Eat the LET token first.
+		self.eat(TokenType::TokenLet, &lmk_print_internal_error("eat(TokenLet) in parse(TokenLet)", "parse_statement"));
+
+		// These are the flags we identify the variable with.
+		let mut flags = 0u32;
+
+		// Let's take a look at the next token.
+		let mut token = self.peek();
+
+		// If the type of the next token is final... meaning this is the declaration of a finalalized assignment...
+		if token.token_type == TokenType::TokenFinal {
+			flags |= LmkAstFlags::Final.to_u32(); // Yeah, now this is final
+			self.eat(TokenType::TokenFinal, &lmk_print_internal_error("eat(TokenFinal) in parse(TokenLet)", "parse_statement"));
+
+			// Move the token variable forward though so things are properly set up for parsing what comes after it.
+			token = self.peek();
+		}
+
+		// If the programmer declared the variable to be mutable...
+		if token.token_type == TokenType::TokenMutable {
+			flags |= LmkAstFlags::Mutable.to_u32();
+			self.eat(TokenType::TokenMutable, &lmk_print_internal_error("eat(TokenMutable) in parse(TokenLet)", "parse_statement"));
+
+			// Now, this token should be moved forward again so we can set things up for the identifier.
+			token = self.peek();
+		}
+
+		// We can move forward with some things in life, and this is one of them. NOW we can parse identifier.
+		let val_identifier = self.eat(TokenType::TokenIdentifier, "an identifier to accompany this let expression.");
+		let mut id = val_identifier.value;
+		let pure_id = id.clone();
+		id.clear();
+		id.push_str(&context.unwrap().raw.clone().unwrap());
+		id.push_str("::");
+		id.push_str(&pure_id);
+		let long_id = id; 
+
+		// Look at what we currently have at the top of the stack.
+		token = self.peek();
+
+		// If it is in fact a colon...
+		let mut val_type: Option<Token> = None;
+		let mut type_class: Option<Box<LmkAst>> = None;
+		let mut rhs: Option<Box<LmkAst>> = None;
+
+		// At first, you see, there is really no operation going on here.
+		let mut op = LmkAstOperands::None.to_u32();
+
+		// If this is a colon...
+		if token.token_type == TokenType::TokenColon {
+			self.eat(TokenType::TokenColon, &lmk_print_internal_error("eat(TokenColon) in parse(TokenLet)", "parse_statement"));
+
+			// Let us check what comes after the colon.
+			token = self.peek();
+
+			// If this is a primitive type...
+			if token.token_type == TokenType::TokenPrimitiveType {
+				val_type = Some(self.eat(TokenType::TokenPrimitiveType, "??"));
+			}
+
+			else {
+				val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
+			}
+
+			// Now... let us lookup this type.
+			type_class = self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value);
+		}
+
+		// If we CAN move forward...
+		token  = self.peek();
+
+		// If this is an assignment operation...
+		if token.token_type == TokenType::TokenAssignEqual  {
+			// Eat the equals to sign
+			self.eat(TokenType::TokenAssignEqual, &lmk_print_internal_error("eat(TokenAssignEqual) in parse(TokenLet)", "parse_statement"));
+
+			// Then the operation becomes an assignment operation.
+			op = LmkAstOperands::InlineAssign.to_u32();
+
+			let tok = self.peek();
+
+			if tok.token_type == TokenType::TokenLet {
+				lmk_print_error(&self.file, "Unexpected use of the let keyword. I say, it is forbidden to chain variable declarations in such a manner 🧐", tok.line, tok.column);
+			}
+
+			// After that parse the statement on the right hand side as our value.
+			rhs = self.parse_statement(context, parent, false);
+
+			// To infer the type of this expression, this can never be none.
+			if rhs.is_none() {
+				lmk_print_error(&self.file, &lmk_print_internal_error("rhs.is_none() when parsing variable declaration and assignment with the let keyword", "pasrse_statement"), tok.line, tok.column)
+			}
+
+			let rhs = rhs.clone().unwrap();
+
+			// If this is an expression...
+			fn get_val_type(rhs: Box<LmkAst>) -> String {
+				if rhs.ast_type == AstType::Expression.to_u32() {
+					// If an arithmetic or bitwise operation is between them...
+					if rhs.is_arithmetic_operator() || rhs.is_bitwise_operator() {
+						return String::from("int");
+					}
+
+					else if rhs.is_logical_operator() {
+						return String::from("boolean");
+					}
+
+					else if rhs.is_unary_operation() {
+						let curr = rhs.lhs.clone();
+
+						if curr.is_some() {
+							let current = curr.unwrap();
+							
+							if !current.is_unary_operation() {
+								return get_val_type(current);
+							}
+						}
+
+						return String::from("boolean");
+					}
+				}
+
+				else if rhs.ast_type == AstType::String.to_u32() {
+					return String::from("string");
+				}
+
+				else if rhs.ast_type == AstType::Integer.to_u32() {
+					return String::from("int");
+				}
+
+				else if rhs.ast_type == AstType::Boolean.to_u32() {
+					return String::from("boolean");
+				}
+
+				else if rhs.ast_type == AstType::Float.to_u32() {
+					return String::from("float");
+				}
+
+				String::from("any")
+			}
+			
+			// If this has not been set, update it.
+			if val_type.is_none() {
+				let mut tp = tok.clone();
+				tp.token_type = TokenType::TokenPrimitiveType;
+				tp.value.clear();
+				tp.value.push_str(&get_val_type(rhs));
+				val_type = Some(tp);
+			}
+		}
+
+		// Return this expression...
+		let mut ast = LmkAst::new(AstType::VariableDeclaration);
+		ast.id = Box::from(pure_id);
+		ast.mutable=  flags & LmkAstFlags::Mutable.to_u32() != 0; // If this is mutable..
+		ast.ast_type = AstType::VariableDeclaration.to_u32();
+
+		let val_type = val_type.unwrap();
+
+		if val_type.token_type == TokenType::TokenPrimitiveType {
+			ast.data_type = String::from(self.get_type_id(&val_type));
+		}
+
+		else {
+			let type_class = type_class.clone();
+			if type_class.is_some() {
+				ast.data_type = type_class.unwrap().raw.unwrap_or(String::from("std::types::base::object_i"));
+			}
+		}
+		
+		ast.flags = flags;
+		ast.scope = if local { LmkAstScope::Local.to_u32() } else { 0u32 }; 
+		ast.op = op; 
+		ast.parent = parent.cloned();
+		ast.value = type_class;
+		ast.context = context.cloned();
+		ast.raw = Some(long_id.clone());
+		ast.rhs = rhs;
+		ast.line = token.line;
+		ast.column = token.column;
+		
+		let var = Some(Box::from(ast));
+
+		// Parse the end of the line.
+		self.parse_end_of_line();
+		return var;
+	}
 
 	/// This is a function used to parse statements that can only be found in function blocks.
 	fn parse_statement_in_block(&mut self, block_parent: &mut LmkAst, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let mut token = self.peek();
 
 		if token.token_type == TokenType::TokenIf {
-			// Eat the if statment.
+			// Eat the if statement.
 			self.eat(TokenType::TokenIf, "??");
 
 			// Reassign token to the thing currently on top.
@@ -925,8 +1114,11 @@ impl LmkParser {
 
 			// Create the ast we would be returning....
 			let mut ast = LmkAst::new(AstType::If);
+			ast.id = Box::new(String::from("if"));
 			ast.line = token.line;
 			ast.column = token.column;
+			ast.parent = Some(Box::from(block_parent.to_owned()));
+	
 			let condition = self.parse_expression(context, parent);
 
 			// This cannot ever return none
@@ -935,15 +1127,63 @@ impl LmkParser {
 			}
 
 			// Now, we are going to need to unwrap this lad.
-			let cond  = condition.unwrap();
+			let cond  = condition.clone().unwrap();
 
 			// If this is a boolean expression....
-			if cond.ast_type == AstType::Expression.to_u32() {
+			if cond.ast_type == AstType::Expression.to_u32() && cond.is_logical_operator() {
+				// We do... this.
+				ast.value = condition;
+			}
 
+			else if cond.ast_type == AstType::Boolean.to_u32() {
+				// We do... this.
+				ast.value = condition;
+				lmk_print_warning(&self.file, "This expression would always evaluate to", cond.raw.unwrap_or(String::from("?")), cond.line, cond.column)
+			}
+
+			else {
+				lmk_print_error(&self.file, "Expected a logical expression, a variable, or a function call that would evaluate to be a boolean expression.", token.line, token.column)
+			}
+
+			// Now... we must parse the block or single statement as it is....
+			token = self.peek();
+
+			// If this is a parenthesis...
+			if token.token_type == TokenType::TokenLBrace {
+				ast.lhs = self.parse_statement_block(&mut ast, context, parent);
+			}
+
+			// After parsing the block... we meet the else statement.
+			token = self.peek();
+
+			let ast = Some(Box::from(ast));
+
+			// If this is an else statement...
+			if token.token_type == TokenType::TokenElse {
+				// Eat the else statement first.
+				self.eat(TokenType::TokenElse, "??");
+				
+				// Create the else AST.
+				let mut else_ast = LmkAst::new(AstType::Else);
+				else_ast.line = token.line;
+				else_ast.column = token.column;
+				else_ast.parent = ast.clone();
+				else_ast.context = context.cloned();
+	
+				// Yeah, parse the body of the else statement then,
+				else_ast.lhs = self.parse_statement_in_block(block_parent, context, parent);
 			}
 
 			// Return this AST.
-			return Some(Box::from(ast));
+			return ast;
+		}
+
+		else if token.token_type == TokenType::TokenLet {
+			return self.parse_variable_declaration(context, parent, true);
+		}
+
+		else if token.token_type == TokenType::TokenLBrace {
+			return self.parse_statement_block(block_parent, context, parent);
 		}
 
 		else {
@@ -954,18 +1194,19 @@ impl LmkParser {
 	/// This is the helper function used to parse function calls.
 	fn parse_function_call(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let identifier = self.eat(TokenType::TokenIdentifier, "");
-		self.eat(TokenType::TokenLparen, "expected an opening parenthesis '(' to show the start of the function arguments");
+		self.eat(TokenType::TokenLParen, "expected an opening parenthesis '(' to show the start of the function arguments");
 
 		// create the function call we'd be returning.
 		let mut call = LmkAst::new(AstType::FunctionCall);
 		call.id = Box::from(identifier.clone().value);
 		call.line = identifier.line;
 		call.column = identifier.column;
-		
+
+		// Peek to look at the token on top.
 		let mut token = self.peek();
 
 		// While we are not at the end of this argument list...
-		while token.token_type != TokenType::TokenRparen {
+		while token.token_type != TokenType::TokenRParen {
 			// Parse the single expression we have here.
 			let arg = self.parse_expression(context, parent);
 			
@@ -989,22 +1230,27 @@ impl LmkParser {
 			}
 		}
 
-		self.eat(TokenType::TokenRparen, "expected a closing parenthesis ')' to mark the end of this argument list");
+		self.eat(TokenType::TokenRParen, "expected a closing parenthesis ')' to mark the end of this argument list");
 		self.parse_end_of_line();
 
 		// Return this function call
 		Some(Box::from(call))
 	}
 
-	fn parse_function_body(&mut self, function: &mut LmkAst, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
+	fn parse_statement_block(&mut self, function: &mut LmkAst, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		let mut body = LmkAst::new(AstType::Block);
 		let mut token = self.peek();
 		body.line = token.line;
 		body.column = token.column;
+		body.id = Box::from(String::from("block"));
+		body.children = Some(Vec::new());
 
-		self.eat(TokenType::TokenLbrace, "an opening curly brace '{' to start the block body");
+		self.eat(TokenType::TokenLBrace, "an opening curly brace '{' to start the block body");
 		
-		while token.token_type != TokenType::TokenRbrace {
+		// Update this to what comes after the left brace.
+		token = self.peek();
+		
+		while token.token_type != TokenType::TokenRBrace {
 			let child = self.parse_statement_in_block(function, context, parent);
 
 			if child.is_some() {
@@ -1016,12 +1262,9 @@ impl LmkParser {
 		}
 
 		// Eat the closing brace.
-		self.eat(TokenType::TokenRbrace, "a closing curly brace '}' to mark the end of the block");
-		Some(Box::from(body))
-	}
+		self.eat(TokenType::TokenRBrace, "a closing curly brace '}' to mark the end of the block");
 
-	fn parse_runnable_body(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		None
+		Some(Box::from(body))
 	}
 
 	/// This is the function used to parse the arguments in a function call when declaring the function. You see, the
@@ -1031,15 +1274,15 @@ impl LmkParser {
 		args.symbol_type = LmkSymbolType::List.to_u32();
 		args.children = Some(Vec::new());
 
-		self.eat(TokenType::TokenLparen, "a left parenthesis '(' to open up the list of arguments for this function");
+		self.eat(TokenType::TokenLParen, "a left parenthesis '(' to open up the list of arguments for this function");
 
 		// The current token we are looking at.
 		let mut token = self.peek();
 		args.line = token.line;
 		args.column = token.column;
 
-		// While this argument list is stil... listing....
-		while token.token_type != TokenType::TokenRparen {
+		// While this argument list is still... listing....
+		while token.token_type != TokenType::TokenRParen {
 			let param_name: Token = self.eat(TokenType::TokenIdentifier, "a valid identifer that denotes the name of a function parameter.");
 			self.eat(TokenType::TokenColon, "a colon that would have been before the type of this parameter");
 
@@ -1093,7 +1336,7 @@ impl LmkParser {
 		}
 
 		// Eat the closing parenthesis.
-		self.eat(TokenType::TokenRparen, "a right parenthesis ')' to close up the list of arguments in the function.");
+		self.eat(TokenType::TokenRParen, "a right parenthesis ')' to close up the list of arguments in the function.");
 
 		Some(Box::from(args))
 	}
@@ -1177,7 +1420,7 @@ impl LmkParser {
 
 
 			// Now... the parameters are the left hand side.
-			ast.lhs = self.parse_function_body(&mut ast, context, parent);
+			ast.lhs = self.parse_statement_block(&mut ast, context, parent);
 
 			// If this is null
 			if ast.lhs.is_none() {
@@ -1219,192 +1462,7 @@ impl LmkParser {
 		}
 
 		else if token.token_type == TokenType::TokenLet {
-			// Eat the LET token first.
-			self.eat(TokenType::TokenLet, &lmk_print_internal_error("eat(TokenLet) in parse(TokenLet)", "parse_statement"));
-
-			// These are the flags we identify the variable with.
-			let mut flags = 0u32;
-
-			// Let's take a look at the next token.
-			token = self.peek();
-
-			// If the type of the next token is final... meaning this is the declaration of a finalalized assignment...
-			if token.token_type == TokenType::TokenFinal {
-				flags |= LmkAstFlags::Final.to_u32(); // Yeah, now this is final
-				self.eat(TokenType::TokenFinal, &lmk_print_internal_error("eat(TokenFinal) in parse(TokenLet)", "parse_statement"));
-
-				// Move the token variable forward though so things are properly set up for parsing what comes after it.
-				token = self.peek();
-			}
-
-			// If the programmer declared the variable to be mutable...
-			if token.token_type == TokenType::TokenMutable {
-				flags |= LmkAstFlags::Mutable.to_u32();
-				self.eat(TokenType::TokenMutable, &lmk_print_internal_error("eat(TokenMutable) in parse(TokenLet)", "parse_statement"));
-
-				// Now, this token should be moved forward again so we can set things up for the identifier.
-				token = self.peek();
-			}
-
-			// We can move forward with some things in life, and this is one of them. NOW we can parse identifier.
-			let val_identifier = self.eat(TokenType::TokenIdentifier, "an identifier to accompany this let expression.");
-			let mut id = val_identifier.value;
-			let pure_id = id.clone();
-			id.clear();
-			id.push_str(&context.unwrap().raw.clone().unwrap());
-			id.push_str("::");
-			id.push_str(&pure_id);
-			let long_id = id; 
-
-			// Look at what we currently have at the top of the stack.
-			token = self.peek();
-
-			// If it is in fact a colon...
-			let mut val_type: Option<Token> = None;
-			let mut type_class: Option<Box<LmkAst>> = None;
-			let mut rhs: Option<Box<LmkAst>> = None;
-	
-			// At first, you see, there is really no operation going on here.
-			let mut op = LmkAstOperands::None.to_u32();
-
-			// If this is a colon...
-			if token.token_type == TokenType::TokenColon {
-				self.eat(TokenType::TokenColon, &lmk_print_internal_error("eat(TokenColon) in parse(TokenLet)", "parse_statement"));
-
-				// Let us check what comes after the colon.
-				token = self.peek();
-
-				// If this is a primitive type...
-				if token.token_type == TokenType::TokenPrimitiveType {
-					val_type = Some(self.eat(TokenType::TokenPrimitiveType, "??"));
-				}
-
-				else {
-					val_type = Some(self.eat(TokenType::TokenIdentifier, "an identifier of a class that denotes a type"));
-				}
-
-				// Now... let us lookup this type.
-				type_class = self.get_type_by_id(parent.cloned(), &val_type.clone().unwrap().value);
-			}
-
-			// If we CAN move forward...
-			token  = self.peek();
-
-			// If this is an assignment operation...
-			if token.token_type == TokenType::TokenAssignEqual  {
-				// Eat the equals to sign
-				self.eat(TokenType::TokenAssignEqual, &lmk_print_internal_error("eat(TokenAssignEqual) in parse(TokenLet)", "parse_statement"));
-
-				// Then the operation becomes an assignment operation.
-				op = LmkAstOperands::InlineAssign.to_u32();
-
-				let tok = self.peek();
-
-				if tok.token_type == TokenType::TokenLet {
-					lmk_print_error(&self.file, "Unexpected use of the let keyword. I say, it is forbidden to chain variable declarations in such a manner 🧐", tok.line, tok.column);
-				}
-
-				// After that parse the statement on the right hand side as our value.
-				rhs = self.parse_statement(context, parent, false);
-
-				// To infer the type of this expression, this can never be none.
-				if rhs.is_none() {
-					lmk_print_error(&self.file, &lmk_print_internal_error("rhs.is_none() when parsing variable declaration and assignment with the let keyword", "pasrse_statement"), tok.line, tok.column)
-				}
-
-				let rhs = rhs.clone().unwrap();
-
-				// If this is an expression...
-				fn get_val_type(rhs: Box<LmkAst>) -> String {
-					if rhs.ast_type == AstType::Expression.to_u32() {
-						// If an arithmetic or bitwise operation is between them...
-						if rhs.is_arithmetic_operator() || rhs.is_bitwise_operator() {
-							return String::from("int");
-						}
-	
-						else if rhs.is_logical_operator() {
-							return String::from("boolean");
-						}
-	
-						else if rhs.is_unary_operation() {
-							let curr = rhs.lhs.clone();
-	
-							if curr.is_some() {
-								let current = curr.unwrap();
-								
-								if !current.is_unary_operation() {
-									return get_val_type(current);
-								}
-							}
-
-							return String::from("boolean");
-						}
-					}
-
-					else if rhs.ast_type == AstType::String.to_u32() {
-						return String::from("string");
-					}
-
-					else if rhs.ast_type == AstType::Integer.to_u32() {
-						return String::from("int");
-					}
-
-					else if rhs.ast_type == AstType::Boolean.to_u32() {
-						return String::from("boolean");
-					}
-
-					else if rhs.ast_type == AstType::Float.to_u32() {
-						return String::from("float");
-					}
-
-					String::from("any")
-				}
-
-				let mut tp = tok.clone();
-				tp.token_type = TokenType::TokenPrimitiveType;
-				tp.value.clear();
-				tp.value.push_str(&get_val_type(rhs));
-				
-				// If this has not been set, update it.
-				if val_type.is_none() {
-					val_type = Some(tp);
-				}
-			}
-
-			// Return this expression...
-			let mut ast = LmkAst::new(AstType::VariableDeclaration);
-			ast.id = Box::from(pure_id);
-			ast.mutable=  flags & LmkAstFlags::Mutable.to_u32() != 0; // If this is mutable..
-			ast.ast_type = AstType::VariableDeclaration.to_u32();
-
-			let val_type = val_type.unwrap();
-
-			if val_type.token_type == TokenType::TokenPrimitiveType {
-				ast.data_type = String::from(self.get_type_id(&val_type));
-			}
-
-			else {
-				let type_class = type_class.clone();
-				if type_class.is_some() {
-					ast.data_type = type_class.unwrap().raw.unwrap_or(String::from("std::types::base::object_i"));
-				}
-			}
-			
-			ast.flags = flags;
-			ast.op = op; 
-			ast.parent = parent.cloned();
-			ast.value = type_class;
-			ast.context = context.cloned();
-			ast.raw = Some(long_id.clone());
-			ast.rhs = rhs;
-			ast.line = token.line;
-			ast.column = token.column;
-			
-			let var = Some(Box::from(ast));
-
-			// Parse the end of the line.
-			self.parse_end_of_line();
-			return var;
+			return self.parse_variable_declaration(context, parent, false);
 		}
 
 		else  {
@@ -1479,7 +1537,7 @@ impl LmkParser {
 			id.push_str( "::<anonymous>::<std::types::integer::int>::raw");
 
 			// Next, we push the literal value to the AST
-			let mut ast = LmkAst::new(AstType::Boolean);
+			let mut ast = LmkAst::new(AstType::Integer);
 			ast.symbol_type = LmkSymbolType::Literal.to_u32();
 			ast.data_type = String::from("std::types::integer::int::raw");
 			ast.raw = Some(token.value);
@@ -1503,7 +1561,7 @@ impl LmkParser {
 			id.push_str( "::<anonymous>::<std::types::float::float>::raw");
 
 			// Next, we push the literal value to the AST
-			let mut ast = LmkAst::new(AstType::Boolean);
+			let mut ast = LmkAst::new(AstType::Float);
 			ast.symbol_type = LmkSymbolType::Literal.to_u32();
 			ast.data_type = String::from("std::types::float::float::raw");
 			ast.raw = Some(token.value);
@@ -1527,7 +1585,7 @@ impl LmkParser {
 			id.push_str("::<anonymous>::<std::types::string::string>::raw");
 
 			// Next, we push the literal value to the AST
-			let mut ast = LmkAst::new(AstType::Boolean);
+			let mut ast = LmkAst::new(AstType::String);
 			ast.symbol_type = LmkSymbolType::Literal.to_u32();
 			ast.data_type = String::from("std::types::string::string::raw");
 			ast.raw = Some(token.value);
@@ -1592,7 +1650,7 @@ impl LmkParser {
 		}
 
 		else if token.token_type == TokenType::TokenIdentifier {
-			if self.peek_by(1).token_type == TokenType::TokenLparen {
+			if self.peek_by(1).token_type == TokenType::TokenLParen {
 				return self.parse_function_call(context, parent);
 			}
 			
@@ -1649,7 +1707,7 @@ impl LmkParser {
 			return lhs;
 		}
 
-		else if token.token_type == TokenType::TokenLparen {
+		else if token.token_type == TokenType::TokenLParen {
 			return self.parse_parenthesis_lead(parent, context);
 		}
 
@@ -1658,7 +1716,7 @@ impl LmkParser {
 		}
 
 		else {
-			lmk_print_error(&self.file, &format!("Unexpected token type '{:?}'. Expected a mathematical, logical, or bitwise expression; a string, boolean, integer, or floating-point literal; or an identifier, static reference, or object reference.", token.token_type), token.line, token.column)
+			lmk_print_error(&self.file, &format!("Unexpected token type '{:?}'. Expected a mathematical, logical, or bitwise expression; a string, boolean, integer, or floating-point literal; a closure or statement block; or an identifier, static reference, or object reference.", token.token_type), token.line, token.column)
 		}
 		None
 	}
@@ -1739,7 +1797,7 @@ impl LmkParser {
 	}
 
 	fn parse_tuple(&mut self, parent: Option<&Box<LmkAst>>, context: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
-		self.eat(TokenType::TokenLparen, "Expected a parenthesis bro.");
+		self.eat(TokenType::TokenLParen, "Expected a parenthesis bro.");
 		
 		// Let this be.
 		let mut token = self.peek();
@@ -1758,7 +1816,7 @@ impl LmkParser {
 		}
 
 		// While this is not a closing parenthesis.
-		while token.token_type != TokenType::TokenRparen {
+		while token.token_type != TokenType::TokenRParen {
 			// First peek inwards..
 			token = self.peek();
 			
@@ -1787,7 +1845,7 @@ impl LmkParser {
 			token = self.peek();
 
 			// If this is a closing parenthesis
-			if token.token_type == TokenType::TokenRparen {
+			if token.token_type == TokenType::TokenRParen {
 				break; // Leave
 			}
 
@@ -1799,7 +1857,7 @@ impl LmkParser {
 		id.push_str( "::<anonymous>::<std::types::tuple::tuple_i>::raw");
 
 		// Eat the closing parenthesis.
-		self.eat(TokenType::TokenRparen, "Expected a closing parenthesis ')'");
+		self.eat(TokenType::TokenRParen, "Expected a closing parenthesis ')'");
 
 		let mut ast = LmkAst::new(AstType::TupleLiteral);
 		ast.symbol_type = LmkSymbolType::Literal.to_u32();
@@ -1821,14 +1879,14 @@ impl LmkParser {
 		let next = self.peek_by(1);
 
 		// If this is an empty, typle, tell the user first.
-		if next.token_type == TokenType::TokenRparen {
+		if next.token_type == TokenType::TokenRParen {
 			lmk_print_warning(&self.file, "Found an empty tuple. This doesn't do anything and has no meaning.", "here", next.line, next.column);
 		}
 
 		// If this is a tuple — either because 2 tokens away, we have a comma meaning it contains a list,
 		// is in fact an empty pair of parentheses, or it has only one entry... — we parse it as a tuple.
-		if determinant.token_type == TokenType::TokenComma || next.token_type == TokenType::TokenRparen 
-		|| determinant.token_type == TokenType::TokenRparen {
+		if determinant.token_type == TokenType::TokenComma || next.token_type == TokenType::TokenRParen 
+		|| determinant.token_type == TokenType::TokenRParen {
 			self.parse_tuple(context, parent)
 		}
 
@@ -1871,9 +1929,9 @@ impl LmkParser {
 		let ns_id = String::from(path).replace("://", "::").replace("/", "::");
 
 		// Next, eat the opening parenthesis
-		let mut token = self.eat(TokenType::TokenLparen, "'('");
+		let mut token = self.eat(TokenType::TokenLParen, "'('");
 
-		while token.token_type != TokenType::TokenRparen {
+		while token.token_type != TokenType::TokenRParen {
 			let symbol_token = self.eat(TokenType::TokenIdentifier, "an identifier denoting the name of a Symbol (a function, runnable, class, base, attribute, etc)");
 
 			// Retrieve the actual ID from the token.
@@ -1907,7 +1965,7 @@ impl LmkParser {
 			}
 
 			// If we made it this far,
-			token = self.eat(TokenType::TokenRparen, "')'");
+			token = self.eat(TokenType::TokenRParen, "')'");
 		}
 
 		// Eat the semicolon afterwards and then we are good.
