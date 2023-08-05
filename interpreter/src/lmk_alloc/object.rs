@@ -1,1 +1,0 @@
-const UUID_REGEX: &str = r"^\{?[a-fA-F\d]{8}-([a-fA-F\d]{4}-){3}[a-fA-F\d]{12}\}?$";

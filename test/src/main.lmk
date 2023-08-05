@@ -18,6 +18,7 @@ let str: string = "Hello \u2355 World!";
 su internal
 function main(env: @mut Environment) {
 	let a = 1;
+	if i == 1 str; 
 
 	if str == "Hello \u2355 World!" {
 		print(str);

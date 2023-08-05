@@ -521,13 +521,12 @@ impl LmkParser {
 	/**
 	This is used to lookup a variable but in this case, we know it is local to some scope.
 	 */
-	fn get_variable_by_id_locally(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
-		let ast = ast.unwrap();
-		let children = ast.children.clone();
-		let size = children.unwrap().len();
-
+	fn get_variable_by_id_locally(&self, ast: Option<&mut LmkAst>, identifier: &str) -> Option<Box<LmkAst>> {
 		// If this ASTs still has a parent...
-		if ast.parent.is_some(){
+		if ast.is_some(){
+			let ast = ast.unwrap();
+			let children = ast.children.clone();
+			let size = children.unwrap().len();
 			let mut i = 0;
 
 			while i < size  {
@@ -535,13 +534,36 @@ impl LmkParser {
 
 				// If the path or name of this symbol is something that already exists in scope...
 				if *single.id == identifier && single.ast_type == AstType::VariableDeclaration.to_u32() {
+					println!("\n\nFound it in the parent");
 					return Some(single); // Then we have it here.
 				}
 				i += 1;
 			}
 
-			// Move to your parent.
-			return self.get_variable_by_id_locally(ast.parent, identifier);
+			// Broken this here.
+			println!("Elapsed the scope moving to {}: {}", ast.id, ast.data_type);
+
+			let mut parent: Option<Box<LmkAst>> = None;
+
+			if ast.parent.is_none() { 
+				parent = None; 
+			} else { 
+				parent = ast.parent.clone();
+			}
+
+			let parent = parent;
+			
+			if parent.is_none() {
+				// Move to your parent.
+				return self.get_variable_by_id_locally(None, identifier);
+			}
+
+			else {
+				let parent = parent.clone();
+				let mut parent = parent.unwrap();
+				let parent = parent.as_mut();
+				return self.get_variable_by_id_locally(Some(parent), identifier);
+			}
 		}
 
 		None
@@ -551,10 +573,7 @@ impl LmkParser {
 	This function is used to lookup a variable starting from the current scope. It is honestly a wasteful operation.
 	In my opinion, at least.
 	 */
-	fn get_variable_by_id(&self, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
-		// We keep this for future purposes to use all the way down.
-		let long_ast = ast.clone();
-
+	fn get_variable_by_id(&self, function: Option<&mut LmkAst>, ast: Option<Box<LmkAst>>, identifier: &str) -> Option<Box<LmkAst>> {
 		let ast = &ast.unwrap();
 		if ast.children.is_none() {
 			lmk_print_error(&self.file, &lmk_print_internal_error("ast.children.is_none()", "get_variable_by_id"), line!() as usize, column!() as usize);
@@ -565,7 +584,7 @@ impl LmkParser {
 		let mut size = children.clone().unwrap().len();
 
 		// If this is a namespace... kind of.
-		if ast.parent.is_none() {
+		if function.is_none() {
 			// The number of imports inside of the namespace
 			let import_count = self.imports.len(); 
 			let mut i = 0;
@@ -603,7 +622,7 @@ impl LmkParser {
 
 		else {
 			// Return this value.
-			return self.get_variable_by_id_locally(long_ast, identifier);
+			return self.get_variable_by_id_locally(function, identifier);
 		}
 		None
 	}
@@ -683,7 +702,7 @@ impl LmkParser {
 	 */
 	fn parse_expression_term_0(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>) -> Option<Box<LmkAst>> {
 		// The only thing with greater precedence, would be a literal or variable identifier.
-		let lhs: Option<Box<LmkAst>> = self.parse_statement(context, parent, true); 
+		let lhs: Option<Box<LmkAst>> = self.parse_statement(None, context, parent, true); 
 
 		// Look at what goes next.
 		let mut token = self.peek();
@@ -703,7 +722,7 @@ impl LmkParser {
 
 			if binary_operation.op == LmkAstOperands::Typecast.to_u32() {
 				println!("Found a typecast operation. But those are not yet properly parsed.");
-				binary_operation.rhs = self.parse_statement(context, parent, true);
+				binary_operation.rhs = self.parse_statement(None, context, parent, true);
 			}
 
 			else {
@@ -999,7 +1018,7 @@ impl LmkParser {
 			}
 
 			// After that parse the statement on the right hand side as our value.
-			rhs = self.parse_statement(context, parent, false);
+			rhs = self.parse_statement(None, context, parent, false);
 
 			// To infer the type of this expression, this can never be none.
 			if rhs.is_none() {
@@ -1118,7 +1137,8 @@ impl LmkParser {
 			ast.line = token.line;
 			ast.column = token.column;
 			ast.parent = Some(Box::from(block_parent.to_owned()));
-	
+			ast.context = context.cloned();
+
 			let condition = self.parse_expression(context, parent);
 
 			// This cannot ever return none
@@ -1149,9 +1169,7 @@ impl LmkParser {
 			token = self.peek();
 
 			// If this is a parenthesis...
-			if token.token_type == TokenType::TokenLBrace {
-				ast.lhs = self.parse_statement_block(&mut ast, context, parent);
-			}
+			ast.lhs = self.parse_statement_in_block(block_parent, context, parent);
 
 			// After parsing the block... we meet the else statement.
 			token = self.peek();
@@ -1187,7 +1205,9 @@ impl LmkParser {
 		}
 
 		else {
-			return self.parse_statement(context, parent, false);
+			let val = self.parse_statement(Some(block_parent), context, parent, false);
+			self.parse_end_of_line();
+			return val;
 		}
 	}
 
@@ -1231,7 +1251,6 @@ impl LmkParser {
 		}
 
 		self.eat(TokenType::TokenRParen, "expected a closing parenthesis ')' to mark the end of this argument list");
-		self.parse_end_of_line();
 
 		// Return this function call
 		Some(Box::from(call))
@@ -1466,11 +1485,11 @@ impl LmkParser {
 		}
 
 		else  {
-			return self.parse_statement(context, parent, standalone);
+			return self.parse_statement(None, context, parent, standalone);
 		}
 	}
 
-	fn parse_statement(&mut self, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
+	fn parse_statement(&mut self, function: Option<&mut LmkAst>, context: Option<&Box<LmkAst>>, parent: Option<&Box<LmkAst>>, standalone: bool) -> Option<Box<LmkAst>> {
 		let mut token = self.peek();
 
 		if token.token_type == TokenType::TokenSemicolon {
@@ -1486,7 +1505,7 @@ impl LmkParser {
 			self.eat(TokenType::TokenNot, &lmk_print_internal_error("eat(TokenNot)", "parse_statement"));
 
 			let mut result = LmkAst::new(AstType::Expression);
-			let arg = self.parse_statement(context, parent, standalone);
+			let arg = self.parse_statement(None, context, parent, standalone);
 			result.lhs = arg;
 			result.op = LmkAstOperands::Not.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
@@ -1503,7 +1522,7 @@ impl LmkParser {
 			self.eat(TokenType::TokenQuestionMark, &lmk_print_internal_error("eat(TokenQuestionMark)", "parse_statement"));
 
 			let mut result = LmkAst::new(AstType::Expression);
-			let arg = self.parse_statement(context, parent, standalone);
+			let arg = self.parse_statement(None, context, parent, standalone);
 			result.lhs = arg;
 			result.op = LmkAstOperands::UnaryNotNull.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
@@ -1520,7 +1539,7 @@ impl LmkParser {
 			self.eat(TokenType::TokenWhenNull, &lmk_print_internal_error("eat(TokenWhenNull)", "parse_statement"));
 
 			let mut result = LmkAst::new(AstType::Expression);
-			let arg = self.parse_statement(context, parent, standalone);
+			let arg = self.parse_statement(None, context, parent, standalone);
 			result.lhs = arg;
 			result.op = LmkAstOperands::UnaryIsNull.to_u32();
 			result.symbol_type = LmkSymbolType::Expression.to_u32();
@@ -1654,7 +1673,7 @@ impl LmkParser {
 				return self.parse_function_call(context, parent);
 			}
 			
-			let var = self.get_variable_by_id(context.cloned(), &token.value);
+			let var = self.get_variable_by_id(function, context.cloned(), &token.value);
 
 			if var.is_none() {
 				// First, we should check it names a type.
@@ -1821,7 +1840,7 @@ impl LmkParser {
 			token = self.peek();
 			
 			// After we look ahead, we parse this token.
-			let ast = self.parse_statement(context, parent, false);
+			let ast = self.parse_statement(None, context, parent, false);
 
 			// Yeah...if we couldn't parse s**t... 
 			if ast.is_none() {
