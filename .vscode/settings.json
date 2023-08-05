@@ -1,3 +1,9 @@
 {
-	"rust-analyzer.showUnlinkedFileNotification": false
+	"rust-analyzer.showUnlinkedFileNotification": false,
+	"files.associations": {
+		"*.php": "php",
+		"cjson.h": "c",
+		"wregex.h": "c",
+		"fs.h": "c"
+	}
 }
