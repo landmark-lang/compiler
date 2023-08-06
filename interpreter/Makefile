@@ -5,8 +5,7 @@ CC = gcc
 CFLAGS = -Wall -g
 
 # define any directories containing header files other than /usr/include
-#
-INCLUDES = -I/usr/include  -I./include
+INCLUDES = -I/usr/include  -I./include -I../include
 
 # define library paths in addition to /usr/lib
 #   if I wanted to include libraries not in /usr/lib I'd specify
@@ -20,6 +19,7 @@ LIBS = -lwregex
 
 # define the C source files
 SRCS = $(shell find src/ -maxdepth 4 -type f -regex ".*\.c")
+SRCS += $(shell find ../util/ -maxdepth 4 -type f -regex ".*\.c")
 
 # define the C object files 
 #
@@ -66,7 +66,7 @@ $(MAIN): $(OBJS)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@
 
 clean:
-	$(RM) $(OBJS) **~ $(MAIN)
+	$(RM) $(OBJS) **~
 
 depend: $(SRCS)
 	makedepend $(INCLUDES) $^

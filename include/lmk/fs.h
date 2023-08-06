@@ -2,10 +2,11 @@
 #define LandmarkSDK_CompilerUtil_FileSystem 1
 
 /**
+ * @since 0.0.1
  * @brief Reads a text file and then returns the contents of the text file.
- * 
+ * @param path The path of the file that is to be read.
  * @return char* The contents of the file represented by the path supplied.
  */
-char* readTextFile(char* );
+char* readTextFile(char* path);
 
 #endif // !LandmarkSDK_CompilerUtil_FileSystem
