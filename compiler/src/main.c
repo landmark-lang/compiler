@@ -102,7 +102,7 @@ int main(int argc, char** args) {
 
     // If the manifest is still allocated.
     if(!is_undefined(__compiler->manifest)) {
-        free(__compiler->manifest);
+        lmk_manifest_dealloc(__compiler->manifest);
     }
 
     // Free the compiler's memory then.

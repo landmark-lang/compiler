@@ -255,6 +255,12 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	LmkVector* dependencies;
 
 	/**
+	  This is the list of dependencies required to build this project. Basically, these are the dependencies that
+	  would never get updated by the compiler. The programmer would need to do that his or herself.
+	 */
+	LmkVector* devDependencies;
+
+	/**
 	 The different distributions and the namespaces they include or remove from the end
 	 result.
 	 */
@@ -309,6 +315,17 @@ void lmk_compilePackage();
  * @param path The root directory of the Landmark project to consider.
  * @return LmkPackageManifest* 
  */
-LmkPackageManifest* lmk_parseManifest(char* path);
+LmkPackageManifest* lmk_manifest_parse(char* path);
+
+/**
+ * @since 0.0.1
+ * @brief This function is used to deallocate a package manifest when it is no longer needed so it should be
+ * eradicated. This function would deallocate everything that the package manifest is holding on to so it is 
+ * advised for anything that is required or still in use to be undefined and kept outside of the manifest
+ * declaration
+ * 
+ * @param this The manifest to deallocate.
+ */
+void lmk_manifest_dealloc(LmkPackageManifest* this);
 
 #endif // !LandmarkSDK_Compiler_Build
