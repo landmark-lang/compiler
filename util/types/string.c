@@ -162,8 +162,12 @@ size_t lmk_str_firstIndexOf(LmkString *this, char *search) {
 
 		// Yeah, that is all there is to it.
 		if(strcmp(substring, search) == 0) {
+			free(substring);
 			return i;
 		}
+
+		// Deallocate this anyway.
+		free(substring);
 	}
 
 	return -1;
@@ -195,8 +199,12 @@ size_t lmk_str_lastIndexOf(LmkString *this, char *search) {
 
 		// Yeah, that is all there is to it.
 		if(strcmp(substring, search) == 0) {
+			free(substring);
 			return i;
 		}
+
+		// Deallocate this anyway.
+		free(substring);
 	}
 
 	return -1;

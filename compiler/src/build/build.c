@@ -6,6 +6,7 @@ void lmk_compilePackage() {
 
 LmkPackageManifest *lmk_manifest_parse(char *path) {
 	LmkPackageManifest* manifest = malloc(sizeof(LmkPackageManifest));
+	
 	return manifest;
 }
 

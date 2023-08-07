@@ -7,6 +7,19 @@
 #include <lmk/vector.h>
 #include <args.h>
 
+
+/// No warnings at all.
+#define LMK_LEVEL_WARNING_NONE			(0)
+
+/// Warn users only about problems that come from their code.
+#define LMK_LEVEL_WARNING_DEFAULT		(1)
+
+/// This is the warning level that would warn about your code and internal issues.
+#define LMK_LEVEL_WARNING_INTERNAL		(2)
+
+/// This is the warning level that exists just to make the compiler a bitch.
+#define LMK_LEVEL_WARNING_PEDANTIC		(3)
+
 /**
  * @since 0.0.1
  * @brief This is the version of the compiler found in a manifest file.

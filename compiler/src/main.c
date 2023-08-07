@@ -32,7 +32,7 @@ int main(int argc, char** args) {
         compiler->manifest = null;
         compiler->optimisationLevel = 0;
         compiler->threads = 1;
-        compiler->warningLevel = 1;
+        compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
 
         boolean foundWd = false;
         
@@ -40,6 +40,50 @@ int main(int argc, char** args) {
         while(!is_undefined(current)) {
             if(lmk_str_equals(current, "--release")) {
                 compiler->debug = false; // This is a debug build.
+            }
+
+            else if(lmk_str_equals(current, "--debug")) {
+                compiler->debug = true;
+            }
+
+            else if(lmk_str_equals(current, "-W0")) {
+                compiler->warningLevel = LMK_LEVEL_WARNING_NONE;
+            }
+
+            else if(lmk_str_equals(current, "-W1")) {
+                compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
+            }
+
+            else if(lmk_str_equals(current, "-W2")) {
+                compiler->warningLevel = LMK_LEVEL_WARNING_INTERNAL;
+            }
+
+            else if(lmk_str_equals(current, "-W3")) {
+                compiler->warningLevel = LMK_LEVEL_WARNING_PEDANTIC;
+            }
+
+            else if(lmk_str_equals(current, "-O0")) {
+                compiler->optimisationLevel = 0;
+            }
+            
+            else if(lmk_str_equals(current, "-01")) {
+                compiler->optimisationLevel = 1;
+            }
+            
+            else if(lmk_str_equals(current, "-02")) {
+                compiler->optimisationLevel = 2;
+            }
+
+            else if(lmk_str_startsWith(current, "--nthreads=")) {
+                // Do nothing for now.
+            }
+
+            else if(lmk_str_startsWith(current, "--path=")) {
+
+            }
+
+            else {
+                printf("Ignoring unknown compiler argument '%s'\n", current->raw);
             }
 
             current = lmk_vec_next(__commandLineArgs);
