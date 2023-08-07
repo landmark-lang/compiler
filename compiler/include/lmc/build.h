@@ -296,8 +296,19 @@ extern LmkCompiler* __compiler;
 
 /**
  * @since 0.0.1
- * @brief This is
+ * @brief This is used to compiler the entire package using the arguments and flags that have been passed to the 
+ * compiler.
  */
 void lmk_compilePackage();
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the manifest of a given project directory by using just the path to its source
+ * directory.
+ *
+ * @param path The root directory of the Landmark project to consider.
+ * @return LmkPackageManifest* 
+ */
+LmkPackageManifest* lmk_parseManifest(char* path);
 
 #endif // !LandmarkSDK_Compiler_Build

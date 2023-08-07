@@ -1,5 +1,4 @@
 #include <lmk/string.h>
-#include "string.h"
 
 void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
@@ -119,7 +118,6 @@ void lmk_str_push(LmkString* this, char* str) {
 
 char* lmk_str_substring(LmkString* this, int start, int length) {
 	if(length < 1) {
-		printf("Length was negative?\n");
 		return undefined;
 	}
 
@@ -128,7 +126,6 @@ char* lmk_str_substring(LmkString* this, int start, int length) {
 
 	// If this is out of bounds...
 	if(index > this->length || index < 0) {
-		printf("The length of the string was %ld but the length we index was %ld\n", this->length, index);
 		return undefined;
 	}
 
@@ -152,7 +149,6 @@ size_t lmk_str_firstIndexOf(LmkString *this, char *search) {
 	for(size_t i = 0; i < len; ++i) {
 		// If these two do not start with the same character...
 		if(this->raw[i] != search[0]) {
-			printf("Skipping combo %c and %c\n", this->raw[i], search[0]);
 			continue;
 		}
 
@@ -161,17 +157,12 @@ size_t lmk_str_firstIndexOf(LmkString *this, char *search) {
 
 		// If this is undefined....
 		if(is_undefined(substring)) {
-			printf("No harsh feelings.\n");
 			return  -1;
 		}
 
 		// Yeah, that is all there is to it.
 		if(strcmp(substring, search) == 0) {
 			return i;
-		}
-
-		else {
-			printf("Substring was %s and i was %ld\n", substring, i);
 		}
 	}
 

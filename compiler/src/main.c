@@ -28,7 +28,7 @@ int main(int argc, char** args) {
     if(lmk_str_equals(verb, "build")) {
         // We do not need this anymore.
         LmkCompiler* compiler = (LmkCompiler*)malloc(sizeof(LmkCompiler));
-        compiler->debug = false;
+        compiler->debug = true;
         compiler->manifest = null;
         compiler->optimisationLevel = 0;
         compiler->threads = 1;
@@ -38,16 +38,23 @@ int main(int argc, char** args) {
         
         LmkString* current = lmk_vec_next(__commandLineArgs);
         while(!is_undefined(current)) {
+            if(lmk_str_equals(current, "--release")) {
+                compiler->debug = false; // This is a debug build.
+            }
+
             current = lmk_vec_next(__commandLineArgs);
         }
 
         // If you still have not found the working directory.
         if(!foundWd) {
-
+            compiler->workingDirectory = lmk_str_init(".", false);
         }
 
-        // Thisi s our compiler
+        // This is our compiler instance
         __compiler = compiler;
+
+        // Compile the entire package
+        lmk_compilePackage();
     }
 
     else if(lmk_str_equals(verb, "clean")) {
@@ -86,7 +93,23 @@ int main(int argc, char** args) {
         printf("❌  \e[31mUnknown compiler verb '%s'. Please type 'help' if you are having trouble using the compiler.\n", verb->raw);
     }
 
-    lmk_str_dealloc(verb);
+
+
+    // After compiling the package, we clean up...
+    if(!is_undefined(__compiler->workingDirectory)) {
+        lmk_str_dealloc(__compiler->workingDirectory);
+    }
+
+    // If the manifest is still allocated.
+    if(!is_undefined(__compiler->manifest)) {
+        free(__compiler->manifest);
+    }
+
+    // Free the compiler's memory then.
+    free(__compiler); // Deallocate the compiler
+
+    // Clean up the command line arguments.
+    __commandLineArgs->disposableItems = true;
 	lmk_vec_dealloc(__commandLineArgs);
     return 0;
 }

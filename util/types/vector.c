@@ -1,4 +1,5 @@
 #include <lmk/vector.h>
+#include <lmk/string.h>
 
 LmkVector* lmk_vec_init(LmkType type) {
 	// The vector we are initializing
@@ -10,17 +11,13 @@ LmkVector* lmk_vec_init(LmkType type) {
 	this->type = type;
 	this->cursor = 0;
 	this->mutable = false;
+	
+	// They're all pointers inside of it anyways so allocate like this.
+	this->single = sizeof(void*);
+	this->raw = calloc(4, this->single);
 
-	// If this is internally used
-	if(type == Pointer) {
-		this->single = sizeof(void*);
-		this->raw = calloc(4, this->single);
-		this->disposableItems = false;
-	}
-
-	else {
-		this->disposableItems = true;
-	}
+	// If this is internally used then the items probably are not disposable
+	this->disposableItems = this->type != Pointer;
 
 	return this;
 }
@@ -37,7 +34,13 @@ void lmk_vec_dealloc(LmkVector *this) {
 #ifdef LMK_DEBUG_ENVIRONMENT
 				printf("%.16p\n", current);
 #endif
-				free(current);
+				if(this->type == String) {
+					lmk_str_dealloc((LmkString*)current);
+				}
+
+				else {
+					free(current);
+				}
 
 				// After deallocating the reference, assign it the value undefined so the runtime would know that this
 				// is something that was deliberately deallocated. Most likely by a call to delete
@@ -81,17 +84,13 @@ LmkVector *lmk_vec_init_sized(LmkType type, size_t size) {
 	this->type = type;
 	this->cursor = 0;
 	this->mutable = false;
-
-	// If this is internally used
-	if(type == Pointer) {
-		this->single = sizeof(void*);
-		this->raw = calloc(size, this->single);
-		this->disposableItems = false;
-	}
 	
-	else {
-		this->disposableItems = true;
-	}
+	// They're all pointers inside of it anyways so allocate like this.
+	this->single = sizeof(void*);
+	this->raw = calloc(size, this->single);
+
+	// If this is internally used then the items probably are not disposable
+	this->disposableItems = this->type != Pointer;
 
 	return this;
 }
