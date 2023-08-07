@@ -1,16 +1,116 @@
-#include <wregex.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <cjson/cJSON.h>
-#include <lmc/fs.h>
+#include <args.h>
+#include <lmk/fs.h>
+#include <lmc/version.h>
+#include <lmc/build.h>
 
-/// @brief  The path to the executable we are running
-char* executablePath;
+char* __executablePath;
+LmkVector* __commandLineArgs;
+LmkCompiler* __compiler;
+/* "✅ Built package successfully. %s\n";
+"😄 Found build directory.";
+"😥 Could not find the project root directory that was specified.";
+"😥 Could not find a valid 'config.json' manifest file inside the project's root directory.";
+"🪳 Building the package in debug mode '{}' with '{}' as the entry point.";
+"🎬 Building the package in release mode '{}' with '{}' as the entry point.";
+"❌  Unable to parse manifest: ";
+"⚠️  From: '{}'\nOn line #{} and column #{}\nWarning: {} {:?}";
+"❌  From: {}\nOn line #{} and column #{}\nError: {}";*/
 
 int main(int argc, char** args) {
-    executablePath = args[0];
-    printf("✅ Built package successfully. %s\n", executablePath);
-    printf("Manifest File: %s\n", readTextFile("../test/config.json"));
+    // First, keep the path of this executable in memory.
+    __executablePath = args[0];
+    __commandLineArgs = parseCommandLineArguments(argc, args, true);
+
+    // Get the verb...
+    LmkString* verb = lmk_vec_next(__commandLineArgs);
+
+    // If this is telling the user to build something....
+    if(lmk_str_equals(verb, "build")) {
+        // We do not need this anymore.
+        LmkCompiler* compiler = (LmkCompiler*)malloc(sizeof(LmkCompiler));
+        compiler->debug = true;
+        compiler->manifest = null;
+        compiler->optimisationLevel = 0;
+        compiler->threads = 1;
+        compiler->warningLevel = 1;
+
+        boolean foundWd = false;
+        
+        LmkString* current = lmk_vec_next(__commandLineArgs);
+        while(!is_undefined(current)) {
+            if(lmk_str_equals(current, "--release")) {
+                compiler->debug = false; // This is a debug build.
+            }
+
+            current = lmk_vec_next(__commandLineArgs);
+        }
+
+        // If you still have not found the working directory.
+        if(!foundWd) {
+            compiler->workingDirectory = lmk_str_init(".", false);
+        }
+
+        // This is our compiler instance
+        __compiler = compiler;
+
+        // Compile the entire package
+        lmk_compilePackage();
+    }
+
+    else if(lmk_str_equals(verb, "clean")) {
+
+    }
+
+    else if(lmk_str_equals(verb, "create")) {
+
+    }
+
+    else if(lmk_str_equals(verb, "install")) {
+        
+    }
+
+    else if(lmk_str_equals(verb, "remove")) {
+
+    }
+
+    else if(lmk_str_equals(verb, "publish")) {
+        
+    }
+
+    else if(lmk_str_equals(verb, "login")) {
+        
+    }
+
+    else if(lmk_str_equals(verb, "help")) {
+        // Show help prompt
+    }
+
+    else if(lmk_str_equals(verb, "version")) {
+        printf("⚙️  Landmark Compiler\n\e[34mBuild Number: %d\n\e[36mVersion: %s\n", LMC_VERSION_CODE, LMC_VERSION) ;
+    }
+
+    else {
+        printf("❌  \e[31mUnknown compiler verb '%s'. Please type 'help' if you are having trouble using the compiler.\n", verb->raw);
+    }
+
+
+
+    // After compiling the package, we clean up...
+    if(!is_undefined(__compiler->workingDirectory)) {
+        lmk_str_dealloc(__compiler->workingDirectory);
+    }
+
+    // If the manifest is still allocated.
+    if(!is_undefined(__compiler->manifest)) {
+        lmk_manifest_dealloc(__compiler->manifest);
+    }
+
+    // Free the compiler's memory then.
+    free(__compiler); // Deallocate the compiler
+
+    // Clean up the command line arguments.
+    __commandLineArgs->disposableItems = true;
+	lmk_vec_dealloc(__commandLineArgs);
     return 0;
 }
 
