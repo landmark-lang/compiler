@@ -1,4 +1,5 @@
 #include <lmc/build.h>
+#include <cjson/cJSON.h>
 
 void lmk_compilePackage() {
 }
