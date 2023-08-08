@@ -8,7 +8,6 @@
 	"private": false,
 	"encrypted": false,
 	"native": true,
-	"entry": "main.lmk",
 	"repo": "https://github.com/the-infinite/testing-lmk",
 	"type": "app",
 	"docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",

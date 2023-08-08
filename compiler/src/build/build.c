@@ -40,16 +40,10 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 	LmkPackageManifest* manifest = calloc(1, sizeof(LmkPackageManifest));
 
-	// The name of the manifest.
+	// The name of the package
 	cJSON* name = cJSON_GetObjectItemCaseSensitive(rawManifest, "name");
 
-	// If this is undefined...
-	if(is_undefined(name)) {
-		printNOFoundError("name");	
-	}
-
-	// Fair enough...
-	if (cJSON_IsString(name) && (name->valuestring != NULL)) {
+	if (!is_undefined(name) && cJSON_IsString(name) && (name->valuestring != NULL)) {
 		manifest->name = str_clone(name->valuestring);
 	}
 
@@ -57,6 +51,73 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 		printNOFoundError("name");
 	}
 
+	// The marketable name of the package....
+	cJSON* prettyName = cJSON_GetObjectItemCaseSensitive(rawManifest, "prettyName");
+
+	if (!is_undefined(prettyName) && cJSON_IsString(prettyName) && (prettyName->valuestring != NULL)) {
+		manifest->prettyName = str_clone(prettyName->valuestring);
+	}
+
+	else {
+		printNOFoundError("prettyName");
+	}
+
+	// The... version of the package
+	cJSON* version = cJSON_GetObjectItemCaseSensitive(rawManifest, "version");
+
+	if (!is_undefined(version) && cJSON_IsString(version) && (version->valuestring != NULL)) {
+		manifest->version = str_clone(version->valuestring);
+	}
+
+	else {
+		printNOFoundError("version");
+	}
+
+	// The version code of the package
+	cJSON* versionCode = cJSON_GetObjectItemCaseSensitive(rawManifest, "versionCode");
+
+	if (!is_undefined(versionCode) && cJSON_IsNumber(versionCode) && (versionCode->valueint != 0)) {
+		manifest->versionCode = versionCode->valueint;
+	}
+
+	else {
+		printNOFoundError("versionCode");
+	}
+
+	// The entry point of the package
+	cJSON* buildType = cJSON_GetObjectItemCaseSensitive(rawManifest, "type");
+
+	if (!is_undefined(buildType) && cJSON_IsString(buildType) && (buildType->valuestring != NULL)) {
+		if(strcmp(buildType->valuestring, "app") == 0) {
+			manifest->buildType = App;
+		}
+
+		else if(strcmp(buildType->valuestring, "lib") == 0) {
+			manifest->buildType = Library;
+		}
+
+		else if(strcmp(buildType->valuestring, "plugin") == 0) {
+			manifest->buildType = Plugin;
+		}
+
+		else {
+			manifest->buildType = Unknown;
+		}
+	}
+
+	else {
+		printNOFoundError("version");
+	}
+
+	// The development dependencies of this package
+	cJSON*
+
+	/*
+	let mut dependencies: Vec<Dependency> = Vec::new();
+	let mut dev_dependencies: Vec<Dependency> = Vec::new();
+	let mut author: String = String::new();
+	let mut dist: Vec<Distro> = Vec::new();
+	*/
 
 	// Deallocate this
 	cJSON_Delete(rawManifest);
@@ -66,10 +127,6 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 }
 
 void lmk_manifest_dealloc(LmkPackageManifest* this) {
-	if(is_undefined(this)) { // Never deallocate any undefined nonentities
-		return;
-	}
-
 	if(!is_undefined(this->author)) {
 		free(this->author);
 		this->author = undefined;
@@ -113,6 +170,9 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 			free(dependency->name);
 			free(dependency->version);
 			free(dependency);
+
+			// Make this undefined.
+			dependency = undefined;
 
 			// Move forward.
 			dependency = lmk_vec_next(this->devDependencies);
@@ -175,9 +235,9 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		this->name = undefined;
 	}
 
-	if(!is_undefined(this->pretty_name)) {
-		free(this->pretty_name);
-		this->pretty_name = undefined;
+	if(!is_undefined(this->prettyName)) {
+		free(this->prettyName);
+		this->prettyName = undefined;
 	}
 
 	if(!is_undefined(this->repo)) {

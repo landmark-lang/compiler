@@ -8,6 +8,10 @@
 #include <lmk/fs.h>
 #include <lmk/types.h>
 
+#ifndef PATH_MAX
+#define PATH_MAX	(4096)
+#endif
+
 extern char *executableFile;
 
 char *readTextFile(char *path) {
