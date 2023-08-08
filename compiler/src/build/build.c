@@ -1,12 +1,67 @@
 #include <lmc/build.h>
 #include <cjson/cJSON.h>
+#include <lmk/fs.h>
 
 void lmk_compilePackage() {
+	LmkPackageManifest* manifest = lmk_manifest_parse(__compiler->workingDirectory->raw);
+
+	// After everything, deallocate the manifest.
+	lmk_manifest_dealloc(manifest);
 }
 
-LmkPackageManifest *lmk_manifest_parse(char *path) {
-	LmkPackageManifest* manifest = malloc(sizeof(LmkPackageManifest));
-	
+void printNOFoundError(char* value) {
+	printf("❌  \e[31mCould not compile. The mandatory manifest entry '%s' was not found.\n", value);
+	exit(1);
+}
+
+LmkPackageManifest *lmk_manifest_parse(char *root) {
+	// Create the path to this string first...
+	LmkString* path = lmk_str_init(root, true);
+	lmk_str_push(path, "/config.json");
+
+	// Now then, we need to do something about content.
+	char* contents = readTextFile(path->raw);
+
+	// If we could not get the contents...
+	if(is_undefined(contents)) {
+		printf("😥 Could not find a valid 'config.json' manifest file inside the project's root directory.");
+		exit(1);
+	}
+
+	// The raw manifest.
+	cJSON* rawManifest = cJSON_Parse(contents); // Parse the manifest.
+
+	if (rawManifest == NULL) {
+        const char *error_ptr = cJSON_GetErrorPtr();
+        if (error_ptr != NULL) {
+            fprintf(stderr, "Error before: %s\n", error_ptr);
+        }
+    }
+
+	LmkPackageManifest* manifest = calloc(1, sizeof(LmkPackageManifest));
+
+	// The name of the manifest.
+	cJSON* name = cJSON_GetObjectItemCaseSensitive(rawManifest, "name");
+
+	// If this is undefined...
+	if(is_undefined(name)) {
+		printNOFoundError("name");	
+	}
+
+	// Fair enough...
+	if (cJSON_IsString(name) && (name->valuestring != NULL)) {
+		manifest->name = str_clone(name->valuestring);
+	}
+
+	else {
+		printNOFoundError("name");
+	}
+
+
+	// Deallocate this
+	cJSON_Delete(rawManifest);
+	free(contents);
+	lmk_str_dealloc(path); // Deallocate the path because we do not need it.
 	return manifest;
 }
 

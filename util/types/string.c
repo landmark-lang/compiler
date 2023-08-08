@@ -1,5 +1,13 @@
 #include <lmk/string.h>
 
+char* str_clone(char* other) {
+	size_t len = strlen(other);
+	char* value = malloc((len + 1) * sizeof(char));
+	memcpy(value, other, len);
+	value[len] = 0;
+	return value;
+}
+
 void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
@@ -130,8 +138,9 @@ char* lmk_str_substring(LmkString* this, int start, int length) {
 	}
 
 	// Allocate a new region of memory for this.
-	char* value = malloc(sizeof(char) * length);
+	char* value = malloc(sizeof(char) * length + 1);
 	memcpy(value, &(this->raw[start]), length); // Copy this to where it is concerned.
+	value[length] = 0;
 
 	// Return the value
 	return value;
@@ -145,8 +154,18 @@ size_t lmk_str_firstIndexOf(LmkString *this, char *search) {
 	// Now, we check something.
 	size_t len = strlen(search);
 
+	if(len == 1) {
+		for(size_t i = 0; i < this->length; ++i) {
+			if(this->raw[i] == search[0]) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
 	// For each character in this string.
-	for(size_t i = 0; i < len; ++i) {
+	for(size_t i = 0; i < this->length; ++i) {
 		// If these two do not start with the same character...
 		if(this->raw[i] != search[0]) {
 			continue;
@@ -181,6 +200,18 @@ size_t lmk_str_lastIndexOf(LmkString *this, char *search) {
 	// Now, we check something.
 	size_t len = strlen(search);
 	size_t end = (this->length - len) & len;
+
+
+
+	if(len == 1) {
+		for(size_t i = this->length - 1; i >= 0; --i) {
+			if(this->raw[i] == search[0]) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
 
 	// For each character in this string.
 	for(size_t i = this->length - len; i >= end; --i) {
