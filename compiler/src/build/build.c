@@ -14,6 +14,11 @@ void printNOFoundError(char* value) {
 	exit(1);
 }
 
+void printNotFoundError(char* value, char* entry) {
+	printf("❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", entry, value);
+	exit(1);
+}
+
 LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// Create the path to this string first...
 	LmkString* path = lmk_str_init(root, true);
@@ -106,15 +111,155 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("version");
+		printNOFoundError("type");
 	}
 
 	// The development dependencies of this package
-	cJSON*
+	cJSON* devDependencies = cJSON_GetObjectItemCaseSensitive(rawManifest, "dev");
+
+	if (!is_undefined(devDependencies) && cJSON_IsObject(devDependencies)) {
+		cJSON* next = devDependencies->child;
+		manifest->devDependencies = lmk_vec_init(Pointer);
+		manifest->devDependencies->disposableItems = true;
+		manifest->devDependencies->mutable = true;
+
+		while(!is_undefined(next)) {
+			LmkPackageDependency* dependency = malloc(sizeof(LmkPackageDependency));
+			dependency->name = str_clone(next->string);
+			dependency->version = null;
+			dependency->dist = undefined;
+			dependency->versionCode = 0;
+
+			cJSON* depVersion = cJSON_GetObjectItemCaseSensitive(next, "versionCode");
+			cJSON* depVersionStr = cJSON_GetObjectItemCaseSensitive(next, "version");
+			cJSON* depDistro = cJSON_GetObjectItemCaseSensitive(next, "dist");
+
+			if(!is_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
+				dependency->versionCode = depVersion->valueint;
+			}
+
+			else {
+				printNotFoundError("dev", "versionCode");
+			}
+
+			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
+				dependency->version = str_clone(depVersionStr->valuestring);
+			}
+
+			if(!is_undefined(depDistro) && cJSON_IsString(depDistro)) {
+				dependency->dist = str_clone(depDistro->valuestring);				
+			}
+
+			if(is_undefined(dependency->dist)) {
+				dependency->dist = str_clone("full");
+				printf("😥  Could not find a distribution for a given dependency. Defaulting to 'full'.\n");
+			}
+ 
+			lmk_vec_push(manifest->devDependencies, dependency);
+			next = next->next;
+		}
+	}
+
+	else {
+		printNOFoundError("dev");
+	}
+
+	// The dependencies of this package
+	cJSON* dependencies = cJSON_GetObjectItemCaseSensitive(rawManifest, "dependencies");
+
+	if (!is_undefined(dependencies) && cJSON_IsObject(dependencies)) {
+		cJSON* next = dependencies->child;
+		manifest->dependencies = lmk_vec_init(Pointer);
+		manifest->dependencies->disposableItems = true;
+		manifest->dependencies->mutable = true;
+
+		while(!is_undefined(next)) {
+			LmkPackageDependency* dependency = malloc(sizeof(LmkPackageDependency));
+			dependency->name = str_clone(next->string);
+			dependency->version = null;
+			dependency->dist = undefined;
+			dependency->versionCode = 0;
+
+			cJSON* depVersion = cJSON_GetObjectItemCaseSensitive(next, "versionCode");
+			cJSON* depVersionStr = cJSON_GetObjectItemCaseSensitive(next, "version");
+			cJSON* depDistro = cJSON_GetObjectItemCaseSensitive(next, "dist");
+
+			if(!is_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
+				dependency->versionCode = depVersion->valueint;
+			}
+
+			else {
+				printNotFoundError("dependencies", "versionCode");
+			}
+
+			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
+				dependency->version = str_clone(depVersionStr->valuestring);
+			}
+
+			if(!is_undefined(depDistro) && cJSON_IsString(depDistro)) {
+				dependency->dist = str_clone(depDistro->valuestring);				
+			}
+
+			if(is_undefined(dependency->dist)) {
+				dependency->dist = str_clone("full");
+				printf("😥  Could not find a distribution for a given dependency. Defaulting to 'full'.\n");
+			}
+ 
+			lmk_vec_push(manifest->dependencies, dependency);
+			next = next->next;
+		}
+	}
+
+	else {
+		printNOFoundError("dependencies");
+	}
+
+	// The dependencies of this package
+	cJSON* distros = cJSON_GetObjectItemCaseSensitive(rawManifest, "dist");
+
+	if (!is_undefined(distros) && cJSON_IsObject(distros)) {
+		cJSON* next = distros->child;
+		manifest->dist = lmk_vec_init(Pointer);
+		manifest->dist->disposableItems = true;
+		manifest->dist->mutable = true;
+
+		while(!is_undefined(next)) {
+			LmkPackageDistro* distro = malloc(sizeof(LmkPackageDistro));
+			distro->name = str_clone(next->string);
+			distro->includes = lmk_vec_init(Pointer);
+			distro->excludes = lmk_vec_init(Pointer);
+
+			cJSON* includes = cJSON_GetObjectItemCaseSensitive(next, "include");
+			cJSON* excludes = cJSON_GetObjectItemCaseSensitive(next, "exclude");
+
+			if(!is_undefined(includes) && cJSON_IsArray(includes)) {
+				distro->includes->mutable = true;
+
+				// It is no longer mutable.
+				distro->includes->mutable = false;
+			}
+
+			if(!is_undefined(excludes) && cJSON_IsString(excludes)) {
+				distro->excludes->mutable = true;
+
+				// It is no longer mutable.
+				distro->excludes->mutable = false;
+			}
+
+			else {
+				printNotFoundError("dist", "excludes");
+			}
+ 
+			lmk_vec_push(manifest->dist, distro);
+			next = next->next;
+		}
+	}
+
+	else {
+		printNOFoundError("dependencies");
+	}
 
 	/*
-	let mut dependencies: Vec<Dependency> = Vec::new();
-	let mut dev_dependencies: Vec<Dependency> = Vec::new();
 	let mut author: String = String::new();
 	let mut dist: Vec<Distro> = Vec::new();
 	*/
@@ -141,9 +286,12 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 
 		// While there is still a dependency to delete.
 		while(!is_undefined(dependency)) {
-			free(dependency->dist);
-			free(dependency->name);
-			free(dependency->version);
+			if(!is_undefined(dependency->dist))
+				free(dependency->dist);
+			if(!is_undefined(dependency->name))
+				free(dependency->name);
+			if(!is_undefined(dependency->version))
+				free(dependency->version);
 			free(dependency);
 
 			// This is now undefined.
@@ -166,11 +314,13 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 
 		// While there is still a dependency to delete.
 		while(!is_undefined(dependency)) {
-			free(dependency->dist);
-			free(dependency->name);
-			free(dependency->version);
+			if(!is_undefined(dependency->dist))
+				free(dependency->dist);
+			if(!is_undefined(dependency->name))
+				free(dependency->name);
+			if(!is_undefined(dependency->version))
+				free(dependency->version);
 			free(dependency);
-
 			// Make this undefined.
 			dependency = undefined;
 
