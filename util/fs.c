@@ -84,7 +84,7 @@ void* getDirectoryEntries(char* path) {
 	dp = opendir(path);
 
 	if (dp != NULL) {
-		while(ep = readdir(dp)) {
+		while((ep = readdir(dp))) {
 			puts(ep->d_name);
 		}
 		

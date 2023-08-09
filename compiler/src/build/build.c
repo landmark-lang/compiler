@@ -15,7 +15,7 @@ void printNOFoundError(char* value) {
 }
 
 void printNotFoundError(char* value, char* entry) {
-	printf("❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", entry, value);
+	printf("❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", value, entry);
 	exit(1);
 }
 
@@ -81,7 +81,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The version code of the package
 	cJSON* versionCode = cJSON_GetObjectItemCaseSensitive(rawManifest, "versionCode");
 
-	if (!is_undefined(versionCode) && cJSON_IsNumber(versionCode) && (versionCode->valueint != 0)) {
+	if (!is_undefined(versionCode) && cJSON_IsNumber(versionCode) && (versionCode->valueint > 0)) {
 		manifest->versionCode = versionCode->valueint;
 	}
 
@@ -234,20 +234,46 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 			if(!is_undefined(includes) && cJSON_IsArray(includes)) {
 				distro->includes->mutable = true;
+				distro->includes->disposableItems = true;
+				cJSON* include = null;
+
+				cJSON_ArrayForEach(include, includes) {
+					// If this is valid....
+					if(cJSON_IsString(include) && !is_undefined(include->valuestring)) {
+						lmk_vec_push(distro->includes, str_clone(include->valuestring));
+					}
+
+					else {
+						printNotFoundError("dist", "include");
+					}
+				}
 
 				// It is no longer mutable.
 				distro->includes->mutable = false;
 			}
 
-			if(!is_undefined(excludes) && cJSON_IsString(excludes)) {
+			if(!is_undefined(excludes) && cJSON_IsArray(excludes)) {
 				distro->excludes->mutable = true;
+				distro->excludes->disposableItems = true;
+				cJSON* exclusion = null;
+
+				cJSON_ArrayForEach(exclusion, excludes) {
+					// If this is valid....
+					if(cJSON_IsString(exclusion) && !is_undefined(exclusion->valuestring)) {
+						lmk_vec_push(distro->excludes, str_clone(exclusion->valuestring));
+					}
+
+					else {
+						printNotFoundError("dist", "exclude");
+					}
+				}
 
 				// It is no longer mutable.
 				distro->excludes->mutable = false;
 			}
 
 			else {
-				printNotFoundError("dist", "excludes");
+				printNotFoundError("dist", "exclude");
 			}
  
 			lmk_vec_push(manifest->dist, distro);
@@ -256,13 +282,22 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("dependencies");
+		printNOFoundError("dist");
 	}
 
-	/*
-	let mut author: String = String::new();
-	let mut dist: Vec<Distro> = Vec::new();
-	*/
+	// The... version of the package
+	cJSON* author = cJSON_GetObjectItemCaseSensitive(rawManifest, "author");
+
+	if (!is_undefined(author) && cJSON_IsString(author) && (author->valuestring != NULL)) {
+		manifest->author = str_clone(author->valuestring);
+	}
+
+	else {
+		printNOFoundError("author");
+	}
+
+	// Now it is time to parse those which are truly optional.
+
 
 	// Deallocate this
 	cJSON_Delete(rawManifest);
