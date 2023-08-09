@@ -10,12 +10,17 @@ void lmk_compilePackage() {
 }
 
 void printUnfoundNecessityError(char* value) {
-	printf("⛔  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n", value);
+	fprintf(stderr, "⛔  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n", value);
 	exit(1);
 }
 
 void printInvalidManifestField(char* value, char* entry) {
-	printf("❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", value, entry);
+	fprintf(stderr, "❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", value, entry);
+	exit(1);
+}
+
+void printManifestParseError(char* error) {
+	fprintf(stderr, "\e❌  [31mCould not parse 'config.json' file\nError: %s\n", error);
 	exit(1);
 }
 
@@ -39,7 +44,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	if (rawManifest == NULL) {
         const char *error_ptr = cJSON_GetErrorPtr();
         if (error_ptr != NULL) {
-            fprintf(stderr, "Error before: %s\n", error_ptr);
+            printManifestParseError(error_ptr);
         }
     }
 
