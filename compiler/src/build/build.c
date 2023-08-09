@@ -9,12 +9,12 @@ void lmk_compilePackage() {
 	lmk_manifest_dealloc(manifest);
 }
 
-void printNOFoundError(char* value) {
-	printf("❌  \e[31mCould not compile. The mandatory manifest entry '%s' was not found.\n", value);
+void printUnfoundNecessityError(char* value) {
+	printf("⛔  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n", value);
 	exit(1);
 }
 
-void printNotFoundError(char* value, char* entry) {
+void printInvalidManifestField(char* value, char* entry) {
 	printf("❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", value, entry);
 	exit(1);
 }
@@ -53,7 +53,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("name");
+		printUnfoundNecessityError("name");
 	}
 
 	// The marketable name of the package....
@@ -64,7 +64,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("prettyName");
+		printUnfoundNecessityError("prettyName");
 	}
 
 	// The... version of the package
@@ -75,7 +75,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("version");
+		printUnfoundNecessityError("version");
 	}
 
 	// The version code of the package
@@ -86,7 +86,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("versionCode");
+		printUnfoundNecessityError("versionCode");
 	}
 
 	// The entry point of the package
@@ -111,7 +111,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("type");
+		printUnfoundNecessityError("type");
 	}
 
 	// The development dependencies of this package
@@ -139,7 +139,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			}
 
 			else {
-				printNotFoundError("dev", "versionCode");
+				printInvalidManifestField("dev", "versionCode");
 			}
 
 			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
@@ -161,7 +161,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("dev");
+		printUnfoundNecessityError("dev");
 	}
 
 	// The dependencies of this package
@@ -189,7 +189,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			}
 
 			else {
-				printNotFoundError("dependencies", "versionCode");
+				printInvalidManifestField("dependencies", "versionCode");
 			}
 
 			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
@@ -211,7 +211,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("dependencies");
+		printUnfoundNecessityError("dependencies");
 	}
 
 	// The dependencies of this package
@@ -244,7 +244,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 					}
 
 					else {
-						printNotFoundError("dist", "include");
+						printInvalidManifestField("dist", "include");
 					}
 				}
 
@@ -264,7 +264,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 					}
 
 					else {
-						printNotFoundError("dist", "exclude");
+						printInvalidManifestField("dist", "exclude");
 					}
 				}
 
@@ -273,7 +273,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			}
 
 			else {
-				printNotFoundError("dist", "exclude");
+				printInvalidManifestField("dist", "exclude");
 			}
  
 			lmk_vec_push(manifest->dist, distro);
@@ -282,10 +282,10 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("dist");
+		printUnfoundNecessityError("dist");
 	}
 
-	// The... version of the package
+	// The author of the package
 	cJSON* author = cJSON_GetObjectItemCaseSensitive(rawManifest, "author");
 
 	if (!is_undefined(author) && cJSON_IsString(author) && (author->valuestring != NULL)) {
@@ -293,11 +293,13 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	}
 
 	else {
-		printNOFoundError("author");
+		printUnfoundNecessityError("author");
 	}
 
-	// Now it is time to parse those which are truly optional.
 
+
+	// Now it is time to parse those which are truly optional.
+	
 
 	// Deallocate this
 	cJSON_Delete(rawManifest);
