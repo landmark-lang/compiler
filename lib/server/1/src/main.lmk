@@ -1,4 +1,4 @@
-su internal
+internal
 function main(env: @mut Environment) {
 	printLine("Hello World!");
 }

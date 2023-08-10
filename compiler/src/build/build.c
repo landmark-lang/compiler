@@ -1,31 +1,39 @@
 #include <lmc/build.h>
+#include <lmc/lexer.h>
 #include <cjson/cJSON.h>
 #include <lmk/fs.h>
 
 void lmk_compilePackage() {
 	LmkPackageManifest* manifest = lmk_manifest_parse(__compiler->workingDirectory->raw);
+	
+	LmkString* entryFile = lmk_str_init(__compiler->workingDirectory->raw, true);
+	lmk_str_push(entryFile, "/src/main.lmk");
+
+	LmkVector* tokens = lmk_lexer_tokenize(entryFile->raw);
 
 	// After everything, deallocate the manifest.
 	lmk_manifest_dealloc(manifest);
+	lmk_vec_dealloc(tokens);
+	lmk_str_dealloc(entryFile); // Deallocate the entry file.
 }
 
 void printUnfoundNecessityError(char* value) {
-	fprintf(stderr, "⛔  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n", value);
+	fprintf(stderr, "⛔  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n\e[0m", value);
 	exit(1);
 }
 
 void printInvalidManifestField(char* value, char* entry) {
-	fprintf(stderr, "❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n", value, entry);
+	fprintf(stderr, "❌  \e[31mCould not parse '%s' because '%s' was missing or invalid.\n\e[0m", value, entry);
 	exit(1);
 }
 
 void printManifestParseError(char* error) {
-	fprintf(stderr, "❌  \e[31mCould not parse 'config.json' file\nError: %s\n", error);
+	fprintf(stderr, "❌  \e[31mCould not parse 'config.json' file\nError: %s\n\e[0m", error);
 	exit(1);
 }
 
 void printIncorrectTypeError(char* field, char* expected) {
-	fprintf(stderr, "🚫  \e[31mIncorrect type for the '%s' field in the configuration manifest. Expected a '%s'.\n For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json", field, expected);
+	fprintf(stderr, "🚫  \e[31mIncorrect type for the '%s' field in the configuration manifest. Expected a '%s'.\n For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\e[0m", field, expected);
 	exit(1);
 }
 
@@ -318,7 +326,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 		manifest->native = native->type == cJSON_True;
 		if(manifest->native) {
-			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\n");
+			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\n\e[0m");
 		}
 	}
 
@@ -343,7 +351,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 		manifest->encrypted = encrypted->type == cJSON_True;
 		if(manifest->encrypted) {
-			printf("⚠️  \e[33mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. This would take effect during a release that supports encrypted compilation.\n");
+			printf("⚠️  \e[33mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. This would take effect during a release that supports encrypted compilation.\n\e[0m");
 		}
 	}
 

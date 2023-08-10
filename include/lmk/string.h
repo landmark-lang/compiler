@@ -183,4 +183,17 @@ char* lmk_str_substring(LmkString* this, int start, int length);
  * @return char* 
  */
 char* str_clone(char* other);
+
+
+boolean str_equals(char* one, char* two);
+
+/**
+ * @brief 
+ * 
+ * @param one 
+ * @param any 
+ * @param size 
+ * @return boolean 
+ */
+boolean str_equals_any(char* one, char** any, size_t size);
 #endif // !LandmarkSDK_Util_Args

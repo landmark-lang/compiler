@@ -8,6 +8,20 @@ char* str_clone(char* other) {
 	return value;
 }
 
+boolean str_equals(char* one, char* two) {
+	return strcmp(one, two) == 0;
+}
+
+boolean str_equals_any(char* one, char** others, size_t size) {
+	for(int i = 0; i < size; ++i) {
+		if(str_equals(one, others[i])) {
+			return true;
+		}
+	}
+	
+	return false;
+} 
+
 void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
