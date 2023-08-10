@@ -20,7 +20,12 @@ void printInvalidManifestField(char* value, char* entry) {
 }
 
 void printManifestParseError(char* error) {
-	fprintf(stderr, "\e❌  [31mCould not parse 'config.json' file\nError: %s\n", error);
+	fprintf(stderr, "❌  \e[31mCould not parse 'config.json' file\nError: %s\n", error);
+	exit(1);
+}
+
+void printIncorrectTypeError(char* field, char* expected) {
+	fprintf(stderr, "🚫  \e[31mIncorrect type for the '%s' field in the configuration manifest. Expected a '%s'.\n For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json", field, expected);
 	exit(1);
 }
 
@@ -34,7 +39,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 	// If we could not get the contents...
 	if(is_undefined(contents)) {
-		printf("😥 Could not find a valid 'config.json' manifest file inside the project's root directory.");
+		fprintf(stderr, "😥\e[31m  Could not find a valid 'config.json' manifest file inside the project's root directory.\n");
 		exit(1);
 	}
 
@@ -44,7 +49,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	if (rawManifest == NULL) {
         const char *error_ptr = cJSON_GetErrorPtr();
         if (error_ptr != NULL) {
-            printManifestParseError(error_ptr);
+            printManifestParseError((char*)error_ptr);
         }
     }
 
@@ -304,7 +309,142 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 
 	// Now it is time to parse those which are truly optional.
-	
+	cJSON* native = cJSON_GetObjectItemCaseSensitive(rawManifest, "native");
+
+	if(!is_undefined(native)) {
+		if(!cJSON_IsBool(native)) {
+			printIncorrectTypeError("native", "boolean literal");
+		}
+
+		manifest->native = native->type == cJSON_True;
+		if(manifest->native) {
+			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\n");
+		}
+	}
+
+	// Is this repository package to its creators?
+	cJSON* private = cJSON_GetObjectItemCaseSensitive(rawManifest, "private");
+
+	if(!is_undefined(private)) {
+		if(!cJSON_IsBool(private)) {
+			printIncorrectTypeError("private", "boolean literal");
+		}
+
+		manifest->private = private->type == cJSON_True;
+	}
+
+	// Is this repository private to its users?
+	cJSON* encrypted = cJSON_GetObjectItemCaseSensitive(rawManifest, "encrypted");
+
+	if(!is_undefined(encrypted)) {		
+		if(!cJSON_IsBool(encrypted)) {
+			printIncorrectTypeError("encrypted", "boolean literal");
+		}
+
+		manifest->encrypted = encrypted->type == cJSON_True;
+		if(manifest->encrypted) {
+			printf("⚠️  \e[33mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. This would take effect during a release that supports encrypted compilation.\n");
+		}
+	}
+
+
+	// The description of the package
+	cJSON* description = cJSON_GetObjectItemCaseSensitive(rawManifest, "description");
+
+	if (!is_undefined(description)) {
+		if(!cJSON_IsString(description) || (is_undefined(description->valuestring))) {
+			printIncorrectTypeError("description", "string literal that describes the package");
+		}
+
+		manifest->description = str_clone(description->valuestring);
+	}
+
+
+	// The repository of the package
+	cJSON* repo = cJSON_GetObjectItemCaseSensitive(rawManifest, "repo");
+
+	if (!is_undefined(repo)) {		
+		if(!cJSON_IsString(repo) || (is_undefined(repo->valuestring))) {
+			printIncorrectTypeError("repo", "string literal that represents the URL of the package's source repository");
+		}
+
+		manifest->repo = str_clone(repo->valuestring);
+	}
+
+
+	// The repository of the package
+	cJSON* docs = cJSON_GetObjectItemCaseSensitive(rawManifest, "docs");
+
+	if (!is_undefined(docs)) {
+		if(!cJSON_IsString(docs) || (is_undefined(docs->valuestring))) {
+			printIncorrectTypeError("docs", "string literal that represents the URL of the package's documentation");
+		}
+
+		manifest->docs = str_clone(docs->valuestring);
+	}
+
+	// The licensing information for the package.
+	cJSON* license = cJSON_GetObjectItemCaseSensitive(rawManifest, "license");
+
+	if(!is_undefined(license)) {
+		if(!cJSON_IsObject(license)) {
+			printIncorrectTypeError("license", "JSON object that describes the license information for this package");
+		}
+
+		LmkPackageLicense* licensePtr  = malloc(sizeof(LmkPackageLicense));
+		cJSON* file = cJSON_GetObjectItemCaseSensitive(license, "file");
+		cJSON* licenseType = cJSON_GetObjectItemCaseSensitive(license, "type");
+
+		// 
+		if(is_undefined(file) || !cJSON_IsString(file) || is_undefined(file->valuestring)) {
+			printIncorrectTypeError("file", "string literal that represents the relative path to the license file");
+		}
+	 
+		if(is_undefined(licenseType) || !cJSON_IsString(licenseType) || is_undefined(licenseType->valuestring)) {
+			printIncorrectTypeError("type", "string literal that represents the name of the license type");
+		}
+
+		licensePtr->file = str_clone(file->valuestring);
+		licensePtr->name = str_clone(licenseType->valuestring);
+
+		// Bind this value to the manifest license...
+		manifest->license = *licensePtr;
+
+		// Free the pointer immediately after.
+		free(licensePtr);
+	}
+
+
+	// The compatibility information for the package with different compiler versions
+	cJSON* compiler = cJSON_GetObjectItemCaseSensitive(rawManifest, "lmk");
+
+	if(!is_undefined(compiler)) {
+		if(!cJSON_IsObject(compiler)) {
+			printIncorrectTypeError("lmk", "JSON object that describes the version information of the compiler that wrote this package");
+		}
+
+		LmkCompilerVersion* compilerVersion = malloc(sizeof(LmkCompilerVersion));
+		cJSON* minimum = cJSON_GetObjectItemCaseSensitive(compiler, "min");
+		cJSON* maximum = cJSON_GetObjectItemCaseSensitive(compiler, "max");
+
+		// 
+		if(is_undefined(minimum) || !cJSON_IsNumber(minimum) || minimum->valueint < 1) {
+			printIncorrectTypeError("min", "number denoting the minimum version of the Landmark compiler required to compile this package");
+		}
+	 
+		if(is_undefined(maximum) || !cJSON_IsNumber(maximum) || maximum->valueint < 1) {
+			printIncorrectTypeError("max", "number denoting the maximum version of the Landmark compiler that can compile this package");
+		}
+
+		compilerVersion->min = minimum->valueint;
+		compilerVersion->max = maximum->valueint;
+
+		// Bind this value to the manifest license...
+		manifest->lmk = *compilerVersion;
+
+		// Free the pointer immediately after.
+		free(compilerVersion);
+	}
 
 	// Deallocate this
 	cJSON_Delete(rawManifest);
