@@ -1,8 +1,8 @@
-__declared __vm_native dynamic class iterator<type T is iterable_i>  {
+__declared __lmk_native dynamic class iterator<type T is iterable_i>  {
 	dynamic function forEach(item: T);
 }
 
-__declared __vm_native base iterable_i<type T> {
+__declared __lmk_native base iterable_i<type T> {
 	public function last(): T;
 	public function first(): T;
 	public function next(): T;

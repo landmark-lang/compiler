@@ -9,4 +9,21 @@
  */
 char* readTextFile(char* path);
 
+/**
+ * @since 0.0.1
+ * @brief Get the Current Working Directory object
+ * 
+ * @return char* 
+ */
+char* getCurrentWorkingDirectory();
+
+/**
+ * @since 0.0.1
+ * @brief Get the Directory Entries object
+ * 
+ * @param path 
+ * @return void* 
+ */
+void* getDirectoryEntries(char* path);
+
 #endif // !LandmarkSDK_CompilerUtil_FileSystem

@@ -32,14 +32,88 @@ int main(int argc, char** args) {
         compiler->manifest = null;
         compiler->optimisationLevel = 0;
         compiler->threads = 1;
-        compiler->warningLevel = 1;
+        compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
 
         boolean foundWd = false;
+        boolean foundOptimisation = false;
+        boolean foundWarning = false;
         
         LmkString* current = lmk_vec_next(__commandLineArgs);
         while(!is_undefined(current)) {
             if(lmk_str_equals(current, "--release")) {
                 compiler->debug = false; // This is a debug build.
+            }
+
+            else if(lmk_str_equals(current, "--debug")) {
+                compiler->debug = true;
+            }
+
+            else if(lmk_str_equals(current, "-W0")) {
+                if(!foundWarning) {
+                    compiler->warningLevel = LMK_LEVEL_WARNING_NONE;
+                    foundWarning = true;
+                }
+            }
+
+            else if(lmk_str_equals(current, "-W1")) {
+                if(!foundWarning) {
+                    compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
+                    foundWarning = true;
+                }
+            }
+
+            else if(lmk_str_equals(current, "-W2")) {
+                if(!foundWarning) {
+                    compiler->warningLevel = LMK_LEVEL_WARNING_INTERNAL;
+                    foundWarning = true;
+                }
+            }
+
+            else if(lmk_str_equals(current, "-W3")) {
+                if(!foundWarning) {
+                    compiler->warningLevel = LMK_LEVEL_WARNING_PEDANTIC;
+                    foundWarning = true;
+                }
+            }
+
+            else if(lmk_str_equals(current, "-O0")) {
+                if(!foundOptimisation) {
+                    compiler->optimisationLevel = 0;
+                    foundOptimisation = true;
+                }
+            }
+            
+            else if(lmk_str_equals(current, "-01")) {
+                if(!foundOptimisation) {
+                    compiler->optimisationLevel = 1;
+                    foundOptimisation = true;
+                }
+            }
+            
+            else if(lmk_str_equals(current, "-02")) {
+                if(!foundOptimisation) {
+                    compiler->optimisationLevel = 2;
+                    foundOptimisation = true;
+                }
+            }
+
+            else if(lmk_str_startsWith(current, "--nthreads=")) {
+                // Do nothing for now.
+                printf("Skipping thread allocation");
+            }
+
+            else if(lmk_str_startsWith(current, "--path=")) {
+                // We found the working directory.
+                foundWd = true;
+                size_t start = lmk_str_firstIndexOf(current, "=");
+                char* wd = lmk_str_substring(current, start + 1, current->length - start - 1);
+                compiler->workingDirectory = lmk_str_init(wd, false);
+                // Clean this out since I don't need it nomore.
+                free(wd);
+            }
+
+            else {
+                printf("Ignoring unknown compiler argument '%s'\n", current->raw);
             }
 
             current = lmk_vec_next(__commandLineArgs);

@@ -2,7 +2,7 @@
  * This is the base type that all things inherit from. It is worth noting that this is pretty much declared like this
  * just so the compiler can find it if it looks for it and that is it.
  */
-__declared __vm_native base type;
+__declared __lmk_native base type;
 
 /**
   This is the base type that all things that can be null inherit from. It is worth noting that the value type `null`
@@ -10,7 +10,7 @@ __declared __vm_native base type;
   to the Rust `None` enum variant in its `Option<T>` type. It is baked into the language directly and is not defined
   in the standard library.
  */
-__declared __vm_native base nullable_i {
+__declared __lmk_native base nullable_i {
 	default = null;
 }
 

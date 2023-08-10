@@ -7,6 +7,19 @@
 #include <lmk/vector.h>
 #include <args.h>
 
+
+/// No warnings at all.
+#define LMK_LEVEL_WARNING_NONE			(0)
+
+/// Warn users only about problems that come from their code.
+#define LMK_LEVEL_WARNING_DEFAULT		(1)
+
+/// This is the warning level that would warn about your code and internal issues.
+#define LMK_LEVEL_WARNING_INTERNAL		(2)
+
+/// This is the warning level that exists just to make the compiler a bitch.
+#define LMK_LEVEL_WARNING_PEDANTIC		(3)
+
 /**
  * @since 0.0.1
  * @brief This is the version of the compiler found in a manifest file.
@@ -32,7 +45,7 @@ typedef struct __LMK_DEPENDENCY {
 	char* version;
 
 	/// @brief  The version code of the dependency.
-	uint64_t version_code;
+	uint64_t versionCode;
 
 	/// The distribution of the dependency.
 	char* dist;
@@ -118,7 +131,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	 The human readable name that this should fly with. What name you want the users and anybody
 	 who uses it to see. Kind of.
 	 */
-	char* pretty_name;
+	char* prettyName;
 
 	/**
 	 The version of the app, as a string. This is not really used for version management behind
@@ -174,7 +187,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	it. And, even if you do, it would be useless to you because you would not be able to reference
 	it.
 	*/
-	LmkPackageType build_type;
+	LmkPackageType buildType;
 
 	/**
 	 An unsigned integer representing the exact version code of this package that is being held.
@@ -182,7 +195,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	 working with. This should be increased by units of 1 so you don't waste numbers in between
 	 here and there.
 	 */
-	uint64_t version_code;
+	uint64_t versionCode;
 
 	/**
 	  A short description of what your package is capable of. This is just included for the

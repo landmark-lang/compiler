@@ -1,7 +1,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <limits.h>
+#include <sys/types.h>
+#include <dirent.h>
 #include <lmk/fs.h>
+#include <lmk/types.h>
+
+#ifndef PATH_MAX
+#define PATH_MAX	(4096)
+#endif
 
 extern char *executableFile;
 
@@ -17,8 +26,7 @@ char *readTextFile(char *path) {
 	FILE *fptr = fopen(path, "rb");
 
 	if(fptr == NULL) {
-		printf("\e[30mUnable to locate the file %s\n", path);
-		exit(1);
+		return NULL;
 	}
 
 	// keep reading the user input from the terminal
@@ -51,4 +59,39 @@ char *readTextFile(char *path) {
 
 	// Return the contents.
 	return c;
+}
+
+char* getCurrentWorkingDirectory() {
+   char* cwd = calloc(PATH_MAX, sizeof(char));
+
+   	if(!is_undefined(getcwd(cwd, sizeof(cwd)))) {
+    	size_t len = strlen(cwd);
+		char* value = malloc((len+1) * sizeof(char));
+		memcpy(value, cwd, len);
+		value[len] = 0;
+		free(cwd);
+
+		return value;
+   	}
+
+	free(cwd);
+	return null;
+}
+
+void* getDirectoryEntries(char* path) {
+	DIR *dp;
+	struct dirent *ep;
+	dp = opendir(path);
+
+	if (dp != NULL) {
+		while((ep = readdir(dp))) {
+			puts(ep->d_name);
+		}
+		
+		(void)closedir(dp);
+	}
+
+	else {
+		return null;
+	}
 }

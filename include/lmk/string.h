@@ -175,4 +175,12 @@ boolean lmk_str_equals(LmkString*this, char* other);
  */
 char* lmk_str_substring(LmkString* this, int start, int length);
 
+/**
+ * @since 0.0.1
+ * @brief 
+ * 
+ * @param other 
+ * @return char* 
+ */
+char* str_clone(char* other);
 #endif // !LandmarkSDK_Util_Args
