@@ -15,7 +15,7 @@ let final mut i: float = -33.3e+10;
 internal
 let str: string = "Hello \u2355 World!";
 
-su internal
+internal
 function main(env: @mut Environment) {
 	let a = 1;
 	if i == 1 str; 

@@ -17,3 +17,15 @@
 // Light Purple: \e[45m
 // Aquamarine: \e[46m
 // White: \e[47m
+#include <lmk/console.h>
+
+void __lmkPrintWarning(char *source, char *error, size_t line, size_t column) {
+	fprintf(stderr, "⚠️  \e[33mFrom: '%s' on line %ld,%ld\nWarning: %s\n\e[0m", source, line, column, error);
+}
+
+void __lmkPrintError(char *source, char *error, size_t line, size_t column, boolean terminate) {
+	fprintf(stderr, "❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source, line, column, error);
+
+	if(terminate)
+		exit(1);
+}

@@ -1,4 +1,48 @@
 #include <lmk/string.h>
+#include <endian.h>
+
+/**
+ * Mask a UTF-8 lead byte, leave only the lower bits that form part of the code point value.
+ *
+ * This is internal since it is not meant to be called directly by external clients;
+ * however it is called by public macros in this file and thus must remain stable.
+ * @internal
+ */
+#define U8_MASK_LEAD_BYTE(leadByte, countTrailBytes) ((leadByte)&=(1<<(6-(countTrailBytes)))-1)
+
+/**
+ * Internal bit vector for 3-byte UTF-8 validity check, for use in U8_IS_VALID_LEAD3_AND_T1.
+ * Each bit indicates whether one lead byte + first trail byte pair starts a valid sequence.
+ * Lead byte E0..EF bits 3..0 are used as byte index,
+ * first trail byte bits 7..5 are used as bit index into that byte.
+ * @see U8_IS_VALID_LEAD3_AND_T1
+ * @internal
+ */
+#define U8_LEAD3_T1_BITS "\x20\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x10\x30\x30"
+
+/**
+ * Internal 3-byte UTF-8 validity check.
+ * Non-zero if lead byte E0..EF and first trail byte 00..FF start a valid sequence.
+ * @internal
+ */
+#define U8_IS_VALID_LEAD3_AND_T1(lead, t1) (U8_LEAD3_T1_BITS[(lead)&0xf]&(1<<((uint8_t)(t1)>>5)))
+
+/**
+ * Internal bit vector for 4-byte UTF-8 validity check, for use in U8_IS_VALID_LEAD4_AND_T1.
+ * Each bit indicates whether one lead byte + first trail byte pair starts a valid sequence.
+ * First trail byte bits 7..4 are used as byte index,
+ * lead byte F0..F4 bits 2..0 are used as bit index into that byte.
+ * @see U8_IS_VALID_LEAD4_AND_T1
+ * @internal
+ */
+#define U8_LEAD4_T1_BITS "\x00\x00\x00\x00\x00\x00\x00\x00\x1E\x0F\x0F\x0F\x00\x00\x00\x00"
+
+/**
+ * Internal 4-byte UTF-8 validity check.
+ * Non-zero if lead byte F0..F4 and first trail byte 00..FF start a valid sequence.
+ * @internal
+ */
+#define U8_IS_VALID_LEAD4_AND_T1(lead, t1) (U8_LEAD4_T1_BITS[(uint8_t)(t1)>>4]&(1<<((lead)&7)))
 
 char* str_clone(char* other) {
 	size_t len = strlen(other);
@@ -8,11 +52,48 @@ char* str_clone(char* other) {
 	return value;
 }
 
+boolean str_equals(char* one, char* two) {
+	return strcmp(one, two) == 0;
+}
+
+boolean str_equals_any(char* one, char** others, size_t size) {
+	for(int i = 0; i < size; ++i) {
+		if(str_equals(one, others[i])) {
+			return true;
+		}
+	}
+	
+	return false;
+} 
+
 void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
 
-void _lmk_str_push_char(LmkString* this, char item) {
+void lmk_str_push_utf8(LmkString* this, uint32_t item) {
+/*
+
+The leader byte for a single-byte sequence is always in the range (0-127). 
+The leader byte for a two-byte sequence is in the range (194-223). 
+The leader byte for a three-byte sequence is in the range (224-239).
+And the leader byte for a four-byte sequence is in the range (240-247).
+
+
+You can calculate the code point value of a character by looking at the leader byte and the trailing bytes.
+For a single-byte sequence, the code point value is equal to the value of the leader byte.
+
+For a two-byte sequence, the code point value is equal to ((leader byte - 194) * 64) + (trailing byte - 128).
+
+For a three-byte sequence, the code point value is equal to
+((leader byte - 224) * 4096) + ((trailing byte1 - 128) * 64) + (trailing byte2 - 128).
+
+For a four-byte sequence, the code point value is equal to 
+((leader byte - 240) * 262144) + ((trailing byte1 - 128) * 4096) + ((trailing byte2 - 128) * 64) + (trailing byte3 - 128).
+*/	
+
+}
+
+void lmk_str_push_char(LmkString* this, char item) {
 	if(this->length + 1 >= this->size) {
 #ifdef LMK_DEBUG_ENVIRONMENT
 		printf("[Lmk::Debug] reallocated the size of a string from %ld bytes to %ld bytes\n", this->size * sizeof(char), (this->size + 32) * sizeof(char));
@@ -60,7 +141,7 @@ LmkString *lmk_str_init(char *str, boolean mutable) {
 	// Assign the right size first!
 	string->size = created;
 	string->length = len;
-	string->raw = malloc(created * sizeof(char)); // Allocate as much space as we would create
+	string->raw = calloc(created, sizeof(char)); // Allocate as much space as we would create
 
 	// Now... copy the contents into here one by one.
 	_lmk_str_copy(str, string->raw, len);
@@ -78,8 +159,8 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 	string->mutable = mutable;
 
 	if(is_undefined(str)) {
-		string->raw = calloc(16, sizeof(char));
-		string->size = 16;
+		string->raw = calloc(size, sizeof(char));
+		string->size = size;
 		return string;
 	}
 
@@ -92,7 +173,7 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 	// Assign the right size first!
 	string->size = created;
 	string->length = size;
-	string->raw = malloc(created * sizeof(char)); // Allocate as much space as we would create
+	string->raw = calloc(created, sizeof(char)); // Allocate as much space as we would create
 
 	// Now... copy the contents into here one by one.
 	_lmk_str_copy(str, string->raw, size);
@@ -120,7 +201,7 @@ void lmk_str_push(LmkString* this, char* str) {
 
 	// If this vector is filled up...
 	for(size_t i = 0; i < len; ++i) {
-		_lmk_str_push_char(this, str[i]);
+		lmk_str_push_char(this, str[i]);
 	}
 }
 
@@ -287,4 +368,8 @@ uint32_t lmk_str_previous(LmkString* this) {
 	}
 
 	return this->raw[--(this->cursor)];
+}
+
+void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
+	
 }

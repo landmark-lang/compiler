@@ -4,7 +4,7 @@ let final mut str: string = "Meh";
 __declared
 let final i: int = 1;
 
-internal su
+internal
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
 __declared function makeMe(str: @string) {
