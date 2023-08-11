@@ -349,21 +349,22 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 				// Then this is a floored division operator.
 				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, "/~"));
 				++i;
-				++column; // Move forward after that.
+				column += 2; // Move forward after that.
 			}
 
 			else if(next == '=') {
 				// Then this is a... divide equal operator.
 				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, "/="));
 				++i;
-				++column;
+				column += 2;
 			}
 
 			else {
-				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column, "/"));
+				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column++, "/"));
 			}
 		}
 
+		// Next, we parse numeric literals
 		else if(isdigit(c)) {
 			int index = i;
 			LmkString* value = lmk_str_init(null, true);
@@ -406,6 +407,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			}
 		}
 
+		// Next, we parse string literals
 		else if(c == '\"' || c == '\'') {
 			// To parse string literals...
 			const char opener = c; // The opening delimiter.
@@ -588,11 +590,13 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 				}
 			}
 
+			++column;
 			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, str_clone(value->raw)));
 			printf("Found the string literal '%s'\n", value->raw);
 			lmk_str_dealloc(value);
 		}
 
+		// Next, we parse, identifier-like symbols
 		else if(isalpha(c) || c == '_') {
 			LmkString* value = lmk_str_init(null, true);
 	
@@ -610,11 +614,15 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 				c = arr[i];
 			}
 
+			// Backtrack by 1 step so that this keeps up with the automatic increment inside the for loop
+			--i;
+
 			// Find out what exactly this is, then push it.
 			lmk_vec_push(tokens, get_symbol_token(value->raw, line, column));
 			lmk_str_dealloc(value);
 		}
 
+		// After that, we parse whitespace.
 		else if(isspace(c)) {
 			if(c == '\n') {
 				handle_new_line;
@@ -626,7 +634,292 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		}
 
 
-		// Now... to lex these things.
+		
+		// First, miscellaneous operators
+		else if(c == ':') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == ':') {
+				// Add the static reference operator to the token vector
+				lmk_vec_push(tokens, lmk_token_init(TokenStaticReference, line, column, str_clone("::")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenColon, line, column++, str_clone(":")));
+			}
+		}
+
+		else if(c == ';') {
+			lmk_vec_push(tokens, lmk_token_init(TokenSemicolon, line, column++, str_clone(";")));
+		}
+
+		else if(c == '=') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenLogicalEquals, line, column, str_clone("==")));
+
+				++i;
+				column += 2;
+			}
+
+			else if(next == '>') {
+				lmk_vec_push(tokens, lmk_token_init(TokenArrow, line, column, str_clone("=>")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignEqual, line, column++, str_clone("=")));
+			}
+		}
+
+		else if(c == '$') {
+			lmk_vec_push(tokens, lmk_token_init(TokenLabel, line, column++, str_clone("$")));
+		}
+
+		else if(c == ',') {
+			lmk_vec_push(tokens, lmk_token_init(TokenComma, line, column++, str_clone(",")));
+		}
+
+		else if(c == '#') {
+			lmk_vec_push(tokens, lmk_token_init(TokenAnnotation, line, column++, str_clone("#")));
+		}
+
+		else if(c == '@') {
+			lmk_vec_push(tokens, lmk_token_init(TokenReference, line, column++, str_clone("@")));
+		}
+
+		else if(c == '.') {
+			lmk_vec_push(tokens, lmk_token_init(TokenDotClass, line, column++, str_clone(".")));
+		}
+
+		else if(c == '?') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '?') {
+				++i;
+
+				// Move the next cursor to this place.
+				next = i < (size - 2) ? arr[i + 1] : '\0';
+
+				// If this is the end of the file though...
+				if(next == '\0') {
+					terminate_unexpected_end_of_file(path, line, column);
+				}
+
+				else if(next == '=') {
+					lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("\?\?=")));
+
+					++i;
+					column += 3; 
+				}
+
+				else {
+					lmk_vec_push(tokens, lmk_token_init(TokenWhenNull, line, column, str_clone("??")));
+					column += 2;
+				}
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenQuestionMark, line, column++, str_clone("?")));			
+			}
+
+		}
+
+
+		// For the mathematical operators
+		else if(c == '+') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignPlus, line, column, str_clone("+=")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenPlus, line, column++, str_clone("+")));
+			}
+		}
+
+		else if(c == '-') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignMinus, line, column, str_clone("-=")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenMinus, line, column++, str_clone("-")));
+			}
+		}
+
+		else if(c == '*') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignMultiply, line, column, str_clone("*=")));
+
+				++i;
+				column += 2;
+			}
+
+			else if(next == '*') {
+				lmk_vec_push(tokens, lmk_token_init(TokenPow, line, column, str_clone("**")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenMultiply, line, column++, str_clone("*")));
+			}
+		}
+
+		else if(c == '%') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignModulus, line, column, str_clone("%=")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenModulus, line, column++, str_clone("%")));
+			}
+		}
+
+
+		// Now... for logical operators.
+		else if(c == '!') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenLogicalNot, line, column, str_clone("!=")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenNot, line, column++, str_clone("!")));
+			}
+		}
+
+		else if(c == '^') {
+			lmk_vec_push(tokens, lmk_token_init(TokenBitwiseXor, line, column++, str_clone("^")));
+		}
+
+		else if(c == '|') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '|') {
+				lmk_vec_push(tokens, lmk_token_init(TokenLogicalOr, line, column, str_clone("||")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenBitwiseOr, line, column++, str_clone("|")));
+			}
+		}
+
+		else if(c == '&') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '&') {
+				lmk_vec_push(tokens, lmk_token_init(TokenLogicalAnd, line, column, str_clone("&&")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenBitwiseAnd, line, column++, str_clone("&")));
+			}
+		}
+
+		else if(c == '<') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenLesserOrEqual, line, column, str_clone("<=")));
+
+				++i;
+				column += 2;
+			}
+
+			else if(next == '<') {
+				lmk_vec_push(tokens, lmk_token_init(TokenBitwiseLShift, line, column, str_clone("<<")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenLesser, line, column++, str_clone("<")));
+			}
+		}
+
+		else if(c == '>') {
+			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenGreaterOrEqual, line, column, str_clone(">=")));
+
+				++i;
+				column += 2;
+			}
+
+			else if(next == '>') {
+				lmk_vec_push(tokens, lmk_token_init(TokenBitwiseRShift, line, column, str_clone(">>")));
+
+				++i;
+				column += 2;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenGreater, line, column++, str_clone(">")));
+			}
+		}
+
+
+		// Now... for delimiters
+		else if(c == '(') {
+			lmk_vec_push(tokens, lmk_token_init(TokenLParen, line, column++, str_clone("(")));
+		}
+
+		else if(c == ')') {
+			lmk_vec_push(tokens, lmk_token_init(TokenRParen, line, column++, str_clone(")")));
+		}
+
+		else if(c == '[') {
+			lmk_vec_push(tokens, lmk_token_init(TokenLBracket, line, column++, str_clone("[")));
+		}
+
+		else if(c == ']') {
+			lmk_vec_push(tokens, lmk_token_init(TokenRBracket, line, column++, str_clone("]")));
+		}
+
+		else if(c == '{') {
+			lmk_vec_push(tokens, lmk_token_init(TokenLBrace, line, column++, str_clone("{")));
+		}
+
+		else if(c == '}') {
+			lmk_vec_push(tokens, lmk_token_init(TokenRBrace, line, column++, str_clone("}")));
+		}
 
 		else {
 			char* str = calloc(27, sizeof(char));

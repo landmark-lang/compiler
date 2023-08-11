@@ -56,8 +56,8 @@ typedef enum __LMK_TokenType {
 	TokenRParen,
 	TokenLBrace,
 	TokenRBrace,
-	TokenLbracket,
-	TokenRbracket,
+	TokenLBracket,
+	TokenRBracket,
 
 
 
