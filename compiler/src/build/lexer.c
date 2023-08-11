@@ -238,6 +238,10 @@ boolean is_whitespace(char c) {
 	return c == ' ' || c == '\r' || c == '\t' || c == '\b' || c == '\n' || c == '\f';
 }
 
+void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
+	__lmkPrintError(path, "Unexpected end of file", line, column, true);
+}
+
 LmkVector* lmk_lexer_tokenize(char* path) {
 	LmkVector* tokens = lmk_vec_init(Pointer);
 	tokens->mutable = true;
@@ -266,6 +270,101 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		if(c == '/') {
 			// We check the next character in the stream.
 			char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+			// To parse line comments...
+			if(next == '/') {
+				i += 2; // Increment to go straight out of the comment head.
+				column += 2;
+				next = arr[i];
+
+				// while this iteration is still in bounds...
+				while(i < size) {
+					if(i >= size) {
+						terminate_unexpected_end_of_file(path, line, column);
+					}
+
+					// Look at this particular character...
+					next = arr[i];
+
+					// If it is a newline character...
+					if(next == '\n') {
+						// Handle the new line escape
+						handle_new_line;
+						break; // Break the loop
+					}
+
+					else {
+						++i; // Increment i
+						++column; // Increment the column count.
+					}
+				}
+			}
+
+			else if(next == '*') {
+				i += 2; // Increment to go straight out of the comment head.
+				column += 2;
+				next = arr[i];
+
+				// while this iteration is still in bounds...
+				while(i < size) {
+					if(i >= size) {
+						terminate_unexpected_end_of_file(path, line, column);
+					}
+
+					// Look at this particular character...
+					next = arr[i];
+
+					// If it is a newline character...
+					if(next == '\n') {
+						// Handle the new line escape
+						handle_new_line;
+						++i; // Increment i to go out of this.
+					}
+
+					// If this MAY be the ending of the comment...
+					else if(next == '*') {
+						// Yeah, increment these ones again.
+						++i;
+						++column;
+
+						// Do the usual bounds checking.
+						if(i >= size) {
+							terminate_unexpected_end_of_file(path, line, column); 
+						}
+
+						// The character... afterwards.
+						next = arr[i];
+
+						// If this comment has finally ended
+						if(next == '/') {
+							break;
+						}
+					}
+
+					else {
+						++i; // Increment i
+						++column; // Increment the column count.
+					}
+				}
+			}
+
+			else if(next == '~') {
+				// Then this is a floored division operator.
+				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, "/~"));
+				++i;
+				++column; // Move forward after that.
+			}
+
+			else if(next == '=') {
+				// Then this is a... divide equal operator.
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, "/="));
+				++i;
+				++column;
+			}
+
+			else {
+				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column, "/"));
+			}
 		}
 
 		else if(is_whitespace(c)) {
