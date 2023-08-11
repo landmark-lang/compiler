@@ -231,7 +231,7 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, char *value
 	token->column = column;
 	token->line = line;
 	token->type = type;
-	token->value = str_clone(value);
+	token->value = value;
 	return token;
 }
 
@@ -347,20 +347,20 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			else if(next == '~') {
 				// Then this is a floored division operator.
-				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, "/~"));
+				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, str_clone("/~")));
 				++i;
 				column += 2; // Move forward after that.
 			}
 
 			else if(next == '=') {
 				// Then this is a... divide equal operator.
-				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, "/="));
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, str_clone("/=")));
 				++i;
 				column += 2;
 			}
 
 			else {
-				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column++, "/"));
+				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column++, str_clone("/")));
 			}
 		}
 
@@ -391,13 +391,13 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			// First, we test this as an integer.
 			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$", value->raw)) {
-				printf("Found an integer!\n");
-				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value->raw));
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, str_clone(value->raw)));
+				lmk_str_dealloc(value);
 			}
 
 			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", value->raw)) {
-				printf("Found a floating point number!\n");
-				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value->raw));
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, str_clone(value->raw)));
+				lmk_str_dealloc(value);
 			}
 
 			else {
@@ -534,6 +534,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 								// working with.
 								uint32_t foundValue = (uint32_t)strtoul(characterCode->raw, null, 16);
 								lmk_str_push_utf8(value, foundValue);
+								lmk_str_dealloc(characterCode);
 							}
 						}	break;
 
@@ -592,7 +593,6 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			++column;
 			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, str_clone(value->raw)));
-			printf("Found the string literal '%s'\n", value->raw);
 			lmk_str_dealloc(value);
 		}
 
@@ -618,7 +618,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			--i;
 
 			// Find out what exactly this is, then push it.
-			lmk_vec_push(tokens, get_symbol_token(value->raw, line, column));
+			lmk_vec_push(tokens, get_symbol_token(str_clone(value->raw), line, column));
 			lmk_str_dealloc(value);
 		}
 
@@ -932,7 +932,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		TokenEof,
 		line,
 		column,
-		"\f"
+		str_clone("?")
 	));
 
 	// Yeah, now this, can be deallocated.

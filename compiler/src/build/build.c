@@ -10,6 +10,28 @@ void lmk_compilePackage() {
 	lmk_str_push(entryFile, "/src/main.lmk");
 
 	LmkVector* tokens = lmk_lexer_tokenize(entryFile->raw);
+	tokens->disposableItems = false;
+
+	LmkToken* current = lmk_vec_next(tokens);
+
+	// While this is not undefined...
+	while(is_not_undefined(current)) {
+		// Deallocate this
+		printf("Freed '%s'\n", current->value);
+		
+		if(is_not_undefined(current->value)) {
+			free(current->value);
+			current->value = undefined;
+		}
+
+		if(is_not_undefined(current)) {
+			free(current);
+			current = undefined;
+		}
+
+		// Advance forward once more.
+		current = lmk_vec_next(tokens);
+	}
 
 	// After everything, deallocate the manifest.
 	lmk_manifest_dealloc(manifest);

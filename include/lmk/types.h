@@ -86,7 +86,7 @@ typedef enum __LandmarkType {
 	Method		= 10,
 
 	/// @brief This is a pointer.
-	Pointer		= 99
+	Pointer		= 99,
 }	LmkType;
 
 #endif

@@ -50,7 +50,11 @@ void lmk_vec_dealloc(LmkVector *this) {
 	}
 
 	// Finally, free up this vector.
-	free(this->raw); // Eliminate the contents of here.
+	if(is_not_undefined(this->raw)) {
+		free(this->raw); // Eliminate the contents of here.
+		this->raw = undefined;
+	}
+
 	free(this); // Delete this variable
 	this = undefined; // Assign it to undefined so you know that this is deleted.
 }
