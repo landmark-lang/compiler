@@ -1,10 +1,10 @@
 #include <lmc/lexer.h>
 #include <lmk/string.h>
-#include <wregex.h>
+#include <lmk/regex.h>
 
 #include <lmk/fs.h>
 #include <lmk/console.h>
-
+#include <ctype.h>
 
 #define handle_new_line		line += 1;\
 							column = 1
@@ -234,10 +234,6 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, char *value
 	return token;
 }
 
-boolean is_whitespace(char c) {
-	return c == ' ' || c == '\r' || c == '\t' || c == '\b' || c == '\n' || c == '\f';
-}
-
 void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
 }
@@ -367,7 +363,49 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			}
 		}
 
-		else if(is_whitespace(c)) {
+		else if(isxdigit(c)) {
+			int index = i;
+			LmkString* value = lmk_str_init(null, true);
+
+			// While this is a character that can stay inside of a floating point number or an integer...
+			while(isxdigit(c) || c == '_' || c == '.' || c  == '-' || c == '+' || c == 'x' || c == 'X') {
+				lmk_str_push_char(value, c);
+
+				// Increment the index by 1.
+				++index;
+				++column;
+
+				if(index >= size) {
+					terminate_unexpected_end_of_file(path, line, column);
+				}
+
+				// This is fair.
+				c = arr[index];
+			}
+
+			// Increase i by all of this and just throw away enough 
+			i = index - 1;
+			++column;
+
+			// First, we test this as an integer.
+			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$", value->raw)) {
+				printf("Found an integer!\n");
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value->raw));
+			}
+
+			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", value->raw)) {
+				printf("Found a floating point number!\n");
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value->raw));
+			}
+
+			else {
+				char* str = calloc(72 + value->length, sizeof(char));
+				sprintf(str, "Unexpected token '%s'. Expected an integer or floating point literal.", value->raw);
+				__lmkPrintError(path, str, line, column - value->length, true);
+			}
+		}
+
+		else if(isspace(c)) {
 			if(c == '\n') {
 				handle_new_line;
 			}
@@ -379,7 +417,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 		else {
 			char* str = calloc(27, sizeof(char));
-			sprintf(str, "Unexpected character '%c'\n", c);
+			sprintf(str, "Unexpected character '%c'", c);
 			__lmkPrintError(path, str, line, column, true);
 		}
 	}
@@ -388,10 +426,11 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		TokenEof,
 		line,
 		column,
-		""
+		"\f"
 	));
 
 	// Yeah, now this, can be deallocated.
 	free(arr);
+	tokens->mutable = false; // It is no longer mutable.
 	return tokens;
 }

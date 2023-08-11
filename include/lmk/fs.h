@@ -1,6 +1,8 @@
 #ifndef LandmarkSDK_CompilerUtil_FileSystem
 #define LandmarkSDK_CompilerUtil_FileSystem 1
 
+#include <lmk/vector.h>
+
 /**
  * @since 0.0.1
  * @brief Reads a text file and then returns the contents of the text file.
@@ -24,6 +26,6 @@ char* getCurrentWorkingDirectory();
  * @param path 
  * @return void* 
  */
-void* getDirectoryEntries(char* path);
+LmkVector* getDirectoryEntries(char* path);
 
 #endif // !LandmarkSDK_CompilerUtil_FileSystem

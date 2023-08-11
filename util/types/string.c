@@ -26,7 +26,7 @@ void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
 
-void _lmk_str_push_char(LmkString* this, char item) {
+void lmk_str_push_char(LmkString* this, char item) {
 	if(this->length + 1 >= this->size) {
 #ifdef LMK_DEBUG_ENVIRONMENT
 		printf("[Lmk::Debug] reallocated the size of a string from %ld bytes to %ld bytes\n", this->size * sizeof(char), (this->size + 32) * sizeof(char));
@@ -74,7 +74,7 @@ LmkString *lmk_str_init(char *str, boolean mutable) {
 	// Assign the right size first!
 	string->size = created;
 	string->length = len;
-	string->raw = malloc(created * sizeof(char)); // Allocate as much space as we would create
+	string->raw = calloc(created, sizeof(char)); // Allocate as much space as we would create
 
 	// Now... copy the contents into here one by one.
 	_lmk_str_copy(str, string->raw, len);
@@ -106,7 +106,7 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 	// Assign the right size first!
 	string->size = created;
 	string->length = size;
-	string->raw = malloc(created * sizeof(char)); // Allocate as much space as we would create
+	string->raw = calloc(created, sizeof(char)); // Allocate as much space as we would create
 
 	// Now... copy the contents into here one by one.
 	_lmk_str_copy(str, string->raw, size);
@@ -134,7 +134,7 @@ void lmk_str_push(LmkString* this, char* str) {
 
 	// If this vector is filled up...
 	for(size_t i = 0; i < len; ++i) {
-		_lmk_str_push_char(this, str[i]);
+		lmk_str_push_char(this, str[i]);
 	}
 }
 

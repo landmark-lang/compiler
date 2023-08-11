@@ -78,7 +78,11 @@ char* getCurrentWorkingDirectory() {
 	return null;
 }
 
-void* getDirectoryEntries(char* path) {
+LmkVector* getDirectoryEntries(char* path) {
+	LmkVector* vec = lmk_vec_init(Pointer);
+	vec->mutable = true;
+	vec->disposableItems = true;
+
 	DIR *dp;
 	struct dirent *ep;
 	dp = opendir(path);
@@ -86,6 +90,7 @@ void* getDirectoryEntries(char* path) {
 	if (dp != NULL) {
 		while((ep = readdir(dp))) {
 			puts(ep->d_name);
+			
 		}
 		
 		(void)closedir(dp);
@@ -94,4 +99,6 @@ void* getDirectoryEntries(char* path) {
 	else {
 		return null;
 	}
+
+	return vec;
 }

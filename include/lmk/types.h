@@ -27,6 +27,11 @@
 #define false		(0)
 
 /**
+ * @brief The boolean literal for when something just goes very wrong.
+ */
+#define failed	(-1)
+
+/**
  * @brief Check if a given pointer can cause undefined behaviour.
  */
 #define is_undefined(x)			(x == undefined || x == null)
@@ -34,7 +39,7 @@
 /**
  * @brief A boolean object in Landmark.
  */
-typedef uint8_t		boolean;
+typedef int8_t		boolean;
 
 typedef enum __LandmarkType {
 	/// @brief This is essentially a NULL literal.

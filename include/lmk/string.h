@@ -184,10 +184,27 @@ char* lmk_str_substring(LmkString* this, int start, int length);
  */
 char* str_clone(char* other);
 
+/**
+ * @since 0.0.1
+ * @brief 
+ * 
+ * @param this 
+ * @param c 
+ */
+void lmk_str_push_char(LmkString* this, char c);
 
+/**
+ * @since 0.0.1
+ * @brief 
+ * 
+ * @param one 
+ * @param two 
+ * @return boolean 
+ */
 boolean str_equals(char* one, char* two);
 
 /**
+ * @since 0.0.1
  * @brief 
  * 
  * @param one 
