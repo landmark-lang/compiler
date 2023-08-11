@@ -2,23 +2,51 @@
 #include <lmc/lexer.h>
 #include <cjson/cJSON.h>
 #include <lmk/fs.h>
+#include <lmk/console.h>
 
-void lmk_compilePackage() {
+void lmk_compilePackage(boolean root) {
+	// Parse the manifest for the 
 	LmkPackageManifest* manifest = lmk_manifest_parse(__compiler->workingDirectory->raw);
-	
+
 	LmkString* entryFile = lmk_str_init(__compiler->workingDirectory->raw, true);
 	lmk_str_push(entryFile, "/src/main.lmk");
 
 	LmkVector* tokens = lmk_lexer_tokenize(entryFile->raw);
-	tokens->disposableItems = false;
 
+	// If this is the main package we are building....
+	if(root) {
+		__compiler->manifest = manifest; // This is the compilers global manifest file.
+
+		// If this is a private build...
+		if(manifest->private) {
+			printf("🔒 \e[34;3mBuilding \"%s\" as a private package.\e[0m\n", manifest->prettyName);
+		}
+	}
+
+	if(__compiler->debug) {
+		printf("🪳 \e[34;3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
+			manifest->version,
+			manifest->name,
+			manifest->native 
+			? "native" : "cross-platform");
+	}
+
+	else {
+		printf("🎬 \e[34;3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
+			manifest->version,
+			manifest->name,
+			manifest->native 
+			? "native" : "cross-platform");
+	}
+
+
+
+	// After everything, we cleanup.
+	tokens->disposableItems = false; // We do not want to use the default disposal implementation. It won't work.
 	LmkToken* current = lmk_vec_next(tokens);
 
 	// While this is not undefined...
-	while(is_not_undefined(current)) {
-		// Deallocate this
-		printf("Freed '%s'\n", current->value);
-		
+	while(is_not_undefined(current)) {		
 		if(is_not_undefined(current->value)) {
 			free(current->value);
 			current->value = undefined;
@@ -33,8 +61,6 @@ void lmk_compilePackage() {
 		current = lmk_vec_next(tokens);
 	}
 
-	// After everything, deallocate the manifest.
-	lmk_manifest_dealloc(manifest);
 	lmk_vec_dealloc(tokens);
 	lmk_str_dealloc(entryFile); // Deallocate the entry file.
 }
@@ -192,7 +218,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 			if(is_undefined(dependency->dist)) {
 				dependency->dist = str_clone("full");
-				printf("😥  Could not find a distribution for a given dependency. Defaulting to 'full'.\n");
+				printf("⚠️  \e[33;3mCould not find a distribution for a given dependency. Defaulting to 'full'.\e[0m\n");
 			}
  
 			lmk_vec_push(manifest->devDependencies, dependency);
@@ -242,7 +268,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 			if(is_undefined(dependency->dist)) {
 				dependency->dist = str_clone("full");
-				printf("😥  Could not find a distribution for a given dependency. Defaulting to 'full'.\n");
+				printf("⚠️  \e[33;3mCould not find a distribution for a given dependency. Defaulting to 'full'.\e[0m\n");
 			}
  
 			lmk_vec_push(manifest->dependencies, dependency);
@@ -263,9 +289,15 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 		manifest->dist->disposableItems = true;
 		manifest->dist->mutable = true;
 
+		// Used to know if there is any full distribution
+		boolean foundFull = false;
+
 		while(!is_undefined(next)) {
 			LmkPackageDistro* distro = malloc(sizeof(LmkPackageDistro));
 			distro->name = str_clone(next->string);
+			if(str_equals("full", next->string)) {
+				foundFull = true;
+			}
 			distro->includes = lmk_vec_init(Pointer);
 			distro->excludes = lmk_vec_init(Pointer);
 
@@ -319,6 +351,11 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			lmk_vec_push(manifest->dist, distro);
 			next = next->next;
 		}
+
+		// If we didn't find the full distro...
+		if(!foundFull) {
+			__lmkPrintError(path->raw, "Could not find required distribution 'full' in manifest.", 0, 0, true);
+		}
 	}
 
 	else {
@@ -348,7 +385,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 		manifest->native = native->type == cJSON_True;
 		if(manifest->native) {
-			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\e[0m\n");
+			printf("⚠️  \e[33;3mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\e[0m\n");
 		}
 	}
 
@@ -373,7 +410,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 		manifest->encrypted = encrypted->type == cJSON_True;
 		if(manifest->encrypted) {
-			printf("⚠️  \e[33mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. This would take effect during a release that supports encrypted compilation.\n\e[0m");
+			printf("⚠️  \e[33;3mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. Ignoring.\n\e[0m");
 		}
 	}
 

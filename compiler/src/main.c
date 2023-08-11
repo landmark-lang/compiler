@@ -6,15 +6,6 @@
 char* __executablePath;
 LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
-/* "✅ Built package successfully. %s\n";
-"😄 Found build directory.";
-"😥 Could not find the project root directory that was specified.";
-"😥 Could not find a valid 'config.json' manifest file inside the project's root directory.";
-"🪳 Building the package in debug mode '{}' with '{}' as the entry point.";
-"🎬 Building the package in release mode '{}' with '{}' as the entry point.";
-"❌  Unable to parse manifest: ";
-"⚠️  From: '{}'\nOn line #{} and column #{}\nWarning: {} {:?}";
-"❌  From: {}\nOn line #{} and column #{}\nError: {}";*/
 
 int main(int argc, char** args) {
     // First, keep the path of this executable in memory.
@@ -128,7 +119,10 @@ int main(int argc, char** args) {
         __compiler = compiler;
 
         // Compile the entire package
-        lmk_compilePackage();
+        lmk_compilePackage(true);
+
+        // After compiling the package...
+        printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", compiler->manifest->name);
     }
 
     else if(lmk_str_equals(verb, "clean")) {
