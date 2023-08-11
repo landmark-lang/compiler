@@ -326,7 +326,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 
 		manifest->native = native->type == cJSON_True;
 		if(manifest->native) {
-			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\n\e[0m");
+			printf("⚠️  \e[33mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\e[0m\n");
 		}
 	}
 

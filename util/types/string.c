@@ -26,6 +26,10 @@ void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
 
+void lmk_str_push_utf8(LmkString* this, uint32_t item) {
+	
+}
+
 void lmk_str_push_char(LmkString* this, char item) {
 	if(this->length + 1 >= this->size) {
 #ifdef LMK_DEBUG_ENVIRONMENT
@@ -92,8 +96,8 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 	string->mutable = mutable;
 
 	if(is_undefined(str)) {
-		string->raw = calloc(16, sizeof(char));
-		string->size = 16;
+		string->raw = calloc(size, sizeof(char));
+		string->size = size;
 		return string;
 	}
 
@@ -301,4 +305,8 @@ uint32_t lmk_str_previous(LmkString* this) {
 	}
 
 	return this->raw[--(this->cursor)];
+}
+
+void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
+	
 }

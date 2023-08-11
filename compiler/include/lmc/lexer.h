@@ -137,7 +137,7 @@ typedef enum __LMK_TokenType {
 	TokenUses,
 
 	/// This is the `include` keyword
-	TokenInclude, // Implementation declared,
+	TokenInclude,
 
 	/// This is the `as` keyword used for typecasting and modular imports.
 	TokenAs,
@@ -147,12 +147,12 @@ typedef enum __LMK_TokenType {
 	/// more meaningful which is why you can't inject into an `attr` and only really a `class` or `base`.
 	TokenInject,
 
-	/// This is the `__lmk_native` keyword which makes the compiler understand that the entity that is beind described
+	/// This is the `__lmk_native` keyword which makes the compiler understand that the entity that is behind described
 	/// is something native to the virtual meaning. Meaning, it is not defined in the standard library and the standard
 	/// library only provides an abstraction of sorts.
 	TokenNative,
 
-	/// This is the `external` keyword which is used to tell the compiler that this object, or function is declared in
+	/// This is the `foreign` keyword which is used to tell the compiler that this object, or function is declared in
 	/// some script written in another language which is typically a native one.
 	TokenExternal,
 
@@ -199,7 +199,7 @@ typedef enum __LMK_TokenType {
 	/// before moving forward.
 	TokenBlock,
 
-	/// This is the `defer` keyword which we might not need but we reserve it nonotheless.
+	/// This is the `defer` keyword which we might not need but we reserve it nonetheless.
 	TokenDefer,
 
 	/// This is the `runnable` keyword which is pretty much equivalent to async in any other

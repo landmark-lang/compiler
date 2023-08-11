@@ -4,6 +4,7 @@
 
 #include <lmk/fs.h>
 #include <lmk/console.h>
+#include <lmc/build.h>
 #include <ctype.h>
 
 #define handle_new_line		line += 1;\
@@ -12,7 +13,7 @@
 LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 	TokenType token_type;
 	
-	if(str_equals_any(value, (char*[]){"boolean", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 11)) {
+	if(str_equals_any(value, (char*[]){"boolean", "byte", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 12)) {
 		token_type = TokenPrimitiveType;
 	}
 	
@@ -74,7 +75,7 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 		token_type = TokenIn;
 	}
 
-	else if(str_equals(value, "__vm_native")) {
+	else if(str_equals(value, "__lmk_native")) {
 		token_type = TokenNative;
 	}
 
@@ -363,7 +364,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			}
 		}
 
-		else if(isxdigit(c)) {
+		else if(isdigit(c)) {
 			int index = i;
 			LmkString* value = lmk_str_init(null, true);
 
@@ -405,6 +406,215 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			}
 		}
 
+		else if(c == '\"' || c == '\'') {
+			// To parse string literals...
+			const char opener = c; // The opening delimiter.
+			LmkString* value = lmk_str_init(null, true);
+
+			++i;
+			++column;
+			
+			forever {
+				if(i >= size) {
+					terminate_unexpected_end_of_file(path, line, column);
+				}
+
+				// Now then, get the next character in succession.
+				c = arr[i];
+
+				if(c == opener) {
+					break; // Leave the loop if this is the end of it.
+				}
+
+				// However, if it is not.
+				else if(c == '\\') {
+					char next = i < (size - 2) ? arr[i + 1] : '\0';
+
+					switch(next) {
+						case 'n': {
+							lmk_str_push_char(value, '\n');
+							i += 2;
+							column += 2;
+						}	break;
+
+						case 'r': {
+							lmk_str_push_char(value, '\r');
+							i += 2;
+							column += 2;
+						}	break;
+
+						case 't': {
+							lmk_str_push_char(value, '\t');
+							i += 2;
+							column += 2;
+						}	break;
+
+						case '\'': {
+							lmk_str_push_char(value, '\'');
+							i += 2;
+							column += 2;
+						}	break;
+
+						case '\"': {
+							lmk_str_push_char(value, '\"');
+							i += 2;
+							column += 2;
+						}	break;
+
+						case ' ':
+						case '\n':
+						case '\t':
+						case '\r': {
+							// Skip over everything that has to do with the whitespace escape
+							i += 2;
+							column += 2;
+
+							// Just doing this to at least pass the check
+							c = next;
+
+							while(isspace(c)) {
+								if(c == '\n') { // If this is a line feed...
+									handle_new_line; // Make sure to handle this new line.
+								}
+
+								if(i >= size) {
+									terminate_unexpected_end_of_file(path, line, column);
+								}
+
+								// Moving forward.
+								c = arr[i];
+
+								// Then we increment the indices
+								++i;
+								++column;
+							}
+
+							// After that, we do nothing.
+						}	break;
+						
+						case 'u': {
+							// First, leave the premises of the unicode escape declaration
+							i += 2;
+							column += 2;
+
+							if(i >= size) {
+								terminate_unexpected_end_of_file(path, line, column);
+							}
+
+							// We set up space for the character code
+							LmkString* characterCode = lmk_str_init(null, true);
+							c = arr[i];
+
+							// While this is a hexadecimal digit...
+							while(isxdigit(c)) { // We are expecting 4 hex digits.
+								lmk_str_push_char(characterCode, c); // First, push this to the character code.
+
+								// Second, we increase our focus and then validate the existence of this thing.
+								++i;
+								++column;
+
+								if(i >= size) {
+									terminate_unexpected_end_of_file(path, line, column);
+								}
+
+								c = arr[i];
+							}
+
+							if(characterCode->length % 4) {
+								if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+									__lmkPrintWarning(path, "Found a malformed Unicode character literal. Skipping.", line, column);
+									lmk_str_dealloc(characterCode);
+								}
+							}
+
+							else {
+								// Now, it is time to parse this unicode string literal as a number to see what we are
+								// working with.
+								uint32_t foundValue = (uint32_t)strtoul(characterCode->raw, null, 16);
+								lmk_str_push_utf8(value, foundValue);
+							}
+						}	break;
+
+						default: {
+							if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+								LmkString* warning = lmk_str_init("Unexpected escape character \'", true);
+								lmk_str_push_char(warning, next != '\0' ? next : '?');
+								lmk_str_push(warning, "\'. Expected `n`, `x`, `u`, `r`, `t`, `\'`, `\"`, or a whitespace character.");
+								__lmkPrintWarning(path, warning->raw, line, column);
+								lmk_str_dealloc(warning); // Deallocate the warning string because we frankly do not need it.
+							}
+						}	break;
+					}
+				}
+		
+				else if(isspace(c)) {
+					if(c == '\n') {
+						handle_new_line;
+					}
+
+					if(opener == '\"') {
+						if(c != '\n') {
+							++column;
+						}
+
+						// This gets done anyways.
+						++i;
+
+						// Push this to the string literal.
+						lmk_str_push_char(value, c);
+
+						// Continue with the loop
+						continue;
+					}
+
+					// Meaning the opener was a single quote. Therefore...
+					while(isspace(c)) {
+						// Always increment these.
+						++i;
+						++column;
+
+						if(i >= size) {
+							terminate_unexpected_end_of_file(path, line, column);
+						}
+
+						c = arr[i];
+					}
+				}
+
+				else {
+					++i;
+					++column;
+					lmk_str_push_char(value, c);
+				}
+			}
+
+			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, str_clone(value->raw)));
+			printf("Found the string literal '%s'\n", value->raw);
+			lmk_str_dealloc(value);
+		}
+
+		else if(isalpha(c) || c == '_') {
+			LmkString* value = lmk_str_init(null, true);
+	
+			// While this is a valid identifier in Landmark.
+			while(isalnum(c) || c == '_') {
+				lmk_str_push_char(value, c);
+				
+				++i;
+				++column;
+
+				if(i >= size) {
+					terminate_unexpected_end_of_file(path, line, column);
+				}
+
+				c = arr[i];
+			}
+
+			// Find out what exactly this is, then push it.
+			lmk_vec_push(tokens, get_symbol_token(value->raw, line, column));
+			lmk_str_dealloc(value);
+		}
+
 		else if(isspace(c)) {
 			if(c == '\n') {
 				handle_new_line;
@@ -414,6 +624,9 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 				column += 1;
 			}
 		}
+
+
+		// Now... to lex these things.
 
 		else {
 			char* str = calloc(27, sizeof(char));

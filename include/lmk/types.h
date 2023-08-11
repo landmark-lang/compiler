@@ -7,6 +7,11 @@
 #include <stdio.h>
 
 /**
+ * @brief A Landmark-style forever loop.
+ */
+#define forever		while(true)
+
+/**
  * @brief The Landmark null literal
  */
 #define null 		NULL
@@ -35,6 +40,11 @@
  * @brief Check if a given pointer can cause undefined behaviour.
  */
 #define is_undefined(x)			(x == undefined || x == null)
+
+/**
+ * @brief Checks if a given pointer cannot cause undefined behaviour.
+ */
+#define is_not_undefined(x)		(x != undefined && x != null)
 
 /**
  * @brief A boolean object in Landmark.

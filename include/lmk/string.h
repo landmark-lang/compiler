@@ -177,40 +177,70 @@ char* lmk_str_substring(LmkString* this, int start, int length);
 
 /**
  * @since 0.0.1
- * @brief 
- * 
- * @param other 
- * @return char* 
+ * @brief This function is used to clone the contents of a C-style string directly in the event that we need to clean
+ * up the memory of the said string ahead of time or something like that.
+ *
+ * @param other The character pointer to clone
+ * @return A complete copy of the character pointer passed as a parameter to this string.
  */
 char* str_clone(char* other);
 
 /**
  * @since 0.0.1
- * @brief 
- * 
- * @param this 
- * @param c 
+ * @brief This is used to push a character to the top of a string literal's value. It is kind of micro appending
+ * the string literal with new values.
+ *
+ * @param this The string literal we want to push to
+ * @param c The character to push there
  */
 void lmk_str_push_char(LmkString* this, char c);
 
 /**
  * @since 0.0.1
- * @brief 
+ * @brief This is used to push a UTF-8 character to the top of a string literal.
  * 
- * @param one 
- * @param two 
- * @return boolean 
+ * @param this This string to append the UTF-8 character code to
+ * @param item The UTF-8 character code we want to push to the string literal. Usually, this is something that does
+ * not have to be properly formed and if it isn't we'd tweak it to be.
+ */
+void lmk_str_push_utf8(LmkString* this, uint32_t item);
+
+/**
+ * @since 0.0.1
+ * @brief Checks if the two strings passed to it are equal in value.
+ * 
+ * @param one The first string
+ * @param two The second string.
+ * @return True if the two strings are equal and false otherwise.
  */
 boolean str_equals(char* one, char* two);
 
 /**
  * @since 0.0.1
- * @brief 
- * 
- * @param one 
- * @param any 
- * @param size 
- * @return boolean 
+ * @brief Checks if the string in question is equal to any of the strings in the 'any' parameter.
+ *
+ * @param one The string to compare
+ * @param any The list of all its possible expected values. Also called the sample.
+ * @param size The size of the sample or list of strings that it could be.
+ *
+ * @return True if the string matches anything in the sample and false otherwise.
+ *
+ * @note It is worth noting that it would only check up to the index size-1 so you can either use the parameter
+ * to overstep or under utilize your sample size. Plainly, make sure the size is the right number so nobody writes
+ * broken code.
  */
 boolean str_equals_any(char* one, char** any, size_t size);
+
+/**
+ * @since 0.0.1
+ * @brief This is a function used to replace all occurrences of a given string inside the calling object to something
+ * else entirely. This does not work like the more common replace functions that exist in the standard libraries of
+ * most languages. This is something different. It would replace the value in the string that called it instead of
+ * creating a fresh string that would contain all instances of the pattern replaces.
+ *
+ * @param this The string that calls this function.
+ * @param needle The sequence of characters we are planning to replace
+ * @param replacement The replacement for our intended sequence of characters
+ */
+void lmk_str_replace(LmkString* this, char* needle, char* replacement);
 #endif // !LandmarkSDK_Util_Args
