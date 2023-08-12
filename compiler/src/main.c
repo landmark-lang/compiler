@@ -120,9 +120,6 @@ int main(int argc, char** args) {
 
         // Compile the entire package
         lmk_compilePackage(true);
-
-        // After compiling the package...
-        printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", compiler->manifest->name);
     }
 
     else if(lmk_str_equals(verb, "clean")) {
@@ -166,11 +163,6 @@ int main(int argc, char** args) {
     // After compiling the package, we clean up...
     if(!is_undefined(__compiler->workingDirectory)) {
         lmk_str_dealloc(__compiler->workingDirectory);
-    }
-
-    // If the manifest is still allocated.
-    if(!is_undefined(__compiler->manifest)) {
-        lmk_manifest_dealloc(__compiler->manifest);
     }
 
     // Free the compiler's memory then.

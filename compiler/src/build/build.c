@@ -3,6 +3,8 @@
 #include <cjson/cJSON.h>
 #include <lmk/fs.h>
 #include <lmk/console.h>
+#include <lmc/parser.h>
+#include <lmc/manifest.h>
 
 void lmk_compilePackage(boolean root) {
 	// Parse the manifest for the 
@@ -41,7 +43,20 @@ void lmk_compilePackage(boolean root) {
 
 
 	// Next... we take the list of tokens and then... parse them.
+	LmkString* temp = lmk_str_init(__compiler->workingDirectory->raw, true);
+	lmk_str_push(temp, "/src");  // First, draft the package root.
+	LmkString* mainID = lmk_str_init(manifest->name, true);
+	lmk_str_push(mainID, "::main");
 
+	// To set up the entryFile for the sake of the parser...
+	LmkParser* parser = lmk_parser_init(tokens, str_clone(entryFile->raw), temp->raw, __compiler->manifest);
+	LmkAst* main = lmk_parser_parse(parser, mainID->raw);
+
+
+	// After generating the AST, render it.
+
+    // You can tell the user we are done now.
+    printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", manifest->name);
 
 	// After everything, we cleanup.
 	tokens->disposableItems = false; // We do not want to use the default disposal implementation. It won't work.
@@ -63,7 +78,10 @@ void lmk_compilePackage(boolean root) {
 		current = lmk_vec_next(tokens);
 	}
 
-	lmk_vec_dealloc(tokens);
+	lmk_str_dealloc(temp); // Deallocate this since it is no longer needed.
+	lmk_str_dealloc(mainID); // Deallocate this because it is no longer needed.
+	lmk_ast_dealloc(main);
+	lmk_parser_dealloc(parser);
 	lmk_str_dealloc(entryFile); // Deallocate the entry file.
 }
 
@@ -653,4 +671,5 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 
 	// Now, this is undefined.
 	free(this);
+	this = undefined;
 }

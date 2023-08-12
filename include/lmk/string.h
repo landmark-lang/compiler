@@ -243,4 +243,10 @@ boolean str_equals_any(char* one, char** any, size_t size);
  * @param replacement The replacement for our intended sequence of characters
  */
 void lmk_str_replace(LmkString* this, char* needle, char* replacement);
+
+/**
+ * @since 0.0.1
+ * @brief Eliminates all contents from a string making it empty.
+ */
+void lmk_str_clear(LmkString* this);
 #endif // !LandmarkSDK_Util_Args
