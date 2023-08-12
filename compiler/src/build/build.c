@@ -40,6 +40,8 @@ void lmk_compilePackage(boolean root) {
 	}
 
 
+	// Next... we take the list of tokens and then... parse them.
+
 
 	// After everything, we cleanup.
 	tokens->disposableItems = false; // We do not want to use the default disposal implementation. It won't work.

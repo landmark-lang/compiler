@@ -13,13 +13,13 @@ internal
 let final mut i: float = -33.3e+10;
 
 internal
-let str: string = "Hello \u2355 World!";
+let str: string = "Hello \u1F5FA";
 
 internal
 function main(env: @mut Environment) {
 	let a = 1;
 
-	if str == "Hello \u2355 World!" {
+	if str == "Hello \u1F5FA" {
 		print(str);
 	}
 

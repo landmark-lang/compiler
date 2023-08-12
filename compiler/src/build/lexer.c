@@ -522,9 +522,9 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 								c = arr[i];
 							}
 
-							if(characterCode->length % 4) {
+							if(characterCode->length > 6 || characterCode->length < 4) {
 								if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-									__lmkPrintWarning(path, "Found a malformed Unicode character literal. Skipping.", line, column);
+									__lmkPrintWarning(path, "Found a malformed Unicode character literal. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", line, column);
 									lmk_str_dealloc(characterCode);
 								}
 							}
@@ -533,6 +533,12 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 								// Now, it is time to parse this unicode string literal as a number to see what we are
 								// working with.
 								uint32_t foundValue = (uint32_t)strtoul(characterCode->raw, null, 16);
+								
+								// If this is outside the range of unicode codepoints...
+								if(foundValue > 0x10FFFF) {
+									__lmkPrintError(path, "Found a bad Unicode codepoint.", line, column, true);
+								}
+			
 								lmk_str_push_utf8(value, foundValue);
 								lmk_str_dealloc(characterCode);
 							}
@@ -542,7 +548,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 							if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
 								LmkString* warning = lmk_str_init("Unexpected escape character \'", true);
 								lmk_str_push_char(warning, next != '\0' ? next : '?');
-								lmk_str_push(warning, "\'. Expected `n`, `x`, `u`, `r`, `t`, `\'`, `\"`, or a whitespace character.");
+								lmk_str_push(warning, "\'. Expected `n`, `u`, `r`, `t`, `\'`, `\"`, or a whitespace character.");
 								__lmkPrintWarning(path, warning->raw, line, column);
 								lmk_str_dealloc(warning); // Deallocate the warning string because we frankly do not need it.
 							}
