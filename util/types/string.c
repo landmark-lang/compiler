@@ -396,77 +396,70 @@ void lmk_str_clear(LmkString* this) {
 }
 
 void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
-	// First... clone the previous contents of the string.
-	LmkString* temp = lmk_str_init(this->raw, true);
-	free(this->raw); // Right after that, deallocate it.
+	// First, make variables we would use
+	char* temp = str_clone(this->raw);
+	size_t length = this->length;
+	size_t skip = strlen(needle);
+	boolean strip = strlen(replacement) == 0;
 
-	const size_t len = this->length; // Save the former length
-	const size_t replacementLength = strlen(replacement);
-	size_t skip = strlen(needle); // The size of needle which is also the amount of characters we need to skip over.
+	// Second, take care of the old things
+	free(this->raw);
+	this->raw = calloc(16, sizeof(char));
+	this->length = 0;
+	this->mutable = true;
+	this->size = 16;
+	this->count = 0;
 
-	// Reallocate this because we need to change it now.
-	this->raw = calloc(this->length, sizeof(char));
-	this->length = 0; // Reset this so it would be correct.
+	// Now, start the replacement
+	for(int i = 0; i < length; ++i) {
+		char c = temp[i];
 
-	// Now, iterate over each character and fix it.
-	for(int i = 0; i < len; ++i) {
-		char c = temp->raw[i];
-
-		// If this is the first character in the string we wish to replace.
+		// If this is the character we wish to replace
 		if(c == needle[0]) {
-			// If what we want to skip past is only one character long.
-			if(skip == 1) {
-				if(replacementLength < 1) {
-					// We do nothing.
-				}
-
-				else {
-					lmk_str_push(this, replacement);
-				}
+			if(strip) { // If this is a strip request.
+				i += skip - 1; // Just jump forward.
 			}
 
+			// If this is an average replacement
 			else {
-				// Eat the substring that starts here and stretches all the way to 
-				char* substring = lmk_str_substring(temp, i, skip);
-
-				// If this is undefined....
-				if(is_undefined(substring)) {
-					lmk_str_push_char(this, c);
-
-					// Resume like nothing happened because this is out of bounds and we are at the end of the string.
+				if(skip == 1) {
+					lmk_str_push(this, replacement);
+					i += skip - 1;
 					continue;
 				}
 
-				// Yeah, if these happen to be equal
-				if(str_equals(substring, needle)) {
-					// If the replacement is literally an empty string literal....
-					if(replacementLength < 1) {
-						// We do nothing
-					}
+				// Since this is not quite for a single character...
+				LmkString* temp2 = lmk_str_init(temp, true);
+				char* found = lmk_str_substring(temp2, i, skip);
+				lmk_str_dealloc(temp2);
 
-					else {
-						lmk_str_push(this, replacement);
-					}
+				// If this is undefined.
+				if(is_undefined(found)) {
+					// Just append this because I assume this is happening since we are close to the end
+					lmk_str_push_char(this, c);
+					continue;
+				}
 
-					// We skip anyways.	
-					i += skip - 1; // Increment the index by just this much to jump past this	
+				// If the substring we found is in fact identical to the thing we are looking for...
+				if(str_equals(needle, found)) {
+					lmk_str_push(this, replacement);
+					i += skip - 1;
 				}
 
 				else {
-					// Just push it to the top.
+					i += skip - 1;
 					lmk_str_push_char(this, c);
 				}
 
-				// This is to deallocate this child right here because he is no longer necessary.
-				free(substring);
+				free(found);
 			}
 		}
 
 		else {
-			lmk_str_push_char(this, c); // Just push this character then
+			lmk_str_push_char(this, c);
 		}
 	}
 
-	// Deallocate this because we no longer need it.
-	lmk_str_dealloc(temp);
+	// Finally, do cleanup.
+	free(temp);
 }

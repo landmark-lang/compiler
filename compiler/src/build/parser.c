@@ -142,12 +142,25 @@ boolean lmk_parser_addImport(LmkParser* this, char* name, LmkAst* symbol) {
 	return true;
 }
 
+boolean lmk_parser_hasImport(LmkParser* this, char* name) {
+	for(LmkAst* current = lmk_vec_next(&this->imports); is_not_undefined(current); current = lmk_vec_next(&this->imports)) {
+		if(str_equals_any(name, (char*[]){ current->id, current->alias }, 2)) {
+			this->imports.cursor = 0; // This is the cursor
+			return true;
+		}
+	}
+
+	this->imports.cursor = 0; // Reset the cursor.
+	return false;
+}
+
 inline void lmk_parser_joinImports(LmkParser* this, LmkParser* other) {
 	int i = 0;
 	for(LmkAst* import = lmk_vec_next(&other->imports); is_not_undefined(import); import = lmk_vec_next(&other->imports)) {
 		lmk_parser_addImport(this, import->id, import);
 		other->imports.raw[i++] = null; // Yeah... we do not want this to deallocate this by accident so undefine this.
 	}
+	other->imports.cursor = 0;
 }
 
 /// @brief Used internally to check if an import job exists so we can prevent cyclic imports.
@@ -204,6 +217,10 @@ LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorM
 
 	// You can return the token.
 	return token;
+}
+
+inline void lmk_parser_parseEndOfStatement(LmkParser* this) {
+	lmk_parser_eat(this, TokenSemicolon, "a semicolon ';' that represents the end of this statement");
 }
 
 LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead) {
@@ -428,9 +445,8 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	char* old_file = this->file;
 
 	// Now, we build the new namespace.
-	char buffer[1024];
-	sprintf(buffer, "%s::", this->manifest->name);
-	lmk_str_replace(&copy, "self://", buffer);
+	lmk_str_replace(&copy, "self", this->manifest->name);
+	lmk_str_replace(&copy, "://", "::");
 	lmk_str_replace(&copy, "/", "::");
 
 	// Switch to our new stuff..
@@ -551,9 +567,6 @@ void lmk_parser_parseIncludeStatement(LmkParser* this) {
 	// This is the abstract syntax tree that represents the namespace we are importing.
 	LmkAst* ast = null;
 
-	// If this is an aliased import
-	boolean aliasedImport = false;
-
 	// The identifier of the import job we are running
 	int jobId = 0;
 
@@ -583,12 +596,44 @@ void lmk_parser_parseIncludeStatement(LmkParser* this) {
 		ast = lmk_parser_includeFromLibrary(this, path);
 	}
 
-	// Add this import to the 
-	lmk_parser_addImport(this, path->raw, ast);
+	// For debugging purposes now, print the AST for now.
+	printf("%s\n", lmk_ast_toString(ast));
+
+	// Let's check if the next token is an as
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this is a token as expression...
+	if(token->type == TokenAs) {
+		// Eat the as token.
+		lmk_parser_eat(this, TokenAs, "??");
+
+		// Fair enough, now eat the identifier.
+		LmkToken* identifier = lmk_parser_eat(this, TokenIdentifier, "an identifier that would denote the alias for this namespace");
+
+		if(lmk_parser_hasImport(this, ast->id)) {
+			__lmkPrintInternalWarning(ast->id, "Skipping alias import because its parent namespace has already been fully imported in this context.");
+			goto cleanup;
+		}
+
+		// If this was not added.
+		if(!lmk_parser_addImport(this, identifier->value, ast)) {
+			__lmkPrintInternalWarning(identifier->value, "Skipping alias import because the requested alias has already been used in this scope.");
+			goto cleanup;
+		}
+	}
+
+	else {
+		// Add this import to the 
+		if(lmk_parser_addImport(this, ast->id, ast)) {
+			__lmkPrintInternalWarning(ast->id, "Skipping an import because the parent has already been imported in this context.");
+		}
+	}
 
 	// As part of clean up...
+	cleanup:
 	lmk_parser_closeImportJob(this, jobId);
 	lmk_str_dealloc(path);
+	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
 }
 
 void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
