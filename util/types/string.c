@@ -9,6 +9,35 @@ char* str_clone(char* other) {
 	return value;
 }
 
+char* str_fromInt(int i, int radix) {
+	LmkString* str = lmk_str_init(null, true);
+	int current = i;
+
+	// Base... 37?
+	char map[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+	if(current < 0) {
+		lmk_str_push_char(str, '-');
+		current = -current; // This is fair enough.	
+	}
+
+	if((current / radix) > 0) {
+		char* value = str_fromInt(current / radix, radix);
+		lmk_str_push(str, value);
+		free(value); // Deallocate this right afterwards.
+	}
+
+	else {
+		// Push this single character to the top of the pack
+		lmk_str_push_char(str, map[current % radix]);
+	}
+
+	// Clone this and return it.
+	char* yeah = str_clone(str->raw);
+	lmk_str_dealloc(str);
+	return yeah;
+}
+
 boolean str_equals(char* one, char* two) {
 	if(is_undefined(one) || is_undefined(two)) {
 		return false;

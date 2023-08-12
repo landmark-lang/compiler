@@ -93,7 +93,7 @@ inline char* get_lmk_root(LmkParser* this) {
 
 inline char* get_lib_path(LmkParser* this) {
 	char* _root = get_lmk_root(this);
-	LmkString* root =  lmk_str_init(_root,  false);
+	LmkString* root =  lmk_str_init(_root, true);
 	
 	lmk_str_push(root, "/lib");
 	char* here = str_clone(root->raw);
@@ -140,6 +140,14 @@ boolean lmk_parser_addImport(LmkParser* this, char* name, LmkAst* symbol) {
 	this->imports.cursor = 0; // Reset the import cursor.
 	lmk_vec_push(&this->imports, symbol);
 	return true;
+}
+
+inline void lmk_parser_joinImports(LmkParser* this, LmkParser* other) {
+	int i = 0;
+	for(LmkAst* import = lmk_vec_next(&other->imports); is_not_undefined(import); import = lmk_vec_next(&other->imports)) {
+		lmk_parser_addImport(this, import->id, import);
+		other->imports.raw[i++] = null; // Yeah... we do not want this to deallocate this by accident so undefine this.
+	}
 }
 
 /// @brief Used internally to check if an import job exists so we can prevent cyclic imports.
@@ -359,7 +367,7 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 	char* old_file = this->file;
 
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, "std://", "std::");
+	lmk_str_replace(&copy, "://", "::");
 	lmk_str_replace(&copy, "/", "::");
 
 	// Switch to our new stuff..
@@ -376,6 +384,7 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 	// Do cleanup
 	lmk_str_dealloc(path);
 	free(copy.raw);
+	lmk_vec_dealloc(importTokens);
 
 	// Now, you can return this abstract syntax tree.
 	return ast;
@@ -419,7 +428,9 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	char* old_file = this->file;
 
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, "self://", "self::");
+	char buffer[1024];
+	sprintf(buffer, "%s::", this->manifest->name);
+	lmk_str_replace(&copy, "self://", buffer);
 	lmk_str_replace(&copy, "/", "::");
 
 	// Switch to our new stuff..
@@ -436,6 +447,7 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	// Do cleanup
 	lmk_str_dealloc(path);
 	free(copy.raw);
+	lmk_vec_dealloc(importTokens);
 
 	// Now, you can return this abstract syntax tree.
 	return ast;
@@ -457,11 +469,38 @@ LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 	LmkString*path = lmk_str_init(root, true); 
 
 	// Since the directory exists...
-	lmk_str_replace(given, "std://", "/"); // First take this away to move forward.
-	lmk_str_push(given, ".lmk"); // Push the file path suffix to the err... path
+	size_t index = lmk_str_firstIndexOf(given, "://");
+	char* substring = lmk_str_substring(given, index + 3, given->length - index - 3); // First take this away to move forward.
+	char* dependency = lmk_str_substring(given, 0, index);
+	lmk_str_push_char(path, '/');
+	lmk_str_push(path, dependency);
 
-	// Join the improved path to the given one.
-	lmk_str_push(path, given->raw); // Concatenate this to the path we would be using.
+	// Look into the dependency in our package and then pull it in.
+	LmkPackageDependency* found = lmk_manifest_getDependency(this->manifest, dependency);
+
+	// If this is undefined.
+	if(is_undefined(found)) {
+		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
+		char buffer[1024];
+		sprintf(buffer, "Cannot find the named dependency '%s' declared inside of the manifest.", dependency);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// This is fine too.
+	lmk_str_push_char(path, '/');
+	lmk_str_push(path, str_fromInt(found->versionCode, 10));
+
+	// This is the library's root
+	LmkString* libraryRoot = lmk_str_init(path->raw, true);
+	lmk_str_push(libraryRoot, "/src");
+
+	// This is the dependency manifest.
+	LmkPackageManifest* dependencyManifest = lmk_manifest_parse(path->raw);
+
+	// Now append more stuff to the path buffer to, err... find the real file
+	lmk_str_push(path, "/src/");
+	lmk_str_push(path, substring); // Push the file path suffix to the err... path
+	lmk_str_push(path, ".lmk"); // Yeah this should be right
 
 	// If this does not exist...
 	if(!lmk_fileExists(path->raw)) {
@@ -474,28 +513,26 @@ LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 	// Since the file path exists...
 	Vec(LmkToken*)* importTokens = lmk_lexer_tokenize(path->raw); // First, tokenize the import stream
 
-	// Next, save the old state of the parser.
-	Vec(LmkToken*)* old_tokens = this->tokens;
-	char* old_file = this->file;
-
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, "std://", "std::");
+	lmk_str_replace(&copy, "://", "::");
 	lmk_str_replace(&copy, "/", "::");
 
-	// Switch to our new stuff..
-	this->file = path->raw;
-	this->tokens = importTokens;
+	// Spawn a new parser for this guy
+	LmkParser* parser = lmk_parser_init(importTokens, path->raw, libraryRoot->raw, dependencyManifest);
+	LmkAst* ast = lmk_parser_parse(parser, copy.raw);
 
-	// Now, we parse.
-	LmkAst* ast = lmk_parser_parse(this, copy.raw);
-
-	// Reset the old stuff.
-	this->file = old_file;
-	this->tokens = old_tokens;
+	// Join the imports in both namespaces
+	lmk_parser_joinImports(this, parser);
 
 	// Do cleanup
 	lmk_str_dealloc(path);
+	lmk_str_dealloc(libraryRoot);
 	free(copy.raw);
+	lmk_vec_dealloc(importTokens);
+	lmk_parser_dealloc(parser);
+	free(dependency);
+	free(substring);
+	lmk_manifest_dealloc(dependencyManifest);
 
 	// Now, you can return this abstract syntax tree.
 	return ast;

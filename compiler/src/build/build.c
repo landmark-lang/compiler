@@ -675,3 +675,20 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 	free(this);
 	this = undefined;
 }
+
+LmkPackageDependency* lmk_manifest_getDependency(LmkPackageManifest* this, char* name) {
+	LmkPackageDependency* dependency = lmk_vec_next(this->dependencies);
+
+	// Iterate on each dependency until you find the right one...
+	while(is_not_undefined(dependency)) {
+		if(str_equals(dependency->name, name)) { // Is she the one?
+			return dependency; // She's a keeper.
+		}
+		
+		// Move forward, there's plenty of fish in the sea.
+		dependency = lmk_vec_next(this->dependencies);
+	}
+
+	// Yeah, we didn't find shaiyt.
+	return null;
+}

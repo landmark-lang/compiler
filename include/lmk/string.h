@@ -249,4 +249,10 @@ void lmk_str_replace(LmkString* this, char* needle, char* replacement);
  * @brief Eliminates all contents from a string making it empty.
  */
 void lmk_str_clear(LmkString* this);
+
+/**
+ * @since 0.0.1
+ * @brief Convert a given number i from a number to a string in base radix.
+ */
+char* str_fromInt(int i, int radix);
 #endif // !LandmarkSDK_Util_Args

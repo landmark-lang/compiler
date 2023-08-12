@@ -285,4 +285,12 @@ LmkPackageManifest* lmk_manifest_parse(char* path);
  * @param this The manifest to deallocate.
  */
 void lmk_manifest_dealloc(LmkPackageManifest* this);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to retrieve a dependency from a package manifest using its specified name. This returns the
+ * same reference inside of the package manifest so you are not supposed to clean this up. IF you clean this up,
+ * you would add breaking changes to the codebase.
+ */
+LmkPackageDependency* lmk_manifest_getDependency(LmkPackageManifest* this, char* name);
 #endif
