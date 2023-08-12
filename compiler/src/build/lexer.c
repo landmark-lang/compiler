@@ -235,7 +235,7 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, char *value
 	return token;
 }
 
-void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
+inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
 }
 

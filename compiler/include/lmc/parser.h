@@ -10,9 +10,6 @@ typedef struct __LMK_Parser {
 	/// The list of tokens inside of this 
 	Vec(LmkToken*)* tokens;
 
-	/// This is the current index of this parser.
-	size_t index;
-
 	/// The namespaces that this 
 	Vec(LmkAst*) imports;
 

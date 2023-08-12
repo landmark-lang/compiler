@@ -1,4 +1,15 @@
 #include <lmc/parser.h>
+#include <lmk/console.h>
+
+inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
+	__lmkPrintError(path, "Unexpected end of file", line, column, true);
+}
+
+void lmk_parser_terminateUnexpectedTokenInNamespace(char* path, LmkToken* token) {
+	char buffer[4096];
+	sprintf(buffer, "Unexpected token '%s' in a namespace body. Expected a function, class, base, attribute, runnable, or variable declaration; or an include type statement.", token->value);
+	__lmkPrintError(path, buffer, token->line, token->column, true);
+}
 
 LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkPackageManifest* manifest) {
 	LmkParser* parser = calloc(1, sizeof(LmkParser));
@@ -22,6 +33,10 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
 	parser->imports.size = 4;
 	parser->imports.type = Pointer;
 	parser->imports.raw = calloc(4, sizeof(void*));
+
+	// Set up the token vector
+	tokens->cursor = 0;
+	tokens->mutable = false;
 
 	// Return this parser
 	return parser;
@@ -59,6 +74,32 @@ void lmk_parser_dealloc(LmkParser* this) {
 	// These are undefined now.
 	free(this);
 	this = undefined;
+}
+
+LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage) {
+	LmkToken* token = lmk_vec_next(this->tokens);
+
+	if(is_undefined(token)) {
+		return null;
+	}
+
+	if(token->type != expected) {
+		char buffer[4096];
+		sprintf(buffer, "Unexpected token '%s'. Expected %s", token->value, errorMessage);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// You can return the token.
+	return token;
+}
+
+LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead) {
+	if((this->tokens->cursor + ahead) > this->tokens->length) {
+		LmkToken* last = this->tokens->raw[this->tokens->length - 1];
+		terminate_unexpected_end_of_file(this->file, last->line, last->column);
+	}
+
+	return this->tokens->raw[this->tokens->cursor + ahead];
 }
 
 inline uint32_t get_matching_operator(TokenType token_type) {
@@ -175,8 +216,67 @@ inline uint32_t get_matching_operator(TokenType token_type) {
 	}
 }
 
+LmkAst* lmk_parser_parseIncludeStatement(LmkParser* this) {
+	lmk_parser_eat(this, TokenInclude, "??");
+	return null;
+}
+
+LmkAst* lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
+	return null;
+}
+
+LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	if(token->type == TokenFunction) {
+
+	}
+
+	else if(token->type == TokenLet) {
+
+	}
+
+	else {
+		lmk_parser_terminateUnexpectedTokenInNamespace(this->file, token);
+	}
+}
+
 LmkAst* lmk_parser_parse(LmkParser* this, char* id) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_Namespace);
+	ast->id = str_clone(id);
+	ast->alias = str_clone(id);
+	ast->dataType = str_clone("$std::internal::__namespace_i");
+
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is not the end of the file...
+	while(token->type != TokenEof) {
+		if(token->type == TokenInclude) {
+			lmk_parser_parseIncludeStatement(this);
+		}
+
+		else if(token->type == TokenFrom) {
+			lmk_parser_parseSpecificIncludeStatement(this);
+		}
+
+		else {
+			LmkAst* result = lmk_parser_parseStatementInNamespace(this, ast);
+
+			if(is_undefined(result)) {
+				__lmkPrintError(__FILE__, "Internal error. A parse result for the lmk_parser_parseStatementInNamespace(LmkParser*) function returned an undefined pointer.", token->line, token->column, true);
+			}
+
+			// Append this to the children in the AST>
+			lmk_ast_addChild(ast, result);
+		}
+
+		// Advance.
+		printf("We moved forward.\n");
+		token = lmk_parser_peek(this, 0);
+	}
+
+	// Eat the trailing EOF token.
+	lmk_parser_eat(this, TokenEof, "end of the file");
 
 	// Return the abstract syntax tree.
 	return ast;	

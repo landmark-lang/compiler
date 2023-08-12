@@ -21,12 +21,12 @@ void lmk_compilePackage(boolean root) {
 
 		// If this is a private build...
 		if(manifest->private) {
-			printf("🔒 \e[34;3mBuilding \"%s\" as a private package.\e[0m\n", manifest->prettyName);
+			printf("🔒 \e[3mBuilding \"%s\" as a private package.\e[0m\n", manifest->prettyName);
 		}
 	}
 
 	if(__compiler->debug) {
-		printf("🪳 \e[34;3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
+		printf("🪳 \e[3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
 			manifest->version,
 			manifest->name,
 			manifest->native 
@@ -34,7 +34,7 @@ void lmk_compilePackage(boolean root) {
 	}
 
 	else {
-		printf("🎬 \e[34;3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
+		printf("🎬 \e[3mBuilding version %s of '%s' in %s debug mode.\e[0m\n",
 			manifest->version,
 			manifest->name,
 			manifest->native 
@@ -54,6 +54,8 @@ void lmk_compilePackage(boolean root) {
 
 
 	// After generating the AST, render it.
+	printf("%s\n", lmk_ast_toString(main));
+
 
     // You can tell the user we are done now.
     printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", manifest->name);

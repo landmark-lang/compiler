@@ -136,13 +136,36 @@ void lmk_ast_dealloc(LmkAst* this) {
 
 char* lmk_ast_toString(LmkAst* this) {
 	// We use this to build the string that we are returning.
-	LmkString* str = lmk_str_init(null, true);
+	char* buffer = calloc(4096, sizeof(char));
+	// Write this to the buffer.
+	sprintf(buffer, "<%s::%.2hx type_id='%s' alias='%s'>", this->id, this->type, this->dataType, this->alias);
+	
+	LmkString* str = lmk_str_init(buffer, true);
+	memset(buffer, 0, str->length); // Reset the contents of the buffer afterwards.
+
+	// If this has a LHS
+	if(is_not_undefined(this->lhs)) {
+		lmk_str_push(str, lmk_ast_toString(this->lhs));
+	}
+
+	else {
+		LmkAst* child = lmk_vec_next(&this->children);
+
+		// While there are still children.
+		while(is_not_undefined(child)) {
+			lmk_str_push(str, lmk_ast_toString(child));
+
+			// Move forward.
+			child = lmk_vec_next(&this->children);
+		}
+	}
 
 	// Well, we'd leave this till later on.
 	char* value = str_clone(str->raw);
 	
 	// Deallocate the string since we no longer need it.
 	lmk_str_dealloc(str);
+	free(buffer); // We no longer need the buffer.
 	return value;
 }
 
