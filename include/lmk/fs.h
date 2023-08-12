@@ -1,7 +1,23 @@
 #ifndef LandmarkSDK_CompilerUtil_FileSystem
 #define LandmarkSDK_CompilerUtil_FileSystem 1
 
+#include <stdio.h>
+#include <dirent.h>
 #include <lmk/vector.h>
+
+#define LmkDirectoryEntry_Socket	(1)
+#define LmkDirectoryEntry_Pipe		(2)
+#define LmkDirectoryEntry_Unknown	(3)
+#define LmkDirectoryEntry_File		(4)
+#define LmkDirectoryEntry_Directory	(5)
+#define LmkDirectoryEntry_Link		(6)
+#define LmkDirectoryEntry_Block		(7)
+#define LmkDirectoryEntry_Registry	(8)
+
+typedef struct __LMK_DirectoryEntry {
+	char* path;
+	uint8_t type;
+}	LmkDirectoryEntry;
 
 /**
  * @since 0.0.1
@@ -13,19 +29,35 @@ char* readTextFile(char* path);
 
 /**
  * @since 0.0.1
- * @brief Get the Current Working Directory object
- * 
- * @return char* 
+ * @brief Gets the current directory of the running program. Might be the interpreter and it might be the native
+ * runtime.
  */
 char* getCurrentWorkingDirectory();
 
 /**
  * @since 0.0.1
- * @brief Get the Directory Entries object
- * 
- * @param path 
- * @return void* 
+ * @brief Retrieves the files and subdirectories present inside of the path specified. This returns a structure 
+ * with enough useful information about the directory entry that we can keep at runtime.
  */
-LmkVector* getDirectoryEntries(char* path);
+Vec(LmkDirectoryEntry*)* getDirectoryEntries(char* path);
 
+/**
+ * @since 0.0.1
+ * @brief Canonicalizes the path passed to it therefore removing all the './' and '../' and just getting the absolute
+ * path.
+ */
+char* getCanonicalPath(char* path);
+
+/**
+ * @since 0.0.1
+ * @brief Does the file denoted by path exist?
+ */
+boolean lmk_fileExists(char* path);
+
+
+/**
+ * @since 0.0.1
+ * @brief Does the directory denoted by path exist?
+ */
+boolean lmk_dirExists(char* path);
 #endif // !LandmarkSDK_CompilerUtil_FileSystem

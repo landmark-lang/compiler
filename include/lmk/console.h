@@ -29,4 +29,13 @@ void __lmkPrintWarning(char* source, char* error, size_t line, size_t column);
  */
 void __lmkPrintError(char* source, char* error, size_t line, size_t column, boolean terminate);
 
+/**
+ * @since 0.0.1
+ * @brief Fanciful function used to just print warning messages that might be helpful to the user. Usually from the
+ * context of interpretation or compilation.
+ * 
+ * @param source The source of the issues. Namely, the problematic context that generated the problem.
+ * @param error The warning to print.
+ */
+void __lmkPrintInternalWarning(char* source, char* error);
 #endif

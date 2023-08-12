@@ -1,5 +1,8 @@
+#include <lmc/lexer.h>
 #include <lmc/parser.h>
 #include <lmk/console.h>
+#include <lmk/fs.h>
+#include <lmc/build.h>
 
 inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
@@ -74,6 +77,108 @@ void lmk_parser_dealloc(LmkParser* this) {
 	// These are undefined now.
 	free(this);
 	this = undefined;
+}
+
+inline char* get_lmk_root(LmkParser* this) {
+	LmkString* path = lmk_str_init(__executablePath, true);
+	size_t ending = lmk_str_lastIndexOf(path, "/bin/lmc");
+
+	// This is our root.
+	char* root = lmk_str_substring(path, 0, ending);
+
+	// Now we can return this.
+	lmk_str_dealloc(path);
+	return root;
+}
+
+inline char* get_lib_path(LmkParser* this) {
+	char* _root = get_lmk_root(this);
+	LmkString* root =  lmk_str_init(_root,  false);
+	
+	lmk_str_push(root, "/lib");
+	char* here = str_clone(root->raw);
+
+	// Deallocate this one.
+	lmk_str_dealloc(root);
+	free(_root);
+	return here;
+}
+
+inline char* get_std_path(LmkParser* this) {
+	char* _root = get_lmk_root(this);
+	LmkString* root =  lmk_str_init(_root, true);
+	
+	lmk_str_push(root, "/std");
+	char* here = str_clone(root->raw);
+
+	// Deallocate this one.
+	lmk_str_dealloc(root);
+	free(_root);
+	return here;
+}
+
+inline char* get_self_path(LmkParser* this) {
+	return this->root;
+}
+
+boolean lmk_parser_addImport(LmkParser* this, char* name, LmkAst* symbol) {
+	LmkAst* current = lmk_vec_next(&this->imports);
+
+	// This is 
+	if(is_not_undefined(current)) {
+		// Loop this up
+		if(str_equals_any(name, (char*[]){ current->id, current->alias }, 2)) {
+			this->imports.cursor = 0; // This is the cursor
+			return false;
+		}
+
+		// Move forward
+		current = lmk_vec_next(&this->imports);
+	}
+
+	// This is 
+	this->imports.cursor = 0; // Reset the import cursor.
+	lmk_vec_push(&this->imports, symbol);
+	return true;
+}
+
+/// @brief Used internally to check if an import job exists so we can prevent cyclic imports.
+boolean lmk_parser_hasImportJob(LmkParser* this, char* job) {
+	char* path = lmk_vec_next(&this->importJobs);
+
+	// While there are still import jobs to read.
+	while(is_not_undefined(path)) {
+		if(str_equals(path, job)) {
+			// Reset the cursor
+			this->importJobs.cursor = 0;
+			return true;
+		}
+
+		// Move forward with it.
+		path = lmk_vec_next(&this->importJobs);
+	}
+
+	// Reset the cursor
+	this->importJobs.cursor = 0;
+	return false; // We failed.
+}
+
+int lmk_parser_addImportJob(LmkParser* this, char* path) {
+	lmk_vec_push(&this->importJobs, path);
+	return this->importJobs.length - 1;
+}
+
+void lmk_parser_closeImportJob(LmkParser* this, int id) {
+	char* item = lmk_vec_itemAt(&this->importJobs, id);
+
+	if(is_undefined(item)) {
+		__lmkPrintError(__FILE__, "Internal error. Attempted to close an import job that did not exist.", __LINE__, 0, true);
+	}
+
+	// Deallocate the memory associated with this guy.
+	free(item);
+	item = undefined;
+	this->importJobs.raw[id] = undefined;
 }
 
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage) {
@@ -216,13 +321,241 @@ inline uint32_t get_matching_operator(TokenType token_type) {
 	}
 }
 
-LmkAst* lmk_parser_parseIncludeStatement(LmkParser* this) {
-	lmk_parser_eat(this, TokenInclude, "??");
-	return null;
+LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
+	char* std = get_std_path(this);
+	LmkString copy;
+
+	// Copy the contents of given into here.
+	memcpy(&copy, given, sizeof(copy));
+	copy.raw = str_clone(copy.raw); // Shift outside of this
+
+	// Yeah, this is fair enough.
+	if(!lmk_dirExists(std)) {
+		__lmkPrintError(std, "Could not find the standard library. This is a critical error hence compilation would be aborted.", 0, 0, true);
+	}
+
+	LmkString*path = lmk_str_init(std, true); 
+
+	// Since the directory exists...
+	lmk_str_replace(given, "std://", "/"); // First take this away to move forward.
+	lmk_str_push(given, ".lmk"); // Push the file path suffix to the err... path
+
+	// Join the improved path to the given one.
+	lmk_str_push(path, given->raw); // Concatenate this to the path we would be using.
+
+	// If this does not exist...
+	if(!lmk_fileExists(path->raw)) {
+		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
+		char buffer[1024];
+		sprintf(buffer, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Since the file path exists...
+	Vec(LmkToken*)* importTokens = lmk_lexer_tokenize(path->raw); // First, tokenize the import stream
+
+	// Next, save the old state of the parser.
+	Vec(LmkToken*)* old_tokens = this->tokens;
+	char* old_file = this->file;
+
+	// Now, we build the new namespace.
+	lmk_str_replace(&copy, "std://", "std::");
+	lmk_str_replace(&copy, "/", "::");
+
+	// Switch to our new stuff..
+	this->file = path->raw;
+	this->tokens = importTokens;
+
+	// Now, we parse.
+	LmkAst* ast = lmk_parser_parse(this, copy.raw);
+
+	// Reset the old stuff.
+	this->file = old_file;
+	this->tokens = old_tokens;
+
+	// Do cleanup
+	lmk_str_dealloc(path);
+	free(copy.raw);
+
+	// Now, you can return this abstract syntax tree.
+	return ast;
 }
 
-LmkAst* lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
-	return null;
+LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
+	char* root = this->root;
+	LmkString copy;
+
+	// Copy the contents of given into here.
+	memcpy(&copy, given, sizeof(copy));
+	copy.raw = str_clone(copy.raw); // Shift outside of this
+
+	// Yeah, this is fair enough.
+	if(!lmk_dirExists(root)) {
+		__lmkPrintError(root, "Could not locate project root. This is a critical error hence compilation would be aborted.", 0, 0, true);
+	}
+
+	LmkString* path = lmk_str_init(root, true);
+
+	// Since the directory exists...
+	lmk_str_replace(given, "self://", "/"); // First take this away to move forward.
+	lmk_str_push(given, ".lmk"); // Push the file path suffix to the err... path
+
+	// Join the improved path to the given one.
+	lmk_str_push(path, given->raw); // Concatenate this to the path we would be using.
+
+	// If this does not exist...
+	if(!lmk_fileExists(path->raw)) {
+		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
+		char buffer[1024];
+		sprintf(buffer, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Since the file path exists...
+	Vec(LmkToken*)* importTokens = lmk_lexer_tokenize(path->raw); // First, tokenize the import stream
+
+	// Next, save the old state of the parser.
+	Vec(LmkToken*)* old_tokens = this->tokens;
+	char* old_file = this->file;
+
+	// Now, we build the new namespace.
+	lmk_str_replace(&copy, "self://", "self::");
+	lmk_str_replace(&copy, "/", "::");
+
+	// Switch to our new stuff..
+	this->file = path->raw;
+	this->tokens = importTokens;
+
+	// Now, we parse.
+	LmkAst* ast = lmk_parser_parse(this, copy.raw);
+
+	// Reset the old stuff.
+	this->file = old_file;
+	this->tokens = old_tokens;
+
+	// Do cleanup
+	lmk_str_dealloc(path);
+	free(copy.raw);
+
+	// Now, you can return this abstract syntax tree.
+	return ast;
+}
+
+LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
+	char* root = get_lib_path(this);
+	LmkString copy;
+
+	// Copy the contents of given into here.
+	memcpy(&copy, given, sizeof(copy));
+	copy.raw = str_clone(copy.raw); // Shift outside of this
+
+	// Yeah, this is fair enough.
+	if(!lmk_dirExists(root)) {
+		__lmkPrintError(root, "Could not find the directory of third party libraries. This is a critical error hence compilation is terminated.", 0, 0, true);
+	}
+
+	LmkString*path = lmk_str_init(root, true); 
+
+	// Since the directory exists...
+	lmk_str_replace(given, "std://", "/"); // First take this away to move forward.
+	lmk_str_push(given, ".lmk"); // Push the file path suffix to the err... path
+
+	// Join the improved path to the given one.
+	lmk_str_push(path, given->raw); // Concatenate this to the path we would be using.
+
+	// If this does not exist...
+	if(!lmk_fileExists(path->raw)) {
+		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
+		char buffer[1024];
+		sprintf(buffer, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Since the file path exists...
+	Vec(LmkToken*)* importTokens = lmk_lexer_tokenize(path->raw); // First, tokenize the import stream
+
+	// Next, save the old state of the parser.
+	Vec(LmkToken*)* old_tokens = this->tokens;
+	char* old_file = this->file;
+
+	// Now, we build the new namespace.
+	lmk_str_replace(&copy, "std://", "std::");
+	lmk_str_replace(&copy, "/", "::");
+
+	// Switch to our new stuff..
+	this->file = path->raw;
+	this->tokens = importTokens;
+
+	// Now, we parse.
+	LmkAst* ast = lmk_parser_parse(this, copy.raw);
+
+	// Reset the old stuff.
+	this->file = old_file;
+	this->tokens = old_tokens;
+
+	// Do cleanup
+	lmk_str_dealloc(path);
+	free(copy.raw);
+
+	// Now, you can return this abstract syntax tree.
+	return ast;
+}
+
+void lmk_parser_parseIncludeStatement(LmkParser* this) {
+	// First, eat the include token.
+	lmk_parser_eat(this, TokenInclude, "??");
+
+	// Next, we fetch the URI of the namespace to import.
+	LmkToken* uri = lmk_parser_eat(this, TokenLiteralString, "a valid string that denotes a namespace URI");
+
+	// After that, we create the path
+	LmkString* path = lmk_str_init(uri->value, true);
+
+	// This is the abstract syntax tree that represents the namespace we are importing.
+	LmkAst* ast = null;
+
+	// If this is an aliased import
+	boolean aliasedImport = false;
+
+	// The identifier of the import job we are running
+	int jobId = 0;
+
+	if(str_equals(path->raw, "self://main")) {
+		__lmkPrintError(this->file, "Illegal import instruction. No namespace is authorized to import the main namespace.", uri->line, uri->column, true);
+	}
+
+	//? If there is an import job running for this particular dude
+	if(lmk_parser_hasImportJob(this, path->raw)) {
+		__lmkPrintInternalWarning(path->raw, "Found an infinitely recursive dependency. This means that this was imported while an import job was already runnning for it.");
+	}
+
+	else {
+		jobId = lmk_parser_addImportJob(this, str_clone(path->raw));
+	}
+
+	// Okay, to move forward.
+	if(lmk_str_startsWith(path, "std://")) {
+		ast = lmk_parser_includeFromStd(this, path);
+	}
+
+	else if(lmk_str_startsWith(path, "self://")) {
+		ast = lmk_parser_includeFromSelf(this, path);
+	}
+
+	else {
+		ast = lmk_parser_includeFromLibrary(this, path);
+	}
+
+	// Add this import to the 
+	lmk_parser_addImport(this, path->raw, ast);
+
+	// As part of clean up...
+	lmk_parser_closeImportJob(this, jobId);
+	lmk_str_dealloc(path);
+}
+
+void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
+	
 }
 
 LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {
@@ -239,6 +572,8 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 	else {
 		lmk_parser_terminateUnexpectedTokenInNamespace(this->file, token);
 	}
+
+	return null;
 }
 
 LmkAst* lmk_parser_parse(LmkParser* this, char* id) {
@@ -271,7 +606,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, char* id) {
 		}
 
 		// Advance.
-		printf("We moved forward.\n");
 		token = lmk_parser_peek(this, 0);
 	}
 

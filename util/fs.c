@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <lmk/fs.h>
 #include <lmk/types.h>
+#include <lmk/string.h>
 
 #ifndef PATH_MAX
 #define PATH_MAX	(4096)
@@ -64,7 +65,7 @@ char *readTextFile(char *path) {
 char* getCurrentWorkingDirectory() {
    char* cwd = calloc(PATH_MAX, sizeof(char));
 
-   	if(!is_undefined(getcwd(cwd, sizeof(cwd)))) {
+   	if(is_not_undefined(getcwd(cwd, sizeof(cwd)))) {
     	size_t len = strlen(cwd);
 		char* value = malloc((len+1) * sizeof(char));
 		memcpy(value, cwd, len);
@@ -101,4 +102,44 @@ LmkVector* getDirectoryEntries(char* path) {
 	}
 
 	return vec;
+}
+
+char* getCanonicalPath(char* path) {
+	LmkString* value = lmk_str_init(null, true);
+
+	FILE *fptr = fopen(path, "r");
+
+	if(is_undefined(fptr)) {
+		return null;
+	}
+
+	// This is something in here 
+	
+
+	char* ret = str_clone(value->raw);
+	fclose(fptr);
+	lmk_str_dealloc(value);
+	return ret;
+}
+
+boolean lmk_fileExists(char* path) {
+	FILE *fptr = fopen(path, "r");
+	boolean value = is_not_undefined(fptr);
+
+	if(value) {
+		fclose(fptr);
+	}
+
+	return value;
+}
+
+boolean lmk_dirExists(char* path) {
+	DIR *fptr = opendir(path);
+	boolean value = is_not_undefined(fptr);
+
+	if(value) {
+		closedir(fptr);
+	}
+
+	return value;
 }

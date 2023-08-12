@@ -30,7 +30,7 @@ int main(int argc, char** args) {
         boolean foundWarning = false;
         
         LmkString* current = lmk_vec_next(__commandLineArgs);
-        while(!is_undefined(current)) {
+        while(is_not_undefined(current)) {
             if(lmk_str_equals(current, "--release")) {
                 compiler->debug = false; // This is a debug build.
             }
@@ -161,7 +161,7 @@ int main(int argc, char** args) {
 
 
     // After compiling the package, we clean up...
-    if(!is_undefined(__compiler->workingDirectory)) {
+    if(is_not_undefined(__compiler->workingDirectory)) {
         lmk_str_dealloc(__compiler->workingDirectory);
     }
 

@@ -136,7 +136,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The name of the package
 	cJSON* name = cJSON_GetObjectItemCaseSensitive(rawManifest, "name");
 
-	if (!is_undefined(name) && cJSON_IsString(name) && (name->valuestring != NULL)) {
+	if (is_not_undefined(name) && cJSON_IsString(name) && (name->valuestring != NULL)) {
 		manifest->name = str_clone(name->valuestring);
 	}
 
@@ -147,7 +147,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The marketable name of the package....
 	cJSON* prettyName = cJSON_GetObjectItemCaseSensitive(rawManifest, "prettyName");
 
-	if (!is_undefined(prettyName) && cJSON_IsString(prettyName) && (prettyName->valuestring != NULL)) {
+	if (is_not_undefined(prettyName) && cJSON_IsString(prettyName) && (prettyName->valuestring != NULL)) {
 		manifest->prettyName = str_clone(prettyName->valuestring);
 	}
 
@@ -158,7 +158,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The... version of the package
 	cJSON* version = cJSON_GetObjectItemCaseSensitive(rawManifest, "version");
 
-	if (!is_undefined(version) && cJSON_IsString(version) && (version->valuestring != NULL)) {
+	if (is_not_undefined(version) && cJSON_IsString(version) && (version->valuestring != NULL)) {
 		manifest->version = str_clone(version->valuestring);
 	}
 
@@ -169,7 +169,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The version code of the package
 	cJSON* versionCode = cJSON_GetObjectItemCaseSensitive(rawManifest, "versionCode");
 
-	if (!is_undefined(versionCode) && cJSON_IsNumber(versionCode) && (versionCode->valueint > 0)) {
+	if (is_not_undefined(versionCode) && cJSON_IsNumber(versionCode) && (versionCode->valueint > 0)) {
 		manifest->versionCode = versionCode->valueint;
 	}
 
@@ -180,7 +180,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The entry point of the package
 	cJSON* buildType = cJSON_GetObjectItemCaseSensitive(rawManifest, "type");
 
-	if (!is_undefined(buildType) && cJSON_IsString(buildType) && (buildType->valuestring != NULL)) {
+	if (is_not_undefined(buildType) && cJSON_IsString(buildType) && (buildType->valuestring != NULL)) {
 		if(strcmp(buildType->valuestring, "app") == 0) {
 			manifest->buildType = App;
 		}
@@ -205,13 +205,13 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The development dependencies of this package
 	cJSON* devDependencies = cJSON_GetObjectItemCaseSensitive(rawManifest, "dev");
 
-	if (!is_undefined(devDependencies) && cJSON_IsObject(devDependencies)) {
+	if (is_not_undefined(devDependencies) && cJSON_IsObject(devDependencies)) {
 		cJSON* next = devDependencies->child;
 		manifest->devDependencies = lmk_vec_init(Pointer);
 		manifest->devDependencies->disposableItems = true;
 		manifest->devDependencies->mutable = true;
 
-		while(!is_undefined(next)) {
+		while(is_not_undefined(next)) {
 			LmkPackageDependency* dependency = malloc(sizeof(LmkPackageDependency));
 			dependency->name = str_clone(next->string);
 			dependency->version = null;
@@ -222,7 +222,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			cJSON* depVersionStr = cJSON_GetObjectItemCaseSensitive(next, "version");
 			cJSON* depDistro = cJSON_GetObjectItemCaseSensitive(next, "dist");
 
-			if(!is_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
+			if(is_not_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
 				dependency->versionCode = depVersion->valueint;
 			}
 
@@ -230,11 +230,11 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 				printInvalidManifestField("dev", "versionCode");
 			}
 
-			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
+			if(is_not_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
 				dependency->version = str_clone(depVersionStr->valuestring);
 			}
 
-			if(!is_undefined(depDistro) && cJSON_IsString(depDistro)) {
+			if(is_not_undefined(depDistro) && cJSON_IsString(depDistro)) {
 				dependency->dist = str_clone(depDistro->valuestring);				
 			}
 
@@ -255,13 +255,13 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The dependencies of this package
 	cJSON* dependencies = cJSON_GetObjectItemCaseSensitive(rawManifest, "dependencies");
 
-	if (!is_undefined(dependencies) && cJSON_IsObject(dependencies)) {
+	if (is_not_undefined(dependencies) && cJSON_IsObject(dependencies)) {
 		cJSON* next = dependencies->child;
 		manifest->dependencies = lmk_vec_init(Pointer);
 		manifest->dependencies->disposableItems = true;
 		manifest->dependencies->mutable = true;
 
-		while(!is_undefined(next)) {
+		while(is_not_undefined(next)) {
 			LmkPackageDependency* dependency = malloc(sizeof(LmkPackageDependency));
 			dependency->name = str_clone(next->string);
 			dependency->version = null;
@@ -272,7 +272,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			cJSON* depVersionStr = cJSON_GetObjectItemCaseSensitive(next, "version");
 			cJSON* depDistro = cJSON_GetObjectItemCaseSensitive(next, "dist");
 
-			if(!is_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
+			if(is_not_undefined(depVersion) && cJSON_IsNumber(depVersion)) {
 				dependency->versionCode = depVersion->valueint;
 			}
 
@@ -280,11 +280,11 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 				printInvalidManifestField("dependencies", "versionCode");
 			}
 
-			if(!is_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
+			if(is_not_undefined(depVersionStr) && cJSON_IsString(depVersionStr)) {
 				dependency->version = str_clone(depVersionStr->valuestring);
 			}
 
-			if(!is_undefined(depDistro) && cJSON_IsString(depDistro)) {
+			if(is_not_undefined(depDistro) && cJSON_IsString(depDistro)) {
 				dependency->dist = str_clone(depDistro->valuestring);				
 			}
 
@@ -305,7 +305,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The dependencies of this package
 	cJSON* distros = cJSON_GetObjectItemCaseSensitive(rawManifest, "dist");
 
-	if (!is_undefined(distros) && cJSON_IsObject(distros)) {
+	if (is_not_undefined(distros) && cJSON_IsObject(distros)) {
 		cJSON* next = distros->child;
 		manifest->dist = lmk_vec_init(Pointer);
 		manifest->dist->disposableItems = true;
@@ -314,7 +314,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 		// Used to know if there is any full distribution
 		boolean foundFull = false;
 
-		while(!is_undefined(next)) {
+		while(is_not_undefined(next)) {
 			LmkPackageDistro* distro = malloc(sizeof(LmkPackageDistro));
 			distro->name = str_clone(next->string);
 			if(str_equals("full", next->string)) {
@@ -326,14 +326,14 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 			cJSON* includes = cJSON_GetObjectItemCaseSensitive(next, "include");
 			cJSON* excludes = cJSON_GetObjectItemCaseSensitive(next, "exclude");
 
-			if(!is_undefined(includes) && cJSON_IsArray(includes)) {
+			if(is_not_undefined(includes) && cJSON_IsArray(includes)) {
 				distro->includes->mutable = true;
 				distro->includes->disposableItems = true;
 				cJSON* include = null;
 
 				cJSON_ArrayForEach(include, includes) {
 					// If this is valid....
-					if(cJSON_IsString(include) && !is_undefined(include->valuestring)) {
+					if(cJSON_IsString(include) && is_not_undefined(include->valuestring)) {
 						lmk_vec_push(distro->includes, str_clone(include->valuestring));
 					}
 
@@ -346,14 +346,14 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 				distro->includes->mutable = false;
 			}
 
-			if(!is_undefined(excludes) && cJSON_IsArray(excludes)) {
+			if(is_not_undefined(excludes) && cJSON_IsArray(excludes)) {
 				distro->excludes->mutable = true;
 				distro->excludes->disposableItems = true;
 				cJSON* exclusion = null;
 
 				cJSON_ArrayForEach(exclusion, excludes) {
 					// If this is valid....
-					if(cJSON_IsString(exclusion) && !is_undefined(exclusion->valuestring)) {
+					if(cJSON_IsString(exclusion) && is_not_undefined(exclusion->valuestring)) {
 						lmk_vec_push(distro->excludes, str_clone(exclusion->valuestring));
 					}
 
@@ -387,7 +387,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The author of the package
 	cJSON* author = cJSON_GetObjectItemCaseSensitive(rawManifest, "author");
 
-	if (!is_undefined(author) && cJSON_IsString(author) && (author->valuestring != NULL)) {
+	if (is_not_undefined(author) && cJSON_IsString(author) && (author->valuestring != NULL)) {
 		manifest->author = str_clone(author->valuestring);
 	}
 
@@ -400,7 +400,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// Now it is time to parse those which are truly optional.
 	cJSON* native = cJSON_GetObjectItemCaseSensitive(rawManifest, "native");
 
-	if(!is_undefined(native)) {
+	if(is_not_undefined(native)) {
 		if(!cJSON_IsBool(native)) {
 			printIncorrectTypeError("native", "boolean literal");
 		}
@@ -414,7 +414,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// Is this repository package to its creators?
 	cJSON* private = cJSON_GetObjectItemCaseSensitive(rawManifest, "private");
 
-	if(!is_undefined(private)) {
+	if(is_not_undefined(private)) {
 		if(!cJSON_IsBool(private)) {
 			printIncorrectTypeError("private", "boolean literal");
 		}
@@ -425,7 +425,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// Is this repository private to its users?
 	cJSON* encrypted = cJSON_GetObjectItemCaseSensitive(rawManifest, "encrypted");
 
-	if(!is_undefined(encrypted)) {		
+	if(is_not_undefined(encrypted)) {		
 		if(!cJSON_IsBool(encrypted)) {
 			printIncorrectTypeError("encrypted", "boolean literal");
 		}
@@ -440,7 +440,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The description of the package
 	cJSON* description = cJSON_GetObjectItemCaseSensitive(rawManifest, "description");
 
-	if (!is_undefined(description)) {
+	if (is_not_undefined(description)) {
 		if(!cJSON_IsString(description) || (is_undefined(description->valuestring))) {
 			printIncorrectTypeError("description", "string literal that describes the package");
 		}
@@ -452,7 +452,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The repository of the package
 	cJSON* repo = cJSON_GetObjectItemCaseSensitive(rawManifest, "repo");
 
-	if (!is_undefined(repo)) {		
+	if (is_not_undefined(repo)) {		
 		if(!cJSON_IsString(repo) || (is_undefined(repo->valuestring))) {
 			printIncorrectTypeError("repo", "string literal that represents the URL of the package's source repository");
 		}
@@ -464,7 +464,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The repository of the package
 	cJSON* docs = cJSON_GetObjectItemCaseSensitive(rawManifest, "docs");
 
-	if (!is_undefined(docs)) {
+	if (is_not_undefined(docs)) {
 		if(!cJSON_IsString(docs) || (is_undefined(docs->valuestring))) {
 			printIncorrectTypeError("docs", "string literal that represents the URL of the package's documentation");
 		}
@@ -475,7 +475,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The licensing information for the package.
 	cJSON* license = cJSON_GetObjectItemCaseSensitive(rawManifest, "license");
 
-	if(!is_undefined(license)) {
+	if(is_not_undefined(license)) {
 		if(!cJSON_IsObject(license)) {
 			printIncorrectTypeError("license", "JSON object that describes the license information for this package");
 		}
@@ -507,7 +507,7 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 	// The compatibility information for the package with different compiler versions
 	cJSON* compiler = cJSON_GetObjectItemCaseSensitive(rawManifest, "lmk");
 
-	if(!is_undefined(compiler)) {
+	if(is_not_undefined(compiler)) {
 		if(!cJSON_IsObject(compiler)) {
 			printIncorrectTypeError("lmk", "JSON object that describes the version information of the compiler that wrote this package");
 		}
@@ -543,12 +543,12 @@ LmkPackageManifest *lmk_manifest_parse(char *root) {
 }
 
 void lmk_manifest_dealloc(LmkPackageManifest* this) {
-	if(!is_undefined(this->author)) {
+	if(is_not_undefined(this->author)) {
 		free(this->author);
 		this->author = undefined;
 	}
 
-	if(!is_undefined(this->dependencies)) {
+	if(is_not_undefined(this->dependencies)) {
 		// The items are not disposable.
 		this->dependencies->disposableItems = false;
 		
@@ -556,12 +556,12 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		LmkPackageDependency* dependency = lmk_vec_next(this->dependencies);
 
 		// While there is still a dependency to delete.
-		while(!is_undefined(dependency)) {
-			if(!is_undefined(dependency->dist))
+		while(is_not_undefined(dependency)) {
+			if(is_not_undefined(dependency->dist))
 				free(dependency->dist);
-			if(!is_undefined(dependency->name))
+			if(is_not_undefined(dependency->name))
 				free(dependency->name);
-			if(!is_undefined(dependency->version))
+			if(is_not_undefined(dependency->version))
 				free(dependency->version);
 			free(dependency);
 
@@ -576,7 +576,7 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		this->dependencies = undefined;
 	}
 
-	if(!is_undefined(this->devDependencies)) {
+	if(is_not_undefined(this->devDependencies)) {
 		// The items are not disposable.
 		this->devDependencies->disposableItems = false;
 		
@@ -584,12 +584,12 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		LmkPackageDependency* dependency = lmk_vec_next(this->devDependencies);
 
 		// While there is still a dependency to delete.
-		while(!is_undefined(dependency)) {
-			if(!is_undefined(dependency->dist))
+		while(is_not_undefined(dependency)) {
+			if(is_not_undefined(dependency->dist))
 				free(dependency->dist);
-			if(!is_undefined(dependency->name))
+			if(is_not_undefined(dependency->name))
 				free(dependency->name);
-			if(!is_undefined(dependency->version))
+			if(is_not_undefined(dependency->version))
 				free(dependency->version);
 			free(dependency);
 			// Make this undefined.
@@ -603,19 +603,19 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		this->devDependencies = undefined;
 	}
 
-	if(!is_undefined(this->description)) {
+	if(is_not_undefined(this->description)) {
 		free(this->description);
 		this->description = undefined;
 	}
 
-	if(!is_undefined(this->dist)) {
+	if(is_not_undefined(this->dist)) {
 		this->dist->disposableItems = false;
 		
 		// Dispose these one by one.
 		LmkPackageDistro* distro = lmk_vec_next(this->dist);
 
 		// While there is still a dependency to delete.
-		while(!is_undefined(distro)) {
+		while(is_not_undefined(distro)) {
 			lmk_vec_dealloc(distro->excludes);
 			free(distro->name);
 			lmk_vec_dealloc(distro->includes);
@@ -631,42 +631,42 @@ void lmk_manifest_dealloc(LmkPackageManifest* this) {
 		distro = undefined;
 	}
 
-	if(!is_undefined(this->docs)) {
+	if(is_not_undefined(this->docs)) {
 		free(this->docs);
 		this->docs = undefined;
 	}
 
-	if(!is_undefined(this->entry)) {
+	if(is_not_undefined(this->entry)) {
 		free(this->entry);
 		this->entry = undefined;
 	}
 
-	if(!is_undefined(this->license.file)) {
+	if(is_not_undefined(this->license.file)) {
 		free(this->license.file);
 		this->license.file = undefined;
 	}
 
-	if(!is_undefined(this->license.name)) {
+	if(is_not_undefined(this->license.name)) {
 		free(this->license.name);
 		this->license.name = undefined;
 	}
 
-	if(!is_undefined(this->name)) {
+	if(is_not_undefined(this->name)) {
 		free(this->name);
 		this->name = undefined;
 	}
 
-	if(!is_undefined(this->prettyName)) {
+	if(is_not_undefined(this->prettyName)) {
 		free(this->prettyName);
 		this->prettyName = undefined;
 	}
 
-	if(!is_undefined(this->repo)) {
+	if(is_not_undefined(this->repo)) {
 		free(this->repo);
 		this->repo = undefined;
 	}
 
-	if(!is_undefined(this->version)) {
+	if(is_not_undefined(this->version)) {
 		free(this->version);
 		this->version = undefined;
 	}
