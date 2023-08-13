@@ -209,13 +209,52 @@ uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 	}
 }
 
-char* lmk_getTypeName(LmkToken* token) {
+char* lmk_getTypeName(LmkParser* this, LmkToken* token) {
 	// If this is a function type...
 	if(str_equals_any(token->value, (char*[]){ "runnable", "function"}, 2)) {
 		return "std::types::method::method_i";
 	}
 
-	return "std::types::object_i";
+	else if(str_equals(token->value, "boolean")) {
+		return "std::types::base::boolean";
+	}
+
+	else if(str_equals(token->value, "int")) {
+		return "std::types::integer::int<64>";
+	}
+
+	else if(str_equals(token->value, "long")) {
+		return "std::types::integer::int<128>";
+	}
+
+	/*else if(str_equals(token->value, "very_long")) {
+		return "std::types::integer::int<256>";
+	}*/
+
+	else if(str_equals(token->value, "float")) {
+		return "std::types::decimal::float<64>";
+	}
+
+	/*else if(str_equals(token->value, "very_precise")) {
+		return "std::types::decimal::float<256>";
+	}*/
+
+	else if(str_equals(token->value, "string")) {
+		return "std::types::strings::string";
+	}
+
+	else if(str_equals(token->value, "any")) {
+		return "std::types::any::any";
+	}
+
+	else if(str_equals(token->value, "arena_i")) {
+		
+	}
+
+	else if(token->type != TokenPrimitiveType) {
+		__lmkPrintError(this->file, "Found use of a reserved keyword. This is a keyword that is not yet implemented by the Landmark development team. You would know in the future when it is however implemented.", token->line, token->column, true);
+		return "$reserved";
+	}
 }
 
 boolean lmk_parser_addImport(LmkParser* this, char* name, LmkAst* symbol) {
