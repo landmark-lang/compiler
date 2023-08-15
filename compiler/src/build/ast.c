@@ -19,7 +19,7 @@ LmkAst* lmk_ast_init(uint32_t type) {
 
 void lmk_ast_addChild(LmkAst* this, LmkAst* child) {
 	// That's really just all.
-	lmk_vec_push(&this->children, child);
+	lmk_vec_push(this->children, child);
 }
 
 void lmk_ast_addDependency(LmkAst* this, LmkAst* child) {
@@ -28,55 +28,58 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* child) {
 }
 
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id) {
-	LmkAst* child = lmk_vec_next(&this->children);
+	LmkAst* child = lmk_vec_next(this->children);
 	
 	while(is_not_undefined(child)) {
 		if(str_equals(child->id, id)) {
+			this->children->cursor = 0;
 			return child;
 		}
 
 		// So... we probably did not find it.
-		child = lmk_vec_next(&this->children);
+		child = lmk_vec_next(this->children);
 	}
 	
 	// Reset the cursor.
-	this->children.cursor = 0;
+	this->children->cursor = 0;
 	return null;
 }
 
 LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, char* alias) {
-	LmkAst* child = lmk_vec_next(&this->children);
+	LmkAst* child = lmk_vec_next(this->children);
 	
 	while(is_not_undefined(child)) {
 		if(str_equals(child->alias, alias)) {
+			this->children->cursor = 0;
 			return child;
 		}
 
 		// So... we probably did not find it.
-		child = lmk_vec_next(&this->children);
+		child = lmk_vec_next(this->children);
 	}
 	
 	// Reset the cursor.
-	this->children.cursor = 0;
+	this->children->cursor = 0;
 	return null;
 }
 
 void lmk_ast_dealloc(LmkAst* this) {
 	// Deallocate the children first
-	LmkAst* child = lmk_vec_next(&this->children);
+	if(is_not_undefined(this->children)) {
+		LmkAst* child = lmk_vec_next(this->children);
 
-	// While this is not undefined.
-	while(is_not_undefined(child)) {
-		if(is_not_undefined(child)) {
-			lmk_ast_dealloc(child);
+		// While this is not undefined.
+		while(is_not_undefined(child)) {
+			if(is_not_undefined(child)) {
+				lmk_ast_dealloc(child);
+			}
+
+			child = lmk_vec_next(this->children);
 		}
 
-		child = lmk_vec_next(&this->children);
+		// Deallocate this at the end.
+		free(this->children->raw);
 	}
-
-	// Deallocate this at the end.
-	free(this->children.raw);
-
 
 	// Deallocate the children first
 	LmkAst* dependency = lmk_vec_next(&this->dependencies);
@@ -141,14 +144,14 @@ char* lmk_ast_toString(LmkAst* this) {
 	}
 
 	else {
-		LmkAst* child = lmk_vec_next(&this->children);
+		LmkAst* child = lmk_vec_next(this->children);
 
 		// While there are still children.
 		while(is_not_undefined(child)) {
 			lmk_str_push(str, lmk_ast_toString(child));
 
 			// Move forward.
-			child = lmk_vec_next(&this->children);
+			child = lmk_vec_next(this->children);
 		}
 	}
 
