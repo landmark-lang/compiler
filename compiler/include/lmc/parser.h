@@ -59,4 +59,38 @@ LmkAst* lmk_parser_parse(LmkParser* this, char* id);
  * @brief Deallocates the memory associated with a parser.
  */
 void lmk_parser_dealloc(LmkParser* this);
+
+
+/**
+ * @since 0.0.1
+ * @brief A function used to eat the topmost token in a parser's stream from a context where a token type is already
+ * expected or known. Which  is typically the case I guess.
+ */
+LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage);
+
+
+/**
+ * @since 0.0.1
+ * @brief A function used to read the token in a parser ahead by a fixed number. It is usually meant to be used in a
+ * context where we do not know exactly what it is but we have certain logical assumptions or expectations.
+ */
+LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead);
+
+/**
+ * @since 0.0.1
+ * @brief A function used to parse composite statements in Landmark source code.
+ */
+LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean standalone);
+
+/**
+ * @since 0.0.1
+ * @brief Used to eat the trailing semicolon at the tail of a statement.
+ */
+void lmk_parser_parseEndOfStatement(LmkParser* this);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse binary operations in their necessary order of precedence.
+ */
+LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
 #endif

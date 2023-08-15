@@ -16,6 +16,10 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 	if(str_equals_any(value, (char*[]){"boolean", "byte", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 12)) {
 		token_type = TokenPrimitiveType;
 	}
+
+	else if(str_equals(value, "tuple")) {
+		token_type = TokenTuple;
+	}
 	
 	// We first check if it is a boolean literal.
 	else if(str_equals_any(value, (char*[]){"true", "false"}, 2)) {
@@ -81,6 +85,10 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 
 	else if(str_equals(value, "foreign")) {
 		token_type = TokenExternal;
+	}
+
+	else if(str_equals(value, "typedef")) {
+		token_type = TokenTypedef;
 	}
 
 	else if(str_equals(value, "unsafe")) {
@@ -189,10 +197,6 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 
 	else if(str_equals(value, "base")) {
 		token_type = TokenBase;
-	}
-
-	else if(str_equals(value, "dynamic")) {
-		token_type = TokenDynamic;
 	}
 
 	else if(str_equals(value, "this")) {
@@ -632,6 +636,10 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		else if(isspace(c)) {
 			if(c == '\n') {
 				handle_new_line;
+			}
+
+			else if(c == '\t') {
+				column += 4; // Yeah a tab is 4 spaces in Landmark indentation.
 			}
 
 			else {

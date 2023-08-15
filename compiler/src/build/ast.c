@@ -5,14 +5,6 @@ LmkAst* lmk_ast_init(uint32_t type) {
 	LmkAst* ast = calloc(1, sizeof(LmkAst));
 	ast->type = type;
 
-	// To set up the children vector the right way
-	ast->children.disposableItems = false;
-	ast->children.mutable = true;
-	ast->children.single = sizeof(void*);
-	ast->children.size = 4;
-	ast->children.type = Pointer;
-	ast->children.raw = calloc(4, sizeof(void*));
-
 	// Set up the dependencies vector too.
 	ast->dependencies.disposableItems = false;
 	ast->dependencies.mutable = true;
@@ -196,7 +188,7 @@ boolean lmk_ast_isLogicalOperation(LmkAst* this) {
 	this->op == LmkAstOp_LesserOrEqual || this->op == LmkAstOp_NotEquals ||
 	this->op == LmkAstOp_Equals || this->op == LmkAstOp_ConditionalOr ||
 	this->op == LmkAstOp_InstanceOf || this->op == LmkAstOp_Uses ||
-	this->op == LmkAstOp_Not;
+	this->op == LmkAstOp_Not || str_equals(this->typeName, "std::types::base::boolean");
 }
 
 /// This is a function used to check if this AST denotes an inline assignment.

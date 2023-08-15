@@ -234,6 +234,9 @@
 /// This is a raise to power operation
 #define	LmkAstOp_RaiseToPower  			(7)
 
+/// The unary negation operation
+#define	LmkAstOp_UnaryNegate  			(8)
+
 /// Is the left hand side greater than the right hand side?
 #define	LmkAstOp_Lesser					(10)
 
@@ -292,11 +295,11 @@
 #define	LmkAstOp_TernaryFalse			(29)
 
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
-/// equivalent to the JS `!` expression and is denoted be a prefixed '?'
+/// equivalent to the JS `!` expression and is denoted be a prefixed '??'
 #define	LmkAstOp_UnaryIsNull			(30)
 
 /// This is the operator that is used to check if a given field or function is not null or it is defined in a given
-/// object and this is denoted with an expression prefixed with a `??`.
+/// object and this is denoted with an expression prefixed with a `?`.
 #define	LmkAstOp_UnaryNotNull			(31)
 
 /// This is the operator that is used to execute a statement or expression if a nullable object dependency are not null. It is 
@@ -346,8 +349,8 @@
 
 
 
-/// This function or object can only be executed by the system. Nobody else.
-#define	LmkAstFlag_Su  			(1 << 29)
+/// This function or object that does something particularly unsafe from an unsafe concept or such.
+#define	LmkAstFlag_Unsafe  		(1 << 29)
 
 /// This is a mutable AST in some ways.
 #define	LmkAstFlag_Mutable  	(1 << 28)
@@ -355,9 +358,9 @@
 /// The pointer this AST represents cannot be assigned to any other variable.
 #define	LmkAstFlag_Final  		(1 << 27)
 
-/// This is an abstract implementation. Meaning, the functions bound to it can be dynamically
-/// bound.
-#define	LmkAstFlag_Dynamic  	(1 << 26)
+/// This is a symbol in a class that exists in static context. Meaning, it is typically the same for all instances
+/// and it is bound to the class.
+#define	LmkAstFlag_Static  		(1 << 26)
 
 /// This has been locked at this point in time.
 #define	LmkAstFlag_Locked  		(1 << 25)
@@ -504,6 +507,10 @@ typedef struct __LMK_AST {
 	/// The fully qualified data type of this symbol. This should usually look something like `std::memory::arena_i`
 	char* dataType;
 
+	/// The fully qualified Landmark compliant typename of this data type. Usually something along the lines of
+	/// `std::types::object_i`.
+	char* typeName;
+
 	/// The fully qualified identifier of this symbol. This usually appends the full name of the function, 
 	/// namespace, class, attribute, or base it is local to, the resolved type templates, and stuff like that.
 	char* alias;
@@ -533,13 +540,14 @@ typedef struct __LMK_AST {
 	/// The directive performed with this abstract syntax tree.
 	uint32_t directive;
 
-	/// A reference to the AST that made this one. This is usually kept to know where to navigate to if a symbol cannot be found in this
-	/// scope. Think of it like a failsafe.
-	struct __LMK_AST* parent;
+	/// A reference to the AST that represents the type of this one. For variable declarations, it is the class
+	/// that denotes the type of the variable as was declared. For others, it is basically the type that was
+	/// evaluated based on the expression.
+	struct __LMK_AST* typeClass;
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
 	/// is a block of code. Otherwise, it is meaningless.
-	Vec(struct __LMK_AST*) children;
+	Vec(struct __LMK_AST*)* children;
 
 	/// This is the value of this AST. This is typically only used by unary operations, arithmetic operations, method
 	/// declarations, control structures, and so on. For control structures and method declarations, this is always going
@@ -556,8 +564,12 @@ typedef struct __LMK_AST {
 	struct __LMK_AST* rhs;
 
 	/// This is the context this AST belongs to. You see, this must ALWAYS be a function or namespace and it is used to know when loops
-	/// are our of line.
+	/// are our of line. Basically, the AST one ladder up before this one.
 	struct __LMK_AST* context;
+
+	/// This is only used when the AST has generics or supports generic programming. Sigh... this is going to be a
+	/// difficult road down.
+	struct __LMK_AST* template;
 
 	/// The symbols that this 
 	Vec(struct __LMK_AST*) dependencies;

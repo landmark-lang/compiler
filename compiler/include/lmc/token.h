@@ -219,7 +219,7 @@ typedef enum __LMK_TokenType {
 	TokenDelete,
 
 	/// This is the `update` keyword and it is used to change the memory location a given identifier points to.
-	/// This is typically only useful when you want to hide something or create someting new called the concept
+	/// This is typically only useful when you want to hide something or create something new called the concept
 	/// of aliases. Where, you can have two variables that point to the same exact spot in memory. It is kind of
 	/// like pointing by value. However, one interesting part is that if one of the different aliases is locked, it
 	/// does not necessarily mean that all of them have to be locked. 😉 You can actually lock the address you use
@@ -227,7 +227,7 @@ typedef enum __LMK_TokenType {
 	/// as a kind of read-only alias.
 	/// 
 	/// Meaning, internally, you not only have a pointer that can perform legitimate CRUD on a variable but also 
-	/// have a referece that has ONLY read access to the value of the said variable.
+	/// have a reference that has ONLY read access to the value of the said variable.
 	TokenUpdate,
 
 	/// This is the `to` keyword that is only found in the scope of a correlating update keyword. You see, this is
@@ -272,9 +272,9 @@ typedef enum __LMK_TokenType {
 	/// feature extensions. 
 	TokenBase,
 
-	/// This is a modifier for a `class` method that means that each object might implement it
-	/// differently.
-	TokenDynamic,
+	/// This is exactly like the typedef keyword in dart and is used typically to define an alias
+	/// for a more concrete implementation of a given type.
+	TokenTypedef,
 
 	/// This is a reference to the current instance of a class.
 	TokenThis,
@@ -308,6 +308,10 @@ typedef enum __LMK_TokenType {
 	TokenLiteralInt,
 	TokenLiteralFloat,
 	TokenLiteralString,
+
+	/// This is a keyword that is put before a tuple declaration in order to tell the compiler to treat the 
+	/// expression in the next parenthesis group as a tuple. Fair enough.
+	TokenTuple
 }	TokenType;
 
 

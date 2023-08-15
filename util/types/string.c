@@ -424,7 +424,6 @@ void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
 			else {
 				if(skip == 1) {
 					lmk_str_push(this, replacement);
-					i += skip - 1;
 					continue;
 				}
 
@@ -447,7 +446,6 @@ void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
 				}
 
 				else {
-					i += skip - 1;
 					lmk_str_push_char(this, c);
 				}
 

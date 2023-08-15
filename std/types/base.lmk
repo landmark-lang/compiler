@@ -14,3 +14,9 @@ __declared __lmk_native base nullable_i {
 	default = null;
 }
 
+/**
+ Any object that inherits from the box base would work like as if the instance were of the type in the template
+ instead of the Box type itself. The box type is a base that does not need to implement any special features so
+ it exactly does not.
+*/
+__declared __lmk_native base box<type T>;
