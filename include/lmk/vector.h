@@ -3,6 +3,8 @@
 
 #include <lmk/types.h>
 
+#define  Vec(t)			LmkVector
+
 /**
  * @since 0.0.1
  *

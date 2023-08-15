@@ -23,6 +23,10 @@ void __lmkPrintWarning(char *source, char *error, size_t line, size_t column) {
 	fprintf(stderr, "⚠️  \e[33mFrom: '%s' on line %ld,%ld\nWarning: %s\n\e[0m", source, line, column, error);
 }
 
+void __lmkPrintInternalWarning(char* source, char* error) {
+	fprintf(stderr, "⚠️  \e[33,3mReason: %s\n%s\n\e[0m", source, error);
+}
+
 void __lmkPrintError(char *source, char *error, size_t line, size_t column, boolean terminate) {
 	fprintf(stderr, "❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source, line, column, error);
 

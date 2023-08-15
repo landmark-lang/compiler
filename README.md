@@ -23,7 +23,7 @@ function main(env: @mut Environment) {
 ```
 
 As the line comment starting with `//` and the statement terminated with a semicolon `;` imply, Landmark's syntax was largely inherited from the C family.
-I would not claim C has really great syntax but, I just took the parts of C that make the language easier to learn. Namely the rules around syntax. Because the most problems that come from C are type based. That is why in Landmark, we only have 6 primitive types: `int`, `boolean`, `float`, `long`, `any`, and `string`. Well, that is if you choose to ignore arrays, tuples, and nullables really.
+I would not claim C has really great syntax but, I just took the parts of C that make the language easier to learn. Namely the rules around syntax. Because the most problems that come from C are type based. That is why in Landmark, we only have 7 primitive types: `byte`, `int`, `boolean`, `float`, `long`, `any`, and `string`. Well, that is if you choose to ignore arrays, maps, tuples, arenas, pointers, and nullables really.
 
 # Landmark as a High-Level Language
 > Right now Landmark is only an interpreted language, however, in the future, I hope to make a native flavour of the compiler that would be able to directly use the existing development environment while providing
@@ -37,9 +37,9 @@ Majorly, it feels like it is based on C++ because of the way namespaces are a th
 What I mean here is that Landmark treats each file as a namespace and in order to reinforce that idea, I tried to limit, heavily, the overall amount of code you'll need to write to get anything working.
 
 However, as one might immediately notice, Landmark is a language that makes sure to pay HEAVY attention to concurrent
-progragramming and it is the center of its design because I watched an interesting video one time talking about how 
+programming and it is the center of its design because I watched an interesting video one time talking about how 
 most languages have standard library methods that are split into two categories: `synchronous` or *blue* and 
-`asynchronous` or *red*. Landmark is designed in such a way that you CAN write synchronous code that uses asynchrnous 
+`asynchronous` or *red*. Landmark is designed in such a way that you CAN write synchronous code that uses asynchronous 
 concepts without you really having to do much to do much but change the keywords you use here and there. More of that 
 in a bit.
 
@@ -55,18 +55,20 @@ I'll talk more about that in a latter section though. The benefits of static typ
 > To look at the precedence of these modifiers, you must always put the keyword `final` before `mut` when you plan on using them together because it really is a **constant object reference to a mutable memory location** and not a **mutable reference to a constant memory location**. I thought of making those two valid expressions meaning exactly what they play to be but that adds a strange nuance to it where you have to be careful of the order in which you put two keywords to get eh behaviour you are expecting because they would seem to behave identically when you reassign them but the cold reality is tha they do very different things. Again, I tried very hard to destroy undefined behaviour because I feel like it should be abandoned as a relic of the past.
 
 ### Integers in Landmark
-In Landmark, an integer is a whole number. Easy enough right? Well in Landmark we have 2 integer types: `int` and `long`. You see, an `int` is a 64-bit number so meaning its maximum value looks something like _2⁶⁴ - 1_ or in
+In Landmark, an integer is a whole number. Easy enough right? Well in Landmark we have 3 integer types: `byte`, `int` and `long`. You see, an `int` is a 64-bit number so meaning its maximum value looks something like _2⁶³ - 1_ or in
 human readable format `9,223,372,036,854,775,807`. Err... for most use cases I'm fully aware that's pretty much, certainly, an unnecessary amount of zeroes. However, we have the `long` type too so let us not forget that too. Err...
-the long type has 128 bits which means its maximum value is about _2¹²⁸ - 1_ which is pretty much `170,141,183,460,469,231,731,687,303,715,884,105,727`.
+the long type has 128 bits which means its maximum value is about _2¹²⁷ - 1_ which is pretty much `170,141,183,460,469,231,731,687,303,715,884,105,727`.
 
-In my defence, there are edge cases where this is a practically appreciated effort. I promise, there really are. Like
+In my defense, there are edge cases where this is a practically appreciated effort. I promise, there really are. Like
 heavy modelling, simulation, or some other analysis of number systems where you'd need really large integers. There is
 one more reserved type keyword which is the `very_long` type and I plan to make that a... 512-bit number. Don't ask why. I just personally feel like there might be use cases where it is probably going to be of useful help.
 
+The shortest integer type in Landmark is the `byte` type and it has a max value of _2⁷ - 1_. It exists as a building block that might make a lot of operations more efficient and make writing code for a lot more stuff easier and more practical. A byte has only 8 bits.
 
 ```lmk
-let b: int = 32; // Some 64-bit integer
-let i: long = 320; // Some 128-bit integer.
+let i: int = 32; // Some 64-bit integer
+let l: long = 320; // Some 128-bit integer.
+let b: byte = 2; // Some 8-bit integer.
 ```
 
 ### The `float` data type
@@ -151,8 +153,8 @@ a = SomeClass();
 a = 3.142;
 ```
 
-As one can already tell, the any type does give room to write code that may lead to undefined behaviour because its usage generally really implies that in Landmark, there are sometimes you need to check the type of variable before you
-use it. This should be done with the `instanceof` operator. That is one of the reasons it exists anyway.
+As one can already tell, the any type does give room to write code that may lead to undefined behavior because its usage generally really implies that in Landmark, there are sometimes you need to check the type of variable before you
+use it. This should be done with the `is` operator. That is one of the reasons it exists anyway.
 
 ## Methods
 Like I said in the previous section, in Landmark, methods are not treated as a data type but a method, procedure or routine. Landmark explicitly separates methods into two categories the *asynchronous* `runnable` method type and the synchronous `function` method type. 

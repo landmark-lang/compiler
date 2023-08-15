@@ -6,15 +6,6 @@
 char* __executablePath;
 LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
-/* "✅ Built package successfully. %s\n";
-"😄 Found build directory.";
-"😥 Could not find the project root directory that was specified.";
-"😥 Could not find a valid 'config.json' manifest file inside the project's root directory.";
-"🪳 Building the package in debug mode '{}' with '{}' as the entry point.";
-"🎬 Building the package in release mode '{}' with '{}' as the entry point.";
-"❌  Unable to parse manifest: ";
-"⚠️  From: '{}'\nOn line #{} and column #{}\nWarning: {} {:?}";
-"❌  From: {}\nOn line #{} and column #{}\nError: {}";*/
 
 int main(int argc, char** args) {
     // First, keep the path of this executable in memory.
@@ -39,7 +30,7 @@ int main(int argc, char** args) {
         boolean foundWarning = false;
         
         LmkString* current = lmk_vec_next(__commandLineArgs);
-        while(!is_undefined(current)) {
+        while(is_not_undefined(current)) {
             if(lmk_str_equals(current, "--release")) {
                 compiler->debug = false; // This is a debug build.
             }
@@ -128,7 +119,7 @@ int main(int argc, char** args) {
         __compiler = compiler;
 
         // Compile the entire package
-        lmk_compilePackage();
+        lmk_compilePackage(true);
     }
 
     else if(lmk_str_equals(verb, "clean")) {
@@ -170,13 +161,8 @@ int main(int argc, char** args) {
 
 
     // After compiling the package, we clean up...
-    if(!is_undefined(__compiler->workingDirectory)) {
+    if(is_not_undefined(__compiler->workingDirectory)) {
         lmk_str_dealloc(__compiler->workingDirectory);
-    }
-
-    // If the manifest is still allocated.
-    if(!is_undefined(__compiler->manifest)) {
-        lmk_manifest_dealloc(__compiler->manifest);
     }
 
     // Free the compiler's memory then.

@@ -16,6 +16,10 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 	if(str_equals_any(value, (char*[]){"boolean", "byte", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 12)) {
 		token_type = TokenPrimitiveType;
 	}
+
+	else if(str_equals(value, "tuple")) {
+		token_type = TokenTuple;
+	}
 	
 	// We first check if it is a boolean literal.
 	else if(str_equals_any(value, (char*[]){"true", "false"}, 2)) {
@@ -81,6 +85,10 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 
 	else if(str_equals(value, "foreign")) {
 		token_type = TokenExternal;
+	}
+
+	else if(str_equals(value, "typedef")) {
+		token_type = TokenTypedef;
 	}
 
 	else if(str_equals(value, "unsafe")) {
@@ -191,10 +199,6 @@ LmkToken* get_symbol_token(char* value, size_t line, size_t column) {
 		token_type = TokenBase;
 	}
 
-	else if(str_equals(value, "dynamic")) {
-		token_type = TokenDynamic;
-	}
-
 	else if(str_equals(value, "this")) {
 		token_type = TokenThis;
 	}
@@ -231,11 +235,11 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, char *value
 	token->column = column;
 	token->line = line;
 	token->type = type;
-	token->value = str_clone(value);
+	token->value = value;
 	return token;
 }
 
-void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
+inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
 }
 
@@ -347,20 +351,20 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			else if(next == '~') {
 				// Then this is a floored division operator.
-				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, "/~"));
+				lmk_vec_push(tokens, lmk_token_init(TokenDivideFloor, line, column, str_clone("/~")));
 				++i;
 				column += 2; // Move forward after that.
 			}
 
 			else if(next == '=') {
 				// Then this is a... divide equal operator.
-				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, "/="));
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignDivide, line, column, str_clone("/=")));
 				++i;
 				column += 2;
 			}
 
 			else {
-				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column++, "/"));
+				lmk_vec_push(tokens, lmk_token_init(TokenDivide, line, column++, str_clone("/")));
 			}
 		}
 
@@ -391,13 +395,13 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			// First, we test this as an integer.
 			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$", value->raw)) {
-				printf("Found an integer!\n");
-				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value->raw));
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, str_clone(value->raw)));
+				lmk_str_dealloc(value);
 			}
 
 			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", value->raw)) {
-				printf("Found a floating point number!\n");
-				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value->raw));
+				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, str_clone(value->raw)));
+				lmk_str_dealloc(value);
 			}
 
 			else {
@@ -522,9 +526,9 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 								c = arr[i];
 							}
 
-							if(characterCode->length % 4) {
+							if(characterCode->length > 6 || characterCode->length < 4) {
 								if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-									__lmkPrintWarning(path, "Found a malformed Unicode character literal. Skipping.", line, column);
+									__lmkPrintWarning(path, "Found a malformed Unicode character literal. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", line, column);
 									lmk_str_dealloc(characterCode);
 								}
 							}
@@ -533,7 +537,14 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 								// Now, it is time to parse this unicode string literal as a number to see what we are
 								// working with.
 								uint32_t foundValue = (uint32_t)strtoul(characterCode->raw, null, 16);
+								
+								// If this is outside the range of unicode codepoints...
+								if(foundValue > 0x10FFFF) {
+									__lmkPrintError(path, "Found a bad Unicode codepoint.", line, column, true);
+								}
+			
 								lmk_str_push_utf8(value, foundValue);
+								lmk_str_dealloc(characterCode);
 							}
 						}	break;
 
@@ -541,7 +552,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 							if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
 								LmkString* warning = lmk_str_init("Unexpected escape character \'", true);
 								lmk_str_push_char(warning, next != '\0' ? next : '?');
-								lmk_str_push(warning, "\'. Expected `n`, `x`, `u`, `r`, `t`, `\'`, `\"`, or a whitespace character.");
+								lmk_str_push(warning, "\'. Expected `n`, `u`, `r`, `t`, `\'`, `\"`, or a whitespace character.");
 								__lmkPrintWarning(path, warning->raw, line, column);
 								lmk_str_dealloc(warning); // Deallocate the warning string because we frankly do not need it.
 							}
@@ -592,7 +603,6 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 
 			++column;
 			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, str_clone(value->raw)));
-			printf("Found the string literal '%s'\n", value->raw);
 			lmk_str_dealloc(value);
 		}
 
@@ -618,7 +628,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			--i;
 
 			// Find out what exactly this is, then push it.
-			lmk_vec_push(tokens, get_symbol_token(value->raw, line, column));
+			lmk_vec_push(tokens, get_symbol_token(str_clone(value->raw), line, column));
 			lmk_str_dealloc(value);
 		}
 
@@ -626,6 +636,10 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		else if(isspace(c)) {
 			if(c == '\n') {
 				handle_new_line;
+			}
+
+			else if(c == '\t') {
+				column += 4; // Yeah a tab is 4 spaces in Landmark indentation.
 			}
 
 			else {
@@ -932,7 +946,7 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 		TokenEof,
 		line,
 		column,
-		"\f"
+		str_clone("?")
 	));
 
 	// Yeah, now this, can be deallocated.

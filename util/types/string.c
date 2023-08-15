@@ -1,49 +1,6 @@
 #include <lmk/string.h>
 #include <endian.h>
 
-/**
- * Mask a UTF-8 lead byte, leave only the lower bits that form part of the code point value.
- *
- * This is internal since it is not meant to be called directly by external clients;
- * however it is called by public macros in this file and thus must remain stable.
- * @internal
- */
-#define U8_MASK_LEAD_BYTE(leadByte, countTrailBytes) ((leadByte)&=(1<<(6-(countTrailBytes)))-1)
-
-/**
- * Internal bit vector for 3-byte UTF-8 validity check, for use in U8_IS_VALID_LEAD3_AND_T1.
- * Each bit indicates whether one lead byte + first trail byte pair starts a valid sequence.
- * Lead byte E0..EF bits 3..0 are used as byte index,
- * first trail byte bits 7..5 are used as bit index into that byte.
- * @see U8_IS_VALID_LEAD3_AND_T1
- * @internal
- */
-#define U8_LEAD3_T1_BITS "\x20\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x30\x10\x30\x30"
-
-/**
- * Internal 3-byte UTF-8 validity check.
- * Non-zero if lead byte E0..EF and first trail byte 00..FF start a valid sequence.
- * @internal
- */
-#define U8_IS_VALID_LEAD3_AND_T1(lead, t1) (U8_LEAD3_T1_BITS[(lead)&0xf]&(1<<((uint8_t)(t1)>>5)))
-
-/**
- * Internal bit vector for 4-byte UTF-8 validity check, for use in U8_IS_VALID_LEAD4_AND_T1.
- * Each bit indicates whether one lead byte + first trail byte pair starts a valid sequence.
- * First trail byte bits 7..4 are used as byte index,
- * lead byte F0..F4 bits 2..0 are used as bit index into that byte.
- * @see U8_IS_VALID_LEAD4_AND_T1
- * @internal
- */
-#define U8_LEAD4_T1_BITS "\x00\x00\x00\x00\x00\x00\x00\x00\x1E\x0F\x0F\x0F\x00\x00\x00\x00"
-
-/**
- * Internal 4-byte UTF-8 validity check.
- * Non-zero if lead byte F0..F4 and first trail byte 00..FF start a valid sequence.
- * @internal
- */
-#define U8_IS_VALID_LEAD4_AND_T1(lead, t1) (U8_LEAD4_T1_BITS[(uint8_t)(t1)>>4]&(1<<((lead)&7)))
-
 char* str_clone(char* other) {
 	size_t len = strlen(other);
 	char* value = malloc((len + 1) * sizeof(char));
@@ -52,7 +9,40 @@ char* str_clone(char* other) {
 	return value;
 }
 
+char* str_fromInt(int i, int radix) {
+	LmkString* str = lmk_str_init(null, true);
+	int current = i;
+
+	// Base... 37?
+	char map[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+	if(current < 0) {
+		lmk_str_push_char(str, '-');
+		current = -current; // This is fair enough.	
+	}
+
+	if((current / radix) > 0) {
+		char* value = str_fromInt(current / radix, radix);
+		lmk_str_push(str, value);
+		free(value); // Deallocate this right afterwards.
+	}
+
+	else {
+		// Push this single character to the top of the pack
+		lmk_str_push_char(str, map[current % radix]);
+	}
+
+	// Clone this and return it.
+	char* yeah = str_clone(str->raw);
+	lmk_str_dealloc(str);
+	return yeah;
+}
+
 boolean str_equals(char* one, char* two) {
+	if(is_undefined(one) || is_undefined(two)) {
+		return false;
+	}
+
 	return strcmp(one, two) == 0;
 }
 
@@ -70,27 +60,55 @@ void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
 
+inline void lmk_str_push_utf8_2(LmkString* this, uint32_t item) {
+	// Get the lower 6 bits of item.
+	uint8_t lead = (uint8_t)((item >> 6) | 0xc0);
+	uint8_t trail = (uint8_t)((item & 0x3f) | 0x80);
+
+	lmk_str_push_char(this, lead);
+	lmk_str_push_char(this, trail);
+}
+
+inline void lmk_str_push_utf8_3(LmkString* this, uint32_t item) {
+	uint8_t lead 	= (item >> 12) | 0xe0;
+	uint8_t trail1 	= ((item >> 6) & 0x3f) | 0x80;
+	uint8_t trail2 	= (item & 0x3f) | 0x80;
+
+	lmk_str_push_char(this, lead);
+	lmk_str_push_char(this, trail1);
+	lmk_str_push_char(this, trail2);
+}
+
+inline void lmk_str_push_utf8_4(LmkString* this, uint32_t item) {
+	uint8_t lead 	= (item  >> 18) | 0xf0;
+	uint8_t trail1 	= ((item >> 12) & 0x3f) | 0x80;
+	uint8_t trail2 	= ((item >> 6) & 0x3f) | 0x80;
+	uint8_t trail3 	= (item & 0x3f) | 0x80;
+
+	lmk_str_push_char(this, lead);
+	lmk_str_push_char(this, trail1);
+	lmk_str_push_char(this, trail2);
+	lmk_str_push_char(this, trail3);
+}
+
 void lmk_str_push_utf8(LmkString* this, uint32_t item) {
-/*
+	// If this is a 4 byte case.
+	if(item > 65535 && item < 1114112) {
+		lmk_str_push_utf8_4(this, item);
+	}
 
-The leader byte for a single-byte sequence is always in the range (0-127). 
-The leader byte for a two-byte sequence is in the range (194-223). 
-The leader byte for a three-byte sequence is in the range (224-239).
-And the leader byte for a four-byte sequence is in the range (240-247).
+	else if(item > 2047 && item < 65536) {
+		lmk_str_push_utf8_3(this, item);
+	}
 
+	else if(item > 127) {
+		lmk_str_push_utf8_2(this, item);
+	}
 
-You can calculate the code point value of a character by looking at the leader byte and the trailing bytes.
-For a single-byte sequence, the code point value is equal to the value of the leader byte.
-
-For a two-byte sequence, the code point value is equal to ((leader byte - 194) * 64) + (trailing byte - 128).
-
-For a three-byte sequence, the code point value is equal to
-((leader byte - 224) * 4096) + ((trailing byte1 - 128) * 64) + (trailing byte2 - 128).
-
-For a four-byte sequence, the code point value is equal to 
-((leader byte - 240) * 262144) + ((trailing byte1 - 128) * 4096) + ((trailing byte2 - 128) * 64) + (trailing byte3 - 128).
-*/	
-
+	// Just push this as a normal character
+	else {
+		lmk_str_push_char(this, (char)item);
+	}
 }
 
 void lmk_str_push_char(LmkString* this, char item) {
@@ -102,7 +120,7 @@ void lmk_str_push_char(LmkString* this, char item) {
 		char* new = calloc(this->size + 32, sizeof(char));
 
 		// Copy this much...
-		memcpy(new, this->raw, sizeof(char) * this->size);
+		memcpy(new, this->raw, sizeof(char) * this->length);
 		free(this->raw); // Clean out the old one.
 
 		// Then we remap.
@@ -370,6 +388,76 @@ uint32_t lmk_str_previous(LmkString* this) {
 	return this->raw[--(this->cursor)];
 }
 
+void lmk_str_clear(LmkString* this) {
+	if(is_not_undefined(this->raw)) {
+		free(this->raw);
+		this->length = 0;
+	}
+}
+
 void lmk_str_replace(LmkString* this, char* needle, char* replacement) {
-	
+	// First, make variables we would use
+	char* temp = str_clone(this->raw);
+	size_t length = this->length;
+	size_t skip = strlen(needle);
+	boolean strip = strlen(replacement) == 0;
+
+	// Second, take care of the old things
+	free(this->raw);
+	this->raw = calloc(16, sizeof(char));
+	this->length = 0;
+	this->mutable = true;
+	this->size = 16;
+	this->count = 0;
+
+	// Now, start the replacement
+	for(int i = 0; i < length; ++i) {
+		char c = temp[i];
+
+		// If this is the character we wish to replace
+		if(c == needle[0]) {
+			if(strip) { // If this is a strip request.
+				i += skip - 1; // Just jump forward.
+			}
+
+			// If this is an average replacement
+			else {
+				if(skip == 1) {
+					lmk_str_push(this, replacement);
+					continue;
+				}
+
+				// Since this is not quite for a single character...
+				LmkString* temp2 = lmk_str_init(temp, true);
+				char* found = lmk_str_substring(temp2, i, skip);
+				lmk_str_dealloc(temp2);
+
+				// If this is undefined.
+				if(is_undefined(found)) {
+					// Just append this because I assume this is happening since we are close to the end
+					lmk_str_push_char(this, c);
+					continue;
+				}
+
+				// If the substring we found is in fact identical to the thing we are looking for...
+				if(str_equals(needle, found)) {
+					lmk_str_push(this, replacement);
+					i += skip - 1;
+				}
+
+				else {
+					lmk_str_push_char(this, c);
+				}
+
+				free(found);
+			}
+		}
+
+		else {
+			lmk_str_push_char(this, c);
+		}
+	}
+
+	// Finally, do cleanup.
+	free(temp);
 }
