@@ -16,7 +16,7 @@ internal
 let str: string = "Hello \u1F5FA";
 
 internal
-function main(env: @mut Environment) {
+function main(env: mut Environment) {
 	let a = 1;
 
 	if str == "Hello \u1F5FA" {

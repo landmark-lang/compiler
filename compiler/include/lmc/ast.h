@@ -25,9 +25,6 @@
 /// This is a function's declaration. It is usually in the format `function (param0: typename) {/* Body */}`.
 /// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are the abstract
 /// syntax tree itself, the parameters are the left hand side, and the function body is the right hand side.
-/// 
-/// For the parameters... the right hand side is the typename and the value of each parameter would either be
-/// a Reference or VariableDeclaration
 #define	LmkAstType_FunctionDeclaration  (4)
 
 /// This is a function's call and it is what happens so that one function can run the executable body of code.
@@ -49,10 +46,6 @@
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
 /// keyword which should technically be paired with a 
 #define	LmkAstType_Label 				(10)
-
-/// This is a reference to some value that is unitarily combined with this. It starts with the `@` operation which is a funny
-/// way of saying... `at there`.
-#define	LmkAstType_Reference  			(11)
 
 /// This is an AST that annotates another one. It usually starts with a `#` and the name that follows MUST be a valid `attr`.
 /// Think of this kind of like how you handle the annotations you make on Landmark objects in Landmark.
@@ -546,20 +539,20 @@ typedef struct __LMK_AST {
 	struct __LMK_AST* typeClass;
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
-	/// is a block of code. Otherwise, it is meaningless.
+	/// is a body of code. Otherwise, it is meaningless. Therefore, for functions, runnables, classes and control structures, this is where
+	/// their sub-symbols would go.
 	Vec(struct __LMK_AST*)* children;
 
-	/// This is the value of this AST. This is typically only used by unary operations, arithmetic operations, method
-	/// declarations, control structures, and so on. For control structures and method declarations, this is always going
-	/// to be the `parametric`. Meaning, for function declarations this is where the parameters go and for control structures
-	/// this is where the conditions go.
+	/// This is typically where the attributes bound to any abstract syntax tree object would go. Basically, where
+	/// the annotations on parameters, functions, and all that stuff would go.
 	struct __LMK_AST* value;
 
-	/// This is the left hand side of the abstract syntax tree. For control structures, and method declarations,
-	/// the LHS is the block or single statement that makes up the entire body of code.
+	/// This is the left hand side of the abstract syntax tree. For control structures, the LHS is the block or
+	/// single statement that makes up the entire body of code. For method declarations, the Left hand side is the
+	/// parameter information of the function declaration and argument information of a function all.
 	struct __LMK_AST* lhs;
 
-	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the class that
+	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the AST that
 	/// represents the return type.
 	struct __LMK_AST* rhs;
 

@@ -93,4 +93,54 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
  * @brief This is used to parse binary operations in their necessary order of precedence.
  */
 LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a variable in a given context. It should return an abstract
+ * syntax tree that represents the variable that was parsed at THAT given context.
+ *
+ * @note When this is in the context of a class, it is expected that you parse the variable declaration as a field.
+ */
+LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a function in a given context and this should not be mixed with
+ * the kind of function declaration that happens when you assign the value of a variable to a function. This is much
+ * different from that and is generally when properly declaring a function at a given scope.
+ * 
+ * @example ```lmk
+ * __declared
+ * function someProcedure(blah: Blah): Blah {
+ * 		// That does something.
+ * }
+ * ```
+ *
+ * @note When this is in the context of a class, it is expected that you parse the variable declaration as a field.
+ */
+LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of some function as the value of a given variable. This is one of the
+ * many things that makes higher order functions possible in Landmark.
+ * 
+ * For instance, this is possible and a good example of where this concept is most probably used.
+ * ```lmk
+ * let eventListener: function(Event) = function(event: Event) {
+ * 		// Do something else
+ * }
+ * 
+ * let otherListener: runnable(Event) = runnable(event: Event) {
+ * 		// Do something
+ * }
+ * ```
+ */
+LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the block of code that makes up the body of a function.
+ */
+LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
 #endif

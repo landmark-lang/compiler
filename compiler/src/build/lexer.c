@@ -704,10 +704,6 @@ LmkVector* lmk_lexer_tokenize(char* path) {
 			lmk_vec_push(tokens, lmk_token_init(TokenAnnotation, line, column++, str_clone("#")));
 		}
 
-		else if(c == '@') {
-			lmk_vec_push(tokens, lmk_token_init(TokenReference, line, column++, str_clone("@")));
-		}
-
 		else if(c == '.') {
 			lmk_vec_push(tokens, lmk_token_init(TokenDotClass, line, column++, str_clone(".")));
 		}
