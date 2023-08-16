@@ -28,8 +28,30 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* child) {
 }
 
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id) {
-	LmkAst* child = lmk_vec_next(this->children);
+	LmkAst* child;
+
+	// We first start with the parameters for functions or runnables.
+	if(this->type == LmkAstType_FunctionDeclaration || this->type == LmkAstType_RunnableDeclaration) {
+		// Look into the children of the parameters.
+		child = lmk_vec_next(this->lhs->children);
+
+		while(is_not_undefined(child)) {
+			if(str_equals(child->id, id)) {
+				this->lhs->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->lhs->children);
+		}
+
+		// Reset the cursor anyways.
+		this->lhs->children->cursor = 0;
+	}
 	
+	// If this was not a function or runnable declaration, or we couldn't find it there...
+	child = lmk_vec_next(this->children);
+
 	while(is_not_undefined(child)) {
 		if(str_equals(child->id, id)) {
 			this->children->cursor = 0;
@@ -128,31 +150,47 @@ void lmk_ast_dealloc(LmkAst* this) {
 	this = undefined;
 }
 
+char* lmk_ast_printPadded(LmkAst* this, int indent) {
+	char indentation[512];
+	memset(indentation, 0, 512);
 
-char* lmk_ast_toString(LmkAst* this) {
+	for(int i = 0; i < indent; i++) {
+		strcat(indentation, "    ");
+	}
+
 	// We use this to build the string that we are returning.
 	char* buffer = calloc(4096, sizeof(char));
 	// Write this to the buffer.
-	sprintf(buffer, "<%s::%.2hx type_id='%s' alias='%s'>", this->id, this->type, this->dataType, this->alias);
-	
+	sprintf(buffer, "%s<%s::%.2hx type_id='%s' alias='%s'>\n", indentation, this->id, this->type, this->dataType, this->alias);
+
 	LmkString* str = lmk_str_init(buffer, true);
 	memset(buffer, 0, str->length); // Reset the contents of the buffer afterwards.
 
 	// If this has a LHS
 	if(is_not_undefined(this->lhs)) {
-		lmk_str_push(str, lmk_ast_toString(this->lhs));
+		lmk_str_push(str, lmk_ast_printPadded(this->lhs, indent));
 	}
 
-	else {
+	if(is_not_undefined(this->rhs)) {
+		lmk_str_push(str, lmk_ast_printPadded(this->rhs, indent));
+	}
+
+	if(is_not_undefined(this->value)) {
+		lmk_str_push(str, lmk_ast_printPadded(this->value, indent));
+	}
+
+	if(is_not_undefined(this->children)) {
 		LmkAst* child = lmk_vec_next(this->children);
 
 		// While there are still children.
 		while(is_not_undefined(child)) {
-			lmk_str_push(str, lmk_ast_toString(child));
+			lmk_str_push(str, lmk_ast_printPadded(child, indent + 1));
 
 			// Move forward.
 			child = lmk_vec_next(this->children);
 		}
+
+		this->children->cursor = 0;
 	}
 
 	// Well, we'd leave this till later on.
@@ -162,6 +200,10 @@ char* lmk_ast_toString(LmkAst* this) {
 	lmk_str_dealloc(str);
 	free(buffer); // We no longer need the buffer.
 	return value;
+}
+
+char* lmk_ast_toString(LmkAst* this) {
+	return lmk_ast_printPadded(this, 0);
 }
 
 boolean lmk_ast_isUnaryOperation(LmkAst* this) {

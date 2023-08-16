@@ -6,7 +6,7 @@
 include "self://help/stub2" as stub;
 include "server://main";
 from "self://help/stub2" include (
-	makeMe
+	makeMe(string)
 );
 
 internal

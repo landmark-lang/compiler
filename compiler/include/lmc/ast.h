@@ -16,11 +16,9 @@
 /// that this translates to 1 line of code. 
 #define	LmkAstType_Statement 			(2)
 
-/// This is a syntax tree that is a group or collection of related statements. It is usually delimited by 
-/// open braces and closing braces that are outside the context of any operation. When this is the type of an
-/// AST and that AST is not a function, the directive is usually used to infer more detail about the block. Meaning
-/// for a for loop, this is the type of the block and the directive field would be set to for.
-#define	LmkAstType_Block 				(3)
+/// An abstract syntax tree that represents a list of arguments or parameters in a function call or function
+/// declaration internally.
+#define	LmkAstType_Parametric			(3)
 
 /// This is a function's declaration. It is usually in the format `function (param0: typename) {/* Body */}`.
 /// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are the abstract
