@@ -64,7 +64,6 @@ boolean lmk_str_equals(LmkString* one, LmkString* two) {
 		return false;
 	}
 
-
 	for(int i = 0; i < two->length; i++) {
 		if(one->raw[i] != two->raw[i]) {
 			return false;
@@ -149,7 +148,6 @@ void lmk_str_push_char(LmkString* this, char item) {
 
 		// Copy this much...
 		memcpy(new, this->raw, sizeof(char) * this->length);
-		lmk_alloc_free(__arena, this->raw);
 
 		// Then we remap.
 		this->raw = new; // The new raw pointer is the new vector we just initialized.
@@ -218,6 +216,17 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 	return string;
 }
 
+LmkString* lmk_str_cloneString(LmkString* this) {
+	LmkString* value = lmk_alloc_alloc(__arena, sizeof(LmkString));
+	value->length = this->length;
+	value->cursor = this->cursor;
+	value->size = this->size;
+	value->raw = lmk_str_toCString(this);
+
+	// Return this to the user.
+	return value;	
+}
+
 void lmk_str_push(LmkString* this, char* str) {
 	if(is_undefined(str)) {
 		return;
@@ -241,13 +250,13 @@ void lmk_str_pushString(LmkString* this, LmkString* str) {
 	for(size_t i = 0; i < str->length; ++i) {
 		lmk_str_push_char(this, str->raw[i]);
 	}
-
 }
 
 char* lmk_str_toCString(LmkString* this) {
-	char* value = lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
-	memcpy(value, this->raw, this->length);
-	value[this->length] = 0;
+	char* value = (char*)lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
+	for(int i = 0; i < this->length; ++i) {
+		value[i] = this->raw[i];
+	}
 	return value;
 }
 

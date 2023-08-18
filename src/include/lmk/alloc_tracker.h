@@ -7,6 +7,7 @@ typedef struct __LMK_ARENA {
 	void** data;
 	size_t size;
 	size_t length; 
+	size_t total;
 }	LmkAllocationTracker;
 
 

@@ -6,6 +6,7 @@ LmkAllocationTracker* lmk_alloc_init() {
 	arena->data = calloc(1024, sizeof(void*));
 	arena->size = 1024;
 	arena->length = 0;
+	arena->total = 0;
 	return arena;
 }
 
@@ -50,6 +51,7 @@ void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 	// Now, we return something interesting.
 	void* value = malloc(size);
 	memset(value, 0, size);
+	this->total += size; // Yeah, keep track of how much more memory is being used.
 	this->data[this->length++] = value;
 	return value;
 }

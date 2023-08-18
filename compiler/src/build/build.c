@@ -54,4 +54,9 @@ void lmk_compilePackage() {
 	lmk_str_push(mainID, "::main");
 
 	// This is fair enough.
+	LmkParser* parser = lmk_parser_init(tokens, lmk_str_toCString(mainID), lmk_str_toCString(temp), manifest);
+	LmkAst* ast = lmk_parser_parse(parser, mainID);
+
+	// After building it, we tell the user it was successful.
+    printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", lmk_str_toCString(manifest->name));
 }

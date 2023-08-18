@@ -52,7 +52,7 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
  *
  * @return An AST that denotes the root namespace of the parser.
  */
-LmkAst* lmk_parser_parse(LmkParser* this, char* id);
+LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id);
 
 
 /**

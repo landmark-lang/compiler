@@ -240,4 +240,7 @@ LmkString* str_fromInt(int i, int radix);
  * @brief Returns the C-style version of a string.
  */
 char* lmk_str_toCString(LmkString* this);
+
+
+LmkString* lmk_str_cloneString(LmkString* this);
 #endif // !LandmarkSDK_Util_Args
