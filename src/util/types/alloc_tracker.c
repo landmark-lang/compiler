@@ -3,9 +3,9 @@
 
 // Create a brand new memory arena.
 LmkAllocationTracker* lmk_alloc_init() {
-	LmkAllocationTracker* arena = calloc(16, sizeof(LmkAllocationTracker));
-	arena->data = calloc(4096 / sizeof(void*), sizeof(void*));
-	arena->size = 4096 / sizeof(void*);
+	LmkAllocationTracker* arena = calloc(1, sizeof(LmkAllocationTracker));
+	arena->data = calloc(1024 / sizeof(void*), sizeof(void*));
+	arena->size = 1024 / sizeof(void*);
 	arena->length = 0;
 	return arena;
 }
@@ -23,6 +23,13 @@ void lmk_alloc_dealloc(LmkAllocationTracker* this) {
 	free(this);
 }
 
+/**
+ * @brief This
+ * 
+ * @param this 
+ * @param size 
+ * @return void* 
+ */
 void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 	if(this->length + 1 >= this->size) {
 		// Create the new array.
@@ -49,11 +56,14 @@ void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 }
 
 void lmk_alloc_free(LmkAllocationTracker* this, void* ptr) {
+	uintptr_t compare = (uintptr_t)ptr;
+
 	// This is fair enough.
 	for(int i = 1; i < this->length; ++i) {
 		void* current = this->data[i];
+		uintptr_t kinda = (uintptr_t)current;
 
-		if(current == ptr) {
+		if(kinda == compare) {
 			free(this->data[i]);
 			this->data[i] = undefined;
 			ptr = undefined; // This is not undefined too.

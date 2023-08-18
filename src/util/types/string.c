@@ -245,7 +245,7 @@ void lmk_str_pushString(LmkString* this, LmkString* str) {
 }
 
 char* lmk_str_toCString(LmkString* this) {
-	char* value = calloc(this->length + 1, sizeof(char));
+	char* value = lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
 	memcpy(value, this->raw, this->length);
 	return value;
 }

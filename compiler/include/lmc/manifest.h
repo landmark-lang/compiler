@@ -24,16 +24,16 @@ typedef struct __LMK_COMP_VER {
  */
 typedef struct __LMK_DEPENDENCY {
 	/// @brief The name of the dependency
-	char* name;
+	LmkString* name;
 
 	/// @brief THe version of the dependency
-	char* version;
+	LmkString* version;
 
 	/// @brief  The version code of the dependency.
 	uint64_t versionCode;
 
 	/// The distribution of the dependency.
-	char* dist;
+	LmkString* dist;
 }	LmkPackageDependency;
 
 /**
@@ -44,10 +44,10 @@ typedef struct __LMK_DEPENDENCY {
  */
 typedef struct __LMK_LICENSE {
 	/// @brief The name of the license that this project is bound by.
-	char* name;
+	LmkString* name;
 
 	/// @brief The file that contains its license.
-	char* file;
+	LmkString* file;
 }	LmkPackageLicense;
 
 /**
@@ -59,7 +59,7 @@ typedef struct __LMK_LICENSE {
  */
 typedef struct __LMK_DISTRO {
 	/// @brief The name of this distribution.
-	char* name;
+	LmkString* name;
 
 	/// @brief The dependencies/namespaces to include when building this distro.
 	LmkVector* includes;
@@ -110,19 +110,19 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	
 	  You see, that is because, I wanted flexibility. 
 	 */
-	char* name;
+	LmkString* name;
 
 	/**
 	 The human readable name that this should fly with. What name you want the users and anybody
 	 who uses it to see. Kind of.
 	 */
-	char* prettyName;
+	LmkString* prettyName;
 
 	/**
 	 The version of the app, as a string. This is not really used for version management behind
 	 the scenes. It's only what should be specified when a user tries to pull some version.
 	 */
-	char* version;
+	LmkString* version;
 
 	/**
 	 What build type is this? You know, this is because of a very important question about
@@ -186,14 +186,14 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	  A short description of what your package is capable of. This is just included for the
 	 fun of it. 
 	 */
-	char* description;
+	LmkString* description;
 
 	/**
 	 The author's name or some social link to the author's profile somewhere. I'd suggest you
 	 keep this as the URL of your GitHub, or StackOverflow URL — it could even be something
 	 similar.
 	 */
-	char* author;
+	LmkString* author;
 
 	/**
 	 Is this library or app exclusive to you who created it, and anybody else you to permit
@@ -223,18 +223,18 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	 ```
 	 function.
 	 */
-	char* entry;
+	LmkString* entry;
 
 	/**
 	 The URL of the remote repository of the source code of this package.
 	 */
-	char* repo;
+	LmkString* repo;
 
 	/**
 	 The URL to some website or remote document that contains the complete description of this
 	 package.
 	 */
-	char* docs;
+	LmkString* docs;
 
 	/**
 	 The kind of LICENSE this thing has.
@@ -273,7 +273,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
  * @param path The root directory of the Landmark project to consider.
  * @return LmkPackageManifest* 
  */
-LmkPackageManifest* lmk_manifest_parse(char* path);
+LmkPackageManifest* lmk_manifest_parse(LmkString* path);
 
 /**
  * @since 0.0.1
@@ -281,5 +281,5 @@ LmkPackageManifest* lmk_manifest_parse(char* path);
  * same reference inside of the package manifest so you are not supposed to clean this up. IF you clean this up,
  * you would add breaking changes to the codebase.
  */
-LmkPackageDependency* lmk_manifest_getDependency(LmkPackageManifest* this, char* name);
+LmkPackageDependency* lmk_manifest_getDependency(LmkPackageManifest* this, LmkString* name);
 #endif

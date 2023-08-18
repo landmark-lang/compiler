@@ -46,7 +46,7 @@ char *readTextFile(char *path) {
 	}
 
 	// Checking this out.
-	char *c = lmk_alloc_alloc(__arena, index);
+	char *c = lmk_alloc_alloc(__arena, index + 1);
 	
 	// Copy this to its new location.
 	memcpy(c, temp, index);
