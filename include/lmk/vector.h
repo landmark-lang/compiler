@@ -52,16 +52,6 @@ LmkVector* lmk_vec_init(LmkType type);
 
 /**
  * @since 0.0.1
- * @brief This is used to destroy an instance of a vector.
- *
- * @param this The vector to deallocate.
- * @note This function would destroy all items inside of itself so if you wish to keep some items inside the vector
- * safe from this, you are required to extract those and then pad that section with null.
- */
-void lmk_vec_dealloc(LmkVector* this);
-
-/**
- * @since 0.0.1
  * @brief This is used to find the index of an item using its pointer.
  *
  * @param this The vector we wish to look for this item inside of.

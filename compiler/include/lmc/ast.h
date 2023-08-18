@@ -496,15 +496,15 @@ typedef struct __LMK_AST {
 	size_t column;
 
 	/// The fully qualified data type of this symbol. This should usually look something like `std::memory::arena_i`
-	char* dataType;
+	LmkString* dataType;
 
 	/// The fully qualified Landmark compliant typename of this data type. Usually something along the lines of
 	/// `std::types::object_i`.
-	char* typeName;
+	LmkString* typeName;
 
 	/// The fully qualified identifier of this symbol. This usually appends the full name of the function, 
 	/// namespace, class, attribute, or base it is local to, the resolved type templates, and stuff like that.
-	char* alias;
+	LmkString* alias;
 
 	/// Does this abstract syntax tree represent a mutable symbol/object?
 	boolean mutable;
@@ -517,7 +517,7 @@ typedef struct __LMK_AST {
 	uint32_t type;
 
 	/// The identifier of this abstract syntax tree.
-	char* id;
+	LmkString* id;
 
 	/// The flags bound to this abstract syntax tree.
 	uint32_t flags;
@@ -571,7 +571,7 @@ typedef struct __LMK_AST {
 	/// 
 	/// This would usually look something like `landmark-test::main:i` where i was the name of some variable declared
 	/// inside the package `landmark-test` and the namespace `main.lmk`
-	char* raw;
+	LmkString* raw;
 }	LmkAst;
 
 /**
@@ -583,14 +583,6 @@ typedef struct __LMK_AST {
  * @return A blank ast of the specified type.
  */
 LmkAst* lmk_ast_init(uint32_t type);
-
-/**
- * @since 0.0.1
- * @brief This is used to free up the memory used by an abstract syntax tree.
- * 
- * @param this The abstract syntax tree to free up.
- */
-void lmk_ast_dealloc(LmkAst* this);
 
 /**
  * @since 0.0.1
@@ -622,7 +614,7 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* dependency);
  * @return The abstract syntax tree inside of this that has id as its identifier or an undefined pointer
  * if there is none.
  */
-LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id);
+LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
 
 
 /**
@@ -636,7 +628,7 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id);
  * @return The abstract syntax tree inside of this that has alias as its fully qualified name or an
  * undefined pointer if there is none.
  */
-LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, char* alias);
+LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias);
 
 /**
  * @since 0.0.1
@@ -646,7 +638,7 @@ LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, char* alias);
  * @param this The ast to print out
  * @return A string representing the useful information to note about the ast.
  */
-char* lmk_ast_toString(LmkAst* this);
+LmkString* lmk_ast_toString(LmkAst* this);
 
 /**
  * @since 0.0.1

@@ -54,12 +54,6 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
  */
 LmkAst* lmk_parser_parse(LmkParser* this, char* id);
 
-/**
- * @since 0.0.1
- * @brief Deallocates the memory associated with a parser.
- */
-void lmk_parser_dealloc(LmkParser* this);
-
 
 /**
  * @since 0.0.1
