@@ -277,17 +277,6 @@ LmkPackageManifest* lmk_manifest_parse(char* path);
 
 /**
  * @since 0.0.1
- * @brief This function is used to deallocate a package manifest when it is no longer needed so it should be
- * eradicated. This function would deallocate everything that the package manifest is holding on to so it is 
- * advised for anything that is required or still in use to be undefined and kept outside of the manifest
- * declaration
- * 
- * @param this The manifest to deallocate.
- */
-void lmk_manifest_dealloc(LmkPackageManifest* this);
-
-/**
- * @since 0.0.1
  * @brief This is used to retrieve a dependency from a package manifest using its specified name. This returns the
  * same reference inside of the package manifest so you are not supposed to clean this up. IF you clean this up,
  * you would add breaking changes to the codebase.

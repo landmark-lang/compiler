@@ -55,10 +55,7 @@ extern LmkCompiler* __compiler;
  * @since 0.0.1
  * @brief This is used to compiler the entire package using the arguments and flags that have been passed to the 
  * compiler.
- * 
- * @param root Is this the package that we are building as a whole? When this is false, it means that this is an attempt
- * to build a library on behalf of the main app or library.
  */
-void lmk_compilePackage(boolean root);
+void lmk_compilePackage();
 
 #endif // !LandmarkSDK_Compiler_Build

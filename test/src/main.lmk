@@ -6,7 +6,7 @@
 include "self://help/stub2" as stub;
 include "server://main";
 from "self://help/stub2" include (
-	makeMe
+	makeMe(string)
 );
 
 internal
@@ -16,7 +16,7 @@ internal
 let str: string = "Hello \u1F5FA";
 
 internal
-function main(env: @mut Environment) {
+function main(env: mut Environment) {
 	let a = 1;
 	if i == 1 str; 
 

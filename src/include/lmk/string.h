@@ -13,17 +13,8 @@ typedef struct __LandmarkString {
 	/// @brief The maximum size of elements this string can temporarily keep.
 	size_t size;
 
-	/// @brief The number of UTF-8 characters inside this string.
-	size_t count;
-
 	/// @brief The position we are reading from using the iterator style syntax.
 	size_t cursor;
-
-	/// @brief Can this string be modified?
-	boolean mutable;
-
-	/// @brief Can the contents of this string be deallocated?
-	boolean disposableContents;
 }	LmkString;
 
 /**
@@ -41,15 +32,6 @@ LmkString* lmk_str_init(char* str, boolean mutable);
 
 /**
  * @since 0.0.1
- * @brief This is used to destroy an instance of a string. Doing it any different way would result in 
- * memory leaks.
- *
- * @param this The string to deallocate.
- */
-void lmk_str_dealloc(LmkString* this);
-
-/**
- * @since 0.0.1
  * @brief This is used to find the first position of a given character sequence in a string. It is used in cases
  * where you typically would expect multiple occurrences of some string in a bigger string but you are most
  * concerned with the first one.
@@ -59,7 +41,7 @@ void lmk_str_dealloc(LmkString* this);
  *
  * @return The first index of the searched string if it was found and -1 otherwise.
  */
-size_t lmk_str_firstIndexOf(LmkString* this, char* search);
+size_t lmk_str_firstIndexOf(LmkString* this, LmkString* search);
 
 /**
  * @since 0.0.1
@@ -72,7 +54,7 @@ size_t lmk_str_firstIndexOf(LmkString* this, char* search);
  *
  * @return The last index of the searched string if it was found and -1 otherwise.
  */
-size_t lmk_str_lastIndexOf(LmkString* this, char* search);
+size_t lmk_str_lastIndexOf(LmkString* this, LmkString* search);
 
 /**
  * @since 0.0.1
@@ -112,6 +94,9 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size);
  */
 void lmk_str_push(LmkString* this, char* str);
 
+
+void lmk_str_pushString(LmkString* this, LmkString* other);
+
 /**
  * @since 0.0.1
  * @brief This returns the item located at the cursor and then pushes a reference to it. This would move the
@@ -141,7 +126,7 @@ uint32_t lmk_str_previous(LmkString* this);
  *
  * @return true if the string starts with the sequence of characters and false otherwise.
  */
-boolean lmk_str_startsWith(LmkString* this, char* str);
+boolean lmk_str_startsWith(LmkString* this, LmkString* str);
 
 /**
  * @since 0.0.1
@@ -152,7 +137,7 @@ boolean lmk_str_startsWith(LmkString* this, char* str);
  *
  * @return true if the string ends with the sequence of characters and false otherwise.
  */
-boolean lmk_str_endsWith(LmkString* this, char* str);
+boolean lmk_str_endsWith(LmkString* this, LmkString* str);
 
 /**
  * @since 0.0.1
@@ -162,7 +147,7 @@ boolean lmk_str_endsWith(LmkString* this, char* str);
  * @param other The string value to compare this against.
  * @return true if the strings are equal and false otherwise.
  */
-boolean lmk_str_equals(LmkString*this, char* other);
+boolean lmk_str_equals(LmkString*this, LmkString* other);
 
 /**
  * @since 0.0.1
@@ -173,17 +158,7 @@ boolean lmk_str_equals(LmkString*this, char* other);
  * @param length The number of characters we are looking to copy.
  * @return null if the length exceeds the bounds of this string and a substring otherwise.
  */
-char* lmk_str_substring(LmkString* this, int start, int length);
-
-/**
- * @since 0.0.1
- * @brief This function is used to clone the contents of a C-style string directly in the event that we need to clean
- * up the memory of the said string ahead of time or something like that.
- *
- * @param other The character pointer to clone
- * @return A complete copy of the character pointer passed as a parameter to this string.
- */
-char* str_clone(char* other);
+LmkString* lmk_str_substring(LmkString* this, int start, int length);
 
 /**
  * @since 0.0.1
@@ -213,7 +188,7 @@ void lmk_str_push_utf8(LmkString* this, uint32_t item);
  * @param two The second string.
  * @return True if the two strings are equal and false otherwise.
  */
-boolean str_equals(char* one, char* two);
+boolean str_equals(LmkString* one, char* two);
 
 /**
  * @since 0.0.1
@@ -229,7 +204,7 @@ boolean str_equals(char* one, char* two);
  * to overstep or under utilize your sample size. Plainly, make sure the size is the right number so nobody writes
  * broken code.
  */
-boolean str_equals_any(char* one, char** any, size_t size);
+boolean str_equals_any(LmkString* one, char** any, size_t size);
 
 /**
  * @since 0.0.1
@@ -242,7 +217,7 @@ boolean str_equals_any(char* one, char** any, size_t size);
  * @param needle The sequence of characters we are planning to replace
  * @param replacement The replacement for our intended sequence of characters
  */
-void lmk_str_replace(LmkString* this, char* needle, char* replacement);
+void lmk_str_replace(LmkString* this, LmkString* needle, LmkString* replacement);
 
 /**
  * @since 0.0.1
@@ -254,5 +229,11 @@ void lmk_str_clear(LmkString* this);
  * @since 0.0.1
  * @brief Convert a given number i from a number to a string in base radix.
  */
-char* str_fromInt(int i, int radix);
+LmkString* str_fromInt(int i, int radix);
+
+/**
+ * @since 0.0.1
+ * @brief Returns the C-style version of a string.
+ */
+char* lmk_str_toCString(LmkString* this);
 #endif // !LandmarkSDK_Util_Args

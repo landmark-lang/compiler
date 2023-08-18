@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <dirent.h>
 #include <lmk/vector.h>
+#include <lmk/string.h>
 
 #define LmkDirectoryEntry_Socket	(1)
 #define LmkDirectoryEntry_Pipe		(2)
@@ -46,7 +47,7 @@ Vec(LmkDirectoryEntry*)* getDirectoryEntries(char* path);
  * @brief Canonicalizes the path passed to it therefore removing all the './' and '../' and just getting the absolute
  * path.
  */
-char* getCanonicalPath(char* path);
+LmkString* getCanonicalPath(char* path);
 
 /**
  * @since 0.0.1

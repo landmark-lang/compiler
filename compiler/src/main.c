@@ -2,175 +2,166 @@
 #include <lmk/fs.h>
 #include <lmc/version.h>
 #include <lmc/build.h>
+#include <lmk/alloc_tracker.h>
 
 char* __executablePath;
 LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
+LmkAllocationTracker* __arena;
 
 int main(int argc, char** args) {
     // First, keep the path of this executable in memory.
     __executablePath = args[0];
+    __arena = lmk_alloc_init();
     __commandLineArgs = parseCommandLineArguments(argc, args, true);
 
     // Get the verb...
     LmkString* verb = lmk_vec_next(__commandLineArgs);
 
-    // If this is telling the user to build something....
-    if(lmk_str_equals(verb, "build")) {
-        // We do not need this anymore.
-        LmkCompiler* compiler = (LmkCompiler*)malloc(sizeof(LmkCompiler));
-        compiler->debug = true;
-        compiler->manifest = null;
-        compiler->optimisationLevel = 0;
-        compiler->threads = 1;
-        compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
+    if(str_equals(verb, "build")) {
+        // Now to parse the arguments...
+        __compiler = (LmkCompiler*)lmk_alloc_alloc(__arena, sizeof(LmkCompiler));
+        __compiler->debug = true;
+        __compiler->manifest = null;
+        __compiler->optimisationLevel = 0;
+        __compiler->threads = 1;
+        __compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
 
         boolean foundWd = false;
         boolean foundOptimisation = false;
         boolean foundWarning = false;
-        
+
+        // The current argument we are considering.
         LmkString* current = lmk_vec_next(__commandLineArgs);
+
+        // While this is still in bounds..
         while(is_not_undefined(current)) {
-            if(lmk_str_equals(current, "--release")) {
-                compiler->debug = false; // This is a debug build.
+            if(str_equals(current, "--release")) {
+                __compiler->debug = false; // This is a debug build.
             }
 
-            else if(lmk_str_equals(current, "--debug")) {
-                compiler->debug = true;
+            else if(str_equals(current, "--debug")) {
+                __compiler->debug = true;
             }
 
-            else if(lmk_str_equals(current, "-W0")) {
+            else if(str_equals(current, "-W0")) {
                 if(!foundWarning) {
-                    compiler->warningLevel = LMK_LEVEL_WARNING_NONE;
+                    __compiler->warningLevel = LMK_LEVEL_WARNING_NONE;
                     foundWarning = true;
                 }
             }
 
-            else if(lmk_str_equals(current, "-W1")) {
+            else if(str_equals(current, "-W1")) {
                 if(!foundWarning) {
-                    compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
+                    __compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
                     foundWarning = true;
                 }
             }
 
-            else if(lmk_str_equals(current, "-W2")) {
+            else if(str_equals(current, "-W2")) {
                 if(!foundWarning) {
-                    compiler->warningLevel = LMK_LEVEL_WARNING_INTERNAL;
+                    __compiler->warningLevel = LMK_LEVEL_WARNING_INTERNAL;
                     foundWarning = true;
                 }
             }
 
-            else if(lmk_str_equals(current, "-W3")) {
+            else if(str_equals(current, "-W3")) {
                 if(!foundWarning) {
-                    compiler->warningLevel = LMK_LEVEL_WARNING_PEDANTIC;
+                    __compiler->warningLevel = LMK_LEVEL_WARNING_PEDANTIC;
                     foundWarning = true;
                 }
             }
 
-            else if(lmk_str_equals(current, "-O0")) {
+            else if(str_equals(current, "-O0")) {
                 if(!foundOptimisation) {
-                    compiler->optimisationLevel = 0;
+                    __compiler->optimisationLevel = 0;
                     foundOptimisation = true;
                 }
             }
             
-            else if(lmk_str_equals(current, "-01")) {
+            else if(str_equals(current, "-01")) {
                 if(!foundOptimisation) {
-                    compiler->optimisationLevel = 1;
+                    __compiler->optimisationLevel = 1;
                     foundOptimisation = true;
                 }
             }
             
-            else if(lmk_str_equals(current, "-02")) {
+            else if(str_equals(current, "-02")) {
                 if(!foundOptimisation) {
-                    compiler->optimisationLevel = 2;
+                    __compiler->optimisationLevel = 2;
                     foundOptimisation = true;
                 }
             }
 
-            else if(lmk_str_startsWith(current, "--nthreads=")) {
+            else if(lmk_str_startsWith(current, lmk_str_init("--nthreads=", false))) {
                 // Do nothing for now.
                 printf("Skipping thread allocation");
             }
 
-            else if(lmk_str_startsWith(current, "--path=")) {
+            else if(lmk_str_startsWith(current, lmk_str_init("--path=", false))) {
                 // We found the working directory.
                 foundWd = true;
-                size_t start = lmk_str_firstIndexOf(current, "=");
-                char* wd = lmk_str_substring(current, start + 1, current->length - start - 1);
-                compiler->workingDirectory = lmk_str_init(wd, false);
+                size_t start = lmk_str_firstIndexOf(current, lmk_str_init("=", false));
+                __compiler->workingDirectory = lmk_str_substring(current, start + 1, current->length - start - 1);
                 // Clean this out since I don't need it nomore.
-                free(wd);
             }
 
             else {
                 printf("Ignoring unknown compiler argument '%s'\n", current->raw);
             }
 
+
+            // Advance at the end.
             current = lmk_vec_next(__commandLineArgs);
         }
 
-        // If you still have not found the working directory.
+        // If we still did not find the working directory....
         if(!foundWd) {
-            compiler->workingDirectory = lmk_str_init(".", false);
+            __compiler->workingDirectory = lmk_str_init(".", false);
         }
 
-        // This is our compiler instance
-        __compiler = compiler;
-
-        // Compile the entire package
-        lmk_compilePackage(true);
+        // Now, compile the package.
+        lmk_compilePackage();
     }
 
-    else if(lmk_str_equals(verb, "clean")) {
+    else if(str_equals(verb, "clean")) {
 
     }
 
-    else if(lmk_str_equals(verb, "create")) {
+    else if(str_equals(verb, "create")) {
 
     }
 
-    else if(lmk_str_equals(verb, "install")) {
+    else if(str_equals(verb, "install")) {
         
     }
 
-    else if(lmk_str_equals(verb, "remove")) {
+    else if(str_equals(verb, "remove")) {
 
     }
 
-    else if(lmk_str_equals(verb, "publish")) {
+    else if(str_equals(verb, "publish")) {
         
     }
 
-    else if(lmk_str_equals(verb, "login")) {
+    else if(str_equals(verb, "login")) {
         
     }
 
-    else if(lmk_str_equals(verb, "help")) {
+    else if(str_equals(verb, "help")) {
         // Show help prompt
     }
 
-    else if(lmk_str_equals(verb, "version")) {
-        printf("⚙️  Landmark Compiler\n\e[34mBuild Number: %d\n\e[36mVersion: %s\n", LMC_VERSION_CODE, LMC_VERSION) ;
+    else if(str_equals(verb, "version")) {
+        printf("⚙️  Landmark Compiler\n\e[34mBuild Number: %d\n\e[36mVersion: %s\n", LMC_VERSION_CODE, LMC_VERSION);
     }
 
     else {
-        printf("❌  \e[31mUnknown compiler verb '%s'. Please type 'help' if you are having trouble using the compiler.\n", verb->raw);
+        printf("❌  \e[31mUnknown __compiler verb '%s'. Please type 'help' if you are having trouble using the __compiler.\n", verb->raw);
     }
 
-
-
-    // After compiling the package, we clean up...
-    if(is_not_undefined(__compiler->workingDirectory)) {
-        lmk_str_dealloc(__compiler->workingDirectory);
-    }
-
-    // Free the compiler's memory then.
-    free(__compiler); // Deallocate the compiler
-
-    // Clean up the command line arguments.
-    __commandLineArgs->disposableItems = true;
-	lmk_vec_dealloc(__commandLineArgs);
+    // Deallocate the entire arena.
+    lmk_alloc_dealloc(__arena);
     return 0;
 }
 

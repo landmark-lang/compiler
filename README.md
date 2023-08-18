@@ -17,7 +17,7 @@ This is the you very first view of the Landmark language.
 ```lmk
 // Your first Landmark program.
 internal 
-function main(env: @mut Environment) {
+function main(env: mut Environment) {
 	print("Hello world, from Landmark!");
 }
 ```
@@ -82,7 +82,7 @@ be learning how to use the language.
 
 ```lmk
 let fl: float = 0.32;
-let mut mutableFl = float;
+let mut mutableFl:float = 0.32;
 ```
 
 >When declaring numbers in Landmark, if you prefix them with the `-` sign with no space in between, it is considered a

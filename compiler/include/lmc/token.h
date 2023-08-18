@@ -77,9 +77,6 @@ typedef enum __LMK_TokenType {
 
 	/// Looks like `.`	
 	TokenDotClass,
-	
-	///	Looks like `@`
-	TokenReference,
 
 	/// This is the annotation type in Landmark.
 	/// `#` Starts with a hashtag.

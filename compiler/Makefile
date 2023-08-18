@@ -5,7 +5,7 @@ CC = gcc
 CFLAGS = -Wall -g
 
 # define any directories containing header files other than /usr/include
-INCLUDES = -I/usr/include  -I./include -I../include
+INCLUDES = -I/usr/include  -I./include -I../src/include
 
 # define library paths in addition to /usr/lib
 #   if I wanted to include libraries not in /usr/lib I'd specify
@@ -19,7 +19,7 @@ LIBS = -lwregex -lcjson
 
 # define the C source files
 SRCS = $(shell find src/ -maxdepth 4 -type f -regex ".*\.c")
-SRCS += $(shell find ../util/ -maxdepth 4 -type f -regex ".*\.c")
+SRCS += $(shell find ../src/util/ -maxdepth 4 -type f -regex ".*\.c")
 
 # define the C object files 
 #
@@ -38,8 +38,6 @@ MAIN = ../bin/lmc
 # The following part of the makefile is generic; it can be used to 
 # build any executable just by changing the definitions above and by
 # deleting dependencies appended to the file from 'make depend'
-#
-
 ifeq ($(BUILD),debug)
 # Debug
 CFLAGS += -O0 -g

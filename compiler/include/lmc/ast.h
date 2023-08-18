@@ -3,6 +3,7 @@
 
 #include <lmk/vector.h>
 #include <lmk/types.h>
+#include <lmk/string.h>
 
 /// Any unused abstract syntax tree that neither represents a value nor operation.
 #define	LmkAstType_Unused  				(0)
@@ -16,18 +17,13 @@
 /// that this translates to 1 line of code. 
 #define	LmkAstType_Statement 			(2)
 
-/// This is a syntax tree that is a group or collection of related statements. It is usually delimited by 
-/// open braces and closing braces that are outside the context of any operation. When this is the type of an
-/// AST and that AST is not a function, the directive is usually used to infer more detail about the block. Meaning
-/// for a for loop, this is the type of the block and the directive field would be set to for.
-#define	LmkAstType_Block 				(3)
+/// An abstract syntax tree that represents a list of arguments or parameters in a function call or function
+/// declaration internally.
+#define	LmkAstType_Parametric			(3)
 
 /// This is a function's declaration. It is usually in the format `function (param0: typename) {/* Body */}`.
 /// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are the abstract
 /// syntax tree itself, the parameters are the left hand side, and the function body is the right hand side.
-/// 
-/// For the parameters... the right hand side is the typename and the value of each parameter would either be
-/// a Reference or VariableDeclaration
 #define	LmkAstType_FunctionDeclaration  (4)
 
 /// This is a function's call and it is what happens so that one function can run the executable body of code.
@@ -49,10 +45,6 @@
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
 /// keyword which should technically be paired with a 
 #define	LmkAstType_Label 				(10)
-
-/// This is a reference to some value that is unitarily combined with this. It starts with the `@` operation which is a funny
-/// way of saying... `at there`.
-#define	LmkAstType_Reference  			(11)
 
 /// This is an AST that annotates another one. It usually starts with a `#` and the name that follows MUST be a valid `attr`.
 /// Think of this kind of like how you handle the annotations you make on Landmark objects in Landmark.
@@ -505,15 +497,15 @@ typedef struct __LMK_AST {
 	size_t column;
 
 	/// The fully qualified data type of this symbol. This should usually look something like `std::memory::arena_i`
-	char* dataType;
+	LmkString* dataType;
 
 	/// The fully qualified Landmark compliant typename of this data type. Usually something along the lines of
 	/// `std::types::object_i`.
-	char* typeName;
+	LmkString* typeName;
 
 	/// The fully qualified identifier of this symbol. This usually appends the full name of the function, 
 	/// namespace, class, attribute, or base it is local to, the resolved type templates, and stuff like that.
-	char* alias;
+	LmkString* alias;
 
 	/// Does this abstract syntax tree represent a mutable symbol/object?
 	boolean mutable;
@@ -526,7 +518,7 @@ typedef struct __LMK_AST {
 	uint32_t type;
 
 	/// The identifier of this abstract syntax tree.
-	char* id;
+	LmkString* id;
 
 	/// The flags bound to this abstract syntax tree.
 	uint32_t flags;
@@ -546,20 +538,20 @@ typedef struct __LMK_AST {
 	struct __LMK_AST* typeClass;
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
-	/// is a block of code. Otherwise, it is meaningless.
+	/// is a body of code. Otherwise, it is meaningless. Therefore, for functions, runnables, classes and control structures, this is where
+	/// their sub-symbols would go.
 	Vec(struct __LMK_AST*)* children;
 
-	/// This is the value of this AST. This is typically only used by unary operations, arithmetic operations, method
-	/// declarations, control structures, and so on. For control structures and method declarations, this is always going
-	/// to be the `parametric`. Meaning, for function declarations this is where the parameters go and for control structures
-	/// this is where the conditions go.
+	/// This is typically where the attributes bound to any abstract syntax tree object would go. Basically, where
+	/// the annotations on parameters, functions, and all that stuff would go.
 	struct __LMK_AST* value;
 
-	/// This is the left hand side of the abstract syntax tree. For control structures, and method declarations,
-	/// the LHS is the block or single statement that makes up the entire body of code.
+	/// This is the left hand side of the abstract syntax tree. For control structures, the LHS is the block or
+	/// single statement that makes up the entire body of code. For method declarations, the Left hand side is the
+	/// parameter information of the function declaration and argument information of a function all.
 	struct __LMK_AST* lhs;
 
-	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the class that
+	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the AST that
 	/// represents the return type.
 	struct __LMK_AST* rhs;
 
@@ -580,7 +572,7 @@ typedef struct __LMK_AST {
 	/// 
 	/// This would usually look something like `landmark-test::main:i` where i was the name of some variable declared
 	/// inside the package `landmark-test` and the namespace `main.lmk`
-	char* raw;
+	LmkString* raw;
 }	LmkAst;
 
 /**
@@ -592,14 +584,6 @@ typedef struct __LMK_AST {
  * @return A blank ast of the specified type.
  */
 LmkAst* lmk_ast_init(uint32_t type);
-
-/**
- * @since 0.0.1
- * @brief This is used to free up the memory used by an abstract syntax tree.
- * 
- * @param this The abstract syntax tree to free up.
- */
-void lmk_ast_dealloc(LmkAst* this);
 
 /**
  * @since 0.0.1
@@ -631,7 +615,7 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* dependency);
  * @return The abstract syntax tree inside of this that has id as its identifier or an undefined pointer
  * if there is none.
  */
-LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id);
+LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
 
 
 /**
@@ -645,7 +629,7 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, char* id);
  * @return The abstract syntax tree inside of this that has alias as its fully qualified name or an
  * undefined pointer if there is none.
  */
-LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, char* alias);
+LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias);
 
 /**
  * @since 0.0.1
@@ -655,7 +639,7 @@ LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, char* alias);
  * @param this The ast to print out
  * @return A string representing the useful information to note about the ast.
  */
-char* lmk_ast_toString(LmkAst* this);
+LmkString* lmk_ast_toString(LmkAst* this);
 
 /**
  * @since 0.0.1

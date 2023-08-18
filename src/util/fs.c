@@ -8,6 +8,7 @@
 #include <lmk/fs.h>
 #include <lmk/types.h>
 #include <lmk/string.h>
+#include <lmk/alloc_tracker.h>
 
 #ifndef PATH_MAX
 #define PATH_MAX	(4096)
@@ -20,7 +21,7 @@ char *readTextFile(char *path) {
 	char ch;
 
 	// Allocate the string we return
-	char *temp = calloc(32 * 1024 * 1024, sizeof(char));
+	char *temp = lmk_alloc_alloc(__arena, 32 * 1024 * 1024);
 	size_t index = 0;
 
 	// open the file in write mode
@@ -45,7 +46,7 @@ char *readTextFile(char *path) {
 	}
 
 	// Checking this out.
-	char *c = malloc(index);
+	char *c = lmk_alloc_alloc(__arena, index);
 	
 	// Copy this to its new location.
 	memcpy(c, temp, index);
@@ -56,7 +57,6 @@ char *readTextFile(char *path) {
 
 	// Now, for cleanup.
 	fclose(fptr);
-	free(temp);
 
 	// Return the contents.
 	return c;
@@ -67,7 +67,7 @@ char* getCurrentWorkingDirectory() {
 
    	if(is_not_undefined(getcwd(cwd, sizeof(cwd)))) {
     	size_t len = strlen(cwd);
-		char* value = malloc((len+1) * sizeof(char));
+		char* value = lmk_alloc_alloc(__arena, (len+1) * sizeof(char));
 		memcpy(value, cwd, len);
 		value[len] = 0;
 		free(cwd);
@@ -104,7 +104,7 @@ LmkVector* getDirectoryEntries(char* path) {
 	return vec;
 }
 
-char* getCanonicalPath(char* path) {
+LmkString* getCanonicalPath(char* path) {
 	LmkString* value = lmk_str_init(null, true);
 
 	FILE *fptr = fopen(path, "r");
@@ -115,11 +115,8 @@ char* getCanonicalPath(char* path) {
 
 	// This is something in here 
 	
-
-	char* ret = str_clone(value->raw);
 	fclose(fptr);
-	lmk_str_dealloc(value);
-	return ret;
+	return value;
 }
 
 boolean lmk_fileExists(char* path) {

@@ -49,7 +49,7 @@ typedef enum {
 
 /* Error codes used internally */
 #define WRX_SUCCESS			0
-#define WRX_MEMORY			-1	/* malloc() failed */
+#define WRX_MEMORY			-1	/* lmk_alloc_alloc(__arena, ) failed */
 #define WRX_VALUE			-2	/* value expected */
 #define WRX_BRACKET			-3	/* ')' expected */
 #define WRX_INVALID			-4	/* General invalid expression */
