@@ -438,6 +438,12 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
 		if(namespace->type != LmkAstType_Namespace) {
+			// If this just happens to be what we are looking for....
+			if(lmk_str_equals(namespace->id, name)) {
+				this->imports.cursor = 0;
+				return namespace; // Return it. It might have been imported individually.
+			}
+
 			// We move forward.
 			namespace = lmk_vec_next(&this->imports);
 			continue; // We move forward if this is not a namespace.
@@ -447,6 +453,7 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 		// If we find it in this namespace... return it.
 		if(is_not_undefined(ast)) {
+			this->imports.cursor = 0;
 			return ast;
 		}
 
@@ -455,6 +462,7 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	}
 
 	// Return null
+	this->imports.cursor = 0;
 	return null;
 }
 
@@ -927,7 +935,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		// TODO: Parse for method as a type.
 		else if(token->type == TokenFunction || token->type == TokenRunnable) {
-		
+			
 		}
 
 		else {
@@ -1172,6 +1180,18 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		return ast;
 	}
 
+	else if(token->type == TokenWhile) {
+		
+	}
+
+	else if(token->type == TokenForever) {
+		
+	}
+
+	else if(token->type == TokenFor) {
+
+	}
+
 	else {
 		// Parse the statement...
 		LmkAst* ast = lmk_parser_parseStatement(this, function, false);
@@ -1230,7 +1250,18 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 	this->tokens = importTokens;
 
 	// If we found nothing here.	
-	LmkAst* ast = lmk_parser_parse(this, &copy);
+	LmkAst* ast = lmk_parser_getImport(this, &copy);
+
+	if(is_not_undefined(ast)) {
+		// Reset the old stuff.
+		this->file = old_file;
+		this->tokens = old_tokens;
+
+		// This is fine.
+		return ast;
+	}
+
+	ast = lmk_parser_parse(this, &copy);
 
 	// Reset the old stuff.
 	this->file = old_file;
@@ -1287,7 +1318,18 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	this->tokens = importTokens;
 
 	// If we found nothing here.
-	LmkAst* ast = lmk_parser_parse(this, &copy);
+	LmkAst* ast = lmk_parser_getImport(this, &copy);
+
+	if(is_not_undefined(ast)) {
+		// Reset the old stuff.
+		this->file = old_file;
+		this->tokens = old_tokens;
+
+		// This is fine.
+		return ast;
+	}
+
+	ast = lmk_parser_parse(this, &copy);
 
 	// Reset the old stuff.
 	this->file = old_file;
@@ -1364,7 +1406,14 @@ LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 
 	// Now, we parse
 	LmkParser* parser = lmk_parser_init(importTokens, lmk_str_toCString(path), lmk_str_toCString(libraryRoot), dependencyManifest);
-	LmkAst* ast = lmk_parser_parse(parser, &copy);
+	LmkAst* ast = lmk_parser_getImport(parser, &copy);
+
+	if(is_not_undefined(ast)) {
+		// This is fine.
+		return ast;
+	}
+
+	ast = lmk_parser_parse(parser, &copy);
 
 	// Join the imports in both namespaces
 	lmk_parser_joinImports(this, parser);
@@ -1574,6 +1623,9 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 			sprintf(buffer, "No such symbol in the namespace with the unique identifier '%s'\n", lmk_str_toCString(symbolIdentifier));
 			__lmkPrintError(this->file, buffer, symbolToken->line, symbolToken->column, true);
 		}
+
+		// Doing this
+		symbol->importedDirectly = true;
 
 		// Since the symbol exists...
 		if(!lmk_parser_addImport(this, symbol->id, symbol)) {
@@ -2194,7 +2246,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
-	if(token->type == TokenFunction) {
+	if(token->type == TokenFunction || token->type == TokenRunnable) {
 		return lmk_parseFunctionDeclaration(this, namespace);
 	}
 
