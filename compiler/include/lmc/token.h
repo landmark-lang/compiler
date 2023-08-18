@@ -3,6 +3,7 @@
 
 #include <lmk/types.h>
 #include <lmk/vector.h>
+#include <lmk/string.h>
 
 typedef enum __LMK_TokenType {
 	// Symbolic operators
@@ -314,7 +315,7 @@ typedef enum __LMK_TokenType {
 
 typedef struct __LMK_Token {
 	TokenType type;
-	char* value;
+	LmkString* value;
 	size_t line;
 	size_t column;
 }	LmkToken;

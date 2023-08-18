@@ -247,6 +247,7 @@ void lmk_str_pushString(LmkString* this, LmkString* str) {
 char* lmk_str_toCString(LmkString* this) {
 	char* value = lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
 	memcpy(value, this->raw, this->length);
+	value[this->length] = 0;
 	return value;
 }
 
@@ -263,16 +264,13 @@ LmkString* lmk_str_substring(LmkString* this, int start, int length) {
 		return undefined;
 	}
 
-	// Allocate a new region of memory for this.
-	LmkString* str = lmk_str_init(null, true);
-
 	// This is fair enough.
 	char* value = lmk_alloc_alloc(__arena, sizeof(char) * (length + 1));
 	memcpy(value, &(this->raw[start]), length); // Copy this to where it is concerned.
 	value[length] = 0;
 
 	// Push this all the way up there.
-	lmk_str_push(str, value);
+	LmkString* str = lmk_str_init(value, false);
 
 	// Deallocate this since it is no longer meaningful
 	lmk_alloc_free(__arena, value);
@@ -370,4 +368,102 @@ boolean lmk_str_startsWith(LmkString* this, LmkString* str) {
 
 boolean lmk_str_endsWith(LmkString* this, LmkString* str) {
 	return lmk_str_lastIndexOf(this, str) == this->length - str->length;
+}
+
+
+
+inline uint32_t lmk_str_codepointAt(LmkString* this, size_t index) {
+	if(index >= this->length) {
+		return 0;
+	}
+
+	// If this is just bad enough...
+	uint32_t value = this->raw[index];
+
+
+	// Return this directly then
+	return value;
+}
+
+uint32_t lmk_str_next(LmkString* this) {
+	// If this is out of bounds...
+	if(this->cursor >= this->length) {
+		return 0;
+	}
+
+	return this->raw[this->cursor++];
+}
+
+uint32_t lmk_str_previous(LmkString* this) {
+	if(this->cursor <= 0) {
+		return 0;
+	}
+
+	return this->raw[--(this->cursor)];
+}
+
+void lmk_str_clear(LmkString* this) {
+	if(is_not_undefined(this->raw)) {
+		lmk_alloc_free(__arena, this->raw);
+		this->length = 0;
+	}
+}
+
+void lmk_str_replace(LmkString* this, LmkString* needle, LmkString* replacement) {
+	// First, make variables we would use
+	char* temp = lmk_str_toCString(this);
+	size_t length = this->length;
+	size_t skip = needle->length;
+	boolean strip = replacement->length == 0;
+
+	// Second, take care of the old things
+	this->raw = lmk_alloc_alloc(__arena, 16 * sizeof(char));
+	this->length = 0;
+	this->size = 16;
+
+	// Now, start the replacement
+	for(int i = 0; i < length; ++i) {
+		char c = temp[i];
+
+		// If this is the character we wish to replace
+		if(c == needle->raw[0]) {
+			if(strip) { // If this is a strip request.
+				i += skip - 1; // Just jump forward.
+			}
+
+			// If this is an average replacement
+			else {
+				if(skip == 1) {
+					lmk_str_pushString(this, replacement);
+					continue;
+				}
+
+				// Since this is not quite for a single character...
+				LmkString* temp2 = lmk_str_init(temp, true);
+				LmkString* found = lmk_str_substring(temp2, i, skip);
+
+				// If this is undefined.
+				if(is_undefined(found)) {
+					// Just append this because I assume this is happening since we are close to the end
+					lmk_str_push_char(this, c);
+					continue;
+				}
+
+				// If the substring we found is in fact identical to the thing we are looking for...
+				if(lmk_str_equals(needle, found)) {
+					lmk_str_pushString(this, replacement);
+					i += skip - 1;
+				}
+
+				else {
+					lmk_str_push_char(this, c);
+				}
+
+			}
+		}
+
+		else {
+			lmk_str_push_char(this, c);
+		}
+	}
 }
