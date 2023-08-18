@@ -204,7 +204,7 @@ boolean str_equals(LmkString* one, char* two);
  * to overstep or under utilize your sample size. Plainly, make sure the size is the right number so nobody writes
  * broken code.
  */
-boolean str_equals_any(char* one, char** any, size_t size);
+boolean str_equals_any(LmkString* one, char** any, size_t size);
 
 /**
  * @since 0.0.1
@@ -230,4 +230,10 @@ void lmk_str_clear(LmkString* this);
  * @brief Convert a given number i from a number to a string in base radix.
  */
 LmkString* str_fromInt(int i, int radix);
+
+/**
+ * @since 0.0.1
+ * @brief Returns the C-style version of a string.
+ */
+char* lmk_str_toCString(LmkString* this);
 #endif // !LandmarkSDK_Util_Args

@@ -15,8 +15,8 @@ LmkString* str_fromInt(int i, int radix) {
 	}
 
 	if((current / radix) > 0) {
-		char* value = str_fromInt(current / radix, radix);
-		lmk_str_push(str, value);
+		LmkString* value = str_fromInt(current / radix, radix);
+		lmk_str_pushString(str, value);
 	}
 
 	else {
@@ -32,10 +32,14 @@ boolean str_equals(LmkString* one, char* two) {
 		return false;
 	}
 
+	if(two[0] == 0) {
+		return false;
+	}
+
 	size_t len = 0;
 
 	// Just count this thing.
-	while(two[len++]);
+	while(two[++len]);
 
 	if(len != one->length) {
 		return false;
@@ -51,7 +55,26 @@ boolean str_equals(LmkString* one, char* two) {
 	return true;
 }
 
-boolean str_equals_any(char* one, char** others, size_t size) {
+boolean lmk_str_equals(LmkString* one, LmkString* two) {
+	if(is_undefined(one) || is_undefined(two)) {
+		return false;
+	}
+
+	if(two->length != one->length) {
+		return false;
+	}
+
+
+	for(int i = 0; i < two->length; i++) {
+		if(one->raw[i] != two->raw[i]) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+boolean str_equals_any(LmkString* one, char** others, size_t size) {
 	for(int i = 0; i < size; ++i) {
 		if(str_equals(one, others[i])) {
 			return true;
@@ -126,7 +149,7 @@ void lmk_str_push_char(LmkString* this, char item) {
 
 		// Copy this much...
 		memcpy(new, this->raw, sizeof(char) * this->length);
-		free(this->raw);
+		lmk_alloc_free(__arena, this->raw);
 
 		// Then we remap.
 		this->raw = new; // The new raw pointer is the new vector we just initialized.
@@ -219,4 +242,132 @@ void lmk_str_pushString(LmkString* this, LmkString* str) {
 		lmk_str_push_char(this, str->raw[i]);
 	}
 
+}
+
+char* lmk_str_toCString(LmkString* this) {
+	char* value = calloc(this->length + 1, sizeof(char));
+	memcpy(value, this->raw, this->length);
+	return value;
+}
+
+LmkString* lmk_str_substring(LmkString* this, int start, int length) {
+	if(length < 1) {
+		return undefined;
+	}
+
+	// Looking at this fair enough.
+	size_t index = start + length;
+
+	// If this is out of bounds...
+	if(index > this->length || index < 0) {
+		return undefined;
+	}
+
+	// Allocate a new region of memory for this.
+	LmkString* str = lmk_str_init(null, true);
+
+	// This is fair enough.
+	char* value = lmk_alloc_alloc(__arena, sizeof(char) * (length + 1));
+	memcpy(value, &(this->raw[start]), length); // Copy this to where it is concerned.
+	value[length] = 0;
+
+	// Push this all the way up there.
+	lmk_str_push(str, value);
+
+	// Deallocate this since it is no longer meaningful
+	lmk_alloc_free(__arena, value);
+
+	// Return the value
+	return str;
+}
+
+size_t lmk_str_firstIndexOf(LmkString *this, LmkString *search) {
+	if(is_undefined(search)) {
+		return -1;
+	}
+
+	// Now, we check something.
+	if(search->length == 1) {
+		for(size_t i = 0; i < this->length; ++i) {
+			if(this->raw[i] == search->raw[0]) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
+	// For each character in this string.
+	for(size_t i = 0; i < this->length; ++i) {
+		// If these two do not start with the same character...
+		if(this->raw[i] != search->raw[0]) {
+			continue;
+		}
+
+		// Eat the substring...
+		LmkString* substring = lmk_str_substring(this, i, search->length);
+
+		// If this is undefined....
+		if(is_undefined(substring)) {
+			return  -1;
+		}
+
+		// Yeah, that is all there is to it.
+		if(lmk_str_equals(substring, search)) {
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+size_t lmk_str_lastIndexOf(LmkString *this, LmkString *search) {
+	if(is_undefined(search) || is_undefined(this)) {
+		return -1;
+	}
+
+	// Now, we check something.
+	size_t end = (this->length - search->length) & search->length;
+
+
+	if(search->length == 1) {
+		for(size_t i = this->length - 1; i >= 0; --i) {
+			if(this->raw[i] == search->raw[0]) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
+	// For each character in this string.
+	for(size_t i = this->length - search->length; i >= end; --i) {
+		// If these two do not start with the same character...
+		if(this->raw[i] != search->raw[0]) {
+			continue;
+		}
+
+		// Eat the substring...
+		LmkString* substring = lmk_str_substring(this, i, search->length);
+
+		// If this is undefined....
+		if(is_undefined(substring)) {
+			return  -1;
+		}
+
+		// Yeah, that is all there is to it.
+		if(lmk_str_equals(substring, search)) {
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+boolean lmk_str_startsWith(LmkString* this, LmkString* str) {
+	return lmk_str_firstIndexOf(this, str) == 0;
+}
+
+boolean lmk_str_endsWith(LmkString* this, LmkString* str) {
+	return lmk_str_lastIndexOf(this, str) == this->length - str->length;
 }

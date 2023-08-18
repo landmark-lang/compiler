@@ -59,7 +59,4 @@ void lmk_alloc_free(LmkAllocationTracker* this, void* ptr) {
 			ptr = undefined; // This is not undefined too.
 		}
 	}
-
-	// Deallocate this.
-	free(this->data);
 }

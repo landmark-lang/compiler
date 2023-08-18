@@ -3,6 +3,7 @@
 
 #include <lmk/vector.h>
 #include <lmk/types.h>
+#include <lmk/string.h>
 
 /// Any unused abstract syntax tree that neither represents a value nor operation.
 #define	LmkAstType_Unused  				(0)
