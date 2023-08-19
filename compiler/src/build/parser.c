@@ -1285,6 +1285,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		return ast;
 	}
 
+	else if(token->type == TokenWhen) {
+		
+	}
+
 	else if(token->type == TokenWhile) {
 		
 	}
