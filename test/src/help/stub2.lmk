@@ -7,6 +7,6 @@ let final i: int = 1;
 internal
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
-__declared function makeMe(str: string) {
+__declared function makeMe(str: string, i: int) {
 	printLine(str);
 }

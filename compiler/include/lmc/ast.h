@@ -8,6 +8,7 @@
 /// Any unused abstract syntax tree that neither represents a value nor operation.
 #define	LmkAstType_Unused  				(0)
 
+/// ?--Parsed
 /// Any abstract syntax tree that represents an expressive statement. For instance, it could be:
 /// `a + b`, `!a`, `a  b`, `a | b`, `a.value ** 2`, and so on. Basically it is any boolean, arithmetic, or
 /// algebraic expression.
@@ -17,15 +18,18 @@
 /// that this translates to 1 line of code. 
 #define	LmkAstType_Statement 			(2)
 
+/// ?--Parsed
 /// An abstract syntax tree that represents a list of arguments or parameters in a function call or function
 /// declaration internally.
 #define	LmkAstType_Parametric			(3)
 
+/// ?--Parsed
 /// This is a function's declaration. It is usually in the format `function (param0: typename) {/* Body */}`.
 /// Where body is a block of code. For the abstract syntax tree,the declaration and modifiers are the abstract
 /// syntax tree itself, the parameters are the left hand side, and the function body is the right hand side.
 #define	LmkAstType_FunctionDeclaration  (4)
 
+/// ?--Parsed
 /// This is a function's call and it is what happens so that one function can run the executable body of code.
 #define	LmkAstType_FunctionCall   		(5)
 
@@ -38,6 +42,7 @@
 /// This is the type of abstract syntax tree that represents a `base`'s declaration and definition.
 #define	LmkAstType_BaseDefinition 		(8)
 
+/// ?--Parsed
 /// This is the topmost AST that contains all children ASTs for a single namespace. 
 #define	LmkAstType_Namespace  			(9)
 
@@ -48,77 +53,75 @@
 
 /// This is an AST that annotates another one. It usually starts with a `#` and the name that follows MUST be a valid `attr`.
 /// Think of this kind of like how you handle the annotations you make on Landmark objects in Landmark.
-#define	LmkAstType_Annotation  			(12)
+#define	LmkAstType_Annotation  			(11)
 
+/// ?--Parsed
 /// This is an AST that is a boolean literal.
-#define	LmkAstType_Boolean 				(13)
+#define	LmkAstType_Boolean 				(12)
 
+/// ?--Parsed
 /// This is an AST that is an integer literal. In Landmark, there are only two types of integers: the `int` 64-bit and the `very_long`
 /// 128-bit integer.
-#define	LmkAstType_Integer 				(14)
+#define	LmkAstType_Integer 				(13)
 
+/// ?--Parsed
 /// This is a floating point literal.
-#define	LmkAstType_Float  				(15)
+#define	LmkAstType_Float  				(14)
 
+/// ?--Parsed
 /// This is a string literal.
-#define	LmkAstType_String  				(16)
+#define	LmkAstType_String  				(15)
 
+/// ?--Parsed
 /// This is the null value. It is typically a value that can only be assigned to non-null types.
-#define	LmkAstType_Null					(17)
+#define	LmkAstType_Null					(16)
 
+/// ?--Parsed
 /// This is an identifier for some object. Kind of.
-#define	LmkAstType_Identifier  			(18)
+#define	LmkAstType_Identifier  			(17)
 
-/// This is either the implementation of a base for a class. You see, this is fair enough. It usually starts with the
-/// `use` keyword and is in the general pattern `use BaseClass for SomeClass`
-#define	LmkAstType_Implementation  		(19)
-
+/// ?--Parsed
 /// This is an AST that declares a variable. It is usually in the form `let (mut) (final) identifier ( SomeValue);`.
 /// For a variable declaration, the RHS is usually equals to the value it was assigned if it was initialized. If
 /// it however was not, the RHS would be none.
-/// 
-/// It is also worth noting that in a variable declaration, the value would be the AST that represents its data
-/// type. Just so you know.
-#define	LmkAstType_VariableDeclaration  (20)
+#define	LmkAstType_VariableDeclaration  (18)
 
-/// This AST represents a script body and it is usually in the format `script("<html>|<xml>|JSON|SQL|Something else.")` and it is worth noting that
-/// scripts are probably the weirdest value types we have in Landmark for a good reason though. You see, a script in rust is a certain kind of string
-/// that would be pushed forward by the server when it is running a given section of code. Kind of like an... automatic response.
-/// It is worth noting however that these things do not really 
-#define	LmkAstType_SymbolList  			(21)
+/// ?--Parsed
+/// This is an ast that is used to show that the type of a given parameter or variable is functional. Functional 
+/// in the sense that it is a function.
+#define	LmkAstType_FunctionalType		(19)
 
-/// This is an include statement that is used to import a namespace and use it to work in Landmark.
-#define	LmkAstType_AstTypeTest  		(22)
-
+/// ?--Parsed
 /// This is an include statement that imports only specified stuff and their dependencies to the namespace that requires them.
-#define	LmkAstType_From  				(23)
+#define	LmkAstType_From  				(20)
 
+/// ?--Parsed
 /// This is a runnable's declaration.
-#define	LmkAstType_RunnableDeclaration  (24)
+#define	LmkAstType_RunnableDeclaration  (21)
 
 /// This is a runnable's call.
-#define	LmkAstType_RunnableCall  		(25)
+#define	LmkAstType_RunnableCall  		(22)
 
 /// This is the definition of a given template which should look something like `<!(T is Something)>` or `<T>`  or `<T is Something | SomethingElse>` 
-#define	LmkAstType_TemplateDefinition	(26)
+#define	LmkAstType_TemplateDefinition	(23)
 
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
-#define	LmkAstType_TemplateUtilization  (27)
+#define	LmkAstType_TemplateUtilization  (24)
 
 /// Basically, anything in a class body that starts with the keyword `default`.
-#define	LmkAstType_Constructor 			(29)
+#define	LmkAstType_Constructor 			(25)
 
 /// This is an array literal which looks like...
 /// ```lmk
 /// let arr: array<int> = [1, 2, 3];
 /// ```
-#define	LmkAstType_ArrayLiteral			(30)
+#define	LmkAstType_ArrayLiteral			(26)
 
 /// This is the access of a given offset inside an array this looks like
 /// ```
 /// arr[0]; // Should show 0
 /// ```
-#define	LmkAstType_ArrayAccess 			(31)
+#define	LmkAstType_ArrayAccess 			(27)
 
 /// This is the literal of a map or a map body. This can typically be represented like a JSON object.
 /// ```
@@ -126,26 +129,26 @@
 /// 	"key": 1 // Value.
 /// };
 /// ``` 
-#define	LmkAstType_MapLiteral			(32)
+#define	LmkAstType_MapLiteral			(28)
 
 /// This is an operation that involves the implementation of a base for a class or another base. It starts with
 /// `use` and generally looks like `use (something) for (something else)`.
-#define	LmkAstType_BaseImplementation  	(33)
+#define	LmkAstType_BaseImplementation  	(29)
 
 /// This is the declaration of a tuple in Landmark.
-#define	LmkAstType_TupleLiteral 		(34)
+#define	LmkAstType_TupleLiteral 		(30)
 
-/// This is the access of a tuple offset in Landmark.
-#define	LmkAstType_TupleAccess 			(35)
-
+/// ?--Parsed
 /// Is this the identifier for a type?
-#define	LmkAstType_TypeIdentifier		(36)
+#define	LmkAstType_TypeIdentifier		(31)
 
+/// ?--Parsed
 /// This is an if block.
-#define	LmkAstType_If  					(37)
+#define	LmkAstType_If  					(32)
 
+/// ?--Parsed
 /// This is an else block.
-#define	LmkAstType_Else  				(38)
+#define	LmkAstType_Else  				(33)
 
 /// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
 /// You see, a when statement can abort the execution of a function at any point in time if a condition is met WITHOUT returning any value. Even if the the function
@@ -153,11 +156,11 @@
 /// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
 /// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
 /// inside the closure. This closure should assert if the result is an error and then do something when it is.  
-#define	LmkAstType_When  				(39)
+#define	LmkAstType_When  				(34)
 
-/// A `test` directive. This is quite the peculiar one because it actually works such that the value of the AST is the expression
-/// to validate and the children are each when directive. However, there's a strange behaviour one would notice about this thing 
-/// that has its origins in the way the when keyword works. You see, a test-when control structure looks like
+/// A `test` control structure. This is quite the peculiar one because it actually works such that the value of the AST is the
+/// expression to validate and the children are each when directive. However, there's a strange behaviour one would notice about
+/// this thing that has its origins in the way the when keyword works. You see, a test-when control structure looks like
 /// 
 /// ```lmk
 /// include std::math::Random;
@@ -165,25 +168,21 @@
 /// let m  Random::int(0, 20);
 /// 
 /// test m {
-/// when  20 { // You can call a class operator.
+/// 	when  20 { // You can call a class operator.
 ///			println("So... a perfect score... eh? How foolishly lucky....");
-/// }
+/// 	}
 ///
-/// when > 10 { // You can call a class operator.
-/// println("Yeah, it's greater than 10");
-/// }
+/// 	when > 10 { // You can call a class operator.
+/// 		println("Yeah, it's greater than 10");
+/// 	}
 ///
 /// 	when > 5 { // You can call a class operator.
 ///			println("So it is greater than 5?");
-/// }
-/// 
-/// 	when isNegative { // You can call a class method here.
-///			println("Absolutely impossible. The language has broken.");
 /// 	}
 ///
-/// when 0 {
-/// 	println("What are the odds?");
-/// }
+/// 	when 0 {
+/// 		println("What are the odds?");
+/// 	}
 ///	
 /// 	println("So it is not 20, not greater than 10, and not greater than 5 but greater than 0? Meaning it's like... somewhere in between 1 and 4, right?");
 /// }
@@ -192,82 +191,119 @@
 /// You might have notices that the other branches live inside of when blocks but there is an outlier. That outlier is treated like the default branch in a 
 /// switch-case control structure and the `_ >` catch all clause in a Rust pattern matching control structure. You see, the reason is obvious because it just 
 /// falls through to that statement.
-#define LmkAstType_Test					(40)
+#define LmkAstType_Test					(35)
 
+/// A `while` loop. This goes without saying.
+#define LmkAstType_While				(36)
 
+/// A `for` loop. In Landmark, there is only one type of `for` loop and it is used to iterate between all the elements
+/// in an iterable data type. Therefore it always looks like 
+/// ```lmk
+/// for apple in basket {
+/// 	 eat(apple);
+/// }
+/// ```
+#define LmkAstType_For					(37)
+
+/// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
+/// of explicitly, it would go on forever (until the program is terminated).
+#define LmkAstType_Forever				(38)
 
 
 /// This is used to mark abstract syntax trees that should really not perform any operations in their scope or
 /// cannot perform any 
 #define	LmkAstOp_None 					(0)
 
+/// ?--Parsed
 /// This operation contains an inline assignment. If the operand is JUST this, then it is treated like it is 
 /// `` operator.
 #define	LmkAstOp_InlineAssign   		(1 << 28)
 
+/// ?--Parsed
 /// This is an addition operation...
 #define	LmkAstOp_Addition  				(1)
 
+/// ?--Parsed
 /// This is a subtraction operation.
 #define	LmkAstOp_Subtract  				(2)
 
+/// ?--Parsed
 /// This is a division operation.
 #define	LmkAstOp_Divide  				(3)
 
+/// ?--Parsed
 /// This is a divider and floor operation.
 #define	LmkAstOp_DivideFloor  			(4)
 
+/// ?--Parsed
 /// This is a multiplication operation
 #define	LmkAstOp_Multiply  				(5)
 
+/// ?--Parsed
 /// This is a modulus operation
 #define	LmkAstOp_Modulo  				(6)
 
+/// ?--Parsed
 /// This is a raise to power operation
 #define	LmkAstOp_RaiseToPower  			(7)
 
+/// ?--Parsed
 /// The unary negation operation
 #define	LmkAstOp_UnaryNegate  			(8)
 
+/// ?--Parsed
 /// Is the left hand side greater than the right hand side?
 #define	LmkAstOp_Lesser					(10)
 
+/// ?--Parsed
 /// Is the left hand side less than or equal to the right hand side?
 #define	LmkAstOp_LesserOrEqual  		(11)
 
+/// ?--Parsed
 /// Is the left hand side greater than the right hand side?
 #define	LmkAstOp_Greater				(12)
 
+/// ?--Parsed
 /// Is the left hand side greater than or equal to the right hand side?
 #define	LmkAstOp_GreaterOrEqual  		(13)
 
+/// ?--Parsed
 /// Do the two conditions at the left hand and right hand side need to be true?
 #define	LmkAstOp_ConditionalAnd  		(14)
 
+/// ?--Parsed
 /// Does either of the two conditions on the left or right hand side need to be true?
 #define	LmkAstOp_ConditionalOr  		(15)
 
+/// ?--Parsed
 /// Is the left hand side equivalent to the right hand side?
 #define	LmkAstOp_Equals 				(16)
 
+/// ?--Parsed
 /// Is the left hand not equal to the right hand side?
 #define	LmkAstOp_NotEquals  			(17)
 
+/// ?--Parsed
 /// The unary not operation
 #define	LmkAstOp_Not  					(18)
 
+/// ?--Parsed
 /// The bitwise and operation
 #define	LmkAstOp_And					(19)
 
+/// ?--Parsed
 /// The bitwise exclusive or operation.
 #define	LmkAstOp_Xor  					(20)
 
+/// ?--Parsed
 /// The bitwise OR operation.
 #define	LmkAstOp_Or						(21)
 
+/// ?--Parsed
 /// The bitwise left shift operation
 #define	LmkAstOp_LeftShift  			(22)
 
+/// ?--Parsed
 /// The bitwise right shift operation
 #define	LmkAstOp_RightShift				(23)
 
@@ -286,67 +322,71 @@
 /// This is the false part of the ternary operation and is denoted by the ':' operator.
 #define	LmkAstOp_TernaryFalse			(29)
 
+/// ?--Parsed
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 /// equivalent to the JS `!` expression and is denoted be a prefixed '??'
 #define	LmkAstOp_UnaryIsNull			(30)
 
+/// ?--Parsed
 /// This is the operator that is used to check if a given field or function is not null or it is defined in a given
 /// object and this is denoted with an expression prefixed with a `?`.
 #define	LmkAstOp_UnaryNotNull			(31)
-
-/// This is the operator that is used to execute a statement or expression if a nullable object dependency are not null. It is 
-/// denoted by the `?` operator after the nullable object.
-#define	LmkAstOp_IfNonNull 				(32)
-
-/// This is the operator that is used to execute a statement when and object is not null. It is denoted by an `!` after the
-/// nullable object. Unlike the If-Non-Null operator, this WILL throw an error if the value is null.
-#define	LmkAstOp_RequireNonNull  		(33)
 
 /// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 /// it would return the right hand side.
 #define	LmkAstOp_TernaryWhenNull  		(34)
 
+/// ?--Parsed
 /// This is the operator used to cast an object from one type to another. It is denoted with the `as` operator.
 #define	LmkAstOp_Typecast  				(35)
 
+/// ?--Parsed
 /// This is used to check if the value on the left hand side is and instance of the type on the right hand side.
 #define	LmkAstOp_InstanceOf  			(36)
 
+/// ?--Parsed
 /// This is used to check if the value on the left hand side has a type that implements the type on the right hand side.
 #define	LmkAstOp_Uses					(37)
 
 
 
-
+/// ?--Parsed
 /// This is local to a function or a block.
 #define	LmkAstScope_Local		(1 << 1)
 
+/// ?--Parsed
 /// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
 #define	LmkAstScope_Internal 	(1 << 2)
 
+/// ?--Parsed
 /// This is something that is exported to the outside of the namespace. Even without manual importation.
 #define	LmkAstScope_Declared 	(1 << 3)
 
+/// ?--Parsed
 /// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
 /// it. 
 #define	LmkAstScope_Exclusive 	(1 << 10)
 
+/// ?--Parsed
 /// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
 /// it and any other classes, bases, or attributes that inherit from it. 
 #define	LmkAstScope_Classified	(1 << 11)
 
+/// ?--Parsed
 /// This is something that can be used and accessed by everyone. 
 #define	LmkAstScope_Public 		(1 << 12)
 
 
 
-
+/// ?--Parsed
 /// This function or object that does something particularly unsafe from an unsafe concept or such.
 #define	LmkAstFlag_Unsafe  		(1 << 29)
 
+/// ?--Parsed
 /// This is a mutable AST in some ways.
 #define	LmkAstFlag_Mutable  	(1 << 28)
 
+/// ?--Parsed
 /// The pointer this AST represents cannot be assigned to any other variable.
 #define	LmkAstFlag_Final  		(1 << 27)
 
@@ -357,9 +397,11 @@
 /// This has been locked at this point in time.
 #define	LmkAstFlag_Locked  		(1 << 25)
 
+/// ?--Parsed
 /// This means that this implementation, class, base, function, etc is native to the virtual machine.
 #define	LmkAstFlag_Native  		(1 << 24)
 
+/// ?--Parsed
 /// This means that this is something declared in some library that is written in another — which is 
 /// more than likely — a native language. 
 #define	LmkAstFlag_External  	(1 << 23)
