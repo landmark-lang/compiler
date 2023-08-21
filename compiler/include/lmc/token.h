@@ -158,9 +158,6 @@ typedef enum __LMK_TokenType {
 	/// scheduled by the Landmark interpreter.
 	TokenUnsafe,
 
-	/// This is the `for` keyword that is used for iterating in an iterator. The body of the for statement defines
-	TokenFor,
-
 	/// This is the `forever` keyword
 	TokenForever,
 
@@ -272,7 +269,7 @@ typedef enum __LMK_TokenType {
 
 	/// This is exactly like the typedef keyword in dart and is used typically to define an alias
 	/// for a more concrete implementation of a given type.
-	TokenTypedef,
+	TokenDefine,
 
 	/// This is a reference to the current instance of a class.
 	TokenThis,

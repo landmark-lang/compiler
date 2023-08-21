@@ -89,16 +89,12 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenExternal;
 	}
 
-	else if(str_equals(value, "typedef")) {
-		token_type = TokenTypedef;
+	else if(str_equals(value, "define")) {
+		token_type = TokenDefine;
 	}
 
 	else if(str_equals(value, "unsafe")) {
 		token_type = TokenUnsafe;
-	}
-
-	else if(str_equals(value, "for")) {
-		token_type = TokenFor;
 	}
 
 	else if(str_equals(value, "uses")) {

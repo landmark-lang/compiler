@@ -15,7 +15,7 @@
 #define	LmkAstType_Expression 			(1)
 
 /// This is any given syntax tree that represents a collection of 2 or more expressions. It can be considered
-/// that this translates to 1 line of code. 
+/// that this translates to 1 line of code that usually does something like an assignment or something.
 #define	LmkAstType_Statement 			(2)
 
 /// ?--Parsed
@@ -99,6 +99,7 @@
 /// This is a runnable's declaration.
 #define	LmkAstType_RunnableDeclaration  (21)
 
+/// ?--Parsed
 /// This is a runnable's call.
 #define	LmkAstType_RunnableCall  		(22)
 
@@ -150,6 +151,7 @@
 /// This is an else block.
 #define	LmkAstType_Else  				(33)
 
+/// ?--Parsed
 /// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
 /// You see, a when statement can abort the execution of a function at any point in time if a condition is met WITHOUT returning any value. Even if the the function
 /// does not return a `null`. Interesting, right? If you mix that up with `jump` statements, and some `result_i<T is Type>` type, you have some hacky means of error
@@ -158,56 +160,21 @@
 /// inside the closure. This closure should assert if the result is an error and then do something when it is.  
 #define	LmkAstType_When  				(34)
 
-/// A `test` control structure. This is quite the peculiar one because it actually works such that the value of the AST is the
-/// expression to validate and the children are each when directive. However, there's a strange behaviour one would notice about
-/// this thing that has its origins in the way the when keyword works. You see, a test-when control structure looks like
-/// 
-/// ```lmk
-/// include std::math::Random;
-///
-/// let m  Random::int(0, 20);
-/// 
-/// test m {
-/// 	when  20 { // You can call a class operator.
-///			println("So... a perfect score... eh? How foolishly lucky....");
-/// 	}
-///
-/// 	when > 10 { // You can call a class operator.
-/// 		println("Yeah, it's greater than 10");
-/// 	}
-///
-/// 	when > 5 { // You can call a class operator.
-///			println("So it is greater than 5?");
-/// 	}
-///
-/// 	when 0 {
-/// 		println("What are the odds?");
-/// 	}
-///	
-/// 	println("So it is not 20, not greater than 10, and not greater than 5 but greater than 0? Meaning it's like... somewhere in between 1 and 4, right?");
-/// }
-/// ```
-/// 
-/// You might have notices that the other branches live inside of when blocks but there is an outlier. That outlier is treated like the default branch in a 
-/// switch-case control structure and the `_ >` catch all clause in a Rust pattern matching control structure. You see, the reason is obvious because it just 
-/// falls through to that statement.
-#define LmkAstType_Test					(35)
-
+/// ?--Parsed
 /// A `while` loop. This goes without saying.
-#define LmkAstType_While				(36)
+#define LmkAstType_While				(35)
 
-/// A `for` loop. In Landmark, there is only one type of `for` loop and it is used to iterate between all the elements
-/// in an iterable data type. Therefore it always looks like 
-/// ```lmk
-/// for apple in basket {
-/// 	 eat(apple);
-/// }
-/// ```
-#define LmkAstType_For					(37)
-
+/// ?--Parsed
 /// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
 /// of explicitly, it would go on forever (until the program is terminated).
-#define LmkAstType_Forever				(38)
+#define LmkAstType_Forever				(36)
+
+/// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
+/// is usually a shorthand for something else that would be cumbersome to write in its own regard.
+#define LmkAstType_CompileTimeAlias		(37)
+
+
+
 
 
 /// This is used to mark abstract syntax trees that should really not perform any operations in their scope or
