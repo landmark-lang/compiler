@@ -365,9 +365,9 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::types::integer::int<64>";
 	}
 
-	else if(str_equals(value, "long")) {
+	/*else if(str_equals(value, "long")) {
 		return "std::types::integer::int<128>";
-	}
+	}*/
 
 	/*else if(str_equals(value, "very_long")) {
 		return "std::types::integer::int<256>";
@@ -413,7 +413,7 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 
 char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token) {
 	// First check if it is a reserved type
-	if(str_equals_any(token->value, (char*[]){"very_long", "very_precise"}, 2)) {
+	if(str_equals_any(token->value, (char*[]){"very_long", "long","very_precise"}, 3)) {
 		__lmkPrintError(this->file, "Found use of a reserved keyword. This is a keyword that is not yet implemented by the Landmark development team. You would know in the future when it is however implemented.", token->line, token->column, true);
 		return "$reserved";
 	}
@@ -819,6 +819,10 @@ inline uint32_t get_matching_operator(TokenType token_type) {
 			return LmkAstOp_None;
 		}
 	}
+}
+
+LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
+	return null;
 }
 
 LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
@@ -2324,6 +2328,10 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		return lmk_parser_parseExpression(this, context);
 	}
 
+	else if(token->type == TokenTuple) {
+
+	}
+
 	else if(token->type == TokenPrimitiveType) {
 		LmkAst* lhs = lmk_ast_init(LmkAstType_TypeIdentifier);
 		lhs->line = token->line;
@@ -2490,6 +2498,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 		}
 
+		// If this is some kind of assignment operation...
+		else if(lmk_is_assignment_operator(lookAhead)) {
+			// TODO: Found an assignment operator, so parse it.
+		}
+
 		// This is just a NORMAL identifier.
 		else {
 			// First, we get the variable this identifier represents at this context.
@@ -2533,7 +2546,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 	}
 
 	else {
-		printf("Unknown token type '%d' with value '%s' on line #%ld\n", token->type, lmk_str_toCString(token->value), token->line);
+		__lmkPrintError(this->file, "Unexpected token '%s'. Expected an identifier, tuple literal, array literal, value function, value runnable, boolean literal, integer literal, null literal, string literal, array offset, function call, runnable call, and so on.", token->line, token->column, true);
 	}
 
 	return null;	
