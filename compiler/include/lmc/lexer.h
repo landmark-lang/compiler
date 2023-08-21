@@ -11,8 +11,8 @@
  * @param type 
  * @return LmkToken* 
  */
-LmkToken* lmk_token_init(TokenType type, size_t line, size_t column, char* value);
+LmkToken* lmk_token_init(TokenType type, size_t line, size_t column, LmkString* value);
 
 
-LmkVector* lmk_lexer_tokenize(char* path);
+LmkVector* lmk_lexer_tokenize(LmkString* path);
 #endif // !LandmarkSources_Compiler_Lexer

@@ -77,7 +77,6 @@ inline void lmk_vec_push(LmkVector *this, void *item) {
 
 		// Copy this much...
 		memcpy(new, this->raw, this->single * this->size);
-		lmk_alloc_free(__arena, this->raw);
 
 		// Then we remap.
 		this->raw = new; // The new raw pointer is the new vector we just initialized.

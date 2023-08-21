@@ -52,7 +52,7 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
  *
  * @return An AST that denotes the root namespace of the parser.
  */
-LmkAst* lmk_parser_parse(LmkParser* this, char* id);
+LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id);
 
 
 /**
@@ -134,7 +134,27 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
+ * @brief This is used to parse the declaration of a variable or something else where a function or runnable is its
+ * type. It might look awkward in practice but it just makes for better functional programming support. I suppose.
+ */
+LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to retrieve the abstract syntax tree that represents the body of a class and its declaration
+ * or something like that. Basically.
+ */
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
+
+/**
+ * @since 0.0.1
  * @brief This is used to parse the block of code that makes up the body of a function.
  */
 LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the reference to some structural type. Or something.
+ */
+LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context);
 #endif

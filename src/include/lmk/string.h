@@ -95,6 +95,10 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size);
 void lmk_str_push(LmkString* this, char* str);
 
 
+/**
+ * @since 0.0.1
+ * @brief This pushes one Landmark string onto another.
+ */
 void lmk_str_pushString(LmkString* this, LmkString* other);
 
 /**
@@ -236,4 +240,7 @@ LmkString* str_fromInt(int i, int radix);
  * @brief Returns the C-style version of a string.
  */
 char* lmk_str_toCString(LmkString* this);
+
+
+LmkString* lmk_str_cloneString(LmkString* this);
 #endif // !LandmarkSDK_Util_Args

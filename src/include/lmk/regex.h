@@ -7,11 +7,11 @@
 
 /**
  * @since 0.0.1
- * @brief 
+ * @brief This is used to match a regular expression pattern against its source and return true if there is at 
+ * least one match found inside the source.
  * 
- * @param pattern 
- * @param source 
- * @return boolean 
+ * @param pattern The regular expression to work with
+ * @param source The source string to look for this thing in
  */
 boolean lmk_regex_match(char* pattern, char* source);
 

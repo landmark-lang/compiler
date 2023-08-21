@@ -18,6 +18,7 @@
 // Aquamarine: \e[46m
 // White: \e[47m
 #include <lmk/console.h>
+#include <lmk/alloc_tracker.h>
 
 void __lmkPrintWarning(char *source, char *error, size_t line, size_t column) {
 	fprintf(stderr, "⚠️  \e[33mFrom: '%s' on line %ld,%ld\nWarning: %s\n\e[0m", source, line, column, error);
@@ -30,6 +31,8 @@ void __lmkPrintInternalWarning(char* source, char* error) {
 void __lmkPrintError(char *source, char *error, size_t line, size_t column, boolean terminate) {
 	fprintf(stderr, "❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source, line, column, error);
 
-	if(terminate)
+	if(terminate) {
+		lmk_alloc_dealloc(__arena); // Deallocate this guy before closing to avoid leaving everything to the OS.
 		exit(1);
+	}
 }

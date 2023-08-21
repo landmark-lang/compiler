@@ -21,7 +21,7 @@ char *readTextFile(char *path) {
 	char ch;
 
 	// Allocate the string we return
-	char *temp = lmk_alloc_alloc(__arena, 32 * 1024 * 1024);
+	char *temp = lmk_alloc_alloc(__arena, 64 * 1024);
 	size_t index = 0;
 
 	// open the file in write mode
@@ -46,14 +46,14 @@ char *readTextFile(char *path) {
 	}
 
 	// Checking this out.
-	char *c = lmk_alloc_alloc(__arena, index);
+	char *c = lmk_alloc_alloc(__arena, index + 1);
 	
 	// Copy this to its new location.
 	memcpy(c, temp, index);
 
 	// Append the null character
 	c[index] = '\0';
-
+	lmk_alloc_free(__arena, temp);
 
 	// Now, for cleanup.
 	fclose(fptr);
