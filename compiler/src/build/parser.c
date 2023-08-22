@@ -274,7 +274,7 @@ boolean lmk_is_logical_operator(LmkToken* token)  {
 	 token->type == TokenGreaterOrEqual || token->type == TokenLesser ||
 	 token->type == TokenLesserOrEqual || token->type == TokenLogicalNot ||
 	 token->type == TokenLogicalEquals || token->type == TokenLogicalOr ||
-	 token->type == TokenInstanceOf || token->type == TokenUses;
+	 token->type == TokenInstanceOf;
 }
 
 /**
@@ -326,8 +326,7 @@ uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 		// Now... for the logical relationship operators.
 		case TokenLogicalAnd:
 		case TokenLogicalOr:
-		case TokenInstanceOf:
-		case TokenUses: {
+		case TokenInstanceOf: {
 			return 3;
 		}
 
@@ -773,10 +772,6 @@ inline uint32_t get_matching_operator(TokenType token_type) {
 
 		case TokenInstanceOf: {
 			return LmkAstOp_InstanceOf;
-		}
-
-		case TokenUses: {
-			return LmkAstOp_Uses;
 		}
 
 
@@ -2329,7 +2324,73 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 	}
 
 	else if(token->type == TokenTuple) {
+		// First, eat the tuple token.
+		lmk_parser_eat(this, TokenTuple, "??? TUPLE as Value ???");
 
+		// Next, we eat the opening parenthesis
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to define the body of this tuple");
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// Now, to declare a tuple.
+		LmkAst* ast = lmk_ast_init(LmkAstType_TupleLiteral);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::base::tuple");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("tuple"));
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Make this string so we can keep some kind of unique ID for this tuple.
+		LmkString* str = lmk_str_init("std::types::base::tuple(", true);
+
+		// While this is not the end.
+		while(token->type != TokenRParen) {
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* tupleItem = lmk_parser_parseStatement(this, context, false);
+
+			if(is_undefined(tupleItem->id)) {
+				tupleItem->id = str_clone("$functionParam");
+			}
+
+			// Now to push something to this tuple's value.
+			lmk_str_pushString(str, tupleItem->dataType);
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Now to push something to this tuple's value.
+				lmk_str_push(str, ", ");
+
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of a tuple literal.\n");
+
+				// Move forward and push this to the list of parameters.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This is what we to the top.
+			lmk_vec_push(ast->children, tupleItem);
+		}
+
+		// Push the closing parenthesis
+		lmk_str_push_char(str, ')');
+
+		// After pushing the closing parenthesis... do not forget that this is the raw form of the tuple.
+		ast->raw = str;
+
+		// Eat the closing parenthesis
+		lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close the body of this tuple literal");
+
+		// Eat the 
+		return ast;
 	}
 
 	else if(token->type == TokenPrimitiveType) {

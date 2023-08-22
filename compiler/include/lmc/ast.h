@@ -136,6 +136,7 @@
 /// `use` and generally looks like `use (something) for (something else)`.
 #define	LmkAstType_BaseImplementation  	(29)
 
+/// ?--Parsed
 /// This is the declaration of a tuple in Landmark.
 #define	LmkAstType_TupleLiteral 		(30)
 
@@ -283,37 +284,27 @@
 /// This is the `.` operator and it usually means we want to retrieve an object field or method.
 #define	LmkAstOp_ObjectReference  		(27)
 
-/// This is the true part of ternary operation and is denoted by the `?` operation.
-#define	LmkAstOp_TernaryTrue  			(28)
-
-/// This is the false part of the ternary operation and is denoted by the ':' operator.
-#define	LmkAstOp_TernaryFalse			(29)
-
 /// ?--Parsed
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 /// equivalent to the JS `!` expression and is denoted be a prefixed '??'
-#define	LmkAstOp_UnaryIsNull			(30)
+#define	LmkAstOp_UnaryIsNull			(28)
 
 /// ?--Parsed
 /// This is the operator that is used to check if a given field or function is not null or it is defined in a given
 /// object and this is denoted with an expression prefixed with a `?`.
-#define	LmkAstOp_UnaryNotNull			(31)
+#define	LmkAstOp_UnaryNotNull			(29)
 
 /// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 /// it would return the right hand side.
-#define	LmkAstOp_TernaryWhenNull  		(34)
+#define	LmkAstOp_TernaryWhenNull  		(30)
 
 /// ?--Parsed
 /// This is the operator used to cast an object from one type to another. It is denoted with the `as` operator.
-#define	LmkAstOp_Typecast  				(35)
+#define	LmkAstOp_Typecast  				(31)
 
 /// ?--Parsed
 /// This is used to check if the value on the left hand side is and instance of the type on the right hand side.
-#define	LmkAstOp_InstanceOf  			(36)
-
-/// ?--Parsed
-/// This is used to check if the value on the left hand side has a type that implements the type on the right hand side.
-#define	LmkAstOp_Uses					(37)
+#define	LmkAstOp_InstanceOf  			(32)
 
 
 
