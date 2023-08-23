@@ -13,6 +13,17 @@
 		"tuple": "c",
 		"type_traits": "c",
 		"utility": "c",
-		"random": "c"
+		"random": "c",
+		"atomic": "c",
+		"bit": "c",
+		"*.tcc": "c",
+		"string": "c",
+		"unordered_map": "c",
+		"vector": "c",
+		"algorithm": "c",
+		"memory": "c",
+		"memory_resource": "c",
+		"cmath": "c",
+		"numeric": "c"
 	}
 }

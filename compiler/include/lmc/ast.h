@@ -46,6 +46,7 @@
 /// This is the topmost AST that contains all children ASTs for a single namespace. 
 #define	LmkAstType_Namespace  			(9)
 
+
 /// This starts with the `$` operator and it is usually used to start a label. A label is used to either identify a loop
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
 /// keyword which should technically be paired with a 
@@ -543,8 +544,9 @@ typedef struct __LMK_AST {
 	Vec(struct __LMK_AST*)* children;
 
 	/// This is typically where the attributes bound to any abstract syntax tree object would go. Basically, where
-	/// the annotations on parameters, functions, and all that stuff would go.
-	struct __LMK_AST* value;
+	/// the annotations on parameters, functions, and all that stuff would go. We use this to keep track of the 
+	/// attribute injections and things like that.
+	Vec(struct __LMK_AST*)* attributes;
 
 	/// This is the left hand side of the abstract syntax tree. For control structures, the LHS is the block or
 	/// single statement that makes up the entire body of code. For method declarations, the Left hand side is the

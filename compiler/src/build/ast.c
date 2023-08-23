@@ -156,10 +156,6 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 		lmk_str_pushString(str, lmk_ast_printPadded(this->rhs, indent));
 	}
 
-	if(is_not_undefined(this->value)) {
-		lmk_str_pushString(str, lmk_ast_printPadded(this->value, indent));
-	}
-
 	if(is_not_undefined(this->children)) {
 		LmkAst* child = lmk_vec_next(this->children);
 

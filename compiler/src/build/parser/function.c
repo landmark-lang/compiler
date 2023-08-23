@@ -1,0 +1,544 @@
+#include <lmc/parser.h>
+#include <lmk/console.h>
+
+LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
+	/// The token of current interest.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	/// Is this function an asynchronous runnable?
+	boolean async = token->type == TokenRunnable;
+
+	// Eat the function keyword we have there.
+	lmk_parser_eat(this, async ? TokenRunnable : TokenFunction, "the 'function' or 'runnable' keyword");
+
+	/// The abstract syntax tree that represents this function.
+	LmkAst* ast = lmk_ast_init(async ? LmkAstType_RunnableDeclaration : LmkAstType_FunctionDeclaration);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->mutable = false;
+	ast->context = context;
+	ast->children = lmk_vec_init(Pointer);
+	ast->children->mutable = true;
+
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionParams");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// After eating the type of function... what comes next logically is the identifier of the function.
+	token = lmk_parser_eat(this, TokenIdentifier, "a valid Landmark identifier which represents the name of this function");
+
+	// If we made it this far...
+	LmkString* typeName = null;
+	LmkString* dataType = null;
+	LmkAst* typeClass = null;
+
+	// The fullname of the function that we use to keep track of overrides
+	LmkString* uniqueID = lmk_str_init_sized(token->value->raw, true, token->value->length);
+	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
+
+	// Next, move forward by one token, again.
+	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
+	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+
+	// While this is not the end of the arguments list.
+	while(token->type != TokenRParen) {
+		// Declare the AST for this parameter.
+		LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
+		param->line = token->line;
+		param->column = token->column;
+		param->context = ast;
+		param->mutable = false;
+		param->scope = LmkAstScope_Local; // This is local to the function.
+
+		// Next, parse the identifier...
+		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of a function parameter");
+		param->id = token->value;
+
+		// After that, eat a colon.
+		lmk_parser_eat(this, TokenColon, "a colon that would have been before the type of this parameter");
+
+		// Now, it is time to enter the round of types.
+		token = lmk_parser_peek(this, 0);
+
+		// if this token is the mut keyword.
+		if(token->type == TokenMutable) {
+			// Push the mutable keyword and one space to the identifier.
+			lmk_str_push(uniqueID, "mut ");
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenMutable, "???");
+
+			// Make the parameter mutable.
+			param->flags |= LmkAstFlag_Mutable;
+
+			// Advance token to the next string.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Assign the typename nonetheless
+		LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
+		LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
+		LmkString* dataType = null;
+
+		// If the next token is a primitive type.
+		if(token->type == TokenPrimitiveType) { // If this is a primitive type.
+			token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseFunctionDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
+			dataType = str_clone(lmk_getTypenameFromToken(this, token));
+		}
+
+		else if(token->type == TokenFunction || token->type == TokenRunnable) {
+			LmkAst* lhs = lmk_parseFunctionAsType(this, context);
+			typeClass = lhs;
+			typeName = lhs->typeName;
+			dataType = lhs->dataType;
+		}
+
+		else {
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
+			dataType = token->value; // We do not do any lookups yet.
+		}
+
+		// Append these types to the parameter...
+		param->dataType = dataType;
+		param->typeName = typeName;
+		param->typeClass = typeClass;
+
+		// Append the right type to the uniqueID.
+		lmk_str_pushString(uniqueID, dataType);
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// If we find a comma...
+		if(token->type == TokenComma) {
+			// Push the comma too.
+			lmk_str_push(uniqueID, ", ");
+
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+		}
+
+		// When we are done with anything we need to be doing... just do this.
+		token = lmk_parser_peek(this, 0);
+		lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+	}
+
+	// Now, we expect to
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
+
+	// The identifier is the value of the token in question.
+	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
+	ast->id = uniqueID;
+	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the Alias of this function.
+
+	// We set the alias for each parameter.
+	LmkAst* param = lmk_vec_next(ast->lhs->children);
+
+	// While this is not undefined...
+	while(is_not_undefined(param)) {
+		// Set the alias of this parameter.
+		lmk_setAliasFromContext(this, ast, param);
+
+		// Move this forward.
+		param = lmk_vec_next(ast->lhs->children);
+	}
+
+	// Reset the iterator so it starts from the top next time.
+	ast->lhs->children->cursor = 0;
+
+	// Look forward to the next token.
+	token = lmk_parser_peek(this, 0);
+
+	// Now, just in case this function declaration has a type annotation...
+	if(token->type == TokenColon) {
+		// Eat the colon first.
+		lmk_parser_eat(this, TokenColon, "????");
+
+		// Advance past the 
+		token = lmk_parser_peek(this, 0);
+
+		// Assign the typename nonetheless
+		typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
+		typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
+
+		// If the next token is a primitive type.
+		if(token->type == TokenPrimitiveType) { // If this is a primitive type.
+			token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
+			dataType = str_clone(lmk_getTypenameFromToken(this, token));
+		}
+
+		else {
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
+			dataType = token->value; // We do not do any lookups yet.
+		}
+	}
+
+	else {
+		typeName = str_clone(lmk_getTypeName(this, str_clone(async ? "runnable" : "function")));
+		dataType = typeName;
+		typeClass = lmk_getClassDeclaration(this, str_clone(async ? "runnable" : "function"));
+	}
+
+	// Assign the data type and things like that.
+	ast->dataType = dataType;
+	ast->typeName = typeName;
+	ast->typeClass = typeClass;
+
+	// Move the token forward once more.
+	token = lmk_parser_peek(this, 0);
+
+	// After the colon... we need to parse the function body.
+	if(token->type == TokenLBrace) { // If this is an opening brace...
+		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function/runnable");
+
+		// After eating the left brace... shift the token to the next one.
+		token = lmk_parser_peek(this,  0);
+
+		// While this is not a closing brace...
+		while(token->type != TokenRBrace) {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+			// There might be a need for this so move the token forward by 1 context.
+			token = lmk_parser_peek(this,  0);
+		}
+
+		// Eat the closing brace after we are done.
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function/runnable");
+
+		// There might be a need for this so move the token forward by 1 context.
+		token = lmk_parser_peek(this,  0);
+	}
+
+	else if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "????");
+	}
+
+	else {
+		// Parse the statement in the function and then add it to the body of the function as a child.
+		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+	}
+
+	// This is fair enough
+	return ast;
+}
+
+LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
+	// Get the token at the top.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this is an if expression
+	if(token->type == TokenIf) {
+		lmk_parser_eat(this, TokenIf, "???"); // Eat the if token first.
+
+		LmkAst* ast = lmk_ast_init(LmkAstType_If);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->id = str_clone("$if");
+		ast->mutable = false;
+		ast->context = function;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Next we expect an expresion that is a condition.
+		LmkAst* condition = lmk_parser_parseExpression(this, function);
+
+		// If this is not boolean, rant.
+		if(!lmk_ast_isLogicalOperation(condition)) {
+			__lmkPrintError(this->file, "Expected a boolean expression because the validating expression of any if control structure must be a boolean", condition->line, condition->column, true);
+		}
+
+		// The left hand side of the abstract syntax tree is the condition variable.
+		ast->lhs = condition;
+
+		// This is fair enough so it goes the way we wanted
+		token = lmk_parser_peek(this, 0); // Look at the top right now.
+
+		// If this is an opening brace...
+		if(token->type == TokenLBrace) { // If this is an opening brace...
+			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this if block");
+
+			// After eating the left brace... shift the token to the next one.
+			token = lmk_parser_peek(this,  0);
+
+			// While this is not a closing brace...
+			while(token->type != TokenRBrace) {
+				// Parse the statement in the function and then add it to the body of the function as a child.
+				lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+				// There might be a need for this so move the token forward by 1 context.
+				token = lmk_parser_peek(this,  0);
+			}
+
+			// Eat the closing brace after we are done.
+			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this if block");
+		}
+
+		else {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+		}
+
+		// Move forward by one context here.
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an else block...
+		if(token->type == TokenElse) {
+			LmkAst* otherwise = lmk_ast_init(LmkAstType_Else);
+			otherwise->line = token->line;
+			otherwise->column = token->column;
+			otherwise->mutable = false;
+			otherwise->id = str_clone("$else");
+			otherwise->context = function;
+			otherwise->children = lmk_vec_init(Pointer);
+			otherwise->children->mutable = true;
+
+			// Eat this token
+			lmk_parser_eat(this, TokenElse, "????ELSE????");
+			token = lmk_parser_peek(this, 0); // Look ahead by one token.
+
+			// This is fair enough.
+			if(token->type == TokenLBrace) { // If this is an opening brace...
+				lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of an else block");
+
+				// After eating the left brace... shift the token to the next one.
+				token = lmk_parser_peek(this,  0);
+
+				// While this is not a closing brace...
+				while(token->type != TokenRBrace) {
+					// Parse the statement in the function and then add it to the body of the function as a child.
+					lmk_ast_addChild(otherwise, lmk_parseStatementInFunction(this, otherwise));
+
+					// There might be a need for this so move the token forward by 1 context.
+					token = lmk_parser_peek(this,  0);
+				}
+
+				// Eat the closing brace after we are done.
+				lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of an else block");
+			}
+
+			else {
+				// Parse the statement in the function and then add it to the body of the function as a child.
+				lmk_ast_addChild(otherwise, lmk_parseStatementInFunction(this, otherwise));
+			}
+
+			// The right hand side of the if expression is the else expression.
+			ast->rhs = otherwise;
+		}
+
+		// Return the abstract syntax tree we have built.
+		return ast;
+	}
+
+	else if(token->type == TokenLet) {
+		// Parse the statement...
+		LmkAst* ast = lmk_parseVariableDeclaration(this, function);
+
+		// This is a local variable
+		ast->scope |= LmkAstScope_Local;
+
+		// Return the abstract syntax tree.
+		return ast;
+	}
+
+	else if(token->type == TokenWhen) {
+		lmk_parser_eat(this, TokenWhen, "???"); // Eat the if token first.
+
+		LmkAst* ast = lmk_ast_init(LmkAstType_When);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->id = str_clone("$when");
+		ast->mutable = false;
+		ast->context = function;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Next we expect an expresion that is a condition.
+		LmkAst* condition = lmk_parser_parseExpression(this, function);
+
+		// If this is not boolean, rant.
+		if(!lmk_ast_isLogicalOperation(condition)) {
+			printf("Condition Type: '%s'\n", lmk_str_toCString(condition->dataType));
+			__lmkPrintError(this->file, "Expected a boolean expression because the validating expression of any when control structure must be a boolean", condition->line, condition->column, true);
+		}
+
+		// The left hand side of the abstract syntax tree is the condition variable.
+		ast->lhs = condition;
+
+		// This is fair enough so it goes the way we wanted
+		token = lmk_parser_peek(this, 0); // Look at the top right now.
+
+		// If this is an opening brace...
+		if(token->type == TokenLBrace) { // If this is an opening brace...
+			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this when block");
+
+			// After eating the left brace... shift the token to the next one.
+			token = lmk_parser_peek(this,  0);
+
+			// While this is not a closing brace...
+			while(token->type != TokenRBrace) {
+				// Parse the statement in the function and then add it to the body of the function as a child.
+				lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+				// There might be a need for this so move the token forward by 1 context.
+				token = lmk_parser_peek(this,  0);
+			}
+
+			// Eat the closing brace after we are done.
+			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this when block");
+		}
+
+		else {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+		}
+
+		// Return this abstract syntax tree.
+		return ast;
+	}
+
+	else if(token->type == TokenWhile) {
+		lmk_parser_eat(this, TokenWhile, "???"); // Eat the if token first.
+
+		LmkAst* ast = lmk_ast_init(LmkAstType_While);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->id = str_clone("$while");
+		ast->mutable = false;
+		ast->context = function;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Next we expect an expresion that is a condition.
+		LmkAst* condition = lmk_parser_parseExpression(this, function);
+
+		// If this is not boolean, rant.
+		if(!lmk_ast_isLogicalOperation(condition)) {
+			__lmkPrintError(this->file, "Expected a boolean expression because the validating expression of any while loop must be a boolean", condition->line, condition->column, true);
+		}
+
+		// The left hand side of the abstract syntax tree is the condition variable.
+		ast->lhs = condition;
+
+		// This is fair enough so it goes the way we wanted
+		token = lmk_parser_peek(this, 0); // Look at the top right now.
+
+		// If this is an opening brace...
+		if(token->type == TokenLBrace) { // If this is an opening brace...
+			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this while loop");
+
+			// After eating the left brace... shift the token to the next one.
+			token = lmk_parser_peek(this,  0);
+
+			// While this is not a closing brace...
+			while(token->type != TokenRBrace) {
+				// Parse the statement in the function and then add it to the body of the function as a child.
+				lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+				// There might be a need for this so move the token forward by 1 context.
+				token = lmk_parser_peek(this,  0);
+			}
+
+			// Eat the closing brace after we are done.
+			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this while loop");
+		}
+
+		else {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+		}
+
+		// Return this abstract syntax tree.
+		return ast;
+	}
+
+	else if(token->type == TokenForever) {
+		lmk_parser_eat(this, TokenForever, "???"); // Eat the if token first.
+
+		LmkAst* ast = lmk_ast_init(LmkAstType_Forever);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->id = str_clone("$forever");
+		ast->mutable = false;
+		ast->context = function;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// This is fair enough so it goes the way we wanted
+		token = lmk_parser_peek(this, 0); // Look at the top right now.
+
+		// If this is an opening brace...
+		if(token->type == TokenLBrace) { // If this is an opening brace...
+			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this forever loop");
+
+			// After eating the left brace... shift the token to the next one.
+			token = lmk_parser_peek(this,  0);
+
+			// While this is not a closing brace...
+			while(token->type != TokenRBrace) {
+				// Parse the statement in the function and then add it to the body of the function as a child.
+				lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+				// There might be a need for this so move the token forward by 1 context.
+				token = lmk_parser_peek(this,  0);
+			}
+
+			// Eat the closing brace after we are done.
+			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this forever loop");
+		}
+
+		else {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+		}
+
+		// Return this abstract syntax tree.
+		return ast;
+	}
+
+	// Now... a label.
+	else if(token->type == TokenLabel) {
+		lmk_parser_eat(this, TokenLabel, "??? LABEL ???");
+
+		// What we use as the value of the label.
+		LmkString* label = lmk_str_init("$", true);
+
+		// Eat the token or... something like that.
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this label. The identifier is allowed to comprise of underscores, alphabets, and numbers. However, it must either start with an underscore or an alphabetic character.");
+		lmk_parser_eat(this, TokenColon, "a colon ':' after the identifier of the label to indicate what exactly the label is marking.");
+
+		// Push the identifier to the label.
+		lmk_str_pushString(label, token->value);
+
+		// Build the label abstract syntax tree.
+		LmkAst* ast = lmk_ast_init(LmkAstType_Label);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->mutable = false;
+		ast->typeName = str_clone("$label");
+		ast->dataType = ast->typeName;
+		ast->id = label;
+
+		// Set the ALIAS
+		lmk_setAliasFromContext(this, function, ast);
+
+		// Return this abstract syntax tree.
+		return ast;
+	}
+
+	else {
+		// Parse the statement...
+		LmkAst* ast = lmk_parser_parseStatement(this, function, false);
+
+		// Parse the end of the statement.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the abstract syntax tree.
+		return ast;
+	}
+}
