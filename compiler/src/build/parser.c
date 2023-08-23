@@ -148,6 +148,50 @@ void lmk_parser_closeImportJob(LmkParser* this, int id) {
 	this->importJobs.raw[id] = undefined;
 }
 
+LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {	
+	// Next, move forward by one token, again.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Make the abstract syntax tree.
+	LmkAst* ast = lmk_ast_init(LmkAstType_TypeIdentifier);
+	ast->line = token->line;
+	ast->column = token->column;
+
+	// Assign the typename nonetheless
+	LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
+	LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
+	LmkString* dataType;
+
+	// If the next token is a primitive type.
+	if(token->type == TokenPrimitiveType) { // If this is a primitive type.
+		token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
+		dataType = str_clone(lmk_getTypenameFromToken(this, token));
+	}
+
+	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+		LmkAst* lhs = lmk_parseFunctionAsType(this, context);
+		typeClass = lhs;
+		typeName = lhs->typeName;
+		dataType = lhs->dataType;
+	}
+
+	else {
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
+		dataType = token->value; // We do not do any lookups yet.
+	}
+
+	// Move the token forward once more.
+	token = lmk_parser_peek(this, 0);
+
+	// Make the changes
+	ast->typeClass = typeClass;
+	ast->typeName = typeName;
+	ast->dataType = dataType;
+
+	// Return this abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	return null;
 }
@@ -199,30 +243,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		// First, eat the colon token.
 		lmk_parser_eat(this, TokenColon, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat the `:` token.");
 
-		// Next, move forward by one token, again.
-		token = lmk_parser_peek(this, 0);
-
-		// Assign the typename nonetheless
-		typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
-		typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
-
-		// If the next token is a primitive type.
-		if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-			token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-			dataType = str_clone(lmk_getTypenameFromToken(this, token));
-		}
-
-		else if(token->type == TokenFunction || token->type == TokenRunnable) {
-			LmkAst* lhs = lmk_parseFunctionAsType(this, context);
-			typeClass = lhs;
-			typeName = lhs->typeName;
-			dataType = lhs->dataType;
-		}
-
-		else {
-			token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-			dataType = token->value; // We do not do any lookups yet.
-		}
+		LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
+		typeName = type->typeName;
+		dataType = type->dataType;
+		typeClass = type->typeClass;
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -648,21 +672,9 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 			while(token->type != TokenRParen) {
 				LmkString* dataType = null;
 
-				// If the next token is a primitive type.
-				if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-					token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseFunctionDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-					dataType = str_clone(lmk_getTypenameFromToken(this, token));
-				}
-
-				else if(token->type == TokenFunction || token->type == TokenRunnable) {
-					LmkAst* lhs = lmk_parseFunctionAsType(this, null);
-					dataType = lhs->dataType;
-				}
-
-				else {
-					token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-					dataType = token->value; // We do not do any lookups yet.
-				}
+				// This is fair enough
+				LmkAst* type = lmk_parser_parseTypeForDeclaration(this, null);
+				dataType = type->dataType;
 
 				// Push this to the identifier.
 				lmk_str_pushString(symbolIdentifier, dataType);

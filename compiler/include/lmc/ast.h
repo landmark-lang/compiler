@@ -46,7 +46,7 @@
 /// This is the topmost AST that contains all children ASTs for a single namespace. 
 #define	LmkAstType_Namespace  			(9)
 
-
+/// ?--Parsed
 /// This starts with the `$` operator and it is usually used to start a label. A label is used to either identify a loop
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
 /// keyword which should technically be paired with a 
@@ -113,6 +113,7 @@
 /// Basically, anything in a class body that starts with the keyword `default`.
 #define	LmkAstType_Constructor 			(25)
 
+/// ?--Parsed
 /// This is an array literal which looks like...
 /// ```lmk
 /// let arr: array<int> = [1, 2, 3];
