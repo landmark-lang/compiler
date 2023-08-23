@@ -542,3 +542,8 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		return ast;
 	}
 }
+
+LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionDeclaration);
+	return ast;
+}

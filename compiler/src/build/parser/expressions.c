@@ -547,6 +547,10 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		return ast;
 	}
 
+	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+		return lmk_parseFunctionAsValue(this, context);
+	}
+
 	else if(token->type == TokenPrimitiveType) {
 		LmkAst* lhs = lmk_ast_init(LmkAstType_TypeIdentifier);
 		lhs->line = token->line;
