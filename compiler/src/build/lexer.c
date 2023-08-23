@@ -97,8 +97,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenUnsafe;
 	}
 
-	else if(str_equals(value, "uses")) {
-		token_type = TokenUses;
+	else if(str_equals(value, "enum")) {
+		token_type = TokenEnum;
 	}
 
 	else if(str_equals(value, "break")) {

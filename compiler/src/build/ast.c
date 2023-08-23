@@ -156,10 +156,6 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 		lmk_str_pushString(str, lmk_ast_printPadded(this->rhs, indent));
 	}
 
-	if(is_not_undefined(this->value)) {
-		lmk_str_pushString(str, lmk_ast_printPadded(this->value, indent));
-	}
-
 	if(is_not_undefined(this->children)) {
 		LmkAst* child = lmk_vec_next(this->children);
 
@@ -208,8 +204,8 @@ boolean lmk_ast_isLogicalOperation(LmkAst* this) {
 	this->op == LmkAstOp_GreaterOrEqual || this->op == LmkAstOp_Lesser || 
 	this->op == LmkAstOp_LesserOrEqual || this->op == LmkAstOp_NotEquals ||
 	this->op == LmkAstOp_Equals || this->op == LmkAstOp_ConditionalOr ||
-	this->op == LmkAstOp_InstanceOf || this->op == LmkAstOp_Uses ||
-	this->op == LmkAstOp_Not || str_equals(this->typeName, "std::types::base::boolean") || str_equals(this->dataType, "std::types::base::boolean");
+	this->op == LmkAstOp_InstanceOf || this->op == LmkAstOp_Not || 
+	str_equals(this->typeName, "std::types::base::boolean") || str_equals(this->dataType, "std::types::base::boolean");
 }
 
 /// This is a function used to check if this AST denotes an inline assignment.

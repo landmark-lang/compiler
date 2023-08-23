@@ -6,6 +6,13 @@
 #include <lmc/manifest.h>
 #include <lmc/ast.h>
 
+#define str_clone(x) 			lmk_str_init(x, false)
+
+typedef struct __LMK__MODIFIERS {
+	uint32_t scope;
+	uint32_t flags;
+}	__LmkModifiers;
+
 typedef struct __LMK_Parser {
 	/// The list of tokens inside of this 
 	Vec(LmkToken*)* tokens;
@@ -54,7 +61,6 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
  */
 LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id);
 
-
 /**
  * @since 0.0.1
  * @brief A function used to eat the topmost token in a parser's stream from a context where a token type is already
@@ -62,13 +68,58 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id);
  */
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage);
 
-
 /**
  * @since 0.0.1
  * @brief A function used to read the token in a parser ahead by a fixed number. It is usually meant to be used in a
  * context where we do not know exactly what it is but we have certain logical assumptions or expectations.
  */
 LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead);
+
+uint32_t get_matching_operator(TokenType token_type);
+
+boolean lmk_is_modifier_for_symbol(LmkToken* token);
+
+/// This is a function used to check if a given operator is in fact an arithmetic operator.
+boolean lmk_is_arithmetic_operator(LmkToken* token);
+
+/// @brief  
+boolean lmk_is_bitwise_operator(LmkToken* token);
+
+/**
+ This is used to check if a given operator denotes a logical operator.
+*/
+boolean lmk_is_logical_operator(LmkToken* token);
+
+/**
+ This is used to check if a given operator denotes a binary or unary operator.
+*/
+boolean lmk_is_operator(LmkToken* token);
+
+
+__LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws);
+
+
+__LmkModifiers lmk_getModifiersInClass(LmkParser* this);
+
+
+boolean lmk_is_assignment_operator(LmkToken* token);
+
+
+char* lmk_getTypeName(LmkParser* this, LmkString* value);
+
+
+char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token);
+
+
+void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol);
+
+void lmk_parser_parseEndOfStatement(LmkParser* this);
+
+// We first start from there.
+LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name);
+
+
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
 
 /**
  * @since 0.0.1
@@ -157,4 +208,12 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
  * @brief This is used to parse the reference to some structural type. Or something.
  */
 LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the attributes bound to a class, base, variable, field, function, or function 
+ * parameter.
+ */
+Vec(LmkAst*)* lmk_parser_parseAttributes(LmkParser* this, LmkAst* context);
 #endif

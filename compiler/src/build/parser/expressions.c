@@ -1,0 +1,773 @@
+#include <lmc/parser.h>
+#include <lmc/build.h>
+#include <lmk/console.h>
+
+uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
+	switch(token->type) {
+		// For the product type operators.
+		case TokenAs:
+		case TokenMultiply:
+		case TokenDivide:
+		case TokenModulus:
+		case TokenDivideFloor:
+		case TokenPow: {
+			return 0;
+		}
+
+		// Now... the bitwise operators.
+		case TokenBitwiseAnd:
+		case TokenBitwiseLShift:
+		case TokenBitwiseRShift:
+		case TokenBitwiseXor:
+		case TokenBitwiseOr: {
+			return 1;
+		}
+
+		// Now... for the comparison operators.
+		case TokenLogicalEquals:
+		case TokenLogicalNot:
+		case TokenGreater:
+		case TokenGreaterOrEqual:
+		case TokenLesser:
+		case TokenLesserOrEqual: {
+			return 2;
+		}
+
+
+		// Now... for the logical relationship operators.
+		case TokenLogicalAnd:
+		case TokenLogicalOr:
+		case TokenInstanceOf: {
+			return 3;
+		}
+
+		// This is fair enough.
+		case TokenPlus:
+		case TokenMinus: {
+			return 4;
+		}
+
+		default: {
+			return 99;
+		}
+	}
+}
+
+void lmk_parser_adjustExpressionType(LmkParser* this, LmkAst* context, LmkAst* ast) {
+	// Adjust the type information for the LHS
+	if(lmk_ast_isLogicalOperation(ast)) {
+		ast->dataType = str_clone(lmk_getTypeName(this, str_clone("boolean")));
+		ast->typeName = ast->dataType;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
+	}
+
+	// if this is a typecast...
+	else if(ast->op == LmkAstOp_Typecast) {
+		if(ast->rhs->type != LmkAstType_TypeIdentifier) {
+			__lmkPrintError(this->file, "Found a typecast expression but the right hand side was not a typename.", ast->rhs->line, ast->rhs->column, true);
+		}
+		ast->typeName = ast->rhs->typeName;
+		ast->typeClass = ast->rhs->typeClass;
+		ast->dataType = ast->rhs->dataType;
+	}
+
+	// If there is no op
+	else if(is_not_undefined(ast->typeName)) {
+		// We do nothing.
+	}
+
+	else {
+		ast->dataType = str_clone(lmk_getTypeName(this, str_clone("int")));
+		ast->typeName = ast->dataType;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("int"));
+	}
+}
+
+LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
+	if(lhs->op != LmkAstOp_Typecast) {
+		if(lmk_ast_isLogicalOperation(lhs) && !lmk_is_logical_operator(token)) {
+			__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a logical operation. Therefore, the operation and the right hand side must be logical.", token->line, token->column, true);
+		}
+
+		if((lmk_ast_isBitwiseOperation(lhs) || lmk_ast_isArithmeticOperation(lhs)) && lmk_is_logical_operator(token)) {
+			__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a mathematical operation. Therefore, the operation and the right hand side must be mathematical.", token->line, token->column, true);
+		}
+	}
+
+	// This is what we are returning.
+	LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->lhs = lhs;
+	ast->id = str_clone("$expression");
+	ast->op = get_matching_operator(token->type);
+	ast->rhs = lmk_parser_parseExpression(this, context); // Parse the expression from this context.
+	ast->symbolType = LmkSymbolType_Expression;
+
+	// Something like this.
+	if(ast->op == LmkAstOp_Typecast) {
+		if(ast->rhs->type != LmkAstType_TypeIdentifier) {
+			__lmkPrintError(this->file, "Found a typecast expression but the right hand side was not a typename.", ast->rhs->line, ast->rhs->column, true);
+		}
+	}
+
+	// Adjust the type information of the expression
+	lmk_parser_adjustExpressionType(this, context, ast);
+
+	// Return this abstract syntax tree.
+	return ast;
+}
+
+LmkAst* lmk_parser_parseExpression_0(LmkParser* this, LmkAst* context) {
+	// Start by parsing any expressions in range of a higher order of precedence. For the highest precedence
+	// 0, the only possible symbol that can have a higher order of precedence is a statement.
+	LmkAst* lhs = lmk_parser_parseStatement(this, context, true);
+
+	// Peek to see the token at the very top of this.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this operator has a precedence of 3.
+	if(lmk_getOperatorPrecedence(token) == 0) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "???");
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// Just return the left hand side.
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseExpression_1(LmkParser* this, LmkAst* context) {
+	// Start by parsing any expressions in range of a higher order of precedence.
+	LmkAst* lhs = lmk_parser_parseExpression_0(this, context);
+
+	// Peek to see the token at the very top of this.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Set the type up for this.
+	lmk_parser_adjustExpressionType(this, context, lhs);
+
+	// If this operator has a precedence of 1.
+	if(lmk_getOperatorPrecedence(token) == 1) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "???");
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// Just return the left hand side.
+	return lhs;	
+}
+
+LmkAst* lmk_parser_parseExpression_2(LmkParser* this, LmkAst* context) {
+	// Start by parsing any expressions in range of a higher order of precedence.
+	LmkAst* lhs = lmk_parser_parseExpression_1(this, context);
+
+	// Peek to see the token at the very top of this.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Set the type up for this.
+	lmk_parser_adjustExpressionType(this, context, lhs);
+
+	// If this operator has a precedence of 2.
+	if(lmk_getOperatorPrecedence(token) == 2) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "???");
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// Just return the left hand side.
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseExpression_3(LmkParser* this, LmkAst* context) {
+	// Start by parsing any expressions in range of a higher order of precedence.
+	LmkAst* lhs = lmk_parser_parseExpression_2(this, context);
+
+	// Peek to see the token at the very top of this.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Set the type up for this.
+	lmk_parser_adjustExpressionType(this, context, lhs);
+
+	// If this operator has a precedence of 3.
+	if(lmk_getOperatorPrecedence(token) == 3) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "???");
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// Just return the left hand side.
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseExpression_4(LmkParser* this, LmkAst* context) {
+	// Start by parsing any expressions in range of a higher order of precedence.
+	LmkAst* lhs = lmk_parser_parseExpression_3(this, context);
+
+	// Peek to see the token at the very top of this.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Set the type up for this.
+	lmk_parser_adjustExpressionType(this, context, lhs);
+
+	// If this operator has a precedence of 4.
+	if(lmk_getOperatorPrecedence(token) == 4) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "???");
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// Just return the left hand side.
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* lhs = null;
+	boolean alreadyGrouped = token->type == TokenLParen;
+
+	// If this is already grouped
+	if(alreadyGrouped) {
+		// Eat the left parenthesis.
+		lmk_parser_eat(this, TokenLParen, "??????????");
+		lhs = lmk_parser_parseExpression(this, context); // The left hand side should typically be an expression parse away.
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of this grouped expression.");
+	}
+
+	else {
+		// The left hand side here would be some expression that might be at the lowest level of precedence.
+		lhs = lmk_parser_parseExpression_4(this, context);
+	}
+
+	// Adjust the type of this one now
+	lmk_parser_adjustExpressionType(this, context, lhs);
+
+	// Now we look at what comes next after the LHS.
+	token = lmk_parser_peek(this, 0);
+
+	// If the next token is still an operator
+	if(lmk_is_operator(token)) {
+		token = lmk_parser_eat(this, token->type, "??????");
+
+		// If the left hand side was a logical operation and this is not a logical operator....
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context) {
+	LmkAst* lhs = lmk_parser_parseStatement(this, context, true);
+
+	// For now, no in-between checks.
+
+	return lhs;
+}
+
+LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean standalone) {
+	// First, we look at the token on top.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this is an empty statement
+	if(token->type == TokenSemicolon) {
+		if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+			__lmkPrintWarning(this->file, "Found an empty statement (which is basically a stray semicolon)", token->line, token->column);
+		}
+
+		// Eat the semicolon
+		lmk_parser_eat(this, TokenSemicolon, "????????????");
+	}
+
+	else if(token->type == TokenLParen) {
+		// At this level, this is all that can happen in a parenthesis.
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	// If this is a unary negation...
+	else if(token->type == TokenMinus) {
+		// Eat the token first.
+		lmk_parser_eat(this, token->type, "????????????");
+
+		// Now...
+		LmkAst* unaryNegation = lmk_ast_init(LmkAstType_Expression);
+		unaryNegation->line = token->line;
+		unaryNegation->column = token->column;
+		unaryNegation->op = LmkAstOp_UnaryNegate;
+		unaryNegation->symbolType = LmkSymbolType_Expression;
+		unaryNegation->id = str_clone("$std::internal::ops");
+		unaryNegation->rhs = lmk_parser_parseStatement(this, context, standalone);
+		unaryNegation->dataType = unaryNegation->rhs->dataType;
+		unaryNegation->typeName = unaryNegation->rhs->typeName;
+		unaryNegation->typeClass = unaryNegation->rhs->typeClass;
+		return unaryNegation;
+	}
+
+	// If this is a unary not operation
+	else if(token->type == TokenNot) {
+		// Eat the token first.
+		lmk_parser_eat(this, token->type, "????????????");
+
+		// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->op = LmkAstOp_Not;
+		ast->symbolType = LmkSymbolType_Expression;
+		ast->id = str_clone("$std::internal::ops");
+		ast->rhs = lmk_parser_parseStatement(this, context, standalone);
+		ast->typeClass = ast->rhs->typeClass;
+		return ast;
+	}
+
+	// If this is a unary not null operation
+	else if(token->type == TokenQuestionMark) {
+		// Eat the token first.
+		lmk_parser_eat(this, token->type, "????????????");
+
+		// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->op = LmkAstOp_UnaryNotNull;
+		ast->symbolType = LmkSymbolType_Expression;
+		ast->id = str_clone("$std::internal::ops");
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
+		ast->rhs = lmk_parser_parseStatement(this, context, standalone);
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("boolean")));
+		ast->dataType = ast->typeName;
+		return ast;
+	}
+
+	// If this is a unary is null operator
+	else if(token->type == TokenWhenNull) {
+		// Eat the token first.
+		lmk_parser_eat(this, token->type, "????????????");
+
+		// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->op = LmkAstOp_UnaryIsNull;
+		ast->symbolType = LmkSymbolType_Expression;
+		ast->id = str_clone("$std::internal::ops");
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
+		ast->rhs = lmk_parser_parseStatement(this, context, standalone);
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("boolean")));
+		ast->dataType = ast->typeName;
+		return ast;
+	}
+
+	// If this is an integer literal...
+	else if(token->type == TokenLiteralInt) {	// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_Integer);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::integer::int<64>");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("int"));
+		ast->raw = token->value; // The raw value of this AST.
+		
+		if(standalone) {
+			// Eat the token then.
+			lmk_parser_eat(this, token->type, "????????????");
+			return ast;
+		}
+
+		// Now, attempt to parse a mathematical expression in this context.		
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	// If this is a floating point literal...
+	else if(token->type == TokenLiteralFloat) {	// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_Float);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::decimal::float<64>");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("float"));
+		ast->raw = token->value; // The raw value of this AST.
+
+		if(standalone) {
+			// Eat the token then.
+			lmk_parser_eat(this, token->type, "????????????");
+			return ast;
+		}
+
+		// Now, attempt to parse a mathematical expression in this context.		
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	// If this is a String literal...
+	else if(token->type == TokenLiteralString) {	// Now...
+		LmkAst* ast = lmk_ast_init(LmkAstType_String);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::strings::string");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("string"));
+		ast->raw = token->value; // The raw value of this AST.
+
+		if(standalone) {
+			// Eat the token then.
+			lmk_parser_eat(this, token->type, "????????????");
+			return ast;
+		}
+
+		// Now, attempt to parse a mathematical expression in this context.		
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	// Now for null literals...
+	else if(token->type == TokenLiteralNull) {
+		LmkAst* ast = lmk_ast_init(LmkAstType_Null);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::base::nullable_i");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("nullable_i"));
+		ast->raw = token->value; // The raw value of this AST.
+
+		if(standalone) {
+			// Eat the token then.
+			lmk_parser_eat(this, token->type, "????????????");
+			return ast;
+		}
+
+		// Now, attempt to parse a mathematical expression in this context.		
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	// Now for boolean literals...
+	else if(token->type == TokenLiteralBoolean) {
+		LmkAst* ast = lmk_ast_init(LmkAstType_Boolean);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::base::boolean");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
+		ast->raw = token->value; // The raw value of this AST.
+
+		if(standalone) {
+			// Eat the token then.
+			lmk_parser_eat(this, token->type, "????????????");
+			return ast;
+		}
+
+		// Now, attempt to parse a mathematical expression in this context.		
+		return lmk_parser_parseExpression(this, context);
+	}
+
+	else if(token->type == TokenTuple) {
+		// First, eat the tuple token.
+		lmk_parser_eat(this, TokenTuple, "??? TUPLE as Value ???");
+
+		// Next, we eat the opening parenthesis
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to define the body of this tuple");
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// Now, to declare a tuple.
+		LmkAst* ast = lmk_ast_init(LmkAstType_TupleLiteral);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw");
+		ast->typeName = str_clone("std::types::base::tuple");
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("tuple"));
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Make this string so we can keep some kind of unique ID for this tuple.
+		LmkString* str = lmk_str_init("std::types::base::tuple(", true);
+
+		// While this is not the end.
+		while(token->type != TokenRParen) {
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* tupleItem = lmk_parser_parseStatement(this, context, false);
+
+			if(is_undefined(tupleItem->id)) {
+				tupleItem->id = str_clone("$functionParam");
+			}
+
+			// Now to push something to this tuple's value.
+			lmk_str_pushString(str, tupleItem->dataType);
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Now to push something to this tuple's value.
+				lmk_str_push(str, ", ");
+
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of a tuple literal.\n");
+
+				// Move forward and push this to the list of parameters.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This is what we to the top.
+			lmk_vec_push(ast->children, tupleItem);
+		}
+
+		// Push the closing parenthesis
+		lmk_str_push_char(str, ')');
+
+		// After pushing the closing parenthesis... do not forget that this is the raw form of the tuple.
+		ast->raw = str;
+
+		// Eat the closing parenthesis
+		lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close the body of this tuple literal");
+
+		// Eat the 
+		return ast;
+	}
+
+	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+		return lmk_parseFunctionAsValue(this, context);
+	}
+
+	else if(token->type == TokenPrimitiveType) {
+		LmkAst* lhs = lmk_ast_init(LmkAstType_TypeIdentifier);
+		lhs->line = token->line;
+		lhs->column = token->column;
+		lhs->mutable = false;
+		lhs->id = token->value;
+		lhs->alias = str_clone(lmk_getTypeName(this, token->value));
+		lhs->typeName = str_clone("std::types::base::type");
+		lhs->dataType = lhs->typeName;
+		lhs->typeClass = lmk_getClassDeclaration(this, token->value);
+
+		if(standalone) {
+			lmk_parser_eat(this, TokenPrimitiveType, "????");
+			return lhs;
+		}
+
+		return lmk_parser_parseStructuralReference(this, context);
+	}
+
+	else if(token->type == TokenIdentifier) {
+		// Look ahead for what may come next. It is usually probably an opening parenthesis which would make it
+		// a function call, or a '::' which would make it a static object reference or a '.' which would make it a
+		// field object reference.
+		LmkToken* lookAhead = lmk_parser_peek(this, 1);
+
+		// if this is a function call
+		if(lookAhead->type == TokenLParen) {
+			if(standalone) { // We only parse function calls as standalone values.
+				// The string where we keep the identifier of the 
+				LmkString* uniqueID = token->value;
+
+				// For now we do not care if it is null or not. We just do it.
+				LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+				ast->line = token->line;
+				ast->column = token->column;
+				ast->mutable = false;
+				ast->id = str_clone("$functionCall");
+				ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+				ast->lhs->line = token->line;
+				ast->lhs->column = token->column;
+				ast->lhs->mutable = false;
+				ast->lhs->id = str_clone("$functionArgs");
+				ast->lhs->context = ast;
+				ast->lhs->children = lmk_vec_init(Pointer);
+				ast->lhs->children->mutable = true;
+
+				// Now... we eat the identifier.
+				lmk_parser_eat(this, TokenIdentifier, "???");
+				lmk_parser_eat(this, TokenLParen, "???");
+
+				// Push the opening parenthesis to the... string.
+				lmk_str_push_char(uniqueID, '(');
+
+				// Move forward a little bit.
+				token = lmk_parser_peek(this, 0);
+
+				// While this is not the end of the road
+				while(token->type != TokenRParen) {
+					uint32_t flags = 0;
+
+					// if this token is the mut keyword.
+					if(token->type == TokenMutable) {
+						// Push the mutable keyword and one space to the identifier.
+						lmk_str_push(uniqueID, "mut ");
+
+						// Eat the mutable token
+						lmk_parser_eat(this, TokenMutable, "???");
+
+						// Make the parameter mutable.
+						flags |= LmkAstFlag_Mutable;
+
+						// Advance token to the next string.
+						token = lmk_parser_peek(this, 0);
+					}
+
+					// If this even happens...
+					LmkAst* param = lmk_parser_parseStatement(this, context, false);
+					param->flags = flags;
+
+					if(is_undefined(param->id)) {
+						param->id = str_clone("$functionParam");
+					}
+
+					// Now, we get the data type of this lad and push it to the uniqueID
+					lmk_str_pushString(uniqueID, param->dataType);
+
+					// Move the token forward once more.
+					token = lmk_parser_peek(this, 0);
+
+					// If we find a comma...
+					if(token->type == TokenComma) {
+						// Push the comma too.
+						lmk_str_push(uniqueID, ", ");
+
+						// Eat the comma
+						lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+
+						// Move forward and push this to the list of parameters.
+						token = lmk_parser_peek(this, 0);
+					}
+
+					// This is what we to the top.
+					lmk_vec_push(ast->lhs->children, param);
+				}
+
+				// This is fine.
+				lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+				lmk_str_push_char(uniqueID, ')');
+
+				// This is moving forward from this
+				token = lmk_parser_peek(this,  0);
+
+				// If we find this as a constructor...
+				LmkAst* function = lmk_getClassDeclaration(this, uniqueID);
+
+				// If this is in fact a constructor...
+				if(is_not_undefined(function)) {
+					// TODO: Parse this constructor reference....
+				}
+
+				else {
+					// Else, we can parse this as a 
+					function = lmk_parser_getSymbolById(this, context, uniqueID);	
+				}
+
+				// If this function is undefined...
+				if(is_undefined(function)) {
+					if(lmk_str_equals(uniqueID, context->id)) {
+						if(context->type == LmkAstType_RunnableDeclaration) {
+							if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+								__lmkPrintWarning(this->file, "Found possible recursion inside of a runnable. This would spawn different threads until your condition to halt recursion is satisfied. If your condition might require closer to 1000 spins, you are advised to 'await' each runnable call or to move the recursive logic to a function.", token->line, token->column);
+							}
+						}
+
+						else if(context->type == LmkAstType_FunctionDeclaration) {
+							function = context; // This is what I am talking about.	
+						}
+					}
+				}
+
+				if(is_not_undefined(function)) {
+					ast->dataType = function->dataType;
+					ast->typeClass = function->typeClass;
+					ast->typeName = function->typeName;
+
+					if(function->type == LmkAstType_RunnableDeclaration) {
+						ast->type = LmkAstType_RunnableCall;
+						ast->id = str_clone("$runnableCall");
+					}
+				}
+
+				/* 
+				 * TODO: Check if this is undefined and report an error. If it is not an undefined pointer however,
+				 * remember to set the typename, alias, id, typeClass, dataType, and everything else of the function
+				 * call to that of the parent declaration. 
+				 */
+
+				// Return this abstract syntax tree.
+				return ast;
+			}
+
+			else {
+				return lmk_parser_parseExpression(this, context);
+			}
+		}
+
+		// If this is some kind of assignment operation...
+		else if(lmk_is_assignment_operator(lookAhead)) {
+			// TODO: Found an assignment operator, so parse it.
+		}
+
+		// This is just a NORMAL identifier.
+		else {
+			// First, we get the variable this identifier represents at this context.
+			LmkAst* var = lmk_parser_getSymbolById(this, context, token->value);
+
+			// If there is no such variable at this scope..
+			if(is_undefined(var)) {
+				char buffer[512];
+				sprintf(buffer, "Use of an undeclared variable with the name '%s'. All variables must be declared at a given scope before their first use.\n", lmk_str_toCString(token->value));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// If we did find the identifier...
+			LmkAst* ast = lmk_ast_init(LmkAstType_Identifier);
+			ast->column = token->column;
+			ast->line = token->line;
+			ast->context = context;
+			ast->alias = var->alias;
+			ast->dataType = var->dataType;
+			ast->dependencies = var->dependencies;
+			ast->directive = var->directive;
+			ast->flags = var->flags;
+			ast->id = token->value;
+			ast->mutable = var->mutable;
+			ast->op = var->op;
+			ast->scope = var->scope;
+			ast->symbolType = var->symbolType;
+			ast->typeClass = var->typeClass;
+			ast->typeName = var->typeName;
+			ast->attributes = var->attributes;
+
+			if(standalone) {
+				// First, eat the identifier.
+				token = lmk_parser_eat(this, TokenIdentifier, "???");
+				return ast;
+			}
+
+			// Then return an expression.
+			return lmk_parser_parseExpression(this, context);
+		}
+	}
+
+	else {
+		__lmkPrintError(this->file, "Unexpected token '%s'. Expected an identifier, tuple literal, array literal, value function, value runnable, boolean literal, integer literal, null literal, string literal, array offset, function call, runnable call, and so on.", token->line, token->column, true);
+	}
+
+	return null;	
+}
+
