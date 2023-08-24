@@ -373,7 +373,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
+		ast->id = str_clone("$raw<int>");
 		ast->typeName = str_clone("std::types::integer::int<64>");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("int"));
@@ -395,7 +395,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
+		ast->id = str_clone("$raw<float>");
 		ast->typeName = str_clone("std::types::decimal::float<64>");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("float"));
@@ -417,7 +417,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
+		ast->id = str_clone("$raw<string>");
 		ast->typeName = str_clone("std::types::strings::string");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("string"));
@@ -439,7 +439,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
+		ast->id = str_clone("$raw<nullable_i>");
 		ast->typeName = str_clone("std::types::base::nullable_i");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("nullable_i"));
@@ -461,7 +461,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
+		ast->id = str_clone("$raw<boolean>");
 		ast->typeName = str_clone("std::types::base::boolean");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
@@ -492,15 +492,16 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw");
-		ast->typeName = str_clone("std::types::base::tuple");
+		ast->id = str_clone("$raw<tuple>");
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("tuple")));
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("tuple"));
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
 
 		// Make this string so we can keep some kind of unique ID for this tuple.
-		LmkString* str = lmk_str_init("std::types::base::tuple(", true);
+		LmkString* str = lmk_str_init(lmk_getTypeName(this, str_clone("tuple")), true);
+		lmk_str_push_char(str, '(');
 
 		// While this is not the end.
 		while(token->type != TokenRParen) {
@@ -509,7 +510,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			LmkAst* tupleItem = lmk_parser_parseStatement(this, context, false);
 
 			if(is_undefined(tupleItem->id)) {
-				tupleItem->id = str_clone("$functionParam");
+				tupleItem->id = str_clone("$tupleItem");
 			}
 
 			// Now to push something to this tuple's value.
@@ -545,6 +546,146 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		// Eat the 
 		return ast;
+	}
+
+	// Parsing array literals now...
+	else if(token->type == TokenLBracket) {
+		// Next, we eat the opening parenthesis
+		lmk_parser_eat(this, TokenLBracket, "an opening bracket '[' to define the start of this array literal");
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// Now, to declare a tuple.
+		LmkAst* ast = lmk_ast_init(LmkAstType_ArrayLiteral);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw<array>");
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("array")));
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("array"));;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// While this is not the end.
+		while(token->type != TokenRBracket) {
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* arrayItem = lmk_parser_parseStatement(this, context, false);
+
+			if(is_undefined(arrayItem->id)) {
+				arrayItem->id = str_clone("$arrayItem");
+			}
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of an array literal.\n");
+
+				// Move forward and push this to the list of parameters.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This is what we to the top.
+			lmk_vec_push(ast->children, arrayItem);
+		}
+
+		// Eat the closing parenthesis
+		lmk_parser_eat(this, TokenRBracket, "a right bracket ']' to close the body of this array literal");
+
+		// Eat the 
+		return ast;
+	}
+
+	// Parsing map literals now. 
+	else if(token->type == TokenLBrace) {
+		// Next, we eat the opening parenthesis
+		lmk_parser_eat(this, TokenLBrace, "an opening curly brace '{' to define the start of this map-type literal");
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// Now, to declare a tuple.
+		LmkAst* ast = lmk_ast_init(LmkAstType_MapLiteral);
+		ast->line = token->line;
+		ast->column = token->column;
+		ast->symbolType = LmkSymbolType_Literal;
+		ast->id = str_clone("$raw<map>");
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("map")));
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, str_clone("map"));;
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// While this is not the end.
+		while(token->type != TokenRBrace) {
+			LmkString* pairType = lmk_str_init(lmk_getTypeName(this, str_clone("key_pair")), true);
+			lmk_str_push_char(pairType, '<');
+
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* mapKey = lmk_parser_parseStatement(this, context, false);
+
+			if(is_undefined(mapKey->id)) {
+				mapKey->id = str_clone("$keyPair_Key");
+			}
+
+			// Push this as the LHS of the pair type.
+			lmk_str_pushString(pairType, mapKey->dataType);
+			lmk_str_push(pairType, ", ");
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// Eat the colon for this map type
+			lmk_parser_eat(this, TokenColon, "a colon that separates the key from the value of this key pair");
+
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* mapValue = lmk_parser_parseStatement(this, context, false);
+
+			if(is_undefined(mapValue->id)) {
+				mapValue->id = str_clone("$keyPair_Value");
+			}
+
+			// Push this as the RHS of the pair type.
+			lmk_str_pushString(pairType, mapValue->dataType);
+			lmk_str_push_char(pairType, '>');
+
+			// This is a keypair.
+			LmkAst* keyPair = lmk_ast_init(LmkAstType_KeyPair);
+			keyPair->line = token->line;
+			keyPair->column = token->column;
+			keyPair->dataType = pairType;
+			keyPair->id = str_clone("$keyPair");
+			keyPair->typeName = pairType;
+			keyPair->typeClass = lmk_getClassDeclaration(this, str_clone("key_pair"));
+
+			// Move this forward by one step too.
+			token = lmk_parser_peek(this, 0);
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of a map-type literal.\n");
+
+				// Move forward and push this to the list of parameters.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This is what we to the top.
+			lmk_vec_push(ast->children, keyPair);
+		}
+
+		// Eat the closing parenthesis
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this map-type literal");
+
+		// Eat the 
+		return ast;	
 	}
 
 	else if(token->type == TokenFunction || token->type == TokenRunnable) {
@@ -695,6 +836,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 					ast->dataType = function->dataType;
 					ast->typeClass = function->typeClass;
 					ast->typeName = function->typeName;
+					ast->alias = function->alias;
 
 					if(function->type == LmkAstType_RunnableDeclaration) {
 						ast->type = LmkAstType_RunnableCall;

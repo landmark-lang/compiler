@@ -46,7 +46,7 @@
 /// This is the topmost AST that contains all children ASTs for a single namespace. 
 #define	LmkAstType_Namespace  			(9)
 
-
+/// ?--Parsed
 /// This starts with the `$` operator and it is usually used to start a label. A label is used to either identify a loop
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
 /// keyword which should technically be paired with a 
@@ -113,6 +113,7 @@
 /// Basically, anything in a class body that starts with the keyword `default`.
 #define	LmkAstType_Constructor 			(25)
 
+/// ?--Parsed
 /// This is an array literal which looks like...
 /// ```lmk
 /// let arr: array<int> = [1, 2, 3];
@@ -123,35 +124,41 @@
 /// ```
 /// arr[0]; // Should show 0
 /// ```
-#define	LmkAstType_ArrayAccess 			(27)
+#define	LmkAstType_DictionaryAccess 	(27)
 
+/// ?--Parsed
 /// This is the literal of a map or a map body. This can typically be represented like a JSON object.
 /// ```
-/// let map  {
+/// let map = {
 /// 	"key": 1 // Value.
 /// };
 /// ``` 
 #define	LmkAstType_MapLiteral			(28)
 
+/// ?--Parsed
+/// This is a single key-value pair from a map-type literal. It is worth noting that this is only valid for map-types
+/// and is kind of only used internally. I wonder.
+#define	LmkAstType_KeyPair				(29)
+
 /// This is an operation that involves the implementation of a base for a class or another base. It starts with
 /// `use` and generally looks like `use (something) for (something else)`.
-#define	LmkAstType_BaseImplementation  	(29)
+#define	LmkAstType_BaseImplementation  	(30)
 
 /// ?--Parsed
 /// This is the declaration of a tuple in Landmark.
-#define	LmkAstType_TupleLiteral 		(30)
+#define	LmkAstType_TupleLiteral 		(31)
 
 /// ?--Parsed
 /// Is this the identifier for a type?
-#define	LmkAstType_TypeIdentifier		(31)
+#define	LmkAstType_TypeIdentifier		(32)
 
 /// ?--Parsed
 /// This is an if block.
-#define	LmkAstType_If  					(32)
+#define	LmkAstType_If  					(33)
 
 /// ?--Parsed
 /// This is an else block.
-#define	LmkAstType_Else  				(33)
+#define	LmkAstType_Else  				(34)
 
 /// ?--Parsed
 /// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
@@ -160,20 +167,20 @@
 /// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
 /// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
 /// inside the closure. This closure should assert if the result is an error and then do something when it is.  
-#define	LmkAstType_When  				(34)
+#define	LmkAstType_When  				(35)
 
 /// ?--Parsed
 /// A `while` loop. This goes without saying.
-#define LmkAstType_While				(35)
+#define LmkAstType_While				(36)
 
 /// ?--Parsed
 /// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
 /// of explicitly, it would go on forever (until the program is terminated).
-#define LmkAstType_Forever				(36)
+#define LmkAstType_Forever				(37)
 
 /// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
 /// is usually a shorthand for something else that would be cumbersome to write in its own regard.
-#define LmkAstType_CompileTimeAlias		(37)
+#define LmkAstType_CompileTimeAlias		(38)
 
 
 
