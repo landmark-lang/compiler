@@ -29,7 +29,7 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	}
 
 	// Next, we check if it is a null literal.
-	else if(str_equals(value, "null")) {
+	else if(str_equals_any(value, (char*[]){"null", "undefined"}, 2)) {
 		token_type = TokenLiteralNull;
 	}
 

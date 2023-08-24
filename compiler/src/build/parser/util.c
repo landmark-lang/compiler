@@ -112,6 +112,14 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::types::base::tuple";
 	}
 
+	else if(str_equals(value, "key_pair")) {
+		return "std::map::base::key_pair";
+	}
+
+	else if(str_equals(value, "map")) {
+		return "std::map::base::map";
+	}
+
 	else if(str_equals(value, "box")) {
 		return "std::types::base::box";
 	}
