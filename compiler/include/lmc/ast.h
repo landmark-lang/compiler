@@ -104,7 +104,9 @@
 /// This is a runnable's call.
 #define	LmkAstType_RunnableCall  		(22)
 
-/// This is the definition of a given template which should look something like `<!(T is Something)>` or `<T>`  or `<T is Something | SomethingElse>` 
+/// ?--Parsed
+/// This is the definition of a given template which should look something like `<type T is(Something)>` 
+/// or `<type T>` or `<type T ==(Valid, Valid2)>` or `<type T ==(Valid1, Valid2) !=(Ban1, Ban2, Ban3)>`
 #define	LmkAstType_TemplateDefinition	(23)
 
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
@@ -557,11 +559,13 @@ typedef struct __LMK_AST {
 
 	/// This is the left hand side of the abstract syntax tree. For control structures, the LHS is the block or
 	/// single statement that makes up the entire body of code. For method declarations, the Left hand side is the
-	/// parameter information of the function declaration and argument information of a function all.
+	/// parameter information of the function declaration and argument information of a function all. For a template
+	/// this is actually the list of types that this template is allowed to substitute.
 	struct __LMK_AST* lhs;
 
 	/// This is the right hand side of the abstract syntax tree. For method declarations, this is the AST that
-	/// represents the return type.
+	/// represents the return type. For a template this is actually the list of types that this template is NOT 
+	/// allowed to substitute.
 	struct __LMK_AST* rhs;
 
 	/// This is the context this AST belongs to. You see, this must ALWAYS be a function or namespace and it is used to know when loops
@@ -571,6 +575,10 @@ typedef struct __LMK_AST {
 	/// This is only used when the AST has generics or supports generic programming. Sigh... this is going to be a
 	/// difficult road down.
 	struct __LMK_AST* template;
+
+	/// This is used when the type that this AST comes from is a template type. In this case, one might be required
+	/// to specify all the type parameters that make up this template definition. 
+	struct __LMK_AST* substitutions;
 
 	/// The symbols that this 
 	Vec(struct __LMK_AST*) dependencies;

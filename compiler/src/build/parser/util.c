@@ -187,7 +187,7 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name) {
 	// If we have not found it so far, then it does not exist.
-	return null;
+	return lmk_parser_getSymbolById(this, this->main, name);
 }
 
 void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
