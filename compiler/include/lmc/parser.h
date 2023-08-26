@@ -220,6 +220,13 @@ LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
+ * @brief Used to parse tuple types to facilitate returning tuples. Something like that. Noting how useful this
+ * concept is.
+ */
+LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
  * @brief This is used to parse the attributes bound to a class, base, variable, field, function, or function 
  * parameter.
  */

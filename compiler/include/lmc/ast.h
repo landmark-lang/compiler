@@ -104,7 +104,8 @@
 /// This is a runnable's call.
 #define	LmkAstType_RunnableCall  		(22)
 
-/// This is the definition of a given template which should look something like `<!(T is Something)>` or `<T>`  or `<T is Something | SomethingElse>` 
+/// This is the definition of a given template which should look something like `<type T is(Something)>` 
+/// or `<type T>` or `<type T is(Valid, Valid2)>` or `<type T is(Valid1, Valid2) !(Ban1, Ban2, Ban3)>`
 #define	LmkAstType_TemplateDefinition	(23)
 
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
