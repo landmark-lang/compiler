@@ -234,4 +234,28 @@ LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context);
  * parameter.
  */
 Vec(LmkAst*)* lmk_parser_parseAttributes(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a template for a template type. It does not understand any
+ * specificity or nuances that the specific template type requires. If there is any such template type, you are
+ * required to handle further processing. On your own.
+ */
+LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a base which is kind of like a Java `interface` or a Rust 
+ * `trait`. They might have a body or have no bodies. A base with no body is called a `behavioral` trait and one
+ * with a body is called a `deterministic` trait.
+ */
+LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse includes that come from the standard library. Useful for bootstrapping the 
+ * runtime and all necessary parts of code to any app/library before it is compiled.
+ */
+LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* str);
 #endif

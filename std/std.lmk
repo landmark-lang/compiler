@@ -1,9 +1,11 @@
 // For the normal type system and its functionality
 include "std://types/base";
 include "std://types/any";
+include "std://types/array";
 include "std://types/decimal";
 include "std://types/integer";
 include "std://types/iterable";
+include "std://types/method";
 include "std://types/strings";
 
 // For collections that users might need to use for the most bit...

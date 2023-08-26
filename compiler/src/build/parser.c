@@ -807,6 +807,10 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 		ast->attributes = attributes;
 		return ast;
 	}
+ 
+	else if(token->type == TokenBase) {
+		return lmk_parser_parseBaseDeclaration(this, namespace);
+	}
 
 	else if(lmk_is_modifier_for_symbol(token)) {
 		// First, get the modifiers.
