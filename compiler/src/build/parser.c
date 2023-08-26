@@ -17,6 +17,7 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
 	parser->file = entry;
 	parser->manifest = manifest;
 	parser->root = root;
+	parser->main = null; // This is null.
 	parser->tokens = tokens;
 
 	// Set up the import jobs
@@ -837,6 +838,7 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	ast->id = id;
 	ast->alias = lmk_str_cloneString(id);
 	ast->dataType = str_clone("$std::internal::__namespace_i");
+	ast->typeName = ast->dataType;
 
 	// Set up the children vector.
 	ast->children = lmk_vec_init(Pointer);
@@ -844,6 +846,11 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 
 	// For the next token.
 	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this does not have a bound namespace...
+	if(is_undefined(this->main)) {
+		this->main = ast;
+	}
 
 	// While this is not the end of the file...
 	while(token->type != TokenEof) {

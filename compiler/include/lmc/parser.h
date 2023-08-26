@@ -20,6 +20,9 @@ typedef struct __LMK_Parser {
 	/// The namespaces that this 
 	Vec(LmkAst*) imports;
 
+	/// The Landmark Abstract Syntax tree that denotes the main namespace. 
+	LmkAst* main;
+
 	/// The absolute path to the file that this parser is currently occupied with.
 	char* file;
 
