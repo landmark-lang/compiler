@@ -147,6 +147,10 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 	LmkString* str = lmk_str_init(buffer, true);
 	memset(buffer, 0, str->length); // Reset the contents of the buffer afterwards.
 
+	if(is_not_undefined(this->template)) {
+		lmk_str_pushString(str, lmk_ast_printPadded(this->template, indent +1));
+	}
+
 	// If this has a LHS
 	if(is_not_undefined(this->lhs)) {
 		lmk_str_pushString(str, lmk_ast_printPadded(this->lhs, indent));
