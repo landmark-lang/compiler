@@ -73,8 +73,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenJump;
 	}
 
-	else if(str_equals(value, "in")) {
-		token_type = TokenIn;
+	else if(str_equals(value, "on")) {
+		token_type = TokenOn;
 	}
 
 	else if(str_equals(value, "__lmk_native")) {
@@ -197,16 +197,12 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenThis;
 	}
 
-	else if(str_equals(value, "self")) {
+	else if(str_equals(value, "Self")) {
 		token_type = TokenSelf;
 	}
 
-	else if(str_equals(value, "super")) {
+	else if(str_equals(value, "Base")) {
 		token_type = TokenSuper;
-	}
-
-	else if(str_equals(value, "that")) {
-		token_type = TokenThat;
 	}
 
 	else if(str_equals_any(value, (char*[]){"__declared", "internal"}, 2)) {

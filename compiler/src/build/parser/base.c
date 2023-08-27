@@ -73,7 +73,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 
 		// While this is not at the end
 		while(token->type != TokenRBrace) {
-			LmkAst* statement = lmk_parseStatementInBase(this, context); // First, parse this statement
+			LmkAst* statement = lmk_parseStatementInBase(this, ast); // First, parse this statement
 			
 			// Add this statement to this guy.
 			lmk_ast_addChild(ast, statement);

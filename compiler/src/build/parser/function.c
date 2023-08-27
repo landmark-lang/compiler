@@ -57,9 +57,54 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// Next, move forward by one token, again.
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+	int index = 0;
 
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
+		// If we have found an instance reference...
+		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)
+			&& (context->type == LmkAstType_BaseDefinition || context->type == LmkAstType_ClassDefinition)) {
+			// Declare the AST for this parameter.
+			LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
+			param->line = token->line;
+			param->column = token->column;
+			param->context = ast;
+			param->mutable = false;
+			param->scope = LmkAstScope_Local; // This is local to the function.
+
+			// If this all just happens to be fine...
+			if(token->type == TokenMutable) {
+				// Push the mutable keyword and one space to the identifier.
+				lmk_str_push(uniqueID, "mut ");
+
+				// Eat the mutable token
+				lmk_parser_eat(this, TokenMutable, "???");
+
+				// Make the parameter mutable.
+				param->flags |= LmkAstFlag_Mutable;
+
+				// Advance token to the next string.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// Eat the this keyword
+			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
+			token = lmk_parser_peek(this,  0); // GO to the top now.
+
+			// This is fine too.
+			lmk_str_pushString(uniqueID, context->alias);
+			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Push the comma too.
+				lmk_str_push(uniqueID, ", ");
+
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+			}
+		}
+
 		// Declare the AST for this parameter.
 		LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
 		param->line = token->line;
@@ -100,7 +145,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		param->typeClass = typeData->typeClass;
 
 		// Append the right type to the uniqueID.
-		lmk_str_pushString(uniqueID, dataType);
+		lmk_str_pushString(uniqueID, typeData->dataType);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -117,6 +162,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		// When we are done with anything we need to be doing... just do this.
 		token = lmk_parser_peek(this, 0);
 		lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+		index++; // Increase this by 1.
 	}
 
 	// Now, we expect to

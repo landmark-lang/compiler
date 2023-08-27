@@ -184,6 +184,10 @@
 /// is usually a shorthand for something else that would be cumbersome to write in its own regard.
 #define LmkAstType_CompileTimeAlias		(38)
 
+/// ?--Parsed
+/// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
+#define LmkAstType_InstanceReference	(39)
+
 
 
 
