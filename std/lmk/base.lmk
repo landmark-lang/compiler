@@ -43,7 +43,9 @@ base assignable_i<type T> {
  remember this keeps truthy or falsy values.
 */
 __declared __lmk_native
-class boolean;
+class boolean {
+    default() => false;
+}
 
 /**
  This is the base type that all things that can be null inherit from. It is worth noting that the value type `null`
@@ -53,5 +55,5 @@ class boolean;
 */
 __declared __lmk_native
 class nullable_i<type T> {
-    default = null;
+    default() => null;
 }

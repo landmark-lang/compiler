@@ -18,7 +18,7 @@ typedef struct __LMK_Parser {
 	Vec(LmkToken*)* tokens;
 
 	/// The namespaces that this 
-	Vec(LmkAst*) imports;
+	Vec(LmkAst*)* imports;
 
 	/// The Landmark Abstract Syntax tree that denotes the main namespace. 
 	LmkAst* main;
@@ -251,6 +251,15 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context);
  * with a body is called a `deterministic` trait.
  */
 LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a class which is kind of like a Java `class` mixed with a 
+ * Rust `struct`. They might have a body or have no bodies. A `class` without a body would always spawn an
+ * undefined value.
+ */
+LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1

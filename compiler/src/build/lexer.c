@@ -246,12 +246,16 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 	// If we could not find the file...
 	if(is_undefined(arr)) {
 		__lmkPrintError(path, "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
-	}
+	} 
 
 	// Okay, so... we found the file. Now, it is time to lex it.
 	int line = 1;
 	int column = 1;
 	size_t size = strlen(arr);
+
+	if(size < 1) {
+		goto endOfSelf;
+	}
 
 	// This is fair enough.
 	for(int i = 0; i < size; i++) {
@@ -922,6 +926,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		}
 	}
 
+	endOfSelf:
 	lmk_vec_push(tokens, lmk_token_init(
 		TokenEof,
 		line,

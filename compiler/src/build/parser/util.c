@@ -53,47 +53,47 @@ boolean lmk_is_assignment_operator(LmkToken* token) {
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
 	if(str_equals(value, "function")) {
-		return "std::types::method::function";
+		return "std::lmk::method::function";
 	}
 
 	else if(str_equals(value, "runnable")) {
-		return "std::types::method::runnable";
+		return "std::lmk::method::runnable";
 	}
 
 	else if(str_equals(value, "boolean")) {
-		return "std::types::base::boolean";
+		return "std::lmk::base::boolean";
 	}
 
 	else if(str_equals(value, "byte")) {
-		return "std::types::integer::int<8>";
+		return "std::lmk::integer::byte";
 	}
 
 	else if(str_equals(value, "int")) {
-		return "std::types::integer::int<64>";
+		return "std::lmk::integer::int";
 	}
 
 	/*else if(str_equals(value, "long")) {
-		return "std::types::integer::int<128>";
+		return "std::lmk::integer::long";
 	}*/
 
 	/*else if(str_equals(value, "very_long")) {
-		return "std::types::integer::int<256>";
+		return "std::lmk::integer::very_long";
 	}*/
 
 	else if(str_equals(value, "float")) {
-		return "std::types::decimal::float<64>";
+		return "std::lmk::decimal::float";
 	}
 
 	/*else if(str_equals(value, "very_precise")) {
-		return "std::types::decimal::float<256>";
+		return "std::lmk::decimal::very_precise";
 	}*/
 
 	else if(str_equals(value, "string")) {
-		return "std::types::strings::string";
+		return "std::lmk::strings::string";
 	}
 
 	else if(str_equals(value, "any")) {
-		return "std::types::any::any";
+		return "std::lmk::any::any";
 	}
 
 	else if(str_equals(value, "arena_i")) {
@@ -105,11 +105,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "array")) {
-		return "std::types::array::array";
+		return "std::lmk::array::array";
 	}
 
 	else if(str_equals(value, "tuple")) {
-		return "std::types::base::tuple";
+		return "std::lmk::base::tuple";
 	}
 
 	else if(str_equals(value, "key_pair")) {
@@ -121,12 +121,12 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "box")) {
-		return "std::types::base::box";
+		return "std::lmk::base::box";
 	}
 
 	// If this is a primitive type and it is still not covered, it is more than likely a reserved keyword.
 	else {
-		return "std::types::base::object_i";
+		return "std::lmk::base::object_i";
 	}
 }
 
@@ -152,19 +152,19 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	}
 
 	// This is what we do.
-	LmkAst* namespace = lmk_vec_next(&this->imports);
+	LmkAst* namespace = lmk_vec_next(this->imports);
 
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
 		if(namespace->type != LmkAstType_Namespace) {
 			// If this just happens to be what we are looking for....
 			if(lmk_str_equals(namespace->id, name)) {
-				this->imports.cursor = 0;
+				this->imports->cursor = 0;
 				return namespace; // Return it. It might have been imported individually.
 			}
 
 			// We move forward.
-			namespace = lmk_vec_next(&this->imports);
+			namespace = lmk_vec_next(this->imports);
 			continue; // We move forward if this is not a namespace.
 		}
 
@@ -172,16 +172,16 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 		// If we find it in this namespace... return it.
 		if(is_not_undefined(ast)) {
-			this->imports.cursor = 0;
+			this->imports->cursor = 0;
 			return ast;
 		}
 
 		// We move forward.
-		namespace = lmk_vec_next(&this->imports);
+		namespace = lmk_vec_next(this->imports);
 	}
 
 	// Return null
-	this->imports.cursor = 0;
+	this->imports->cursor = 0;
 	return null;
 }
 

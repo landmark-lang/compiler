@@ -112,7 +112,7 @@ typedef enum __LMK_TokenType {
 	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
 	TokenFunction, // Implementation declared
 
-	/// This is the `from` keyword which is used to add specifity to import statements. The syntax is generally
+	/// This is the `from` keyword which is used to add specificity to import statements. The syntax is generally
 	/// ```lmk
 	/// from "(std://|self://|lib://)/path/to/dependency" include (
 	/// 	Something,

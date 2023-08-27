@@ -374,7 +374,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<int>");
-		ast->typeName = str_clone("std::types::integer::int<64>");
+		ast->typeName = str_clone("std::lmk::integer::int<64>");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("int"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -396,7 +396,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<float>");
-		ast->typeName = str_clone("std::types::decimal::float<64>");
+		ast->typeName = str_clone("std::lmk::decimal::float<64>");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("float"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -418,7 +418,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<string>");
-		ast->typeName = str_clone("std::types::strings::string");
+		ast->typeName = str_clone("std::lmk::strings::string");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("string"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -440,7 +440,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<nullable_i>");
-		ast->typeName = str_clone("std::types::base::nullable_i");
+		ast->typeName = str_clone("std::lmk::base::nullable_i");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("nullable_i"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -462,7 +462,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<boolean>");
-		ast->typeName = str_clone("std::types::base::boolean");
+		ast->typeName = str_clone("std::lmk::base::boolean");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, str_clone("boolean"));
 		ast->raw = token->value; // The raw value of this AST.

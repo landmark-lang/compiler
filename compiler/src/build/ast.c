@@ -209,7 +209,7 @@ boolean lmk_ast_isLogicalOperation(LmkAst* this) {
 	this->op == LmkAstOp_LesserOrEqual || this->op == LmkAstOp_NotEquals ||
 	this->op == LmkAstOp_Equals || this->op == LmkAstOp_ConditionalOr ||
 	this->op == LmkAstOp_InstanceOf || this->op == LmkAstOp_Not || 
-	str_equals(this->typeName, "std::types::base::boolean") || str_equals(this->dataType, "std::types::base::boolean");
+	str_equals(this->typeName, "std::lmk::base::boolean") || str_equals(this->dataType, "std::lmk::base::boolean");
 }
 
 /// This is a function used to check if this AST denotes an inline assignment.

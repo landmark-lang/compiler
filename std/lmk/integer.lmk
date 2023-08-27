@@ -2,7 +2,7 @@ __declared
 __lmk_native
 class int {
     // The default value for a number is 0.
-    public default = 0;
+    public default() => 0;
 }
 
 use assignable_i<int> on int {
@@ -23,7 +23,7 @@ use assignable_i<int> on int {
 
     classified
     function assignDivide(mut this, other: int) {
-        this = this ~/ other;
+        this = this /~ other;
     }
 
     classified

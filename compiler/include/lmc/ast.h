@@ -33,12 +33,14 @@
 /// This is a function's call and it is what happens so that one function can run the executable body of code.
 #define	LmkAstType_FunctionCall   		(5)
 
+/// ?--Parsed
 /// This is the type of abstract syntax tree that represents a `class` declaration and body.
 #define	LmkAstType_ClassDefinition  	(6)
 
 /// This is the type of abstract syntax tree that represents an attribute's definition and declaration. 
 #define	LmkAstType_AttributeDefinition  (7)
 
+/// ?--Parsed
 /// This is the type of abstract syntax tree that represents a `base`'s declaration and definition.
 #define	LmkAstType_BaseDefinition 		(8)
 
@@ -112,6 +114,7 @@
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
 #define	LmkAstType_TemplateUtilization  (24)
 
+/// ?--Parsed
 /// Basically, anything in a class body that starts with the keyword `default`.
 #define	LmkAstType_Constructor 			(25)
 
@@ -514,7 +517,7 @@ typedef struct __LMK_AST {
 	LmkString* dataType;
 
 	/// The fully qualified Landmark compliant typename of this data type. Usually something along the lines of
-	/// `std::types::object_i`.
+	/// `std::lmk::object_i`.
 	LmkString* typeName;
 
 	/// The fully qualified identifier of this symbol. This usually appends the full name of the function, 
