@@ -1,6 +1,37 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
 
+LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	if(lmk_is_modifier_for_symbol(token)) {
+		__LmkModifiers mods = lmk_getModifiersInClass(this);
+		LmkAst* ast =  lmk_parseStatementInBase(this, context);
+		ast->flags |= mods.flags;
+		ast->scope |= mods.scope;
+		return ast;
+	}
+
+	else if(token->type == TokenAnnotation) {
+		Vec(LmkAst*)* attributes = lmk_parser_parseAttributes(this, context);
+		LmkAst* ast = lmk_parseStatementInBase(this, context);
+		ast->attributes = attributes;
+		return ast;
+	}
+
+	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+		return lmk_parseFunctionDeclaration(this, context);
+	}
+
+	else {
+		char buffer[4096];
+		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function or runnable declaration with or without a defining body.", lmk_str_toCString(token->value));
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	return null;
+}
+
 
 LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenBase, "?? Failed to eat `base` keyword in itself ??"); 
@@ -42,7 +73,10 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 
 		// While this is not at the end
 		while(token->type != TokenRBrace) {
-
+			LmkAst* statement = lmk_parseStatementInBase(this, context); // First, parse this statement
+			
+			// Add this statement to this guy.
+			lmk_ast_addChild(ast, statement);
 
 			// Then... look ahead.
 			token = lmk_parser_peek(this, 0);

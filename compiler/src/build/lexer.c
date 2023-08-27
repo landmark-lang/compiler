@@ -15,11 +15,7 @@
 LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	TokenType token_type;
 	
-	if(str_equals_any(value, (char*[]){"boolean", "byte", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 12)) {
-		token_type = TokenPrimitiveType;
-	}
-
-	else if(str_equals(value, "tuple")) {
+	if(str_equals(value, "tuple")) {
 		token_type = TokenTuple;
 	}
 	

@@ -692,25 +692,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		return lmk_parseFunctionAsValue(this, context);
 	}
 
-	else if(token->type == TokenPrimitiveType) {
-		LmkAst* lhs = lmk_ast_init(LmkAstType_TypeIdentifier);
-		lhs->line = token->line;
-		lhs->column = token->column;
-		lhs->mutable = false;
-		lhs->id = token->value;
-		lhs->alias = str_clone(lmk_getTypeName(this, token->value));
-		lhs->typeName = str_clone("std::types::base::type");
-		lhs->dataType = lhs->typeName;
-		lhs->typeClass = lmk_getClassDeclaration(this, token->value);
-
-		if(standalone) {
-			lmk_parser_eat(this, TokenPrimitiveType, "????");
-			return lhs;
-		}
-
-		return lmk_parser_parseStructuralReference(this, context);
-	}
-
 	else if(token->type == TokenIdentifier) {
 		// Look ahead for what may come next. It is usually probably an opening parenthesis which would make it
 		// a function call, or a '::' which would make it a static object reference or a '.' which would make it a

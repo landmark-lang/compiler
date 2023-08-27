@@ -163,13 +163,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
 	LmkString* dataType;
 
-	// If the next token is a primitive type.
-	if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-		token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-		dataType = str_clone(lmk_getTypenameFromToken(this, token));
-	}
-
-	else if(token->type == TokenTuple) {
+	if(token->type == TokenTuple) {
 		LmkAst* tupleType = lmk_parseTupleAsType(this, context);
 		typeClass = lmk_getClassDeclaration(this, str_clone("tuple"));
 		typeName = tupleType->typeName;

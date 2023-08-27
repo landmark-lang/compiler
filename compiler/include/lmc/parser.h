@@ -258,4 +258,10 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context);
  * runtime and all necessary parts of code to any app/library before it is compiled.
  */
 LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* str);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a field in a class.
+ */
+LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context);
 #endif

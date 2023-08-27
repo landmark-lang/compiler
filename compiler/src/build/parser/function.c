@@ -93,33 +93,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			token = lmk_parser_peek(this, 0);
 		}
 
-		// Assign the typename nonetheless
-		LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
-		LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
-		LmkString* dataType = null;
-
 		// If the next token is a primitive type.
-		if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-			token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseFunctionDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-			dataType = str_clone(lmk_getTypenameFromToken(this, token));
-		}
-
-		else if(token->type == TokenFunction || token->type == TokenRunnable) {
-			LmkAst* lhs = lmk_parseFunctionAsType(this, context);
-			typeClass = lhs;
-			typeName = lhs->typeName;
-			dataType = lhs->dataType;
-		}
-
-		else {
-			token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-			dataType = token->value; // We do not do any lookups yet.
-		}
-
-		// Append these types to the parameter...
-		param->dataType = dataType;
-		param->typeName = typeName;
-		param->typeClass = typeClass;
+		LmkAst* typeData = lmk_parser_parseTypeForDeclaration(this, context);
+		param->dataType = typeData->dataType;
+		param->typeName = typeData->typeName;
+		param->typeClass = typeData->typeClass;
 
 		// Append the right type to the uniqueID.
 		lmk_str_pushString(uniqueID, dataType);
