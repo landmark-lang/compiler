@@ -175,16 +175,32 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_peek(this, 0);
 
 	if(token->type == TokenArrow) {
+		// Eat the arrow token
 		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
 
-		LmkAst* returnExpr = lmk_ast_init(LmkAstType_Statement);
-		returnExpr->line = token->line;
-		returnExpr->column = token->column;
-		returnExpr->mutable = false;
-		returnExpr->symbolType = LmkSymbolType_Expression;
-		returnExpr->op = 0;
-		returnExpr->directive = LmkAstDirective_Return;
-		returnExpr->rhs = lmk_parser_parseStatement(this, context, false);
+		// Create a return expression since it is just syntactic sugar for a return statement.
+		LmkAst* result = lmk_parseStatementInFunction(this, context);
+
+		// What we tie into it.
+		LmkAst* returnExpr;
+		
+		if(is_not_undefined(result) 
+		&& str_equals_any(result->typeName, (char*[]) { 
+			lmk_getTypeName(this, str_clone("function")),
+			lmk_getTypeName(this, str_clone("runnable"))}, 2)) {
+			returnExpr = result;
+		}
+
+		else {
+			returnExpr = lmk_ast_init(LmkAstType_Statement);
+			returnExpr->line = token->line;
+			returnExpr->column = token->column;
+			returnExpr->mutable = false;
+			returnExpr->symbolType = LmkSymbolType_Expression;
+			returnExpr->op = 0;
+			returnExpr->directive = LmkAstDirective_Return;
+			returnExpr->rhs = result;
+		}
 
 		// If the value you find there somehow is not what we expected...
 		if(!lmk_str_equals(returnExpr->rhs->dataType, context->alias)) {
@@ -194,7 +210,10 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		}
 
 		lmk_ast_addChild(ast, returnExpr);
-		lmk_parser_parseEndOfStatement(this); // We should see a semicolon up next
+	}
+
+	else {
+
 	}
 
 	return ast;
@@ -237,7 +256,19 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenClass, "?? Failed to eat `class` keyword in itself ??"); 
-	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of this class that is being declared"); // Look to what is next.
+	LmkToken* token = lmk_parser_peek(this, 0); // Look to what is next.
+
+	if(token->type == TokenFunction) {
+		token = lmk_parser_eat(this, TokenRunnable, "could not eat the function keyword while parsing a class declaration");
+	}
+
+	else if(token->type == TokenRunnable) {
+		token = lmk_parser_eat(this, TokenRunnable, "could not eat the runnable keyword while parsing a class declaration");
+	}
+
+	else {
+		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of this class that is being declared");
+	}	
 
 	LmkAst* ast = lmk_ast_init(LmkAstType_ClassDefinition);
 	ast->line = token->line;
@@ -252,6 +283,10 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeClass = ast; // This is this one in and of itself.
 	ast->dataType = ast->alias;
 	ast->typeName = str_clone(lmk_getTypeName(this, str_clone("object_i")));
+
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
 
 	// Look to what is next...
 	token = lmk_parser_peek(this, 0);

@@ -173,6 +173,15 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		dataType = lhs->dataType;
 	}
 
+	else if(str_equals_any(token->value, (char*[]){ 
+			"any", "arena_i", "array", "boolean", "box", "byte", "float", "function", "int", "key_pair", "long", "map", "pointer_i", "runnable",
+			"string", "tuple"
+		}, 16)) {
+		dataType = typeName;
+		typeClass = lmk_getClassDeclaration(this, token->value);
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
+	}
+
 	else {
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
 		dataType = token->value; // We do not do any lookups yet.
@@ -274,6 +283,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	// Fair enough.
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier to accompany this let expression");
 	ast->id = token->value; // Yeah, this is fair enough as our identifier.
+
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
 
 	// The data type of this variable.
 	LmkString* typeName = null;

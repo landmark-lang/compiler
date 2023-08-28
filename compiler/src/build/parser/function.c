@@ -173,6 +173,10 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	ast->id = uniqueID;
 	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the Alias of this function.
 
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
 	// We set the alias for each parameter.
 	LmkAst* param = lmk_vec_next(ast->lhs->children);
 
@@ -269,6 +273,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->context = function;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
 
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);
@@ -383,6 +397,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
 
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
+
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);
 
@@ -438,6 +462,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->context = function;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
 
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);

@@ -847,6 +847,19 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		// This is just a NORMAL identifier.
 		else {
+			// First, we check if it is a template.
+			LmkAst* template = lmk_getTemplateFromScope(context, token->value);
+			
+			// If it is a template...
+			if(is_not_undefined(template)) {
+				if(standalone) {
+					token = lmk_parser_eat(this, TokenIdentifier, "????");
+					return template;
+				}
+
+				return lmk_parser_parseStructuralReference(this, context);
+			}
+
 			// First, we get the variable this identifier represents at this context.
 			LmkAst* var = lmk_parser_getSymbolById(this, context, token->value);
 

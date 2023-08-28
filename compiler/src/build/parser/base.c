@@ -51,6 +51,10 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	ast->dataType = ast->alias;
 	ast->typeName = str_clone(lmk_getTypeName(this, str_clone("object_i")));
 
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
 	// Look to what is next...
 	token = lmk_parser_peek(this, 0);
 

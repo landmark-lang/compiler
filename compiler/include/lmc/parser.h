@@ -273,4 +273,23 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* str);
  * @brief This is used to parse the declaration of a field in a class.
  */
 LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This checks if a given variable has been declared in a given scope.
+ */
+boolean lmk_isDeclaredInScope(LmkAst* context, LmkString* id);
+
+/**
+ * @since 0.0.1
+ * @brief This terminates with the error message that the symbol has already been declared in this scope.
+ */
+void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to retrieve a template parameter from a given scope. We use this to recursively check if a
+ * template has been used
+ */
+LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
 #endif

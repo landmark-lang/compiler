@@ -1,5 +1,17 @@
 __declared
 __lmk_native
-base method_i {
-	
+base callable_i;
+
+__declared
+__lmk_native
+class function {
+	__lmk_native public
+	function call(args: array<any>);
+}
+
+__declared
+__lmk_native
+class function {
+	__lmk_native public
+	function call(args: array<any>);
 }

@@ -50,6 +50,58 @@ boolean lmk_is_assignment_operator(LmkToken* token) {
 	  || token->type == TokenAssignWhenNull;
 }
 
+boolean lmk_isDeclaredInScope(LmkAst* context, LmkString* id) {
+	LmkAst* child = lmk_vec_next(context->children);
+
+	while(is_not_undefined(child)) {
+		if(lmk_str_equals(child->id, id)) {
+			context->children->cursor = 0;
+			return true;
+		}
+
+		// So... we probably did not find it.
+		child = lmk_vec_next(context->children);
+	}
+	
+	// Reset the cursor.
+	context->children->cursor = 0;
+	return false;
+}
+
+LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id) {
+	if(is_undefined(context)) {
+		return null;
+	}
+
+	// If this context has no template, look to its parent.
+	if(is_undefined(context->template)) {
+		// Navigate to the context of this context.
+		return lmk_getTemplateFromScope(context->context, id);
+	}
+
+	LmkAst* child = lmk_vec_next(context->template->children);
+
+	while(is_not_undefined(child)) {
+		if(lmk_str_equals(child->id, id)) {
+			context->template->children->cursor = 0;
+			return child;
+		}
+
+		// So... we probably did not find it.
+		child = lmk_vec_next(context->template->children);
+	}
+	
+	// Reset the cursor.
+	context->template->children->cursor = 0;
+	return lmk_getTemplateFromScope(context->context, id);
+}
+
+void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
+	char buffer[1024];
+	sprintf(buffer, "Unexpected redeclaration '%s'  because another symbol with the same unique ID has already been declared in this scope.", lmk_str_toCString(ast->id));
+	__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
+}
+
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
 	if(str_equals(value, "function")) {
@@ -515,6 +567,10 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 
 		// Move forward by a single token.
 		token = lmk_parser_peek(this, 0);
+	}
+
+	if(mods.scope == 0) {
+		mods.scope |= LmkAstScope_Declared;
 	}
 
 	// If we have not found any class-level scopes...
