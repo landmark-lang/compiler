@@ -64,7 +64,7 @@ $(MAIN): $(OBJS)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@
 
 clean:
-	$(RM) $(OBJS) **~ vgcore.*
+	$(RM) $(OBJS) **~ vgcore.* perf.data*
 
 depend: $(SRCS)
 	makedepend $(INCLUDES) $^

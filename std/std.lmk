@@ -1,9 +1,14 @@
 // For the normal type system and its functionality
-include "std://types/base";
-include "std://types/any";
-include "std://types/decimal";
-include "std://types/integer";
-include "std://types/iterable";
-include "std://types/strings";
+include "std://lmk/base";
+include "std://lmk/any";
+include "std://lmk/array";
+include "std://lmk/decimal";
+include "std://lmk/integer";
+include "std://lmk/iterable";
+include "std://lmk/method";
+include "std://lmk/strings";
+
+// For memory related operations
+include "std://memory";
 
 // For collections that users might need to use for the most bit...

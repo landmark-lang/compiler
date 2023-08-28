@@ -15,11 +15,7 @@
 LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	TokenType token_type;
 	
-	if(str_equals_any(value, (char*[]){"boolean", "byte", "int", "long", "very_long", "float", "very_precise", "string", "any", "pointer_i", "arena_i", "array"}, 12)) {
-		token_type = TokenPrimitiveType;
-	}
-
-	else if(str_equals(value, "tuple")) {
+	if(str_equals(value, "tuple")) {
 		token_type = TokenTuple;
 	}
 	
@@ -77,8 +73,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenJump;
 	}
 
-	else if(str_equals(value, "in")) {
-		token_type = TokenIn;
+	else if(str_equals(value, "on")) {
+		token_type = TokenOn;
 	}
 
 	else if(str_equals(value, "__lmk_native")) {
@@ -201,16 +197,12 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenThis;
 	}
 
-	else if(str_equals(value, "self")) {
+	else if(str_equals(value, "Self")) {
 		token_type = TokenSelf;
 	}
 
-	else if(str_equals(value, "super")) {
+	else if(str_equals(value, "Base")) {
 		token_type = TokenSuper;
-	}
-
-	else if(str_equals(value, "that")) {
-		token_type = TokenThat;
 	}
 
 	else if(str_equals_any(value, (char*[]){"__declared", "internal"}, 2)) {
@@ -254,12 +246,16 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 	// If we could not find the file...
 	if(is_undefined(arr)) {
 		__lmkPrintError(path, "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
-	}
+	} 
 
 	// Okay, so... we found the file. Now, it is time to lex it.
 	int line = 1;
 	int column = 1;
 	size_t size = strlen(arr);
+
+	if(size < 1) {
+		goto endOfSelf;
+	}
 
 	// This is fair enough.
 	for(int i = 0; i < size; i++) {
@@ -930,6 +926,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		}
 	}
 
+	endOfSelf:
 	lmk_vec_push(tokens, lmk_token_init(
 		TokenEof,
 		line,

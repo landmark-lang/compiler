@@ -47,148 +47,8 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// If this is a template definition
 	if(token->type == TokenLesser) {
-		// First eat the less than symbol
-		lmk_parser_eat(this, TokenLesser, "???? Lesser than in type templates ????");
-
-		// Look to the next token
-		token = lmk_parser_peek(this, 0);
-
-		LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
-		templateGroup->line = token->line;
-		templateGroup->column = token->column;
-		templateGroup->children = lmk_vec_init(Pointer);
-		templateGroup->children->mutable = true;
-		templateGroup->id = str_clone("$templateGroup");
-
-		// While this is not the end of the template type declaration
-		while(token->type != TokenGreater) {
-			// Define the abstract syntax tree for this template
-			LmkAst* template = lmk_ast_init(LmkAstType_TypeIdentifier);
-			template->line = token->line;
-			template->column = token->column;
-			template->symbolType = LmkSymbolType_List;
-
-			// First, parse the typename token
-			lmk_parser_eat(this, TokenTypename, "the `type` keyword to start the declaration of this current template parameter");
-			token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this template parameter");
-			
-			// Save the identifier of this template so we know what to use to replace it in the future.
-			template->id = token->value;
-			token = lmk_parser_peek(this, 0); // Look ahead one more time.
-
-			if(token->type == TokenLogicalEquals) {
-				// For the list of valid substitutions		
-				template->lhs = lmk_ast_init(LmkAstType_TupleLiteral);
-				template->lhs->children = lmk_vec_init(Pointer);
-				template->lhs->children->mutable = true;
-				template->lhs->symbolType = LmkSymbolType_List;
-
-				// First, eat the '==' token.
-				lmk_parser_eat(this, TokenLogicalEquals, "??? Cause is '==' in while parsing function template ???");
-				lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a functional template type substitution");
-
-				// This is the current token we are looking at.
-				token = lmk_parser_peek(this, 0);
-
-				// While this is not the end of the valid substitutions
-				while(token->type != TokenRParen) {
-					// This seems fun to do.
-					token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-					LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
-
-					// If this is not a base implementation
-					if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-						__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-					}
-
-					// Now, we look for the base that has this identifier.
-					if(is_not_undefined(result)) {
-						lmk_vec_push(template->lhs->children, result);
-					}
-
-					// Look away at the end of this.
-					token = lmk_parser_peek(this, 0);
-
-					// If this is a comma
-					if(token->type == TokenComma) {
-						lmk_parser_eat(this, TokenComma, "?? Comma while parsing valid substitutions for function template ??");
-						token = lmk_parser_peek(this, 0);
-					}
-				}
-
-				// Eat the right parenthesis.
-				lmk_parser_eat(this, TokenRParen, "?? Right Paren ??");
-
-				// Advance this to keep the parser synchronized
-				token = lmk_parser_peek(this, 0);
-			}
-
-			if(token->type == TokenLogicalNot) {
-				// For the list of invalid substitutions
-				template->rhs = lmk_ast_init(LmkAstType_TupleLiteral);
-				template->rhs->children = lmk_vec_init(Pointer);
-				template->rhs->children->mutable = true;
-				template->rhs->symbolType = LmkSymbolType_List;
-
-				// First, eat the '==' token.
-				lmk_parser_eat(this, TokenLogicalNot, "??? Cause is '!=' in while parsing function template ???");
-				lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a functional template type substitution");
-
-				// This is the current token we are looking at.
-				token = lmk_parser_peek(this, 0);
-
-				// While this is not the end of the valid substitutions
-				while(token->type != TokenRParen) {
-					// This seems fun to do.
-					token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-					LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
-
-					// If this is not a base implementation
-					if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-						__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-					}
-
-					// Now, we look for the base that has this identifier.
-					if(is_not_undefined(result)) {
-						lmk_vec_push(template->rhs->children, result);
-					}
-
-					// Look away at the end of this.
-					token = lmk_parser_peek(this, 0);
-
-					// If this is a comma
-					if(token->type == TokenComma) {
-						lmk_parser_eat(this, TokenComma, "?? Comma while parsing invalid substitutions for function template ??");
-						token = lmk_parser_peek(this, 0);
-					}
-				}
-
-				// Eat the right parenthesis.
-				lmk_parser_eat(this, TokenRParen, "?? Right Paren ??");
-
-				// Advance this to keep the parser synchronized
-				token = lmk_parser_peek(this, 0);
-			}
-
-			// Add this template type to the function so we can move on with life.
-			if(is_not_undefined(lmk_ast_getSymbolById(templateGroup, template->id))) { // if we've already declared this template
-				__lmkPrintError(this->file, "Duplicate template parameter identifier", template->line, template->column, true);
-			}
-
-			// If we can proceed.
-			lmk_ast_addChild(templateGroup, template);
-			token = lmk_parser_peek(this, 0); // Look towards what comes next.
-
-			// If this is a comma
-			if(token->type == TokenComma) {
-				lmk_parser_eat(this, TokenComma, "??? Eat the Comma for function template ???");
-				token = lmk_parser_peek(this, 0); // Move forward so we can parse this correctly
-			}
-		}
-
-		// First eat the less than symbol
-		ast->template = templateGroup; // This is the template you are to use.
-		lmk_parser_eat(this, TokenGreater, "???? Greater than in type templates ????");
+		LmkAst* template = lmk_parser_parseTemplateDeclaration(this, context);
+		ast->template = template;
 
 		// Move the token forward to continue the normal parsing of this function type
 		token = lmk_parser_peek(this, 0);
@@ -197,9 +57,54 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// Next, move forward by one token, again.
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+	int index = 0;
 
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
+		// If we have found an instance reference...
+		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)
+			&& (context->type == LmkAstType_BaseDefinition || context->type == LmkAstType_ClassDefinition)) {
+			// Declare the AST for this parameter.
+			LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
+			param->line = token->line;
+			param->column = token->column;
+			param->context = ast;
+			param->mutable = false;
+			param->scope = LmkAstScope_Local; // This is local to the function.
+
+			// If this all just happens to be fine...
+			if(token->type == TokenMutable) {
+				// Push the mutable keyword and one space to the identifier.
+				lmk_str_push(uniqueID, "mut ");
+
+				// Eat the mutable token
+				lmk_parser_eat(this, TokenMutable, "???");
+
+				// Make the parameter mutable.
+				param->flags |= LmkAstFlag_Mutable;
+
+				// Advance token to the next string.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// Eat the this keyword
+			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
+			token = lmk_parser_peek(this,  0); // GO to the top now.
+
+			// This is fine too.
+			lmk_str_pushString(uniqueID, context->alias);
+			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Push the comma too.
+				lmk_str_push(uniqueID, ", ");
+
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+			}
+		}
+
 		// Declare the AST for this parameter.
 		LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
 		param->line = token->line;
@@ -233,36 +138,14 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			token = lmk_parser_peek(this, 0);
 		}
 
-		// Assign the typename nonetheless
-		LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
-		LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
-		LmkString* dataType = null;
-
 		// If the next token is a primitive type.
-		if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-			token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseFunctionDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-			dataType = str_clone(lmk_getTypenameFromToken(this, token));
-		}
-
-		else if(token->type == TokenFunction || token->type == TokenRunnable) {
-			LmkAst* lhs = lmk_parseFunctionAsType(this, context);
-			typeClass = lhs;
-			typeName = lhs->typeName;
-			dataType = lhs->dataType;
-		}
-
-		else {
-			token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-			dataType = token->value; // We do not do any lookups yet.
-		}
-
-		// Append these types to the parameter...
-		param->dataType = dataType;
-		param->typeName = typeName;
-		param->typeClass = typeClass;
+		LmkAst* typeData = lmk_parser_parseTypeForDeclaration(this, context);
+		param->dataType = typeData->dataType;
+		param->typeName = typeData->typeName;
+		param->typeClass = typeData->typeClass;
 
 		// Append the right type to the uniqueID.
-		lmk_str_pushString(uniqueID, dataType);
+		lmk_str_pushString(uniqueID, typeData->dataType);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -279,6 +162,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		// When we are done with anything we need to be doing... just do this.
 		token = lmk_parser_peek(this, 0);
 		lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+		index++; // Increase this by 1.
 	}
 
 	// Now, we expect to
@@ -288,6 +172,10 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
 	ast->id = uniqueID;
 	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the Alias of this function.
+
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
 
 	// We set the alias for each parameter.
 	LmkAst* param = lmk_vec_next(ast->lhs->children);
@@ -385,6 +273,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->context = function;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
 
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);
@@ -499,6 +397,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
 
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
+
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);
 
@@ -554,6 +462,16 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->context = function;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+
+		// Look ahead
+		token = lmk_parser_peek(this, 0);
+
+		// If this is an unnecessary parenthesis
+		if(token->type == TokenLParen) {
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
+				__lmkPrintWarning(this->file, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
+			}
+		}
 
 		// Next we expect an expresion that is a condition.
 		LmkAst* condition = lmk_parser_parseExpression(this, function);

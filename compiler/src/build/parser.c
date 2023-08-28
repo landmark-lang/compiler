@@ -29,12 +29,8 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
 	parser->importJobs.raw = lmk_alloc_alloc(__arena, 4 * sizeof(void*));
 
 	// Set up the imports
-	parser->imports.disposableItems = false;
-	parser->imports.mutable = true;
-	parser->imports.single = sizeof(void*);
-	parser->imports.size = 4;
-	parser->imports.type = Pointer;
-	parser->imports.raw = lmk_alloc_alloc(__arena, 4 * sizeof(void*));
+	parser->imports =  lmk_vec_init(Pointer);
+	parser->imports->mutable = true;
 
 	// Set up the token vector
 	tokens->cursor = 0;
@@ -72,18 +68,18 @@ inline char* get_self_path(LmkParser* this) {
 }
 
 LmkAst* lmk_parser_getImport(LmkParser* this, LmkString* name) {
-	LmkAst* current = lmk_vec_next(&this->imports);
+	LmkAst* current = lmk_vec_next(this->imports);
 
 	while(is_not_undefined(current)) {
 		if(lmk_str_equals(name, current->alias) || lmk_str_equals(name, current->id)) {
-			this->imports.cursor = 0; // This is the cursor
+			this->imports->cursor = 0; // This is the cursor
 			return current;
 		}
 
-		current = lmk_vec_next(&this->imports);
+		current = lmk_vec_next(this->imports);
 	}
 
-	this->imports.cursor = 0; // Reset the cursor.
+	this->imports->cursor = 0; // Reset the cursor.
 	return null;
 }
 
@@ -98,17 +94,17 @@ boolean lmk_parser_addImport(LmkParser* this, LmkString* name, LmkAst* symbol) {
 	}
 
 	// This is what we do to rectify everything.
-	this->imports.cursor = 0; // Reset the import cursor.
-	lmk_vec_push(&this->imports, symbol);
+	this->imports->cursor = 0; // Reset the import cursor.
+	lmk_vec_push(this->imports, symbol);
 	return true;
 }
 
 inline void lmk_parser_joinImports(LmkParser* this, LmkParser* other) {
-	for(LmkAst* import = lmk_vec_next(&other->imports); is_not_undefined(import); import = lmk_vec_next(&other->imports)) {
+	for(LmkAst* import = lmk_vec_next(other->imports); is_not_undefined(import); import = lmk_vec_next(other->imports)) {
 		lmk_parser_addImport(this, import->id, import);
 	}
 
-	other->imports.cursor = 0;
+	other->imports->cursor = 0;
 }
 
 /// @brief Used internally to check if an import job exists so we can prevent cyclic imports.
@@ -163,13 +159,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* typeClass = lmk_getClassDeclaration(this, token->value); // Get the class denoted by the type name.
 	LmkString* dataType;
 
-	// If the next token is a primitive type.
-	if(token->type == TokenPrimitiveType) { // If this is a primitive type.
-		token = lmk_parser_eat(this, TokenPrimitiveType, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a token that denotes a primitive type.");
-		dataType = str_clone(lmk_getTypenameFromToken(this, token));
-	}
-
-	else if(token->type == TokenTuple) {
+	if(token->type == TokenTuple) {
 		LmkAst* tupleType = lmk_parseTupleAsType(this, context);
 		typeClass = lmk_getClassDeclaration(this, str_clone("tuple"));
 		typeName = tupleType->typeName;
@@ -181,6 +171,15 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		typeClass = lhs;
 		typeName = lhs->typeName;
 		dataType = lhs->dataType;
+	}
+
+	else if(str_equals_any(token->value, (char*[]){ 
+			"any", "arena_i", "array", "boolean", "box", "byte", "float", "function", "int", "key_pair", "long", "map", "pointer_i", "runnable",
+			"string", "tuple"
+		}, 16)) {
+		dataType = typeName;
+		typeClass = lmk_getClassDeclaration(this, token->value);
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
 	}
 
 	else {
@@ -285,6 +284,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier to accompany this let expression");
 	ast->id = token->value; // Yeah, this is fair enough as our identifier.
 
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
 	// The data type of this variable.
 	LmkString* typeName = null;
 	LmkString* dataType = null;
@@ -360,10 +363,7 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 
 LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 	char* std = get_std_path(this);
-	LmkString copy;
-
-	// Copy the contents of given into here.
-	copy = *lmk_str_init_sized(given->raw, true, given->length);
+	LmkString* copy = lmk_str_init_sized(given->raw, true, given->length);
 
 	// Yeah, this is fair enough.
 	if(!lmk_dirExists(std)) {
@@ -396,15 +396,15 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 	char* old_file = this->file;
 
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, str_clone("://"), str_clone("::"));
-	lmk_str_replace(&copy, str_clone("/"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("://"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("/"), str_clone("::"));
 
 	// Switch to our new stuff..
 	this->file = rawPath;
 	this->tokens = importTokens;
 
 	// If we found nothing here.	
-	LmkAst* ast = lmk_parser_getImport(this, &copy);
+	LmkAst* ast = lmk_parser_getImport(this, copy);
 
 	if(is_not_undefined(ast)) {
 		// Reset the old stuff.
@@ -415,7 +415,7 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 		return ast;
 	}
 
-	ast = lmk_parser_parse(this, &copy);
+	ast = lmk_parser_parse(this, copy);
 
 	// Reset the old stuff.
 	this->file = old_file;
@@ -427,10 +427,7 @@ LmkAst* lmk_parser_includeFromStd(LmkParser* this, LmkString* given) {
 
 LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	char* root = this->root;
-	LmkString copy;
-
-	// Copy the contents of given into here.
-	copy = *lmk_str_init_sized(given->raw, true, given->length);
+	LmkString* copy = lmk_str_init_sized(given->raw, true, given->length);
 
 	// Yeah, this is fair enough.
 	if(!lmk_dirExists(root)) {
@@ -463,16 +460,16 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 	char* old_file = this->file;
 
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, str_clone("self"), this->manifest->name);
-	lmk_str_replace(&copy, str_clone("://"), str_clone("::"));
-	lmk_str_replace(&copy, str_clone("/"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("self"), this->manifest->name);
+	lmk_str_replace(copy, str_clone("://"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("/"), str_clone("::"));
 
 	// Switch to our new stuff..
 	this->file = rawPath;
 	this->tokens = importTokens;
 
 	// If we found nothing here.
-	LmkAst* ast = lmk_parser_getImport(this, &copy);
+	LmkAst* ast = lmk_parser_getImport(this, copy);
 
 	if(is_not_undefined(ast)) {
 		// Reset the old stuff.
@@ -483,7 +480,7 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 		return ast;
 	}
 
-	ast = lmk_parser_parse(this, &copy);
+	ast = lmk_parser_parse(this, copy);
 
 	// Reset the old stuff.
 	this->file = old_file;
@@ -496,10 +493,7 @@ LmkAst* lmk_parser_includeFromSelf(LmkParser* this, LmkString* given) {
 LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 	char* buffer = lmk_alloc_alloc(__arena, 256 * sizeof(char));
 	char* root = get_lib_path(this);
-	LmkString copy;
-
-	// Copy the contents of given into here.
-	copy = *lmk_str_init_sized(given->raw, true, given->length);
+	LmkString* copy = lmk_str_init_sized(given->raw, true, given->length);
 
 	// Yeah, this is fair enough.
 	if(!lmk_dirExists(root)) {
@@ -555,19 +549,19 @@ LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 	Vec(LmkToken*)* importTokens = lmk_lexer_tokenize(path); // First, tokenize the import stream
 
 	// Now, we build the new namespace.
-	lmk_str_replace(&copy, str_clone("://"), str_clone("::"));
-	lmk_str_replace(&copy, str_clone("/"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("://"), str_clone("::"));
+	lmk_str_replace(copy, str_clone("/"), str_clone("::"));
 
 	// Now, we parse
 	LmkParser* parser = lmk_parser_init(importTokens, lmk_str_toCString(path), lmk_str_toCString(libraryRoot), dependencyManifest);
-	LmkAst* ast = lmk_parser_getImport(parser, &copy);
+	LmkAst* ast = lmk_parser_getImport(parser, copy);
 
 	if(is_not_undefined(ast)) {
 		// This is fine.
 		return ast;
 	}
 
-	ast = lmk_parser_parse(parser, &copy);
+	ast = lmk_parser_parse(parser, copy);
 
 	// Join the imports in both namespaces
 	lmk_parser_joinImports(this, parser);
@@ -806,6 +800,14 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 		LmkAst* ast = lmk_parser_parseStatementInNamespace(this, namespace);
 		ast->attributes = attributes;
 		return ast;
+	}
+ 
+	else if(token->type == TokenBase) {
+		return lmk_parser_parseBaseDeclaration(this, namespace);
+	}
+
+	else if(token->type == TokenClass) {
+		return lmk_parser_parseClassDeclaration(this, namespace);
 	}
 
 	else if(lmk_is_modifier_for_symbol(token)) {

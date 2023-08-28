@@ -60,11 +60,15 @@ boolean lmk_str_equals(LmkString* one, LmkString* two) {
 		return false;
 	}
 
+	if(one == two) {
+		return true;
+	}
+
 	if(two->length != one->length) {
 		return false;
 	}
 
-	for(int i = 0; i < two->length; i++) {
+	for(int i = 0; i < one->length; i++) {
 		if(one->raw[i] != two->raw[i]) {
 			return false;
 		}

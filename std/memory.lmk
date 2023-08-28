@@ -54,11 +54,14 @@ class pointer_i<type T> {
 __declared __lmk_native
 class arena_i {
 	exclusive size: int;
-	public onAllocate: nullable_i<function>;
-	public onFree: nullable_i<function>;
+	public 
+	let onAllocate: function;
+
+	public
+	let onFree: function;
 
 	__lmk_native
-	public default(size);
+	public default(size: int);
 
 	__lmk_native
 	public function spawn<type T>(): pointer_i<T>;

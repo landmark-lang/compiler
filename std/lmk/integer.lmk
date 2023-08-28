@@ -1,0 +1,48 @@
+__declared
+__lmk_native
+class int {
+    // The default value for a number is 0.
+    public default() => 0;
+}
+
+use assignable_i<int> on int {
+    classified
+    function assignAdd(mut this, other: int) {
+        this = this + other;
+    }
+
+    classified
+    function assignSubtract(mut this, other: int) {
+        this = this - other;
+    }
+
+    classified
+    function assignRemainder(mut this, other: int) {
+        this = this % other;
+    }
+
+    classified
+    function assignDivide(mut this, other: int) {
+        this = this /~ other;
+    }
+
+    classified
+    function assignMultiply(mut this, other: int) {
+        this = this * other;
+    }
+
+    classified
+    function assignRaise(mut this, other: int) {
+        this = this ** other;
+    }
+
+    classified
+    function assignOr(mut this, other: int) {
+        this = this | other;
+    }
+
+    classified
+    function assignXor(mut this, other: int) {
+        this = this ^ other;
+    }
+}

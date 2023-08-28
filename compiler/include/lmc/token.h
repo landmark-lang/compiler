@@ -103,8 +103,8 @@ typedef enum __LMK_TokenType {
 	/// This is the `jump` keyword.
 	TokenJump, //
 
-	/// This is the `in` keyword.
-	TokenIn, //
+	/// This is the `on` keyword. Only useful when paired with the `use` expression.
+	TokenOn, //
 
 	/// This is the `let` keyword which is used to initialize variables.
 	TokenLet, // Implementation declared
@@ -112,7 +112,7 @@ typedef enum __LMK_TokenType {
 	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
 	TokenFunction, // Implementation declared
 
-	/// This is the `from` keyword which is used to add specifity to import statements. The syntax is generally
+	/// This is the `from` keyword which is used to add specificity to import statements. The syntax is generally
 	/// ```lmk
 	/// from "(std://|self://|lib://)/path/to/dependency" include (
 	/// 	Something,
@@ -126,7 +126,7 @@ typedef enum __LMK_TokenType {
 	TokenTypename,
 
 	/// This is an identifier type token that represents a primitive type in Landmark.
-	TokenPrimitiveType,
+	TokenPrimitiveType2,
 
 	/// This is the `is` keyword which  is used to investigate if a value is descended from a given parent. 
 	/// Essentially, it is used to check if a class inherits from a given base.
@@ -275,16 +275,12 @@ typedef enum __LMK_TokenType {
 	/// This is a reference to the current instance of a class.
 	TokenThis,
 
-	/// This is the `self` keyword and a reference to the current class itself.
+	/// This is the `Self` keyword and a reference to the current class itself.
 	TokenSelf,
 
-	/// This is the `super` keyword and a reference to the object but from the context of the
+	/// This is the `Base` keyword and a reference to the object but from the context of the
 	/// `base` that it is implementing. 
 	TokenSuper,
-
-	/// This is the `that` keyword and a reference to the `base` a class is overriding.
-	/// attribute that it is implementing.
-	TokenThat,
 
 	/// This is either `__declared`, or `internal`
 	TokenScopeNamespace,

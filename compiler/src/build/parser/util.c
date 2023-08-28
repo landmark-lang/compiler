@@ -50,50 +50,102 @@ boolean lmk_is_assignment_operator(LmkToken* token) {
 	  || token->type == TokenAssignWhenNull;
 }
 
+boolean lmk_isDeclaredInScope(LmkAst* context, LmkString* id) {
+	LmkAst* child = lmk_vec_next(context->children);
+
+	while(is_not_undefined(child)) {
+		if(lmk_str_equals(child->id, id)) {
+			context->children->cursor = 0;
+			return true;
+		}
+
+		// So... we probably did not find it.
+		child = lmk_vec_next(context->children);
+	}
+	
+	// Reset the cursor.
+	context->children->cursor = 0;
+	return false;
+}
+
+LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id) {
+	if(is_undefined(context)) {
+		return null;
+	}
+
+	// If this context has no template, look to its parent.
+	if(is_undefined(context->template)) {
+		// Navigate to the context of this context.
+		return lmk_getTemplateFromScope(context->context, id);
+	}
+
+	LmkAst* child = lmk_vec_next(context->template->children);
+
+	while(is_not_undefined(child)) {
+		if(lmk_str_equals(child->id, id)) {
+			context->template->children->cursor = 0;
+			return child;
+		}
+
+		// So... we probably did not find it.
+		child = lmk_vec_next(context->template->children);
+	}
+	
+	// Reset the cursor.
+	context->template->children->cursor = 0;
+	return lmk_getTemplateFromScope(context->context, id);
+}
+
+void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
+	char buffer[1024];
+	sprintf(buffer, "Unexpected redeclaration '%s'  because another symbol with the same unique ID has already been declared in this scope.", lmk_str_toCString(ast->id));
+	__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
+}
+
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
 	if(str_equals(value, "function")) {
-		return "std::types::method::function";
+		return "std::lmk::method::function";
 	}
 
 	else if(str_equals(value, "runnable")) {
-		return "std::types::method::runnable";
+		return "std::lmk::method::runnable";
 	}
 
 	else if(str_equals(value, "boolean")) {
-		return "std::types::base::boolean";
+		return "std::lmk::base::boolean";
 	}
 
 	else if(str_equals(value, "byte")) {
-		return "std::types::integer::int<8>";
+		return "std::lmk::integer::byte";
 	}
 
 	else if(str_equals(value, "int")) {
-		return "std::types::integer::int<64>";
+		return "std::lmk::integer::int";
 	}
 
 	/*else if(str_equals(value, "long")) {
-		return "std::types::integer::int<128>";
+		return "std::lmk::integer::long";
 	}*/
 
 	/*else if(str_equals(value, "very_long")) {
-		return "std::types::integer::int<256>";
+		return "std::lmk::integer::very_long";
 	}*/
 
 	else if(str_equals(value, "float")) {
-		return "std::types::decimal::float<64>";
+		return "std::lmk::decimal::float";
 	}
 
 	/*else if(str_equals(value, "very_precise")) {
-		return "std::types::decimal::float<256>";
+		return "std::lmk::decimal::very_precise";
 	}*/
 
 	else if(str_equals(value, "string")) {
-		return "std::types::strings::string";
+		return "std::lmk::strings::string";
 	}
 
 	else if(str_equals(value, "any")) {
-		return "std::types::any::any";
+		return "std::lmk::any::any";
 	}
 
 	else if(str_equals(value, "arena_i")) {
@@ -105,11 +157,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "array")) {
-		return "std::types::array::array";
+		return "std::lmk::array::array";
 	}
 
 	else if(str_equals(value, "tuple")) {
-		return "std::types::base::tuple";
+		return "std::lmk::base::tuple";
 	}
 
 	else if(str_equals(value, "key_pair")) {
@@ -121,12 +173,12 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "box")) {
-		return "std::types::base::box";
+		return "std::lmk::base::box";
 	}
 
 	// If this is a primitive type and it is still not covered, it is more than likely a reserved keyword.
 	else {
-		return "std::types::base::object_i";
+		return "std::lmk::base::object_i";
 	}
 }
 
@@ -152,19 +204,19 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	}
 
 	// This is what we do.
-	LmkAst* namespace = lmk_vec_next(&this->imports);
+	LmkAst* namespace = lmk_vec_next(this->imports);
 
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
 		if(namespace->type != LmkAstType_Namespace) {
 			// If this just happens to be what we are looking for....
 			if(lmk_str_equals(namespace->id, name)) {
-				this->imports.cursor = 0;
+				this->imports->cursor = 0;
 				return namespace; // Return it. It might have been imported individually.
 			}
 
 			// We move forward.
-			namespace = lmk_vec_next(&this->imports);
+			namespace = lmk_vec_next(this->imports);
 			continue; // We move forward if this is not a namespace.
 		}
 
@@ -172,16 +224,16 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 		// If we find it in this namespace... return it.
 		if(is_not_undefined(ast)) {
-			this->imports.cursor = 0;
+			this->imports->cursor = 0;
 			return ast;
 		}
 
 		// We move forward.
-		namespace = lmk_vec_next(&this->imports);
+		namespace = lmk_vec_next(this->imports);
 	}
 
 	// Return null
-	this->imports.cursor = 0;
+	this->imports->cursor = 0;
 	return null;
 }
 
@@ -517,10 +569,161 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 		token = lmk_parser_peek(this, 0);
 	}
 
+	if(mods.scope == 0) {
+		mods.scope |= LmkAstScope_Declared;
+	}
+
 	// If we have not found any class-level scopes...
 	if(!foundScope) {
 		mods.scope |= LmkAstScope_Exclusive; // It shall default to exclusive.
 	}
 
 	return mods;
+}
+
+LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
+	// First eat the less than symbol
+	lmk_parser_eat(this, TokenLesser, "???? Lesser than in type templates ????");
+
+	// Look to the next token
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
+	templateGroup->line = token->line;
+	templateGroup->column = token->column;
+	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children->mutable = true;
+	templateGroup->id = str_clone("$templateGroup");
+
+	// While this is not the end of the template type declaration
+	while(token->type != TokenGreater) {
+		// Define the abstract syntax tree for this template
+		LmkAst* template = lmk_ast_init(LmkAstType_TypeIdentifier);
+		template->line = token->line;
+		template->column = token->column;
+		template->symbolType = LmkSymbolType_List;
+
+		// First, parse the typename token
+		lmk_parser_eat(this, TokenTypename, "the `type` keyword to start the declaration of this current template parameter");
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this template parameter");
+		
+		// Save the identifier of this template so we know what to use to replace it in the future.
+		template->id = token->value;
+		token = lmk_parser_peek(this, 0); // Look ahead one more time.
+
+		if(token->type == TokenLogicalEquals) {
+			// For the list of valid substitutions		
+			template->lhs = lmk_ast_init(LmkAstType_TupleLiteral);
+			template->lhs->children = lmk_vec_init(Pointer);
+			template->lhs->children->mutable = true;
+			template->lhs->symbolType = LmkSymbolType_List;
+
+			// First, eat the '==' token.
+			lmk_parser_eat(this, TokenLogicalEquals, "??? Cause is '==' in while parsing template ???");
+			lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a template type substitution");
+
+			// This is the current token we are looking at.
+			token = lmk_parser_peek(this, 0);
+
+			// While this is not the end of the valid substitutions
+			while(token->type != TokenRParen) {
+				// This seems fun to do.
+				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
+				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
+
+				// If this is not a base implementation
+				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
+					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
+				}
+
+				// Now, we look for the base that has this identifier.
+				if(is_not_undefined(result)) {
+					lmk_vec_push(template->lhs->children, result);
+				}
+
+				// Look away at the end of this.
+				token = lmk_parser_peek(this, 0);
+
+				// If this is a comma
+				if(token->type == TokenComma) {
+					lmk_parser_eat(this, TokenComma, "?? Comma while parsing valid substitutions for template ??");
+					token = lmk_parser_peek(this, 0);
+				}
+			}
+
+			// Eat the right parenthesis.
+			lmk_parser_eat(this, TokenRParen, "?? Right Paren ??");
+
+			// Advance this to keep the parser synchronized
+			token = lmk_parser_peek(this, 0);
+		}
+
+		if(token->type == TokenLogicalNot) {
+			// For the list of invalid substitutions
+			template->rhs = lmk_ast_init(LmkAstType_TupleLiteral);
+			template->rhs->children = lmk_vec_init(Pointer);
+			template->rhs->children->mutable = true;
+			template->rhs->symbolType = LmkSymbolType_List;
+
+			// First, eat the '==' token.
+			lmk_parser_eat(this, TokenLogicalNot, "??? Cause is '!=' in while parsing template ???");
+			lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a template type substitution");
+
+			// This is the current token we are looking at.
+			token = lmk_parser_peek(this, 0);
+
+			// While this is not the end of the valid substitutions
+			while(token->type != TokenRParen) {
+				// This seems fun to do.
+				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
+				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
+
+				// If this is not a base implementation
+				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
+					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
+				}
+
+				// Now, we look for the base that has this identifier.
+				if(is_not_undefined(result)) {
+					lmk_vec_push(template->rhs->children, result);
+				}
+
+				// Look away at the end of this.
+				token = lmk_parser_peek(this, 0);
+
+				// If this is a comma
+				if(token->type == TokenComma) {
+					lmk_parser_eat(this, TokenComma, "?? Comma while parsing invalid substitutions for template ??");
+					token = lmk_parser_peek(this, 0);
+				}
+			}
+
+			// Eat the right parenthesis.
+			lmk_parser_eat(this, TokenRParen, "?? Right Paren ??");
+
+			// Advance this to keep the parser synchronized
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Add this template type to the function so we can move on with life.
+		if(is_not_undefined(lmk_ast_getSymbolById(templateGroup, template->id))) { // if we've already declared this template
+			__lmkPrintError(this->file, "Duplicate template parameter identifier", template->line, template->column, true);
+		}
+
+		// If we can proceed.
+		lmk_ast_addChild(templateGroup, template);
+		token = lmk_parser_peek(this, 0); // Look towards what comes next.
+
+		// If this is a comma
+		if(token->type == TokenComma) {
+			lmk_parser_eat(this, TokenComma, "??? Eat the Comma for function template ???");
+			token = lmk_parser_peek(this, 0); // Move forward so we can parse this correctly
+		}
+	}
+
+	// First eat the greater than symbol
+ 	lmk_parser_eat(this, TokenGreater, "???? Greater than in type templates ????");
+
+	// Return this template group
+	return templateGroup; // This is the template you are to use.
 }
