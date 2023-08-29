@@ -2,37 +2,34 @@
 ~~Can Lex all tokens~~
 
 # Parser
-1. Parse Numbers
-2. Parse String Literals
-3. Parse Null Literal
-4. Parse Boolean Literals
-5. Parse Identifiers
-6. Parse dictionary and map literals.
-7. Parse array Literals
-8. Parse Function Declarations
-9. Parse Function Calls
-10. Parse function bodies correctly
-11. Parse class declarations.
+1. ~~Parse Numbers~~
+2. ~~Parse String Literals~~
+3. ~~Parse Null Literals~~
+4. ~~Parse Boolean Literals~~
+5. ~~Parse Identifiers~~
+6. ~~Parse dictionary and map literals.~~
+7. ~~Parse array Literals~~
+8. ~~Parse Function Declarations~~
+9. ~~Parse Function Calls~~
+10. ~~Parse function bodies correctly~~
+11. ~~Parse class declarations.~~
 12. Parse attribute declarations.
-13. Parse base declarations correctly.
-14. Parse include statements correctly.
-15. Parse runnable declarations correctly
+13. ~~Parse base declarations correctly.~~
+14. ~~Parse include statements correctly.~~
+15. ~~Parse runnable declarations correctly~~
 16. Parse class properties references (.)
 17. Parse static (class, namespaces, or base) properties references (::) 
-18. Parse selective conditional statements (if-else, when, test-if-when)
-19. Parse iterative conditional statements (forever, while, for)
+18. ~~Parse selective conditional statements (if-else, when)~~
+19. ~~Parse iterative conditional statements (forever, while)~~
 20. Parse references to objects by context
-	- Parse References to objects local to a function. 
+	- ~~Parse References to objects local to a function.~~
 	- Parse References to objects in another class.
-		- I would need to be able to walk into the inheritance tree of a class for this to work.
-	- Parse references to objects in another namespace.
-	- Parse references to symbol table correctly.
-	- Parse references to a jump label correctly.
+		- I would need to be able to walk into the implementation list of a class for this to work.
+	- ~~Parse references to objects in another namespace.~~
+		- Parse references to a jump label correctly.
 21. Parse error handling test expressions.
-22. Generate an accurate jump table.
-	- Use the XOR operation to generate unique offsets for the pattern matching expression to ensure a valid jump table is generated.
-23. Parse an entire application correctly.
-24. Parse an entire library correctly.
+22. Parse an entire application correctly.
+23. Parse an entire library correctly.
 
 
 # Emitter
@@ -62,6 +59,7 @@
 1. Parse Markdown style documentation comments
 2. Generate ASTs for Landmark Doc comments.
 3. Generate Markdown files using the ASTs.
+4. Interpret the flow of ASTs in the language server to have better understanding of the language's nuances.
 
 # Standard Library.
 1. Create a stable codebase for the type `class`es that represent primitive types in Landmark.
@@ -72,10 +70,10 @@
 	- Stacks
 	- Dequeues
 	- HashSets
-	- HashMaps
+	- HashTrees
 	- HashTables
 	- BucketLists (Basically, lists where each entry is a linked list)
-	- Trees
+	- BinaryTrees
 	- Graphs
 3. Add support for regular expressions (basically just direct connection to the native runtime)
 4. Implement the File, Network, and Console I/O interfaces in Landmark.
@@ -89,7 +87,7 @@
 	- XML Parser
 	- BSON Parser
 	- A Tokenizer
-	- An Expression Parser
+	- An Regular Expression Parser
 	- HTML Parser
 7. Add mathematics based libraries:
 	- Add trigonometric, logarithmic, exponential, and other mathematical functions
@@ -103,9 +101,9 @@
 9. Add the handlebars template engine the standard library.
 10. Create a UUID function and add it to the standard library.
 11. Implement the:
-	- `box_i<type T>` native type so that boxed types which just add their own behavior on top of the already existing behavior of the class can be made.
-	- `pointer_i<type T>` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside of it.
-	- `arena_i` native type hence adding arena allocation to the standard library for easier management of lifetimes. It is worth noting that the behavior of the `arena_i` is of higher priority than that of `lock`, `unlock`, and `pointer_i`. Meaning, that if you have any pointers to an object that was allocated from an arena or any aliases created and managed with `lock` and `unlock`, they would still get cleaned up. Every time. There is no way or precedent to override this behavior because it is what is most logical and efficient.
+	- ~~`box_i<type T>` native type so that boxed types which just add their own behavior on top of the already existing behavior of the class can be made.~~
+	- ~~`pointer_i<type T>` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside of it.~~
+	- ~~`arena_i` native type hence adding arena allocation to the standard library for easier management of lifetimes. It is worth noting that the behavior of the `arena_i` is of higher priority than that of `lock`, `unlock`, and `pointer_i`. Meaning, that if you have any pointers to an object that was allocated from an arena or any aliases created and managed with `lock` and `unlock`, they would still get cleaned up. Every time. There is no way or precedent to override this behavior because it is what is most logical and efficient.~~
 	- memory related functions like copying, moving, and stuff like that.
 12. Add the `Event<type T>`, and `EventListener` classes where the `Event<type T>` class would work such that it is basically a wrapper type that would notify the listener when the value assigned to it changes. The syntax would be simplistic and it would just exist as a nice alternative to the kind of parallelism that `runnable`s offer.
 13. A foreign function interface for interoperability with other native languages.
@@ -113,9 +111,9 @@
 # Frameworks and Libraries
 1. For web development
 	- Build a backend framework exactly like Nest.js probably named ***SoftRock ⓒ*** with a `dist` that is minimal that would feel exactly like ExpressJS. This distribution would probably be called `base` or `min`.
-	- Create a BaaS framework that works exactly like Firebase with the BSON parser native to Landmark with query practices that feel like that of MongoDB and utilization that feels like that of Firebase. The name of this would be ***Foundation ⓒ***. Meaning, you do not need to run a database server separately and can get the performance from your own backend. The scalability of this is a mystery that depends strongly on the underlying hardware. However, enough functions would be asynchronous or event driven where most logical to make it practical.
+	- Create a BaaS framework that works exactly like Firebase with the BSON parser native to Landmark with query practices that feel like that of MongoDB and utilization that feels like that of Firebase. The name of this would be ***FoundationDB ⓒ***. Meaning, you do not need to run a database server separately and can get the performance from your own backend. The scalability of this is a mystery that depends strongly on the underlying hardware. However, enough functions would be asynchronous or event driven where most logical to make it as efficient as we can design.
 	- Build an email client that works like PHPMailer or Nodemailer. I'd probably call it... ***Landmark Mailer***? We do not really need any fancy names for that one.
-	- Build a frontend framework that would feel like Astro and probably call it ***Onyx ⓒ*** just because of something inconsequential and funny. It would be XML however instead of HTML and then it would be separated into views an controllers completely. The views are written in XML and the controllers in Landmark. You see, then the compilation of this would be slightly less painful but painful nonetheless since you include the path to controllers of each view inside the view. It would need to be VERY properly architected so it doesn't feel like a sick joke to use.
+	- Build a frontend framework that would feel like Astro and probably call it ***Onyx ⓒ*** just because of something inconsequential and funny. It would be XML however instead of HTML and then it would be separated into views an controllers completely. The views are written in XML and the controllers in Landmark. You see, then the compilation of this would be slightly less painful but painful nonetheless since you include the path to controllers of each view inside the view. It would need to be VERY properly architected so it doesn't feel like a sick joke to use. This takes away the freedom of being able to create custom widgets from scratch (which is basically a 2D or 3D canvas) and forces us to create as much widgets out of the box as is possible.
 	- After all of that, now, for the big joke, why don't we make a CMS in Landmark? 🫠 Although, if nobody sees a reason to, I wouldn't. This time though, the themes are written with ***Onyx ⓒ*** and the plugins are written in well... Landmark.
 2. For ML development
 	- Build boilerplate code for modern transformers, and stuff like that and then make it a community project. I ain't writing none of that stuff. I don't understand it.
