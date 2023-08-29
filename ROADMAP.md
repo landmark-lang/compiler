@@ -106,7 +106,8 @@
 	- ~~`arena_i` native type hence adding arena allocation to the standard library for easier management of lifetimes. It is worth noting that the behavior of the `arena_i` is of higher priority than that of `lock`, `unlock`, and `pointer_i`. Meaning, that if you have any pointers to an object that was allocated from an arena or any aliases created and managed with `lock` and `unlock`, they would still get cleaned up. Every time. There is no way or precedent to override this behavior because it is what is most logical and efficient.~~
 	- memory related functions like copying, moving, and stuff like that.
 12. Add the `Event<type T>`, and `EventListener` classes where the `Event<type T>` class would work such that it is basically a wrapper type that would notify the listener when the value assigned to it changes. The syntax would be simplistic and it would just exist as a nice alternative to the kind of parallelism that `runnable`s offer.
-13. A foreign function interface for interoperability with other native languages.
+13. A foreign function interface for interoperability with other native languages
+14. Some libraries that make working with runnables much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on.
 
 # Frameworks and Libraries
 1. For web development
@@ -123,5 +124,5 @@
 # For better efficiency
 It is worth noting that these come right after all the standard library issues have been sorted out (save for the mathematical expression compiler) and the web development framework road map has been executed all the way to email client. This is because ***Onyx*** and the other things WOULD take time to make because they need to be good and are difficult to implement and abstract properly.
 
-1. Build a static library in C for the Landmark native runtime and then ship it in the debug build just for those performance hogs that crave increased speed.
+1. Build a static library in C for the Landmark native runtime and then ship it in the debug build just for those performance hogs (like me) that crave increased speed.
 2. Build a compiler that transforms LMIA to assembly code and then links it up with the Landmark Native Runtime that we built in the previous section so we would be able to use all those fancy Landmark concepts at the lowest level too.
