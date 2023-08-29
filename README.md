@@ -6,7 +6,7 @@ If you are reading this, I might want to assume you technically do not have the 
 
 If that is truly the case, you can download the development environment from [here][repo].
 
-[repo]: https://github.com/nemesys-llc/mileage-os
+[repo]: https://github.com/nemesys-llc/landmark-sdk
 
 </aside>
 
@@ -32,27 +32,27 @@ I would not claim C has really great syntax but, I just took the parts of C that
 Well, I am not going to lie and then say the Language I wrote is concise and small. It's not. I tried to make it as useful and scalable as is efficiently possible and that ended up complicating things more so than I originally had desired. In my defense when you get to know Landmark, you might just end up finding the language intuitive, clean, and fun to use.
 Okay, maybe not all of that is true but, I promise, Landmark is mostly clean and fun to use.
 
-Scoping in Landmark is pretty much a mix of the better parts of scope coming from different languages like C++, Java, C, Python, and so on.
+Scoping in Landmark is pretty much a mix of the better parts of scope coming from different languages like C++, Java, C, Rust, JavaScript, and so on.
 Majorly, it feels like it is based on C++ because of the way namespaces are a thing in Landmark too. Worth noting though, Landmark, does not support extended namespaces like C++.
-What I mean here is that Landmark treats each file as a namespace and in order to reinforce that idea, I tried to limit, heavily, the overall amount of code you'll need to write to get anything working.
+Landmark treats each file as a namespace and in order to make that idea work better, I tried to limit, heavily, the overall amount of code you'll need to write to get anything working.
 
 However, as one might immediately notice, Landmark is a language that makes sure to pay HEAVY attention to concurrent
 programming and it is the center of its design because I watched an interesting video one time talking about how 
 most languages have standard library methods that are split into two categories: `synchronous` or *blue* and 
-`asynchronous` or *red*. Landmark is designed in such a way that you CAN write synchronous code that uses asynchronous 
-concepts without you really having to do much to do much but change the keywords you use here and there. More of that 
-in a bit.
+`asynchronous` or *red*. Landmark is designed in such a way that you CAN write synchronous code that uses asynchronous concepts without you really having to do much to do much but change the keyword you use to wait for a completion. More of that in a bit later down the line.
 
 Landmark is mostly outlandish by design but it shares similar constructs with different programming languages like Rust, C/C++, and even JavaScript. So let's talk about those things first:
 
 ## Data types
 After thinking long and hard enough, when designing Landmark, I chose static types over dynamic types. The reasons are simple: security and scalability. 
-In Landmark, typing can be statically allocated because sometimes, it is a necessary endeavour. Notice how I said statically there? Yeah, because typing in Landmark is both static and dynamic -- to no surprise since I wasn't originally decisive enough to pick one over the other.
-I'll talk more about that in a latter section though. The benefits of static typing I chose not to ignore, were security and efficiency of access.
+In Landmark, typing can be statically allocated because sometimes, it is a necessary endeavour. Notice how I said sometimes statically there? Yeah, because typing in Landmark is both static and dynamic -- to no surprise since I wasn't originally decisive enough to pick one over the other.
+I'll talk more about that in a latter section though. The benefits of static typing I chose not to ignore, were security and efficiency of access and the benefits of dynamic typing I chose not to ignore... well... consult the Python and JavaScript documentations and see what they have to say about that.
 
-> When declaring a variable in Landmark, you use the `let` keyword much like in Rust. The let keyword, also like in Rust, makes **immutable** variables by default however. To make a mutable variable in Landmark, you would need to use the `mut` keyword which tells the compiler that the identifer marks a **mutable** and not an **immutable** variable. Another default behaviour is that much like many other programming languages, you can actually use the identifiers to point to other object references meaning the identifiers are not bound to a single object reference and can be used to point at other locations in memory. To override this behaviour and bind the identifer to a single memory location, you'd want to use the `final` keyword. 
+> When declaring a variable in Landmark, you use the `let` keyword much like in Rust. The let keyword, also like in Rust, makes **immutable** variables by default. To make a mutable variable in Landmark, you would need to use the `mut` keyword which tells the compiler that the identifer marks a **mutable** and not an **immutable** variable. Another default behaviour is that you can actually use the identifiers to point to other object references. Meaning the identifiers are not bound to a single object reference and can be used to point at other locations in memory. To override this behaviour and bind the identifer to a single memory location, you'd want to use the `lock` directive or the `final` keyword. The `lock` directive would be explained in-depth at a much later section but for now I'd at least say that when a variable is locked, even if it was declared mutable, you are not allowed to perform any mutation on it. The `final` keyword works in a similar fashion except it doesn't makes the region of memory itself immutable. Instead, it just tells the compiler that any change we are making should never swap the object reference directly — even if implicit copies might need to be created.
 
-> To look at the precedence of these modifiers, you must always put the keyword `final` before `mut` when you plan on using them together because it really is a **constant object reference to a mutable memory location** and not a **mutable reference to a constant memory location**. I thought of making those two valid expressions meaning exactly what they play to be but that adds a strange nuance to it where you have to be careful of the order in which you put two keywords to get eh behaviour you are expecting because they would seem to behave identically when you reassign them but the cold reality is tha they do very different things. Again, I tried very hard to destroy undefined behaviour because I feel like it should be abandoned as a relic of the past.
+> Getting into the fundamentals of the differences between using the `lock` directive and using the `final` keyword requires us to talk about variable aliasing in Landmark. In Landmark, you can create a variable and make multiple identifiers that point to the same variable. To do this, you would declare a variable of this type and you can skip on assigning it a value. Then you call the `update a to b` directive which would make `a` point to the same memory location as `b`. This means that any one of the modifiers can now change the value of the both of them. Many atimes the one use case of this behavior would be when we wish to create an alias that exposes some variable from a library which might change in any way BUT we don't want the user to be able to mutate said value. You give them something capable of getting the most recent state without calling any functions to retrieve the current state of the value. You could also use this as a **getter** in classes and objects to expose a private field as only readable. The `lock` directive can be surmised as a runtime equivalent of the final variable modifier with added benefits.
+
+> To look at the precedence of these modifiers, you must always put the keyword `final` before `mut` when you plan on using them together because it really is a **constant object reference to a mutable memory location** and not a **mutable reference to a constant memory location**. I thought of making those two valid expressions meaning exactly what they play to be but that adds a strange nuance to it where you have to be careful of the order in which you put two keywords to get the behaviour you are expecting because they would seem to behave identically when you reassign them but the cold reality is tha they do very different things. Again, I tried very hard to destroy undefined behaviour because I feel like it should be abandoned as a relic of the past.
 
 ### Integers in Landmark
 In Landmark, an integer is a whole number. Easy enough right? Well in Landmark we have 3 integer types: `byte`, `int` and `long`. You see, an `int` is a 64-bit number so meaning its maximum value looks something like _2⁶³ - 1_ or in
