@@ -32,6 +32,19 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 	return null;
 }
 
+LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
+	// First, eat the use token
+	lmk_parser_eat(this, TokenUse, ">>>??? USE ??>>>");
+
+	// Look at the next token
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Initialize the AST... mostly.
+	LmkAst* ast = lmk_ast_init(LmkAstType_BaseImplementation);
+	ast->line = token->line;
+	ast->column = token->column;
+	return ast;
+}
 
 LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenBase, "?? Failed to eat `base` keyword in itself ??"); 

@@ -255,6 +255,13 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
+ * @brief This function is used to parse the declaration of a base in Landmark.
+ */
+LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context);
+
+
+/**
+ * @since 0.0.1
  * @brief This is used to parse the declaration of a class which is kind of like a Java `class` mixed with a 
  * Rust `struct`. They might have a body or have no bodies. A `class` without a body would always spawn an
  * undefined value.
