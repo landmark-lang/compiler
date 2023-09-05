@@ -34,7 +34,7 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 
 LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// First, eat the use token
-	lmk_parser_eat(this, TokenUse, ">>>??? USE ??>>>");
+	lmk_parser_eat(this, TokenUse, "??? USE ????");
 
 	// Look at the next token
 	LmkToken* token = lmk_parser_peek(this, 0);

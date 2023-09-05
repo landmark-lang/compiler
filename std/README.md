@@ -1,4 +1,1 @@
-This is where the standard library goes. There is a single file at the root of the standark library which has the 
-name `stdlib.lmk`. This file is imported by the compiler by default every time a program is made. So, you see, the
-thing is now that by default it includes everything required for Console IO, handling strings, handling numbers,
-handling types, and that's it.
+This is where the standard library goes. There is a single file at the root of the standard library which has the name `std.lmk`. This file is imported by the compiler by default every time a program is made. So, you see, the thing is now that by default it includes everything required for Console IO, handling strings, handling numbers, handling types, and that's it.
