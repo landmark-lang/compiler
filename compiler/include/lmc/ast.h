@@ -587,7 +587,9 @@ typedef struct __LMK_AST {
 	/// to specify all the type parameters that make up this template definition. 
 	struct __LMK_AST* substitutions;
 
-	/// The symbols that this 
+	/// The symbols that this AST depends on in order to function normally. These are the base structures that 
+	/// would pretty much behave like Rust traits or Java interfaces that represent the concept of inheritance
+	/// in Landmark.
 	Vec(struct __LMK_AST*) dependencies;
 
 	/// The raw value of this abstract syntax tree. Useful mostly for strings, and other literals because this is where
