@@ -18,8 +18,6 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->mutable = false;
 	ast->context = context;
-	ast->children = lmk_vec_init(Pointer);
-	ast->children->mutable = true;
 
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
 	ast->lhs->line = token->line;
@@ -210,7 +208,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	else {
 		typeName = str_clone(lmk_getTypeName(this, str_clone(async ? "runnable" : "function")));
 		dataType = typeName;
-		typeClass = lmk_getClassDeclaration(this, str_clone(async ? "runnable" : "function"));
+		typeClass = lmk_getClassDeclaration(this, context, str_clone(async ? "runnable" : "function"));
 	}
 
 	// Assign the data type and things like that.
@@ -223,6 +221,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// After the colon... we need to parse the function body.
 	if(token->type == TokenLBrace) { // If this is an opening brace...
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Eat the closing brace.
 		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function/runnable");
 
 		// After eating the left brace... shift the token to the next one.
@@ -249,6 +252,10 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 	}
@@ -271,8 +278,6 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->id = str_clone("$if");
 		ast->mutable = false;
 		ast->context = function;
-		ast->children = lmk_vec_init(Pointer);
-		ast->children->mutable = true;
 
 		// Look ahead
 		token = lmk_parser_peek(this, 0);
@@ -300,6 +305,11 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 		// If this is an opening brace...
 		if(token->type == TokenLBrace) { // If this is an opening brace...
+			// Initialize the children of this AST because it now matters.
+			ast->children = lmk_vec_init(Pointer);
+			ast->children->mutable = true;
+
+			// Eat the opening brace...
 			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this if block");
 
 			// After eating the left brace... shift the token to the next one.
@@ -319,6 +329,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		}
 
 		else {
+			// Initialize the children of the AST because it also matters right now.			
+			ast->children = lmk_vec_init(Pointer);
+			ast->children->mutable = true;
+
 			// Parse the statement in the function and then add it to the body of the function as a child.
 			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 		}
@@ -622,7 +636,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->id = str_clone("$functionAsType");
-	ast->typeClass = lmk_getClassDeclaration(this, token->value);
+	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true;
 	ast->children->disposableItems = true;

@@ -121,9 +121,6 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
 // We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name);
 
-
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
-
 /**
  * @since 0.0.1
  * @brief A function used to parse composite statements in Landmark source code.
@@ -141,6 +138,14 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
  * @brief This is used to parse binary operations in their necessary order of precedence.
  */
 LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the type of the return value or annotated value of a function or variable
+ * respectively. Basically, this function exists to parse whatever version of a type name after the colon would
+ * be present after a colon.
+ */
+LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
@@ -206,7 +211,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
  * @brief This is used to retrieve the abstract syntax tree that represents the body of a class and its declaration
  * or something like that. Basically.
  */
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name);
 
 /**
  * @since 0.0.1
@@ -218,7 +223,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
  * @since 0.0.1
  * @brief This is used to parse the reference to some structural type. Or something.
  */
-LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
 
 
 /**

@@ -534,6 +534,9 @@ typedef struct __LMK_AST {
 	/// The type of this Abstract Syntax Tree
 	uint32_t type;
 
+	/// The type of this abstract syntax tree when we take all of its nuances and subtleties into consideration.
+	uint32_t resolvedType;
+
 	/// The identifier of this abstract syntax tree.
 	LmkString* id;
 

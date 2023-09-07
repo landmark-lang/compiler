@@ -237,9 +237,20 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	return null;
 }
 
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name) {
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
+	LmkAst* namespace = context;
+
+	while(namespace->type != LmkAstType_Namespace) {
+		if(is_undefined(namespace->context)) {
+			printf("\e[36mThe ast '%s' has no parent.\n\e[0m", lmk_str_toCString(lmk_ast_toString(namespace)));
+			return null;
+		}
+
+		namespace = namespace->context;
+	}
+
 	// If we have not found it so far, then it does not exist.
-	return lmk_parser_getSymbolById(this, this->main, name);
+	return lmk_parser_getSymbolById(this, namespace, name);
 }
 
 void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
@@ -629,7 +640,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
 				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
+				LmkAst* result = lmk_getClassDeclaration(this, context, token->value); // Find the base class that has that name
 
 				// If this is not a base implementation
 				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
@@ -676,7 +687,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
 				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
+				LmkAst* result = lmk_getClassDeclaration(this, context, token->value); // Find the base class that has that name
 
 				// If this is not a base implementation
 				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {

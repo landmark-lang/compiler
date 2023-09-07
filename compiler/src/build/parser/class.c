@@ -277,6 +277,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	ast->children->mutable = true; // This should be editable.
 	ast->id = token->value;
 	ast->mutable = false;
+	ast->context = context;
 
 	// Set the alias of this class
 	lmk_setAliasFromContext(this, context, ast);

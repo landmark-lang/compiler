@@ -49,6 +49,24 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 		// Reset the cursor anyways.
 		this->lhs->children->cursor = 0;
 	}
+
+	// If this has a template declaration...
+	if(is_not_undefined(this->template)) {
+		child = lmk_vec_next(this->template->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, id)) {
+				this->template->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->template->children);
+		}
+
+		// Reset the cursor anyways.
+		this->template->children->cursor = 0;
+	}
 	
 	// If this was not a function or runnable declaration, or we couldn't find it there...
 	child = lmk_vec_next(this->children);
