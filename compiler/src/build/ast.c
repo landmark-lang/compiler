@@ -6,15 +6,48 @@ LmkAst* lmk_ast_init(uint32_t type) {
 	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
 	ast->type = type;
 
-	// Set up the dependencies vector too.
-	ast->dependencies.disposableItems = false;
-	ast->dependencies.mutable = true;
-	ast->dependencies.single = sizeof(void*);
-	ast->dependencies.size = 4;
-	ast->dependencies.type = Pointer;
-	ast->dependencies.raw = lmk_alloc_alloc(__arena, 4 * sizeof(void*));
+	// The resolved types starts out as type before we expand on it.
+	ast->resolvedType = type;
+	return ast;
+}
 
-	// Return the created AST
+LmkAst* lmk_ast_copy(LmkAst* this) {
+	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
+
+	ast->alias = lmk_str_init(undefined, true);
+	lmk_str_pushString(ast->alias, this->alias);
+
+	ast->attributes = this->attributes;
+	ast->children = this->children;
+	ast->column = this->column;
+	ast->context = this->context;
+	ast->dataType = this->dataType;
+	ast->dependencies = this->dependencies;
+	ast->directive = this->directive;
+	ast->flags = this->flags;
+
+	ast->id = lmk_str_init(undefined, true);
+	lmk_str_pushString(ast->id, this->id);
+
+	ast->importedDirectly = this->importedDirectly;
+	ast->lhs = this->lhs;
+	ast->line = this->line;
+	ast->mutable = this->mutable;
+	ast->op = this->op;
+	
+	if(is_not_undefined(this->raw)) {
+		ast->raw = lmk_str_init(undefined, true);
+		lmk_str_pushString(ast->raw, this->raw);
+	}
+
+	ast->resolvedType = this->resolvedType;
+	ast->rhs = this->rhs;
+	ast->scope = this->scope;
+	ast->symbolType = this->symbolType;
+	ast->template = this->template;
+	ast->type = this->type;
+	ast->typeClass = this->typeClass;
+	ast->typeName = this->typeName;
 	return ast;
 }
 
@@ -25,14 +58,14 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* child) {
 
 void lmk_ast_addDependency(LmkAst* this, LmkAst* child) {
 	// That's really just all.
-	lmk_vec_push(&this->dependencies, child);
+	lmk_vec_push(this->dependencies, child);
 }
 
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 	LmkAst* child;
 
-	// We first start with the parameters for functions or runnables.
-	if(this->type == LmkAstType_FunctionDeclaration || this->type == LmkAstType_RunnableDeclaration) {
+	// We first start with the parameters for functions
+	if(this->type == LmkAstType_FunctionDeclaration) {
 		// Look into the children of the parameters.
 		child = lmk_vec_next(this->lhs->children);
 
@@ -68,7 +101,7 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 		this->template->children->cursor = 0;
 	}
 	
-	// If this was not a function or runnable declaration, or we couldn't find it there...
+	// If this was not a function declaration, or we couldn't find it there...
 	child = lmk_vec_next(this->children);
 
 	while(is_not_undefined(child)) {
@@ -97,8 +130,8 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias) {
 	LmkAst* child;
 
-	// We first start with the parameters for functions or runnables.
-	if(this->type == LmkAstType_FunctionDeclaration || this->type == LmkAstType_RunnableDeclaration) {
+	// We first start with the parameters for functions
+	if(this->type == LmkAstType_FunctionDeclaration) {
 		// Look into the children of the parameters.
 		child = lmk_vec_next(this->lhs->children);
 
@@ -116,7 +149,7 @@ LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias) {
 		this->lhs->children->cursor = 0;
 	}
 	
-	// If this was not a function or runnable declaration, or we couldn't find it there...
+	// If this was not a function declaration, or we couldn't find it there...
 	child = lmk_vec_next(this->children);
 
 	while(is_not_undefined(child)) {

@@ -10,7 +10,7 @@ void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 boolean lmk_is_modifier_for_symbol(LmkToken* token) {
 	return token->type == TokenScopeClass || token->type == TokenScopeNamespace 
 		|| token->type == TokenUnsafe || token->type == TokenExternal 
-		|| token->type == TokenNative || token->type == TokenStatic;
+		|| token->type == TokenNative || token->type == TokenStatic || token->type == TokenAsync;
 }
 
 boolean lmk_is_arithmetic_operator(LmkToken* token) {
@@ -108,10 +108,6 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::lmk::method::function";
 	}
 
-	else if(str_equals(value, "runnable")) {
-		return "std::lmk::method::runnable";
-	}
-
 	else if(str_equals(value, "boolean")) {
 		return "std::lmk::base::boolean";
 	}
@@ -196,7 +192,7 @@ char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token) {
 
 // We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
-	LmkAst* ast = lmk_ast_getSymbolById(ns, name);
+	LmkAst* ast = lmk_ast_getSymbolById(ns->type == LmkAstType_Namespace ? ns : this->main, name);
 
 	// If we found it in this namespace...
 	if(is_not_undefined(ast)) {
@@ -461,6 +457,14 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 				// Yeah, now confirm it does.
 				mods.scope |= LmkAstScope_Internal;
 			}
+		}
+
+		else if (token->type == TokenAsync) {
+			if(mods.flags & LmkAstFlag_Async) {
+				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
+			}
+
+			mods.flags |= LmkAstFlag_Async;
 		}
 
 		else if(token->type == TokenUnsafe) {
@@ -737,4 +741,119 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Return this template group
 	return templateGroup; // This is the template you are to use.
+}
+
+LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution) {
+	// First, perform a shallow copy.
+	LmkAst* ast = lmk_ast_copy(context);
+
+	// First, iron this out.			
+	LmkString* needle = lmk_str_init("$$", true);
+	lmk_str_pushString(needle, name);
+
+	// If this has a template...
+	if (is_not_undefined(context->template)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->template->children->cursor;
+
+		// Then reset it.
+		context->template->children->cursor = 0;
+
+		// First, create a shallow copy of the initial template.
+		ast->template = lmk_ast_copy(context->template);
+		ast->template->children = lmk_vec_init(Pointer);
+		ast->template->children->mutable = true;
+
+		// Moving forward...
+		LmkAst* child = lmk_vec_next(context->template->children);
+
+		// While there is something.
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, name)) {
+				// Copy this first...
+				child = lmk_ast_copy(child);
+				lmk_str_replace(child->id, name, substitution->dataType);
+			}
+
+			lmk_vec_push(ast->template->children, child);
+			child = lmk_vec_next(context->template->children);
+		}
+
+		// Restore the cursor.
+		context->template->children->cursor = former;
+	}
+
+	if (is_not_undefined(context->dependencies)) {
+		ast->dependencies = lmk_vec_init(context->dependencies->type);
+		ast->dependencies->mutable = true;
+
+		// Now... we want to deep copy each dependency and then substitute when we find them.
+		LmkAst* dependency = lmk_vec_next(context->dependencies);
+
+		// While there is still a child.
+		while(is_not_undefined(dependency)) {
+			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			dependency = lmk_vec_next(context->dependencies);
+		}
+
+		// Rewind this to rectify all the BS we are seeing.
+		context->dependencies->cursor = 0;
+	}
+
+	// If this has children...
+	if (is_not_undefined(context->children)) {
+		ast->children = lmk_vec_init(context->type);
+		ast->children->mutable = true;
+
+		// Now... we want to deep copy each one in here and swap.
+		LmkAst* child = lmk_vec_next(context->children);
+
+		// While there is still a child.
+		while(is_not_undefined(child)) {
+			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(child, name, substitution));
+			child = lmk_vec_next(context->children);
+		}
+
+		// Rewind this to rectify all the BS we are seeing.
+		context->children->cursor = 0;
+	}
+
+	if (is_not_undefined(context->lhs)) {
+		// Just directly replace everything inside of this...
+		ast->lhs = lmk_parser_parseTemplateSubstitution(context->lhs, name, substitution);
+	}
+
+	if (is_not_undefined(context->rhs)) {
+		ast->rhs = lmk_parser_parseTemplateSubstitution(context->rhs, name, substitution);
+	}
+
+	// Now... to handle this one in itself.
+	if(context->type == LmkAstType_TypeIdentifier) {
+		printf("\n\nFound that Odd Case!!! WTF {{\n'%s'}}\n\n", lmk_str_toCString(lmk_ast_toString(context)));
+	}
+
+	if(is_not_undefined(context->typeClass)) {
+		if(context->typeClass->type == LmkAstType_TypeIdentifier && lmk_str_equals(context->typeClass->id, name)) {
+			// Adjust the type information.
+			ast->typeClass = substitution->typeClass;
+			ast->typeName = substitution->typeName;
+			ast->dataType = substitution->dataType;
+		}
+	}
+
+	if (is_not_undefined(ast->id) && lmk_str_contains(ast->id, needle))  {
+		// Perform the necessary string replacements.
+		lmk_str_replace(ast->id, needle, substitution->dataType);
+	}
+
+	if (is_not_undefined(ast->alias) && lmk_str_contains(ast->alias, needle)) {
+		lmk_str_replace(ast->alias, needle, substitution->dataType);
+	}
+
+	// If this is not undefined and it has what we are looking for....
+	if(is_not_undefined(ast->raw) && lmk_str_contains(ast->raw, needle)) {
+		lmk_str_replace(ast->raw, needle, substitution->dataType);
+	}
+
+	return ast;
 }

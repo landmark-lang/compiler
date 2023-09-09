@@ -8,7 +8,7 @@
 
 void lmk_parser_terminateUnexpectedTokenInNamespace(char* path, LmkToken* token) {
 	char buffer[4096];
-	sprintf(buffer, "Unexpected token '%s' in a namespace body. Expected a function, class, base, attribute, runnable, or variable declaration; or an include type statement.", lmk_str_toCString(token->value));
+	sprintf(buffer, "Unexpected token '%s' in a namespace body. Expected a function, class, base, attribute, or variable declaration; or an include type statement.", lmk_str_toCString(token->value));
 	__lmkPrintError(path, buffer, token->line, token->column, true);
 }
 
@@ -158,10 +158,14 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
+	// This is the ID of the substitution to put into consideration.
+	LmkString* uniqueID = lmk_str_init("<", true);
+
 	// While this is not the end of the template type declaration
 	while(token->type != TokenGreater) {
 		// Parse this statement..
-		LmkAst* template = lmk_parser_parseStatement(this, context, true);
+		LmkAst* template = lmk_parser_parseTypeForDeclaration(this, context);
+		lmk_str_pushString(uniqueID, template->dataType);
 
 		// If we can proceed.
 		lmk_ast_addChild(templateGroup, template);
@@ -169,6 +173,7 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 
 		// If this is a comma
 		if(token->type == TokenComma) {
+			lmk_str_push(uniqueID, ", ");
 			lmk_parser_eat(this, TokenComma, "??? Eat the Comma for function template ???");
 			token = lmk_parser_peek(this, 0); // Move forward so we can parse this correctly
 		}
@@ -176,6 +181,8 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 
 	// First eat the greater than symbol
  	lmk_parser_eat(this, TokenGreater, "???? Greater than in template utilization ????");
+	lmk_str_push_char(uniqueID, '>');
+	templateGroup->raw = uniqueID;
 
 	// Return this template group
 	return templateGroup; // This is the template you are to use.
@@ -189,6 +196,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_TypeIdentifier);
 	ast->line = token->line;
 	ast->column = token->column;
+	ast->id = lmk_str_cloneString(token->value);
 
 	// Assign the typename nonetheless
 	LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
@@ -202,33 +210,28 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		dataType = tupleType->dataType;
 	}
 
-	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+	else if(token->type == TokenFunction) {
 		LmkAst* lhs = lmk_parseFunctionAsType(this, context);
 		typeClass = lhs;
 		typeName = lhs->typeName;
 		dataType = lhs->dataType;
 	}
 
-	// else if(str_equals_any(token->value, (char*[]){ 
-	// 		"any", "arena_i", "array", "boolean", "box", "byte", "float", "function", "int", "key_pair", "long", "map", "pointer_i", "runnable",
-	// 		"string", "tuple"
-	// 	}, 16)) {
-	// 	dataType = typeName;
-	// 	typeClass = lmk_getClassDeclaration(this, token->value);
-	// 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-	// }
 	else {
 	 	LmkAst* template = lmk_getTemplateFromScope(context, token->value);
 
 		// if this does not exist
 		if(is_not_undefined(typeClass)) {
 			// The datatype of this ast is the alias of this one.
-			dataType = typeClass->alias;
+			dataType = lmk_str_cloneString(typeClass->alias);
 		}
 
 		else if(is_not_undefined(template)) {
-			dataType = template->id;
+			typeName = lmk_str_init("$$", true);
+			lmk_str_pushString(typeName, template->id);
+			dataType = typeName;
 			ast->id = template->id;
+			typeClass = template;
 		}
 
 		else {
@@ -239,30 +242,66 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		lmk_parser_eat(this, TokenIdentifier, "an identifier of a class that denotes a type");
-	}
 
-	// Move the token forward once more.
-	token = lmk_parser_peek(this, 0);
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
 
-	// If this is a generic declaration...
-	if(token->type == TokenLesser) {
-		if(is_undefined(typeClass->template)) {
-			char buffer[1024];
-			sprintf(buffer, "The type '%s' is not a generic type and we found a template utilization here. If a class was not explicitly declared to have templates of its own, it cannot be used like as if it had any.", lmk_str_toCString(token->value));
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		// If this is a generic declaration...
+		if(token->type == TokenLesser) {
+			if(is_undefined(typeClass->template)) {
+				char buffer[1024];
+				sprintf(buffer, "The type '%s' is not a generic type and we found a template utilization here. If a class was not explicitly declared to have templates of its own, it cannot be used like as if it had any.", lmk_str_toCString(token->value));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			LmkAst* template = lmk_parser_parseTemplateUtilization(this, context);	
+
+			// Now let's count the number of templates therein
+			if(template->children->length != typeClass->template->children->length) {
+				char buffer[1024];
+				sprintf(buffer, "Unexpected number of type templates. Expected '%ld' but got '%ld'", typeClass->template->children->length, template->children->length);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Now... add this to the template's typename and identifier.
+			lmk_str_pushString(dataType, template->raw);
+			lmk_str_pushString(ast->id, template->raw);
+
+			LmkAst* found = lmk_ast_getSymbolById(typeClass->context, ast->id);
+
+			if(is_undefined(found)) {
+				// Save the state of the cursor then reset it.
+				size_t older = typeClass->template->children->cursor;
+				typeClass->template->children->cursor = 0;
+
+				// Let's work on this...
+				LmkAst* substitute = lmk_vec_next(template->children);
+				LmkAst* original = lmk_vec_next(typeClass->template->children);
+
+				// While substitute remains something defined...
+				while(is_not_undefined(substitute)) {
+					// We incrementally change the contents of each generic mapping.
+					typeClass = lmk_parser_parseTemplateSubstitution(typeClass, original->id, substitute);
+
+					// Advance the both of them...
+					substitute = lmk_vec_next(template->children);
+					original = lmk_vec_next(typeClass->template->children);
+				}
+
+				// Now... add this to your parent after cloning it.
+				typeClass->id = lmk_str_cloneString(ast->id);
+				typeClass->context->children->mutable = true; // Make this mutable first.
+				lmk_ast_addChild(typeClass->context, typeClass);
+				typeClass->context->children->mutable = false; // Make it immutable again.
+
+				template->children->cursor = 0;
+				typeClass->template->children->cursor = older;
+			}
+
+			else {
+				typeClass = found;
+			}
 		}
-
-		LmkAst* template = lmk_parser_parseTemplateUtilization(this, context);	
-
-		// Now let's count the number of templates therein
-		if(template->children->length != typeClass->template->children->length) {
-			char buffer[1024];
-			sprintf(buffer, "Unexpected number of type templates. Expected '%ld' but got '%ld'", typeClass->template->children->length, template->children->length);
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
-
-		// Let's work on this...
-		// TODO: compare if the substitutions as far as anything goes are valid for each template substitution.
 	}
 
 	// Make the changes
@@ -406,6 +445,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		// If this is null
 		if(is_undefined(rhs)) {
 			__lmkPrintError(this->file, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). RHS of assignment operation returned an undefined pointer.", token->line, token->column, true);
+		}
+
+		if(rhs->type == LmkAstType_TypeIdentifier) {
+			__lmkPrintError(this->file, "The right hand side of this expression can never denote a type.", token->line, token->column, true);
 		}
 
 		// Now, if this already has an assigned data type...
@@ -777,7 +820,7 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 	// While this is not a closing parenthesis
 	while(token->type != TokenRParen) {
 		// The symbol token precisely.
-		LmkToken* symbolToken = lmk_parser_eat(this, TokenIdentifier, "an identifier denoting the name of a Symbol (a function, runnable, class, base, attribute, etc)");
+		LmkToken* symbolToken = lmk_parser_eat(this, TokenIdentifier, "an identifier denoting the name of a Symbol (a function, class, base, attribute, etc)");
 
 		// The identifier of the symbol token
 		LmkString* symbolIdentifier = symbolToken->value;
@@ -862,7 +905,7 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
-	if(token->type == TokenFunction || token->type == TokenRunnable) {
+	if(token->type == TokenFunction) {
 		return lmk_parseFunctionDeclaration(this, namespace);
 	}
 
@@ -898,6 +941,10 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 
 		if(is_undefined(ast)) {
 			__lmkPrintError(this->file, "ERROR in lmk_parser_parseStatementInNamespace(LmkParser *, LmkAst *). Failed to apply modifiers to a symbol because the symbol returned was undefined.", token->line, token->column, true);
+		}
+
+		if (mods.flags & LmkAstFlag_Async && ast->type != LmkAstType_FunctionDeclaration) {
+			__lmkPrintError(this->file, "Attempted to modify something that is not a function with the 'async' keyword.", token->line, token->column, true);
 		}
 
 		// Now... add the modifiers for this.

@@ -19,13 +19,13 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 		return ast;
 	}
 
-	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+	else if(token->type == TokenFunction) {
 		return lmk_parseFunctionDeclaration(this, context);
 	}
 
 	else {
 		char buffer[4096];
-		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function or runnable declaration with or without a defining body.", lmk_str_toCString(token->value));
+		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function declaration with or without a defining body.", lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 

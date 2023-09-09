@@ -225,7 +225,10 @@ LmkString* lmk_str_cloneString(LmkString* this) {
 	value->length = this->length;
 	value->cursor = this->cursor;
 	value->size = this->size;
-	value->raw = lmk_str_toCString(this);
+	value->raw = lmk_alloc_alloc(__arena, this->size * sizeof(char));
+
+	// Copy the contents of the old string to this new one.
+	memcpy(value->raw, this->raw, value->length);
 
 	// Return this to the user.
 	return value;	
@@ -264,9 +267,12 @@ char* lmk_str_toCString(LmkString* this) {
 	return value;
 }
 
-LmkString* lmk_str_substring(LmkString* this, int start, int length) {
-	if(length < 1) {
-		return undefined;
+LmkString* lmk_str_substring(LmkString* this, int start, int pos) {
+	int length = pos;
+
+	// If this is negative... do some adjustments
+	if(pos < 1) {
+		length = this->length - start;
 	}
 
 	// Looking at this fair enough.
@@ -383,8 +389,6 @@ boolean lmk_str_endsWith(LmkString* this, LmkString* str) {
 	return lmk_str_lastIndexOf(this, str) == this->length - str->length;
 }
 
-
-
 inline uint32_t lmk_str_codepointAt(LmkString* this, size_t index) {
 	if(index >= this->length) {
 		return 0;
@@ -420,6 +424,10 @@ void lmk_str_clear(LmkString* this) {
 		lmk_alloc_free(__arena, this->raw);
 		this->length = 0;
 	}
+}
+
+boolean lmk_str_contains(LmkString* this, LmkString* other) {
+	return lmk_str_firstIndexOf(this, other) != -1;
 }
 
 void lmk_str_replace(LmkString* this, LmkString* needle, LmkString* replacement) {

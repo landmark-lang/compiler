@@ -1,10 +1,10 @@
 // For the normal type system and its functionality
 include "std://lmk/base";
 include "std://lmk/any";
-include "std://lmk/array";
-include "std://lmk/decimal";
 include "std://lmk/integer";
+include "std://lmk/decimal";
 include "std://lmk/iterable";
+include "std://lmk/array";
 include "std://lmk/method";
 include "std://lmk/strings";
 

@@ -1,6 +1,22 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
 
+LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
+	LmkAst* dependency = lmk_vec_next(this->dependencies);
+
+	while(is_not_undefined(dependency)) {
+		if(lmk_str_equals(dependency->id, name)) {
+			this->dependencies->cursor = 0;
+			return dependency;
+		}
+
+		// Advance.
+		dependency = lmk_vec_next(this->dependencies);
+	}
+
+	this->dependencies->cursor = 0;
+	return undefined;
+}
 
 LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the field that is being parsed"); // Look to what is next.
@@ -184,10 +200,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// What we tie into it.
 		LmkAst* returnExpr;
 		
-		if(is_not_undefined(result) 
-		&& str_equals_any(result->typeName, (char*[]) { 
-			lmk_getTypeName(this, str_clone("function")),
-			lmk_getTypeName(this, str_clone("runnable"))}, 2)) {
+		if(is_not_undefined(result) && str_equals(result->typeName, "function")) {
 			returnExpr = result;
 		}
 
@@ -213,7 +226,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-
+		
 	}
 
 	return ast;
@@ -241,13 +254,13 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 		return ast;
 	}
 
-	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+	else if(token->type == TokenFunction) {
 		return lmk_parseFunctionDeclaration(this, context);
 	}
 
 	else {
 		char buffer[4096];
-		sprintf(buffer, "Unexpected token '%s' in a class body. Expected a function or runnable declaration with or without a defining body; or a field declaration.\nThe class ID is '%s'.", lmk_str_toCString(token->value), lmk_str_toCString(context->alias));
+		sprintf(buffer, "Unexpected token '%s' in a class body. Expected a function declaration with or without a defining body; or a field declaration.\nThe class ID is '%s'.", lmk_str_toCString(token->value), lmk_str_toCString(context->alias));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -259,11 +272,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0); // Look to what is next.
 
 	if(token->type == TokenFunction) {
-		token = lmk_parser_eat(this, TokenRunnable, "could not eat the function keyword while parsing a class declaration");
-	}
-
-	else if(token->type == TokenRunnable) {
-		token = lmk_parser_eat(this, TokenRunnable, "could not eat the runnable keyword while parsing a class declaration");
+		token = lmk_parser_eat(this, TokenFunction, "could not eat the function keyword while parsing a class declaration");
 	}
 
 	else {

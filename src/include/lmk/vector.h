@@ -52,6 +52,14 @@ LmkVector* lmk_vec_init(LmkType type);
 
 /**
  * @since 0.0.1
+ * @brief This function is used to create a deep copy of a Landmark vector with preserved state. Meaning that
+ * if this copy was created in the middle of an iteration, the iteration cursors of the copy would be identical
+ * to the original.
+ */
+LmkVector* lmk_vec_clone(LmkVector* this);
+
+/**
+ * @since 0.0.1
  * @brief This is used to find the index of an item using its pointer.
  *
  * @param this The vector we wish to look for this item inside of.

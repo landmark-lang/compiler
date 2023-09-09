@@ -198,9 +198,8 @@ typedef enum __LMK_TokenType {
 	/// This is the `defer` keyword which we might not need but we reserve it nonetheless.
 	TokenDefer,
 
-	/// This is the `runnable` keyword which is pretty much equivalent to async in any other
-	/// language.
-	TokenRunnable,
+	/// This is the `async` keyword which is pretty much equivalent to async in any other language.
+	TokenAsync,
 
 	/// This is the `mut` keyword. This is to tell the compiler and runtime that the value of
 	/// this variable CAN change.

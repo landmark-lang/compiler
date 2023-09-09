@@ -137,7 +137,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	 and when no to.
  
 	 ### Use an app when:
-	 - You want to make something that is a runnable end product. Basically, when you are making 
+	 - You want to make something that is an executable end product. Basically, when you are making 
 	 something that is supposed to directly run in and of itself.
 
 	 ### Use a library when:

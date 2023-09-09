@@ -1,6 +1,7 @@
 __declared
 __lmk_native
 class array<type T> {
-	
+	internal
+	__lmk_native function get(i: int): T;
 }
 

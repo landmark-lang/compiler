@@ -107,7 +107,7 @@ LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkT
 
 	// Something like this.
 	if(ast->op == LmkAstOp_Typecast) {
-		if(ast->rhs->type != LmkAstType_TypeIdentifier && ast->rhs->type != LmkAstType_ClassDefinition) {
+		if(ast->rhs->type != LmkAstType_TypeIdentifier) {
 			__lmkPrintError(this->file, "Found a typecast expression but the right hand side was not a typename.", ast->rhs->line, ast->rhs->column, true);
 		}
 	}
@@ -685,7 +685,17 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		return ast;	
 	}
 
-	else if(token->type == TokenFunction || token->type == TokenRunnable) {
+	else if(token->type == TokenAsync) {
+		// First, eat the async keyword.
+		lmk_parser_eat(this, TokenAsync, "???????");
+
+		// Next, parse what comes after.
+		LmkAst* function = lmk_parseFunctionAsValue(this, context);
+		function->flags |= LmkAstFlag_Async; // Make this asynchronous
+		return function; // Return it afterwards.
+	}
+
+	else if(token->type == TokenFunction) {
 		return lmk_parseFunctionAsValue(this, context);
 	}
 
@@ -694,12 +704,140 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// a function call, or a '::' which would make it a static object reference or a '.' which would make it a
 		// field object reference.
 		LmkToken* lookAhead = lmk_parser_peek(this, 1);
+		LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
 
-		// if this is a function call
-		if(lookAhead->type == TokenLParen) {
+		// If this is a constructor reference...
+		if(is_not_undefined(class) && lookAhead->type == TokenLesser) {
+			LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
+			class = type->typeClass;
+
+			// If this is a base
+			if(type->typeClass->type == LmkAstType_BaseDefinition) {
+				return type;
+			}
+
+			// The string where we keep the identifier of the 
+			LmkString* uniqueID = lmk_str_cloneString(type->id);
+
+			// For now we do not care if it is null or not. We just do it.
+			LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+			ast->line = token->line;
+			ast->column = token->column;
+			ast->mutable = false;
+			ast->id = str_clone("$functionCall");
+			ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+			ast->lhs->line = token->line;
+			ast->lhs->column = token->column;
+			ast->lhs->mutable = false;
+			ast->lhs->id = str_clone("$functionArgs");
+			ast->lhs->context = ast;
+			ast->lhs->children = lmk_vec_init(Pointer);
+			ast->lhs->children->mutable = true;
+
+			// Now... we eat the identifier.
+			lmk_parser_eat(this, TokenLParen, "???");
+
+			// Push the opening parenthesis to the... string.
+			lmk_str_push_char(uniqueID, '(');
+
+			// Move forward a little bit.
+			token = lmk_parser_peek(this, 0);
+
+			// While this is not the end of the road
+			while(token->type != TokenRParen) {
+				uint32_t flags = 0;
+
+				// if this token is the mut keyword.
+				if(token->type == TokenMutable) {
+					// Push the mutable keyword and one space to the identifier.
+					lmk_str_push(uniqueID, "mut ");
+
+					// Eat the mutable token
+					lmk_parser_eat(this, TokenMutable, "???");
+
+					// Make the parameter mutable.
+					flags |= LmkAstFlag_Mutable;
+
+					// Advance token to the next string.
+					token = lmk_parser_peek(this, 0);
+				}
+
+				// If this even happens...
+				LmkAst* param = lmk_parser_parseStatement(this, context, false);
+				param->flags = flags;
+
+				// If this is not a variable declaration
+				if(param->resolvedType != LmkAstType_VariableDeclaration 
+					&& param->resolvedType != LmkAstType_FunctionCall && param->resolvedType != LmkAstType_FunctionDeclaration) {
+					__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
+				}
+
+				if(is_undefined(param->id)) {
+					param->id = str_clone("$functionParam");
+				}
+
+				// Now, we get the data type of this lad and push it to the uniqueID
+				lmk_str_pushString(uniqueID, param->dataType);
+
+				// Move the token forward once more.
+				token = lmk_parser_peek(this, 0);
+
+				// If we find a comma...
+				if(token->type == TokenComma) {
+					// Push the comma too.
+					lmk_str_push(uniqueID, ", ");
+
+					// Eat the comma
+					lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+
+					// Move forward and push this to the list of parameters.
+					token = lmk_parser_peek(this, 0);
+				}
+
+				// This is what we to the top.
+				lmk_vec_push(ast->lhs->children, param);
+			}
+
+			// This is fine.
+			lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+			lmk_str_push_char(uniqueID, ')');
+
+			// This is moving forward from this
+			token = lmk_parser_peek(this,  0);
+
+			// If we find this as a constructor...
+			LmkAst* function = function = lmk_ast_getSymbolById(class, uniqueID);
+
+			// If this function is undefined...
+			if(is_undefined(function)) {
+				if(lmk_str_equals(uniqueID, context->id)) {
+					if(context->type == LmkAstType_ClassDefinition) {
+						function = lmk_ast_getSymbolById(context, uniqueID);
+					}
+				}
+			}
+
+			if(is_undefined(function)) {
+				char buffer[2048];
+				sprintf(buffer, "We could not locate any constructor defined at this scope with the matching identifier '%s'.", lmk_str_toCString(uniqueID));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			else {
+				ast->dataType = function->dataType;
+				ast->typeClass = function->typeClass;
+				ast->typeName = function->typeName;
+				ast->alias = function->alias;
+			}
+
+			// Return this abstract syntax tree.
+			return ast;
+		}
+
+		else if(lookAhead->type == TokenLParen) {
 			if(standalone) { // We only parse function calls as standalone values.
 				// The string where we keep the identifier of the 
-				LmkString* uniqueID = token->value;
+				LmkString* uniqueID = lmk_str_cloneString(token->value);
 
 				// For now we do not care if it is null or not. We just do it.
 				LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
@@ -749,6 +887,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 					LmkAst* param = lmk_parser_parseStatement(this, context, false);
 					param->flags = flags;
 
+					// If this is not a variable declaration
+					if(param->resolvedType != LmkAstType_VariableDeclaration 
+						&& param->resolvedType != LmkAstType_FunctionCall && param->resolvedType != LmkAstType_FunctionDeclaration) {
+						__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
+					}
+
 					if(is_undefined(param->id)) {
 						param->id = str_clone("$functionParam");
 					}
@@ -783,50 +927,45 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				token = lmk_parser_peek(this,  0);
 
 				// If we find this as a constructor...
-				LmkAst* function = lmk_getClassDeclaration(this, context, uniqueID);
+				LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
 
 				// If this is in fact a constructor...
-				if(is_not_undefined(function)) {
-					// TODO: Parse this constructor reference....
-				}
+				if(is_undefined(function)) {
+					LmkString* classId = lmk_str_substring(uniqueID, 0, lmk_str_firstIndexOf(uniqueID, str_clone("(")));
 
-				else {
-					// Else, we can parse this as a 
-					function = lmk_parser_getSymbolById(this, context, uniqueID);	
+					if (is_undefined(class) || class->type != LmkAstType_ClassDefinition) {
+						char buffer[2048];
+						sprintf(buffer, "The symbol '%s' does not name a type. This means that there was no class defined at this scope with the given identifier.", lmk_str_toCString(classId));
+						__lmkPrintError(this->file,buffer, token->line, token->column, true);
+					}
+
+					// This should be the function.
+					function = lmk_ast_getSymbolById(class, uniqueID);
 				}
 
 				// If this function is undefined...
 				if(is_undefined(function)) {
 					if(lmk_str_equals(uniqueID, context->id)) {
-						if(context->type == LmkAstType_RunnableDeclaration) {
-							if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-								__lmkPrintWarning(this->file, "Found possible recursion inside of a runnable. This would spawn different threads until your condition to halt recursion is satisfied. If your condition might require closer to 1000 spins, you are advised to 'await' each runnable call or to move the recursive logic to a function.", token->line, token->column);
-							}
+						if(context->type == LmkAstType_FunctionDeclaration) {
+							function = context; // This is what I am talking about.	
 						}
 
-						else if(context->type == LmkAstType_FunctionDeclaration) {
-							function = context; // This is what I am talking about.	
+						else if(context->type == LmkAstType_ClassDefinition) {
+							function = lmk_ast_getSymbolById(context, uniqueID);
 						}
 					}
 				}
 
-				if(is_not_undefined(function)) {
+				if(is_undefined(function)) {
+					__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
+				}
+
+				else {
 					ast->dataType = function->dataType;
 					ast->typeClass = function->typeClass;
 					ast->typeName = function->typeName;
 					ast->alias = function->alias;
-
-					if(function->type == LmkAstType_RunnableDeclaration) {
-						ast->type = LmkAstType_RunnableCall;
-						ast->id = str_clone("$runnableCall");
-					}
 				}
-
-				/* 
-				 * TODO: Check if this is undefined and report an error. If it is not an undefined pointer however,
-				 * remember to set the typename, alias, id, typeClass, dataType, and everything else of the function
-				 * call to that of the parent declaration. 
-				 */
 
 				// Return this abstract syntax tree.
 				return ast;
@@ -911,7 +1050,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 	}
 
 	else {
-		__lmkPrintError(this->file, "Unexpected token '%s'. Expected an identifier, tuple literal, array literal, value function, value runnable, boolean literal, integer literal, null literal, string literal, array offset, function call, runnable call, and so on.", token->line, token->column, true);
+		__lmkPrintError(this->file, "Unexpected token '%s'. Expected an identifier, tuple literal, array literal, value function, boolean literal, integer literal, null literal, string literal, array offset, function call, and so on.", token->line, token->column, true);
 	}
 
 	return null;	

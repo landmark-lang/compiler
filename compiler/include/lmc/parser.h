@@ -192,7 +192,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context);
  * 		// Do something else
  * }
  * 
- * let otherListener: runnable(Event) = runnable(event: Event) {
+ * let otherListener: async function(Event) = async function(event: Event) {
  * 		// Do something
  * }
  * ```
@@ -201,7 +201,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
- * @brief This is used to parse the declaration of a variable or something else where a function or runnable is its
+ * @brief This is used to parse the declaration of a variable or something else where a function is its
  * type. It might look awkward in practice but it just makes for better functional programming support. I suppose.
  */
 LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
@@ -212,6 +212,13 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
  * or something like that. Basically.
  */
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to check if a class implements a base using its name.
+ */
+LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name);
 
 /**
  * @since 0.0.1
@@ -304,4 +311,10 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast);
  * template has been used
  */
 LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the substitution of a single element in a template.
+ */
+LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution);
 #endif
