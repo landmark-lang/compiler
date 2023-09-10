@@ -2,6 +2,10 @@
 #include <lmk/console.h>
 
 LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
+	if(is_undefined(this->dependencies)) {
+		return undefined;
+	}
+	
 	LmkAst* dependency = lmk_vec_next(this->dependencies);
 
 	while(is_not_undefined(dependency)) {

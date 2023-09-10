@@ -643,13 +643,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			// While this is not the end of the valid substitutions
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, context, token->value); // Find the base class that has that name
-
-				// If this is not a base implementation
-				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-				}
+				LmkAst* result = lmk_parser_parseTypeForDeclaration(this, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {
@@ -690,13 +684,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			// While this is not the end of the valid substitutions
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, context, token->value); // Find the base class that has that name
-
-				// If this is not a base implementation
-				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-				}
+				LmkAst* result = lmk_parser_parseTypeForDeclaration(this, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {

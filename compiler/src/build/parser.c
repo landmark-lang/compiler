@@ -280,6 +280,71 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 
 				// While substitute remains something defined...
 				while(is_not_undefined(substitute)) {
+					// If this substitution must match one of these entries
+					if(is_not_undefined(original->lhs)) {
+						LmkAst* valid = lmk_vec_next(original->lhs->children);
+
+						// Does this substitution match anything we penned down?
+						boolean matches = false;
+
+						// While this is not undefined.
+						while(is_not_undefined(valid)) {
+							// If this is a class...
+							if(valid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, valid->dataType)) {
+								matches = true;
+								original->lhs->children->cursor = 0;
+								break;
+							}
+
+							// If this is a base and the implementation is not undefined in this class... retreat.
+							if(valid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, valid->id))) {
+								matches = true;
+								original->lhs->children->cursor = 0;
+								break;
+							}
+
+							// This is fair enough.
+							valid = lmk_vec_next(original->lhs->children);
+						}
+
+						if(!matches) {
+							char buffer[2048];
+							sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. The implementation does not meet the substitution requirements.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+							__lmkPrintError(this->file, buffer, token->line, token->column, true);
+						}
+
+						// Reset the cursor.
+						original->lhs->children->cursor = 0;
+					}
+
+					// Now if there is anything specifically we do not wish to allow
+					if(is_not_undefined(original->rhs)) {
+						LmkAst* invalid = lmk_vec_next(original->rhs->children);
+
+						// While this is not undefined.
+						while(is_not_undefined(invalid)) {
+							// If this is a class...
+							if(invalid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, invalid->dataType)) {
+								char buffer[2048];
+								sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+								__lmkPrintError(this->file, buffer, token->line, token->column, true);
+							}
+
+							// If this is a base and the implementation is not undefined in this class... retreat.
+							if(invalid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, invalid->id))) {
+								char buffer[2048];
+								sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+								__lmkPrintError(this->file, buffer, token->line, token->column, true);
+							}
+
+							// This is fair enough.
+							invalid = lmk_vec_next(original->rhs->children);
+						}
+
+						// Reset the cursor.
+						original->rhs->children->cursor = 0;
+					}
+
 					// We incrementally change the contents of each generic mapping.
 					typeClass = lmk_parser_parseTemplateSubstitution(typeClass, original->id, substitute);
 
