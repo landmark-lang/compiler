@@ -13,28 +13,28 @@ base box<type T>;
 __declared __lmk_native 
 base assignable_i<type T> {
     classified
-    function assignAdd(mut this, other: T) {}
+    function assignAdd(one: mut T, other: T) {}
 
     classified
-    function assignSubtract(mut this, other: T) {}
+    function assignSubtract(one: mut T, other: T) {}
 
     classified
-    function assignRemainder(mut this, other: T) {}
+    function assignRemainder(one: mut T, other: T) {}
 
     classified
-    function assignDivide(mut this, other: T) {}
+    function assignDivide(one: mut T, other: T) {}
 
     classified
-    function assignMultiply(mut this, other: T) {}
+    function assignMultiply(one: mut T, other: T) {}
 
     classified
-    function assignRaise(mut this, other: T) {}
+    function assignRaise(one: mut T, other: T) {}
 
     classified
-    function assignOr(mut this, other: T) {}
+    function assignOr(one: mut T, other: T) {}
 
     classified
-    function assignXor(mut this, other: T) {}
+    function assignXor(one: mut T, other: T) {}
 }
 
 /**

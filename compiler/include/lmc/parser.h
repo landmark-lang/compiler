@@ -232,6 +232,19 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
  */
 LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
 
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the reference to some field or class method.
+ */
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
+
+/**
+ * @since 0.0.1
+ * @brief This function is used to parse a function call.
+ */
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context);
+
 
 /**
  * @since 0.0.1
@@ -279,6 +292,12 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context);
  * undefined value.
  */
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is a helper function used to parse a statement in a class. 
+ */
+LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1

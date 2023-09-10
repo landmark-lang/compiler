@@ -16,7 +16,7 @@
 12. Parse attribute declarations.
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
-15. Parse function as value declarations correctly
+15. ~~Parse function as value declarations correctly~~
 16. Parse class properties references (.)
 17. Parse static (class, namespaces, or base) properties references (::) 
 18. ~~Parse selective conditional statements (if-else, when)~~
@@ -24,10 +24,14 @@
 20. Parse references to objects by context
 	- ~~Parse References to objects local to a function.~~
 	- Parse References to objects in another class.
-		- I would need to be able to walk into the implementation list of a class for this to work.
+		- ~~I would need to be able to walk into the implementation list of a class for this to work.~~
 	- ~~Parse references to objects in another namespace.~~
 		- Parse references to a jump label correctly.
-21. Parse error handling test expressions.
+21. Parse all directives 
+	- The `return` directive
+	- The `jump` directive
+	- The `lock` directive
+	- The `unlock` directive
 22. Parse an entire application correctly.
 23. Parse an entire library correctly.
 

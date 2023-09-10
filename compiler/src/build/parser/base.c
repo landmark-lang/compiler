@@ -32,6 +32,43 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 	return null;
 }
 
+LmkAst* lmk_parseStatementInBaseImplementation(LmkParser* this, LmkAst* class, LmkAst* base) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* ast;
+
+	if(lmk_is_modifier_for_symbol(token)) {
+		__LmkModifiers mods = lmk_getModifiersInClass(this);
+		ast =  lmk_parseStatementInBaseImplementation(this, class, base);
+		ast->flags |= mods.flags;
+		ast->scope |= mods.scope;
+		return ast;
+	}
+
+	else if(token->type == TokenAnnotation) {
+		Vec(LmkAst*)* attributes = lmk_parser_parseAttributes(this, class);
+		LmkAst* ast = lmk_parseStatementInBaseImplementation(this, class, base);
+		ast->attributes = attributes;
+		return ast;
+	}
+
+	else if(token->type == TokenFunction) {
+		ast = lmk_parseFunctionDeclaration(this, class);
+	}
+
+	else if(token->type == TokenIdentifier) {
+		ast = lmk_parser_parseFieldDeclaration(this, class);
+	}
+
+	else {
+		ast = null;
+		char buffer[4096];
+		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function declaration with or without a defining body.", lmk_str_toCString(token->value));
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	return ast;
+}
+
 LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// First, eat the use token
 	lmk_parser_eat(this, TokenUse, "??? USE ????");
@@ -65,7 +102,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// If this is not a base definition....
 	if(ast->typeClass->type != LmkAstType_BaseDefinition) {
 		char buffer[1024];
-		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block.", lmk_str_toCString(token->value));
+		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block. The type-code is %u", lmk_str_toCString(token->value), ast->typeClass->type);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -78,6 +115,66 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	// Now... we fetch this typename
 	LmkAst* base = lmk_parser_parseTypeForDeclaration(this, context);
+
+	// Next... eat the on Token
+	lmk_parser_eat(this, TokenOn, "the 'on' token that usually accompanies the use in the use-on syntax. This is supposed to come before the class which we are using this base for.");
+
+	// Parse this for declaration.
+	LmkAst* class = lmk_parser_parseTypeForDeclaration(this, context);
+
+	// Look at what we have on top.
+	token = lmk_parser_peek(this, 0);
+
+	// If this lacks its own body...
+	if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "Huh... could not eat the semicolon when declaring a base. How strange.");
+	}
+
+	// Then we expect to see an opening brace
+	else {
+		// First eat the opening brace...
+		lmk_parser_eat(this, TokenLBrace, "a left curly brace '{' to mark the start of the body of this base");
+		token = lmk_parser_peek(this, 0); // Advance like this.
+
+		// While this is not at the end
+		while(token->type != TokenRBrace) {
+			LmkAst* statement = lmk_parseStatementInBaseImplementation(this, class->typeClass, base->typeClass); // First, parse this statement
+			
+			// Add this statement to this guy.
+			lmk_ast_addChild(class->typeClass, statement);
+
+			// Then... look ahead.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// After everything... we iterate on each child inside the base to confirm if it was implemented.
+		LmkAst* basic = lmk_vec_next(base->typeClass->children);
+
+		while(is_not_undefined(basic)) {
+			// If the class did not implement this particular one...
+			if(is_undefined(lmk_ast_getSymbolById(class->typeClass, basic->id))) {
+				// If no body was made for this base
+				if(is_undefined(basic->children)) {
+					char buffer[2048];
+					sprintf(buffer, "The function '%s' does not have a default implementation in the base '%s'. Therefore, it MUST be overriden.", lmk_str_toCString(basic->id), lmk_str_toCString(base->typeClass->alias));
+					__lmkPrintError(this->file, buffer, basic->line, basic->column, true);
+				}
+
+				// Otherwise... we just pump it in as is.
+				lmk_ast_addChild(class->typeClass, basic);
+			}
+
+			// Advance...
+			basic = lmk_vec_next(base->typeClass->children);
+		}
+
+		// Reset the cursor
+		base->typeClass->children->cursor = 0;
+	
+
+		// After everything eat the closing curly brace
+		lmk_parser_eat(this, TokenRBrace, "a right curly brace '}' to mark the end of the body of this base declaration");
+	}
 
 	// Return this abstract syntax tree.
 	return ast;

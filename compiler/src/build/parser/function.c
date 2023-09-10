@@ -2,6 +2,156 @@
 #include <lmk/console.h>
 #include <lmc/build.h>
 
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
+	// This is fair enough.
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
+
+	// The string where we keep the identifier of the 
+	LmkString* uniqueID = lmk_str_cloneString(token->value);
+
+	// For now we do not care if it is null or not. We just do it.
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->mutable = false;
+	ast->id = str_clone("$functionCall");
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// Now... we eat the identifier.
+	lmk_parser_eat(this, TokenIdentifier, "???");
+	lmk_parser_eat(this, TokenLParen, "???");
+
+	// Push the opening parenthesis to the... string.
+	lmk_str_push_char(uniqueID, '(');
+
+	// Move forward a little bit.
+	token = lmk_parser_peek(this, 0);
+
+	// While this is not the end of the road
+	while(token->type != TokenRParen) {
+		uint32_t flags = 0;
+
+		// if this token is the mut keyword.
+		if(token->type == TokenMutable) {
+			// Push the mutable keyword and one space to the identifier.
+			lmk_str_push(uniqueID, "mut ");
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenMutable, "???");
+
+			// Make the parameter mutable.
+			flags |= LmkAstFlag_Mutable;
+
+			// Advance token to the next string.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// If this even happens...
+		LmkAst* param = lmk_parser_parseStatement(this, context, false);
+		param->flags = flags;
+
+		// If this is not a variable declaration
+		if(param->resolvedType != LmkAstType_VariableDeclaration 
+			&& param->resolvedType != LmkAstType_Identifier
+			&& param->resolvedType != LmkAstType_FunctionCall 
+			&& param->resolvedType != LmkAstType_FunctionDeclaration 
+			&& param->resolvedType != LmkAstType_InstanceReference
+			&& param->symbolType != LmkSymbolType_Literal) {
+			printf("We found a '%d'\n", param->resolvedType);
+			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
+		}
+
+		// If this is mutable
+		if(param->flags & LmkAstFlag_Mutable && !(param->lhs->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was declared as mutable", param->line, param->column, true);
+		}
+
+		if(is_undefined(param->id)) {
+			param->id = str_clone("$functionParam");
+		}
+
+		// Now, we get the data type of this lad and push it to the uniqueID
+		lmk_str_pushString(uniqueID, param->dataType);
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// If we find a comma...
+		if(token->type == TokenComma) {
+			// Push the comma too.
+			lmk_str_push(uniqueID, ", ");
+
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+
+			// Move forward and push this to the list of parameters.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// This is what we to the top.
+		lmk_vec_push(ast->lhs->children, param);
+	}
+
+	// This is fine.
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+	lmk_str_push_char(uniqueID, ')');
+
+	// This is moving forward from this
+	token = lmk_parser_peek(this,  0);
+
+	// If we find this as a constructor...
+	LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
+
+	// If this is in fact a constructor...
+	if(is_undefined(function)) {
+		LmkString* classId = lmk_str_substring(uniqueID, 0, lmk_str_firstIndexOf(uniqueID, str_clone("(")));
+
+		if (is_undefined(class) || class->type != LmkAstType_ClassDefinition) {
+			char buffer[2048];
+			sprintf(buffer, "The symbol '%s' does not name a type. This means that there was no class defined at this scope with the given identifier.", lmk_str_toCString(classId));
+			__lmkPrintError(this->file,buffer, token->line, token->column, true);
+		}
+
+		// This should be the function.
+		function = lmk_ast_getSymbolById(class, uniqueID);
+	}
+
+	// If this function is undefined...
+	if(is_undefined(function)) {
+		if(lmk_str_equals(uniqueID, context->id)) {
+			if(context->type == LmkAstType_FunctionDeclaration) {
+				function = context; // This is what I am talking about.	
+			}
+
+			else if(context->type == LmkAstType_ClassDefinition) {
+				function = lmk_ast_getSymbolById(context, uniqueID);
+			}
+		}
+	}
+
+	if(is_undefined(function)) {
+		__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
+	}
+
+	else {
+		ast->dataType = function->dataType;
+		ast->typeClass = function->typeClass;
+		ast->typeName = function->typeName;
+		ast->alias = function->alias;
+	}
+
+	// Return this abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	/// The token of current interest.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -690,31 +840,17 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 		// If this even happens...
 		LmkAst* typeParam;
 
-		// If this is... for an annoying reason a function as a type or value.
-		if(token->type == TokenFunction) {
-			if((flags & LmkAstFlag_Mutable) && __compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-				__lmkPrintWarning(this->file, "Functions can never be mutable even when used as a type declaration. Discarding qualifier.", token->line, token->column);
-			}
-
-			// How infinite.
-			typeParam = lmk_parseFunctionAsType(this, context);
-
-			// Now, we get the data type of this lad and push it to the uniqueID
-			lmk_str_pushString(typeID, typeParam->typeName);
+		// Parse this as a type for a declaration.
+		if(flags & LmkAstFlag_Mutable) {
+			// Push the mutable keyword and one space to the identifier.
+			lmk_str_push(typeID, "mut ");
 		}
 
-		else {
-			if(flags & LmkAstFlag_Mutable) {
-				// Push the mutable keyword and one space to the identifier.
-				lmk_str_push(typeID, "mut ");
-			}
+		typeParam = lmk_parser_parseTypeForDeclaration(this, context);
+		typeParam->flags = flags;
 
-			typeParam = lmk_parser_parseStatement(this, context, false);
-			typeParam->flags = flags;
-
-			// Now, we get the data type of this lad and push it to the uniqueID
-			lmk_str_pushString(typeID, typeParam->alias);
-		}
+		// Now, we get the data type of this lad and push it to the uniqueID
+		lmk_str_pushString(typeID, typeParam->dataType);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);

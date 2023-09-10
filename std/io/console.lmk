@@ -1,0 +1,9 @@
+__declared
+__lmk_native
+function print(s: string); 
+
+__declared
+function printLine(s: string) {
+	print(s);
+	print("\n");
+}

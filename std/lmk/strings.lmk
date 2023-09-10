@@ -1,0 +1,6 @@
+__declared
+__lmk_native
+class string {
+    // The default value for a string is an empty string literal.
+    public default() => "";
+}

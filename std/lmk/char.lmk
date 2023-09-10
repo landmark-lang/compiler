@@ -1,0 +1,11 @@
+__declared
+__lmk_native
+class char {
+	exclusive
+	value: int;
+
+    // The default value for a character is 0.
+    public default() {
+		// this.value = 0;
+	}
+}

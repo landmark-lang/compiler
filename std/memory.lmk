@@ -54,22 +54,22 @@ class pointer_i<type T> {
 __declared __lmk_native
 class arena_i {
 	exclusive size: int;
+
 	public 
-	let onAllocate: function;
+	onAllocate: function();
 
 	public
-	let onFree: function;
+	onFree: function();
 
 	__lmk_native
 	public default(size: int);
 
 	__lmk_native
-	public function spawn<type T>(): pointer_i<T>;
+	public function spawn(): pointer_i<any>;
 }
 
 /*
  A Pointer should be a box type so there would be no concept of "dereferencing" on pointers. The compiler would make
  sure there is no difference between them.
 */
-__declared
-use box<T> on pointer<T>;
+use box<type T> on pointer_i<type T>;

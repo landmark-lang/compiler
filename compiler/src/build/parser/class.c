@@ -1,6 +1,11 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
 
+
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	return lhs;
+}
+
 LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
 	if(is_undefined(this->dependencies)) {
 		return undefined;
@@ -23,23 +28,77 @@ LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
 }
 
 LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
-	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the field that is being parsed"); // Look to what is next.
+	// Now, for the next token in the token stream...
+	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier to accompany this field declaration"); 
+
+	// This is a variable declaration.
 	LmkAst* ast = lmk_ast_init(LmkAstType_VariableDeclaration);
 	ast->line = token->line;
 	ast->column = token->column;
-	ast->mutable = false;
+
+	// If the next token is a final modifier...
+	if(token->type == TokenFinal) {
+		lmk_parser_eat(this, TokenFinal, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `final` token.");
+		ast->flags |= LmkAstFlag_Final; // This is now final.
+		token = lmk_parser_peek(this, 0); // Look ahead again.
+	}
+
+	// Fair enough.
+	ast->id = token->value; // Yeah, this is fair enough as our identifier.
+
+	if(lmk_isDeclaredInScope(context, ast->id)) {
+		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
+	// The data type of this variable.
+	LmkString* typeName = null;
+	LmkString* dataType = null;
+	LmkAst* typeClass = null; // Well... the class that represents the type of this variable.
+
+	// Now, for the stuff that has to do with inline assignments.
+	uint32_t op = 0;
+	LmkAst* rhs = null;
+
+	// Move to the next token.
+	token = lmk_parser_peek(this, 0); // Look ahead by this much.
+
+	// If the next token is a colon
+	if(token->type == TokenColon) {
+		// First, eat the colon token.
+		lmk_parser_eat(this, TokenColon, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `:` token.");
+
+		LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
+		typeName = type->typeName;
+		dataType = type->dataType;
+		typeClass = type->typeClass;
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	// Set the alias of this field.
+	lmk_setAliasFromContext(this, context, ast);
+
+	// Assign the data type, typename, operator, and type class to the abstract syntax tree.
+	ast->dataType = dataType;
+	ast->op = op;
+	ast->context = context;
+	ast->typeName = typeName;
+	ast->typeClass = typeClass;
+	ast->rhs = rhs;
+
+	// Now, you can return the abstract syntax tree.
+	lmk_parser_parseEndOfStatement(this);
 	return ast;
 }
 
 LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenDefault, "the 'default' keyword to define a constructor"); // Look to what is next.
-	int index = 0;
-	LmkAst* ast = lmk_ast_init(LmkAstType_Constructor);
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionDeclaration);
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->mutable = false;
-	ast->children = lmk_vec_init(Pointer);
-	ast->children->mutable = true; // This should be editable.
+	ast->context = context;
 	ast->typeClass = context; // This is this one in and of itself.
 	ast->dataType = context->alias;
 	ast->typeName = context->typeName;
@@ -62,52 +121,27 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this constructor");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
+	if(true) {
+		// Declare the AST for this parameter.
+		LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
+		param->line = token->line;
+		param->column = token->column;
+		param->context = ast;
+		param->mutable = false;
+		param->scope = LmkAstScope_Local; // This is local to the function.
+		param->flags |= LmkAstFlag_Mutable;
+		param->id = str_clone("this");
+		param->dataType = lmk_str_cloneString(context->alias);
+		param->typeName = str_clone(lmk_getTypeName(this, context->id));
+		param->typeClass = context;
+
+		// This is fine too.
+		lmk_ast_addChild(ast->lhs, param); // Push this up to it.
+	}
+
 	// While we are not at the end of this argument list... kind of.
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
-		// If we have found an instance reference...
-		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)) {
-			// Declare the AST for this parameter.
-			LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
-			param->line = token->line;
-			param->column = token->column;
-			param->context = ast;
-			param->mutable = false;
-			param->scope = LmkAstScope_Local; // This is local to the function.
-
-			// If this all just happens to be fine...
-			if(token->type == TokenMutable) {
-				// Push the mutable keyword and one space to the identifier.
-				lmk_str_push(uniqueID, "mut ");
-
-				// Eat the mutable token
-				lmk_parser_eat(this, TokenMutable, "???");
-
-				// Make the parameter mutable.
-				param->flags |= LmkAstFlag_Mutable;
-
-				// Advance token to the next string.
-				token = lmk_parser_peek(this, 0);
-			}
-
-			// Eat the this keyword
-			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
-			token = lmk_parser_peek(this,  0); // GO to the top now.
-
-			// This is fine too.
-			lmk_str_pushString(uniqueID, context->alias);
-			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
-
-			// If we find a comma...
-			if(token->type == TokenComma) {
-				// Push the comma too.
-				lmk_str_push(uniqueID, ", ");
-
-				// Eat the comma
-				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
-			}
-		}
-
 		// Declare the AST for this parameter.
 		LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
 		param->line = token->line;
@@ -164,8 +198,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 		// When we are done with anything we need to be doing... just do this.
 		token = lmk_parser_peek(this, 0);
-		lmk_vec_push(ast->lhs->children, param); // Push this up to it.
-		index++; // Increase this by 1.
+		lmk_ast_addChild(ast->lhs, param);
 	}
 
 	// Now, we expect to
@@ -195,6 +228,10 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_peek(this, 0);
 
 	if(token->type == TokenArrow) {
+		// Initialize the AST as needed
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true; // This should be editable.
+
 		// Eat the arrow token
 		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
 
@@ -229,8 +266,35 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		lmk_ast_addChild(ast, returnExpr);
 	}
 
+	else if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "????");
+	}
+
 	else {
-		
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true; // This should be editable.
+
+		// This is mutable.
+		// Eat the closing brace.
+		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this constructor");
+
+		// After eating the left brace... shift the token to the next one.
+		token = lmk_parser_peek(this,  0);
+
+		// While this is not a closing brace...
+		while(token->type != TokenRBrace) {
+			// Parse the statement in the constructor and then add it to the body of the constructor as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+			// There might be a need for this so move the token forward by 1 context.
+			token = lmk_parser_peek(this,  0);
+		}
+
+		// Eat the closing brace after we are done.
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
+
+		// There might be a need for this so move the token forward by 1 context.
+		token = lmk_parser_peek(this,  0);
 	}
 
 	return ast;
@@ -260,6 +324,10 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 
 	else if(token->type == TokenFunction) {
 		return lmk_parseFunctionDeclaration(this, context);
+	}
+
+	else if(token->type == TokenIdentifier) {
+		return lmk_parser_parseFieldDeclaration(this, context);
 	}
 
 	else {

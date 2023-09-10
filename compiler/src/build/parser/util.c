@@ -192,7 +192,7 @@ char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token) {
 
 // We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
-	LmkAst* ast = lmk_ast_getSymbolById(ns->type == LmkAstType_Namespace ? ns : this->main, name);
+	LmkAst* ast = lmk_ast_getSymbolById(ns, name);
 
 	// If we found it in this namespace...
 	if(is_not_undefined(ast)) {
@@ -234,6 +234,12 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 }
 
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
+	// If this is a class and it points to itself... return it.
+	if(is_not_undefined(context) && is_not_undefined(context->id)
+		&& context->type == LmkAstType_ClassDefinition && lmk_str_equals(context->id, name)) {
+		return context;
+	}
+
 	LmkAst* namespace = context;
 
 	while(namespace->type != LmkAstType_Namespace) {

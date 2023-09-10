@@ -103,12 +103,13 @@
 /// or `<type T>` or `<type T ==(Valid, Valid2)>` or `<type T ==(Valid1, Valid2) !=(Ban1, Ban2, Ban3)>`
 #define	LmkAstType_TemplateDefinition	(23)
 
+/// ?--Parsed
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
 #define	LmkAstType_TemplateUtilization  (24)
 
-/// ?--Parsed
-/// Basically, anything in a class body that starts with the keyword `default`.
-#define	LmkAstType_Constructor 			(25)
+/// Basically, anything in a class body that can be called by appending a dot operator to the tail of an
+/// identifier. We expect to see something else on the other side too.
+#define	LmkAstType_ObjectReference 		(25)
 
 /// ?--Parsed
 /// This is an array literal which looks like...
@@ -137,6 +138,7 @@
 /// and is kind of only used internally. I wonder.
 #define	LmkAstType_KeyPair				(29)
 
+/// ?--Parsed
 /// This is an operation that involves the implementation of a base for a class or another base. It starts with
 /// `use` and generally looks like `use (something) for (something else)`.
 #define	LmkAstType_BaseImplementation  	(30)
