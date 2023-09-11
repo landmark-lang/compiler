@@ -207,7 +207,10 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
-		if(namespace->type != LmkAstType_Namespace) {
+		// If this is a namespace imported by alias...
+		if((namespace->type == LmkAstType_Namespace && !lmk_str_contains(namespace->id, str_clone("::")))
+		 	// or... it is not a namespace at all.
+		 	|| namespace->type != LmkAstType_Namespace) {
 			// If this just happens to be what we are looking for....
 			if(lmk_str_equals(namespace->id, name)) {
 				this->imports->cursor = 0;
@@ -427,6 +430,27 @@ uint32_t get_matching_operator(TokenType token_type) {
 	}
 }
 
+LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace && parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+		// Advance first.
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
+		}
+	}
+
+	// Fair enough
+	printf("The Parent is: %s\n", parent->alias->raw);
+
+	return parent;
+}
+
 __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 	// First, we define our returned value.
 	__LmkModifiers mods;
@@ -559,6 +583,7 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 
 				// Yeah, now confirm it does.
 				mods.scope |= LmkAstScope_Declared;
+				foundNamespaceScope = true;
 			}
 
 			// Then, this is probably the usage of the internal scope.
@@ -570,6 +595,7 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 
 				// Yeah, now confirm it does.
 				mods.scope |= LmkAstScope_Internal;
+				foundNamespaceScope = true;
 			}
 		}
 

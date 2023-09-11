@@ -55,7 +55,11 @@ uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 
 void lmk_parser_adjustExpressionType(LmkParser* this, LmkAst* context, LmkAst* ast) {
 	// Adjust the type information for the LHS
-	if(lmk_ast_isLogicalOperation(ast)) {
+	if(is_undefined(ast) || ast->op & LmkAstOp_InlineAssign) {
+		// We do nothing.
+	}
+
+	else if(lmk_ast_isLogicalOperation(ast)) {
 		ast->dataType = str_clone(lmk_getTypeName(this, str_clone("boolean")));
 		ast->typeName = ast->dataType;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("boolean"));
@@ -122,6 +126,10 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 }
 
 LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
+	if(lmk_is_assignment_operator(token)) {
+		return lmk_parser_parseAssignmentExpression(this, context, lhs);
+	}
+
 	if(lhs->op != LmkAstOp_Typecast) {
 		if(lmk_ast_isLogicalOperation(lhs) && !lmk_is_logical_operator(token)) {
 			__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a logical operation. Therefore, the operation and the right hand side must be logical.", token->line, token->column, true);
@@ -157,16 +165,23 @@ LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkT
 	return ast;
 }
 
-LmkAst* lmk_parser_parseExpression_0(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseExpression_0(LmkParser* this, LmkAst* context) {	
 	// Start by parsing any expressions in range of a higher order of precedence. For the highest precedence
 	// 0, the only possible symbol that can have a higher order of precedence is a statement.
 	LmkAst* lhs = lmk_parser_parseStatement(this, context, true);
 
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	if(token->type == TokenStaticReference) {
+		// First, parse structural references...
+		lhs = lmk_parser_parseStructuralReference(this, context, lhs);
+	}
+
 	// Just shift this forward in case it has any field references.
-	lhs = lmk_parser_parseObjectReference(this, context, lhs);
+	lhs = lmk_parser_parseObjectReference(this, lhs, lhs);
 
 	// Peek to see the token at the very top of this.
-	LmkToken* token = lmk_parser_peek(this, 0);
+	token = lmk_parser_peek(this, 0);
 
 	// If this operator has a precedence of 3.
 	if(lmk_getOperatorPrecedence(token) == 0) {
@@ -267,6 +282,11 @@ LmkAst* lmk_parser_parseExpression_4(LmkParser* this, LmkAst* context) {
 
 		// Return this instead.
 		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	// This is fair enough.
+	if(lmk_is_assignment_operator(token)) {
+		return lmk_parser_parseAssignmentExpression(this, context, lhs);
 	}
 
 	// Just return the left hand side.
@@ -737,88 +757,74 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 	}
 
 	else if(token->type == TokenThis) {
-		// First, eat the 'this' token.
-		lmk_parser_eat(this, TokenThis, "??? THIS while parsing statement");
+		if(standalone) {
+			// First, eat the 'this' token.
+			lmk_parser_eat(this, TokenThis, "??? THIS while parsing statement");
 
-		// Do these next.
-		LmkAst* parent = context->context;
-		LmkAst* function = context;
+			// Do these next.
+			LmkAst* parent = context->context;
+			LmkAst* function = context;
 
-		// While this is outside of it.
-		while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
-			// Advance first.
-			function = parent; // Yeah, you are the parent.
-			parent = parent->context;
+			// While this is outside of it.
+			while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+				// Advance first.
+				function = parent; // Yeah, you are the parent.
+				parent = parent->context;
 
-			// If this is not defined...
-			if (is_undefined(parent)) {
-				__lmkPrintError(this->file, "The 'this' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+				// If this is not defined...
+				if (is_undefined(parent)) {
+					__lmkPrintError(this->file, "The 'this' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+				}
 			}
+
+			// This is fair enough...
+			LmkAst* lhs = lmk_ast_getSymbolById(function, str_clone("this"));
+
+			// If this does not contain a reference to this and this 
+			if(is_undefined(lhs) || lhs->flags & LmkAstFlag_Static) {
+				__lmkPrintError(this->file, "Found 'this' keyword inside a static function. Well... you can only use the 'this' keyword if you made it the first parameter when you were defining your class function — mutable or not.", token->line, token->column, true);
+			}
+		
+			// We want to capture all object references too.
+			lhs = lmk_parser_parseObjectReference(this, parent, lhs);
+			return lhs;
 		}
 
-		// This is fair enough...
-		LmkAst* lhs = lmk_ast_getSymbolById(function, str_clone("this"));
-
-		// If this does not contain a reference to this and this 
-		if(is_undefined(lhs) || lhs->flags & LmkAstFlag_Static) {
-			__lmkPrintError(this->file, "Found 'this' keyword inside a static function. Well... you can only use the 'this' keyword if you made it the first parameter when you were defining your class function — mutable or not.", token->line, token->column, true);
-		}
-	
-		// We want to capture all object references too.
-		lhs = lmk_parser_parseObjectReference(this, parent, lhs);
-
-		// If this is standalone
-		if (standalone) {
-			return lhs; // Return our capture set.
-		}
-
-		// Move this forward.
-		token = lmk_parser_peek(this, 0);
-
-		// If this is an assignment type operator....
-		if(lmk_is_assignment_operator(token)) {
-			return lmk_parser_parseAssignmentExpression(this, context, lhs);
+		else {
+			return lmk_parser_parseExpression(this, context);
 		}
 	}
 
 	else if(token->type == TokenSuper) {
-		// First, eat the 'Self' token.
-		lmk_parser_eat(this, TokenSuper, "??? Base while parsing statement");
-
-		// Do these next.
-		LmkAst* parent = context->context;
-		LmkAst* function = context;
-
-		// While this is outside of it.
-		while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
-			// Advance first.
-			function = parent; // Yeah, you are the parent.
-			parent = parent->context;
-
-			// If this is not defined...
-			if (is_undefined(parent)) {
-				__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
-			}
-		}
-
-		if(is_undefined(parent->lhs)) {
-			__lmkPrintError(this->file, "The `Base` keyword can only be used inside a base implementation.", token->line, token->column, true);
-		}
-
-		// Capture the static references
-		LmkAst* lhs = lmk_parser_parseStructuralReference(this, function, parent->lhs);
-
 		// If this is standalone
 		if (standalone) {
-			return lhs; // Return our capture set.
+			// First, eat the 'Self' token.
+			lmk_parser_eat(this, TokenSuper, "??? Base while parsing statement");
+
+			// Do these next.
+			LmkAst* parent = context->context;
+
+			// While this is outside of it.
+			while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+				// Advance first.
+				parent = parent->context;
+
+				// If this is not defined...
+				if (is_undefined(parent)) {
+					__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+				}
+			}
+
+			if(is_undefined(parent->lhs)) {
+				__lmkPrintError(this->file, "The `Base` keyword can only be used inside a base implementation.", token->line, token->column, true);
+			}
+
+			// Capture the static references
+			return lmk_parser_parseStructuralReference(this, parent->lhs, parent->lhs);
 		}
 
-		// Move this forward.
-		LmkToken* token = lmk_parser_peek(this, 0);
-
-		// If this is an assignment type operator....
-		if(lmk_is_assignment_operator(token)) {
-			return lmk_parser_parseAssignmentExpression(this, context, lhs);	
+		else {
+			return lmk_parser_parseExpression(this, context);
 		}
 	}
 
@@ -835,43 +841,35 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 		}
 
-		// First, eat the 'Self' token.
-		lmk_parser_eat(this, TokenSelf, "??? Self while parsing statement");
-
-		// Look at whatever is on top.
-		token = lmk_parser_peek(this, 0);
-
-		// Do these next.
-		LmkAst* parent = context->context;
-		LmkAst* function = context;
-
-		// While this is outside of it.
-		while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
-			// Advance first.
-			function = parent; // Yeah, you are the parent.
-			parent = parent->context;
-
-			// If this is not defined...
-			if (is_undefined(parent)) {
-				__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
-			}
-		}
-
-		// Capture the static references
-		LmkAst* lhs = lmk_parser_parseStructuralReference(this, function, parent);
-
 		// If this is standalone
 		if (standalone) {
-			return lhs; // Return our capture set.
+			// First, eat the 'Self' token.
+			lmk_parser_eat(this, TokenSelf, "??? Self while parsing statement");
+
+			// Look at whatever is on top.
+			token = lmk_parser_peek(this, 0);
+
+			// Do these next.
+			LmkAst* parent = context->context;
+
+			// While this is outside of it.
+			while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+				// Advance first.
+				parent = parent->context;
+
+				// If this is not defined...
+				if (is_undefined(parent)) {
+					__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+				}
+			}
+
+			// Capture the static references
+			return lmk_parser_parseStructuralReference(this, parent, parent);
 		}
 
-		// Move this forward.
-		token = lmk_parser_peek(this, 0);
-
-		// If this is an assignment type operator....
-		if(lmk_is_assignment_operator(token)) {
-			return lmk_parser_parseAssignmentExpression(this, context, lhs);
-		}	
+		else {
+			return lmk_parser_parseExpression(this, context);
+		}
 	}
 
 	else if(token->type == TokenIdentifier) {
@@ -1001,6 +999,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				char buffer[2048];
 				sprintf(buffer, "We could not locate any constructor defined at this scope with the matching identifier '%s'.", lmk_str_toCString(uniqueID));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return ast;
 			}
 
 			else {
@@ -1031,12 +1030,8 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			
 			// If it is a template...
 			if(is_not_undefined(template)) {
-				if(standalone) {
-					token = lmk_parser_eat(this, TokenIdentifier, "????");
-					return template;
-				}
-
-				return lmk_parser_parseStructuralReference(this, context, template);
+				token = lmk_parser_eat(this, TokenIdentifier, "????");
+				return template;
 			}
 
 			// First, we get the variable this identifier represents at this context.
@@ -1059,10 +1054,16 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				char buffer[512];
 				sprintf(buffer, "Use of an undeclared field or variable with the name '%s'. All class fields and variables must be declared at a given scope before their first use.\n", lmk_str_toCString(token->value));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				LmkAst* ast = lmk_ast_init(LmkAstType_Unused);
+				ast->id = token->value;
+				return ast;
 			}
 
 			// If this is a namespace alias...
 			if(var->type == LmkAstType_Namespace) {
+				// First, eat the identifier.
+				token = lmk_parser_eat(this, TokenIdentifier, "???");
+				
 				// Parse the structural references and leave it at that.
 				return lmk_parser_parseStructuralReference(this, context, var);
 			}
@@ -1077,7 +1078,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				}
 
 				// Return this 
-				return lmk_parser_parseStructuralReference(this, context, type);
+				return lmk_parser_parseStructuralReference(this, type->typeClass, type->typeClass);
 			}
 
 			// If we did find the identifier...
@@ -1103,16 +1104,13 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			if(standalone) {
 				// First, eat the identifier.
 				token = lmk_parser_eat(this, TokenIdentifier, "???");
-				return lmk_parser_parseObjectReference(this, context, ast);
+				return ast;
 			}
 
-			// If what is ahead is some kind of assignment... parse it
-			if(lmk_is_assignment_operator(lookAhead)) {
-				return lmk_parser_parseAssignmentExpression(this, context, ast);
+			else {
+				// Then return an expression.
+				return lmk_parser_parseExpression(this, context);
 			}
-
-			// Then return an expression.
-			return lmk_parser_parseExpression(this, context);
 		}
 	}
 

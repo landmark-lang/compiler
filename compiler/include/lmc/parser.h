@@ -328,4 +328,7 @@ LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
  * @brief This is used to parse the substitution of a single element in a template.
  */
 LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution);
+
+
+LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast);
 #endif

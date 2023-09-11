@@ -330,12 +330,12 @@
 #define	LmkAstScope_Local		(1 << 1)
 
 /// ?--Parsed
-/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
-#define	LmkAstScope_Internal 	(1 << 2)
+/// This is something that is exported to the outside of the namespace. Even without manual importation.
+#define	LmkAstScope_Declared 	(1 << 2)
 
 /// ?--Parsed
-/// This is something that is exported to the outside of the namespace. Even without manual importation.
-#define	LmkAstScope_Declared 	(1 << 3)
+/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
+#define	LmkAstScope_Internal 	(1 << 3)
 
 /// ?--Parsed
 /// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
@@ -365,6 +365,7 @@
 /// The pointer this AST represents cannot be assigned to any other variable.
 #define	LmkAstFlag_Final  		(1 << 27)
 
+/// ?--Parsed
 /// This is a symbol in a class that exists in static context. Meaning, it is typically the same for all instances
 /// and it is bound to the class.
 #define	LmkAstFlag_Static  		(1 << 26)

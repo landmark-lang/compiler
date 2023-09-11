@@ -27,6 +27,12 @@ typedef struct __LMK_COMPILER_RUNTIME {
 	/// @brief Is the compiler running in debug mode?
 	boolean debug;
 
+	/// @brief  Is this compiler allowed to quit?
+	boolean canQuit;
+
+	/// @brief Did this carry over its last error?
+	boolean flagged;
+
 	/// @brief The path the compiler is currently working inside of.
 	LmkString* workingDirectory;
 

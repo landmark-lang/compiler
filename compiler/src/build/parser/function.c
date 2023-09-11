@@ -39,7 +39,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->mutable = false;
-	ast->id = str_clone("$functionCall");
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
 	ast->lhs->line = token->line;
 	ast->lhs->column = token->column;
@@ -134,6 +133,9 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
 	lmk_str_push_char(uniqueID, ')');
 
+	// This is your ID
+	ast->id = uniqueID;
+
 	// This is moving forward from this
 	token = lmk_parser_peek(this,  0);
 
@@ -148,6 +150,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 			char buffer[2048];
 			sprintf(buffer, "The symbol '%s' does not name a type. This means that there was no class defined at this scope with the given identifier.", lmk_str_toCString(classId));
 			__lmkPrintError(this->file,buffer, token->line, token->column, true);
+			return ast;
 		}
 
 		// This should be the function.
@@ -169,6 +172,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 	if(is_undefined(function)) {
 		__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
+		return ast;
 	}
 
 	else {
