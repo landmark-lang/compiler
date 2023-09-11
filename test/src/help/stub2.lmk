@@ -1,7 +1,6 @@
 internal
 let final mut str: string = "Meh";
 
-__declared
 let final i: int = 1;
 
 internal

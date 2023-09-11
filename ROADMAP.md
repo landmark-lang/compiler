@@ -17,23 +17,25 @@
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
 15. ~~Parse function as value declarations correctly~~
-16. Parse class properties references (.)
-17. Parse static (class, namespaces, or base) properties references (::) 
+16. ~~Parse class properties references (.)~~
+17. Parse static (class, namespaces, enum, or base) properties references (::) 
 18. ~~Parse selective conditional statements (if-else, when)~~
 19. ~~Parse iterative conditional statements (forever, while)~~
-20. Parse references to objects by context
+20. ~~Parse references to objects by context~~
 	- ~~Parse References to objects local to a function.~~
-	- Parse References to objects in another class.
+	- ~~Parse References to objects in another class.~~
 		- ~~I would need to be able to walk into the implementation list of a class for this to work.~~
 	- ~~Parse references to objects in another namespace.~~
-		- Parse references to a jump label correctly.
-21. Parse all directives 
+21. Parse references to a jump label correctly.
+22. Parse attribute references correctly.
+23. Parse enum references correctly.
+24. Parse all directives 
 	- The `return` directive
 	- The `jump` directive
 	- The `lock` directive
 	- The `unlock` directive
-22. Parse an entire application correctly.
-23. Parse an entire library correctly.
+25. Parse an entire application correctly.
+26. Parse an entire library correctly.
 
 
 # Emitter

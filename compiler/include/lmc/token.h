@@ -125,9 +125,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 
-	/// This is an identifier type token that represents a primitive type in Landmark.
-	TokenPrimitiveType2,
-
 	/// This is the `is` keyword which  is used to investigate if a value is descended from a given parent. 
 	/// Essentially, it is used to check if a class inherits from a given base.
 	TokenInstanceOf,

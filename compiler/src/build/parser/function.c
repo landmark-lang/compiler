@@ -5,10 +5,34 @@
 LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// This is fair enough.
 	LmkToken* token = lmk_parser_peek(this, 0);
-	LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
+	LmkAst* class;
 
 	// The string where we keep the identifier of the 
-	LmkString* uniqueID = lmk_str_cloneString(token->value);
+	LmkString* uniqueID = lmk_str_init(null, true);
+
+	if(token->type == TokenSelf) {
+		class = context;
+
+		while(class->type != LmkAstType_ClassDefinition && class->type != LmkAstType_BaseDefinition) {
+			// Advance first.
+			class = class->context;
+
+			// If this is not defined...
+			if (is_undefined(class)) {
+				__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+			}
+		}
+
+		// Push this to the top of the unique ID.
+		lmk_str_pushString(uniqueID, class->id);
+	}
+
+	else {
+		class = lmk_getClassDeclaration(this, context, token->value);
+
+		// Push this to the top of the unique ID.
+		lmk_str_pushString(uniqueID, token->value);
+	}
 
 	// For now we do not care if it is null or not. We just do it.
 	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
@@ -26,7 +50,14 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	ast->lhs->children->mutable = true;
 
 	// Now... we eat the identifier.
-	lmk_parser_eat(this, TokenIdentifier, "???");
+	if(token->type == TokenSelf) {
+		lmk_parser_eat(this, TokenSelf, "???");
+	}
+
+	else {
+		lmk_parser_eat(this, TokenIdentifier, "???");
+	}
+
 	lmk_parser_eat(this, TokenLParen, "???");
 
 	// Push the opening parenthesis to the... string.
@@ -55,7 +86,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		}
 
 		// If this even happens...
-		LmkAst* param = lmk_parser_parseStatement(this, context, false);
+		LmkAst* param = lmk_parser_parseExpression(this, context);
 		param->flags = flags;
 
 		// If this is not a variable declaration
@@ -65,7 +96,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 			&& param->resolvedType != LmkAstType_FunctionDeclaration 
 			&& param->resolvedType != LmkAstType_InstanceReference
 			&& param->symbolType != LmkSymbolType_Literal) {
-			printf("We found a '%d'\n", param->resolvedType);
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 		}
 
@@ -221,14 +251,14 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			param->column = token->column;
 			param->context = ast;
 			param->mutable = false;
+			param->dataType = context->alias;
+			param->typeName = str_clone(lmk_getTypeName(this, context->id));
+			param->typeClass = context;
 			param->scope = LmkAstScope_Local; // This is local to the function.
 			objectFound = true;
 
 			// If this all just happens to be fine...
 			if(token->type == TokenMutable) {
-				// Push the mutable keyword and one space to the identifier.
-				lmk_str_push(uniqueID, "mut ");
-
 				// Eat the mutable token
 				lmk_parser_eat(this, TokenMutable, "???");
 
@@ -246,19 +276,18 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
 			token = lmk_parser_peek(this,  0); // GO to the top now.
 
-			// This is fine too.
-			lmk_str_pushString(uniqueID, context->alias);
 			param->typeClass = context;
 			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
 
 			// If we find a comma...
 			if(token->type == TokenComma) {
-				// Push the comma too.
-				lmk_str_push(uniqueID, ", ");
-
 				// Eat the comma
 				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
 			}
+
+			// Increase this by 1
+			index++;
+			continue;
 		}
 
 		// Declare the AST for this parameter.

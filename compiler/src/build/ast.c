@@ -51,6 +51,66 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	return ast;
 }
 
+LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
+	LmkAst* child;
+
+	// We first start with the parameters for functions
+	if(this->type == LmkAstType_FunctionDeclaration) {
+		// Look into the children of the parameters.
+		child = lmk_vec_next(this->lhs->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, id)) {
+				this->lhs->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->lhs->children);
+		}
+
+		// Reset the cursor anyways.
+		this->lhs->children->cursor = 0;
+	}
+
+	// If this has a template declaration...
+	if(is_not_undefined(this->template)) {
+		child = lmk_vec_next(this->template->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, id)) {
+				this->template->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->template->children);
+		}
+
+		// Reset the cursor anyways.
+		this->template->children->cursor = 0;
+	}
+	
+	// If this was not a function declaration, or we couldn't find it there...
+	child = lmk_vec_next(this->children);
+
+	while(is_not_undefined(child)) {
+		if(lmk_str_equals(child->id, id)) {
+			this->children->cursor = 0;
+			return child;
+		}
+
+		// So... we probably did not find it.
+		child = lmk_vec_next(this->children);
+	}
+	
+	// Reset the cursor.
+	this->children->cursor = 0;
+
+	// Do not advance to the parents.
+	return null;
+}
+
 void lmk_ast_addChild(LmkAst* this, LmkAst* child) {
 	// That's really just all.
 	lmk_vec_push(this->children, child);

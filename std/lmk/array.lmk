@@ -1,7 +1,20 @@
-__declared
 __lmk_native
 class array<type T> {
-	internal
-	__lmk_native function get(i: int): T;
+	internal __lmk_native
+	function elementAt(i: int): T;
 }
 
+use Collection<int, type T> on array {	
+	exclusive
+	length: int;
+
+	internal __lmk_native
+	function get(index: int): T {
+		elementAt(index);
+	}
+
+	public
+	function size(this): int {
+		this.length;
+	}
+}

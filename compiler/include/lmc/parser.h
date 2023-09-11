@@ -149,14 +149,6 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
- * @brief This is used to parse the type of the return value or annotated value of a function or variable
- * respectively. Basically, this function exists to parse whatever version of a type name after the colon would
- * be present after a colon.
- */
-LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context);
-
-/**
- * @since 0.0.1
  * @brief This is used to parse the declaration of a variable in a given context. It should return an abstract
  * syntax tree that represents the variable that was parsed at THAT given context.
  *

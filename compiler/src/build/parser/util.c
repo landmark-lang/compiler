@@ -79,20 +79,23 @@ LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id) {
 		return lmk_getTemplateFromScope(context->context, id);
 	}
 
+	// Save the state of the cursor here.
+	size_t former = context->template->children->cursor;
+	context->template->children->cursor = 0; // Reset that state.
 	LmkAst* child = lmk_vec_next(context->template->children);
 
 	while(is_not_undefined(child)) {
 		if(lmk_str_equals(child->id, id)) {
-			context->template->children->cursor = 0;
+			context->template->children->cursor = former;
 			return child;
 		}
 
 		// So... we probably did not find it.
 		child = lmk_vec_next(context->template->children);
 	}
-	
+
 	// Reset the cursor.
-	context->template->children->cursor = 0;
+	context->template->children->cursor = former;
 	return lmk_getTemplateFromScope(context->context, id);
 }
 
@@ -105,7 +108,7 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
 	if(str_equals(value, "function")) {
-		return "std::lmk::method::function";
+		return "std::lmk::base::function";
 	}
 
 	else if(str_equals(value, "boolean")) {
@@ -144,8 +147,8 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::lmk::any::any";
 	}
 
-	else if(str_equals(value, "arena_i")) {
-		return "std::memory::arena_i";	
+	else if(str_equals(value, "lifecycle_i")) {
+		return "std::memory::lifecycle_i";	
 	}
 
 	else if(str_equals(value, "pointer_i")) {
@@ -527,21 +530,93 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 }
 
 __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
-	// First, get the namespace level modifiers for this field or class method.
-	__LmkModifiers mods = lmk_getModifiersInNamespace(this, false);
+	// First, we define our returned value.
+	__LmkModifiers mods;
+	mods.flags = 0;
+	mods.scope = 0;
+
+	// Second, we define the variables we use to keep track
+	boolean foundNamespaceScope = false;
+	boolean foundLocationScope = false;
 
 	// Have we found any class level scope?
 	boolean foundScope = false;
-
-	// The token to start parsing from
 	LmkToken* token = lmk_parser_peek(this, 0); // The token we are taking as our first one.
 
-	// We might have a few more class level modifiers in the future so this is fair enough.
+	// While the token is effectively a modifier...
 	while(lmk_is_modifier_for_symbol(token)) {
-		// Eat whatever is there.
+		// First, eat this, whatever type it is.
 		token = lmk_parser_eat(this, token->type, "??");
 
-		if(str_equals(token->value, "public")) {
+		// If this is a namespace level scope..
+		if(token->type == TokenScopeNamespace) {
+			// If this is the declared modifier.
+			if(str_equals(token->value, "__declared")) {
+				// If this already has some scope...
+				if(foundNamespaceScope) {
+					__lmkPrintError(this->file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token->line, token->column, true);
+				}
+
+				// Yeah, now confirm it does.
+				mods.scope |= LmkAstScope_Declared;
+			}
+
+			// Then, this is probably the usage of the internal scope.
+			else {
+				// If this already has some scope...
+				if(foundNamespaceScope) {
+					__lmkPrintError(this->file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token->line, token->column, true);
+				}
+
+				// Yeah, now confirm it does.
+				mods.scope |= LmkAstScope_Internal;
+			}
+		}
+
+		else if (token->type == TokenAsync) {
+			if(mods.flags & LmkAstFlag_Async) {
+				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
+			}
+
+			mods.flags |= LmkAstFlag_Async;
+		}
+
+		else if(token->type == TokenUnsafe) {
+			if(mods.flags & LmkAstFlag_Unsafe) {
+				__lmkPrintError(this->file, "Duplicate use of the unsafe keyword on a single entity. I think we can all agree that this is kind of pointless?", token->line, token->column, true);
+			}
+
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_DEFAULT) {
+				__lmkPrintWarning(this->file, "Unsafe operations are an easy way to introduce difficult to track bugs into your code because you are given the ability to do nearly anything you want. Landmark tries to provide as much safer abstractions for unsafe concepts as is possible. Refer to the documentation for resources just in case there is a way to do what you want that is very safe.", token->line, token->column);
+			}
+
+			// Now... we add the unsafe flag to this AST.
+			mods.flags |= LmkAstFlag_Unsafe;
+		}
+
+		else if(token->type == TokenExternal) {
+			if(foundLocationScope) {
+				__lmkPrintError(this->file, "Duplicate use of a \"context of origin\" modifier on a symbol. Possibly already declared '__lmk_native' or 'foreign'.", token->line, token->column, true);
+			}
+
+			foundLocationScope = true;
+
+			// Now flag it as external.
+			mods.flags |= LmkAstFlag_External;
+		}
+
+		else if(token->type == TokenNative) {
+			if(foundLocationScope) {
+				__lmkPrintError(this->file, "Duplicate use of a \"context of origin\" modifier on a symbol. Possibly already declared 'foreign' or '__lmk_native'.", token->line, token->column, true);
+			}
+
+			foundLocationScope = true;
+
+			// Now flag it as external.
+			mods.flags |= LmkAstFlag_Native;
+		}
+
+		else if(str_equals(token->value, "public")) {
 			if(foundScope) {
 				__lmkPrintError(this->file, "Duplicate utilization of a class-level scope modifier. Probably already declared 'exclusive', 'classified', or 'public'", token->line, token->column, true);
 			}
@@ -586,17 +661,8 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 			mods.flags |= LmkAstFlag_Static; 
 		}
 
-		// Move forward by a single token.
+		// Look ahead to the next token when we are done.
 		token = lmk_parser_peek(this, 0);
-	}
-
-	if(mods.scope == 0) {
-		mods.scope |= LmkAstScope_Declared;
-	}
-
-	// If we have not found any class-level scopes...
-	if(!foundScope) {
-		mods.scope |= LmkAstScope_Exclusive; // It shall default to exclusive.
 	}
 
 	return mods;
@@ -714,11 +780,6 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			token = lmk_parser_peek(this, 0);
 		}
 
-		// Add this template type to the function so we can move on with life.
-		if(is_not_undefined(lmk_ast_getSymbolById(templateGroup, template->id))) { // if we've already declared this template
-			__lmkPrintError(this->file, "Duplicate template parameter identifier", template->line, template->column, true);
-		}
-
 		// If we can proceed.
 		lmk_ast_addChild(templateGroup, template);
 		token = lmk_parser_peek(this, 0); // Look towards what comes next.
@@ -778,6 +839,10 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 	}
 
 	if (is_not_undefined(context->dependencies)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->dependencies->cursor;
+		context->dependencies->cursor = 0;
+
 		ast->dependencies = lmk_vec_init(context->dependencies->type);
 		ast->dependencies->mutable = true;
 
@@ -791,11 +856,15 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 		}
 
 		// Rewind this to rectify all the BS we are seeing.
-		context->dependencies->cursor = 0;
+		context->dependencies->cursor = former;
 	}
 
 	// If this has children...
 	if (is_not_undefined(context->children)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->children->cursor;
+		context->children->cursor = 0;
+
 		ast->children = lmk_vec_init(context->type);
 		ast->children->mutable = true;
 
@@ -809,7 +878,7 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 		}
 
 		// Rewind this to rectify all the BS we are seeing.
-		context->children->cursor = 0;
+		context->children->cursor = former;
 	}
 
 	if (is_not_undefined(context->lhs)) {

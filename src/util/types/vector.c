@@ -106,8 +106,13 @@ inline void lmk_vec_push(LmkVector *this, void *item) {
 }
 
 void* lmk_vec_next(LmkVector* this) {
+	if(is_undefined(this)) {
+		return undefined;
+	}
+
 	// If this is out of bounds...
 	if(this->cursor >= this->length) {
+		this->cursor = 0; // Reset the cursor
 		return undefined;
 	}
 

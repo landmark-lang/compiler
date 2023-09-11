@@ -1,6 +1,6 @@
-__declared class key_pair<type Key, type Value>;
+__declared class key_pair<type K, type V>;
 
 /**
  *
  */
-__declared class map<type Key, type Value>;
+__declared class map<type K, type V>;

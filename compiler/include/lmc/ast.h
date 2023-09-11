@@ -5,6 +5,7 @@
 #include <lmk/types.h>
 #include <lmk/string.h>
 
+/// ?--Parsed
 /// Any unused abstract syntax tree that neither represents a value nor operation.
 #define	LmkAstType_Unused  				(0)
 
@@ -107,6 +108,7 @@
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
 #define	LmkAstType_TemplateUtilization  (24)
 
+// ?--Parsed
 /// Basically, anything in a class body that can be called by appending a dot operator to the tail of an
 /// identifier. We expect to see something else on the other side too.
 #define	LmkAstType_ObjectReference 		(25)
@@ -184,6 +186,10 @@
 /// ?--Parsed
 /// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
 #define LmkAstType_InstanceReference	(39)
+
+/// ?--Parsed
+/// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
+#define LmkAstType_StaticReference		(40)
 
 
 
@@ -648,6 +654,11 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* dependency);
  */
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
 
+
+/**
+ * @brief This function gets a child from an abstract syntax tree without recursing.
+ */
+LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id);
 
 /**
  * @since 0.0.1

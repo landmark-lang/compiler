@@ -33,40 +33,7 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parseStatementInBaseImplementation(LmkParser* this, LmkAst* class, LmkAst* base) {
-	LmkToken* token = lmk_parser_peek(this, 0);
-	LmkAst* ast;
-
-	if(lmk_is_modifier_for_symbol(token)) {
-		__LmkModifiers mods = lmk_getModifiersInClass(this);
-		ast =  lmk_parseStatementInBaseImplementation(this, class, base);
-		ast->flags |= mods.flags;
-		ast->scope |= mods.scope;
-		return ast;
-	}
-
-	else if(token->type == TokenAnnotation) {
-		Vec(LmkAst*)* attributes = lmk_parser_parseAttributes(this, class);
-		LmkAst* ast = lmk_parseStatementInBaseImplementation(this, class, base);
-		ast->attributes = attributes;
-		return ast;
-	}
-
-	else if(token->type == TokenFunction) {
-		ast = lmk_parseFunctionDeclaration(this, class);
-	}
-
-	else if(token->type == TokenIdentifier) {
-		ast = lmk_parser_parseFieldDeclaration(this, class);
-	}
-
-	else {
-		ast = null;
-		char buffer[4096];
-		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function declaration with or without a defining body.", lmk_str_toCString(token->value));
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-	}
-
-	return ast;
+	return lmk_parseStatementInClass(this, class);
 }
 
 LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
@@ -91,6 +58,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	ast->dataType = ast->typeName;
 	ast->context = context;
 	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
+	ast->raw = token->value;
 
 	// If this symbol does not exist.
 	if(is_undefined(ast->typeClass)) {
@@ -121,6 +89,19 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	// Parse this for declaration.
 	LmkAst* class = lmk_parser_parseTypeForDeclaration(this, context);
+
+	// The former version of the LHS
+	LmkAst* __old = class->typeClass->lhs;
+
+	// While we parse an implementation, we always assign the LHS of the class to the base.
+	class->typeClass->lhs = base->typeClass; // To assist when parsing the implementation
+	
+	// If this has not yet been initialized.
+	if(is_undefined(class->typeClass->dependencies)) {
+		class->typeClass->dependencies = lmk_vec_init(Pointer);
+	}
+
+	class->typeClass->dependencies->mutable = true;
 
 	// Look at what we have on top.
 	token = lmk_parser_peek(this, 0);
@@ -175,6 +156,12 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 		// After everything eat the closing curly brace
 		lmk_parser_eat(this, TokenRBrace, "a right curly brace '}' to mark the end of the body of this base declaration");
 	}
+
+	// Add this as a dependency so we can keep track of our dependencies.
+	lmk_ast_addDependency(class->typeClass, base->typeClass);
+
+	// Yeah, go back to being undefined since you were always that way.
+	class->typeClass->lhs = __old;
 
 	// Return this abstract syntax tree.
 	return ast;
