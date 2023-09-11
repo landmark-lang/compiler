@@ -141,8 +141,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenDefer;
 	}
 
-	else if(str_equals(value, "runnable")) {
-		token_type = TokenRunnable;
+	else if(str_equals(value, "async")) {
+		token_type = TokenAsync;
 	}
 
 	else if(str_equals(value, "mut")) {

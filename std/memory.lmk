@@ -6,8 +6,7 @@
   ```lmk
   include "std://memory";
 
-  __declared
-  class SomeClass {
+    class SomeClass {
 	b: byte;
 	str: string;
 	i: int;
@@ -52,24 +51,18 @@ class pointer_i<type T> {
  multiples with the right amount.
 */
 __declared __lmk_native
-class arena_i {
+class lifecycle_i {
 	exclusive size: int;
-	public 
-	let onAllocate: function;
 
 	public
-	let onFree: function;
+	onFree: function();
 
 	__lmk_native
-	public default(size: int);
-
-	__lmk_native
-	public function spawn<type T>(): pointer_i<T>;
+	public function add(obj: any);
 }
 
 /*
  A Pointer should be a box type so there would be no concept of "dereferencing" on pointers. The compiler would make
  sure there is no difference between them.
 */
-__declared
-use box<T> on pointer<T>;
+use box on pointer_i;

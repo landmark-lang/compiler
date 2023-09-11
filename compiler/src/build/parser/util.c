@@ -10,7 +10,7 @@ void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 boolean lmk_is_modifier_for_symbol(LmkToken* token) {
 	return token->type == TokenScopeClass || token->type == TokenScopeNamespace 
 		|| token->type == TokenUnsafe || token->type == TokenExternal 
-		|| token->type == TokenNative || token->type == TokenStatic;
+		|| token->type == TokenNative || token->type == TokenStatic || token->type == TokenAsync;
 }
 
 boolean lmk_is_arithmetic_operator(LmkToken* token) {
@@ -79,20 +79,23 @@ LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id) {
 		return lmk_getTemplateFromScope(context->context, id);
 	}
 
+	// Save the state of the cursor here.
+	size_t former = context->template->children->cursor;
+	context->template->children->cursor = 0; // Reset that state.
 	LmkAst* child = lmk_vec_next(context->template->children);
 
 	while(is_not_undefined(child)) {
 		if(lmk_str_equals(child->id, id)) {
-			context->template->children->cursor = 0;
+			context->template->children->cursor = former;
 			return child;
 		}
 
 		// So... we probably did not find it.
 		child = lmk_vec_next(context->template->children);
 	}
-	
+
 	// Reset the cursor.
-	context->template->children->cursor = 0;
+	context->template->children->cursor = former;
 	return lmk_getTemplateFromScope(context->context, id);
 }
 
@@ -105,11 +108,7 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
 	if(str_equals(value, "function")) {
-		return "std::lmk::method::function";
-	}
-
-	else if(str_equals(value, "runnable")) {
-		return "std::lmk::method::runnable";
+		return "std::lmk::base::function";
 	}
 
 	else if(str_equals(value, "boolean")) {
@@ -148,8 +147,8 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::lmk::any::any";
 	}
 
-	else if(str_equals(value, "arena_i")) {
-		return "std::memory::arena_i";	
+	else if(str_equals(value, "lifecycle_i")) {
+		return "std::memory::lifecycle_i";	
 	}
 
 	else if(str_equals(value, "pointer_i")) {
@@ -208,7 +207,10 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
-		if(namespace->type != LmkAstType_Namespace) {
+		// If this is a namespace imported by alias...
+		if((namespace->type == LmkAstType_Namespace && !lmk_str_contains(namespace->id, str_clone("::")))
+		 	// or... it is not a namespace at all.
+		 	|| namespace->type != LmkAstType_Namespace) {
 			// If this just happens to be what we are looking for....
 			if(lmk_str_equals(namespace->id, name)) {
 				this->imports->cursor = 0;
@@ -237,9 +239,26 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	return null;
 }
 
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name) {
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
+	// If this is a class and it points to itself... return it.
+	if(is_not_undefined(context) && is_not_undefined(context->id)
+		&& context->type == LmkAstType_ClassDefinition && lmk_str_equals(context->id, name)) {
+		return context;
+	}
+
+	LmkAst* namespace = context;
+
+	while(namespace->type != LmkAstType_Namespace) {
+		if(is_undefined(namespace->context)) {
+			printf("\e[36mThe ast '%s' has no parent.\n\e[0m", lmk_str_toCString(lmk_ast_toString(namespace)));
+			return null;
+		}
+
+		namespace = namespace->context;
+	}
+
 	// If we have not found it so far, then it does not exist.
-	return lmk_parser_getSymbolById(this, this->main, name);
+	return lmk_parser_getSymbolById(this, namespace, name);
 }
 
 void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
@@ -411,6 +430,27 @@ uint32_t get_matching_operator(TokenType token_type) {
 	}
 }
 
+LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace && parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+		// Advance first.
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
+		}
+	}
+
+	// Fair enough
+	printf("The Parent is: %s\n", parent->alias->raw);
+
+	return parent;
+}
+
 __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 	// First, we define our returned value.
 	__LmkModifiers mods;
@@ -450,6 +490,14 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 				// Yeah, now confirm it does.
 				mods.scope |= LmkAstScope_Internal;
 			}
+		}
+
+		else if (token->type == TokenAsync) {
+			if(mods.flags & LmkAstFlag_Async) {
+				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
+			}
+
+			mods.flags |= LmkAstFlag_Async;
 		}
 
 		else if(token->type == TokenUnsafe) {
@@ -506,21 +554,95 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 }
 
 __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
-	// First, get the namespace level modifiers for this field or class method.
-	__LmkModifiers mods = lmk_getModifiersInNamespace(this, false);
+	// First, we define our returned value.
+	__LmkModifiers mods;
+	mods.flags = 0;
+	mods.scope = 0;
+
+	// Second, we define the variables we use to keep track
+	boolean foundNamespaceScope = false;
+	boolean foundLocationScope = false;
 
 	// Have we found any class level scope?
 	boolean foundScope = false;
-
-	// The token to start parsing from
 	LmkToken* token = lmk_parser_peek(this, 0); // The token we are taking as our first one.
 
-	// We might have a few more class level modifiers in the future so this is fair enough.
+	// While the token is effectively a modifier...
 	while(lmk_is_modifier_for_symbol(token)) {
-		// Eat whatever is there.
+		// First, eat this, whatever type it is.
 		token = lmk_parser_eat(this, token->type, "??");
 
-		if(str_equals(token->value, "public")) {
+		// If this is a namespace level scope..
+		if(token->type == TokenScopeNamespace) {
+			// If this is the declared modifier.
+			if(str_equals(token->value, "__declared")) {
+				// If this already has some scope...
+				if(foundNamespaceScope) {
+					__lmkPrintError(this->file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token->line, token->column, true);
+				}
+
+				// Yeah, now confirm it does.
+				mods.scope |= LmkAstScope_Declared;
+				foundNamespaceScope = true;
+			}
+
+			// Then, this is probably the usage of the internal scope.
+			else {
+				// If this already has some scope...
+				if(foundNamespaceScope) {
+					__lmkPrintError(this->file, "Duplicate namespace level access specifier on a single symbol. One symbol can only have one namespace-level access specifier at a time.", token->line, token->column, true);
+				}
+
+				// Yeah, now confirm it does.
+				mods.scope |= LmkAstScope_Internal;
+				foundNamespaceScope = true;
+			}
+		}
+
+		else if (token->type == TokenAsync) {
+			if(mods.flags & LmkAstFlag_Async) {
+				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
+			}
+
+			mods.flags |= LmkAstFlag_Async;
+		}
+
+		else if(token->type == TokenUnsafe) {
+			if(mods.flags & LmkAstFlag_Unsafe) {
+				__lmkPrintError(this->file, "Duplicate use of the unsafe keyword on a single entity. I think we can all agree that this is kind of pointless?", token->line, token->column, true);
+			}
+
+			if(__compiler->warningLevel > LMK_LEVEL_WARNING_DEFAULT) {
+				__lmkPrintWarning(this->file, "Unsafe operations are an easy way to introduce difficult to track bugs into your code because you are given the ability to do nearly anything you want. Landmark tries to provide as much safer abstractions for unsafe concepts as is possible. Refer to the documentation for resources just in case there is a way to do what you want that is very safe.", token->line, token->column);
+			}
+
+			// Now... we add the unsafe flag to this AST.
+			mods.flags |= LmkAstFlag_Unsafe;
+		}
+
+		else if(token->type == TokenExternal) {
+			if(foundLocationScope) {
+				__lmkPrintError(this->file, "Duplicate use of a \"context of origin\" modifier on a symbol. Possibly already declared '__lmk_native' or 'foreign'.", token->line, token->column, true);
+			}
+
+			foundLocationScope = true;
+
+			// Now flag it as external.
+			mods.flags |= LmkAstFlag_External;
+		}
+
+		else if(token->type == TokenNative) {
+			if(foundLocationScope) {
+				__lmkPrintError(this->file, "Duplicate use of a \"context of origin\" modifier on a symbol. Possibly already declared 'foreign' or '__lmk_native'.", token->line, token->column, true);
+			}
+
+			foundLocationScope = true;
+
+			// Now flag it as external.
+			mods.flags |= LmkAstFlag_Native;
+		}
+
+		else if(str_equals(token->value, "public")) {
 			if(foundScope) {
 				__lmkPrintError(this->file, "Duplicate utilization of a class-level scope modifier. Probably already declared 'exclusive', 'classified', or 'public'", token->line, token->column, true);
 			}
@@ -565,17 +687,8 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 			mods.flags |= LmkAstFlag_Static; 
 		}
 
-		// Move forward by a single token.
+		// Look ahead to the next token when we are done.
 		token = lmk_parser_peek(this, 0);
-	}
-
-	if(mods.scope == 0) {
-		mods.scope |= LmkAstScope_Declared;
-	}
-
-	// If we have not found any class-level scopes...
-	if(!foundScope) {
-		mods.scope |= LmkAstScope_Exclusive; // It shall default to exclusive.
 	}
 
 	return mods;
@@ -628,13 +741,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			// While this is not the end of the valid substitutions
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
-
-				// If this is not a base implementation
-				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-				}
+				LmkAst* result = lmk_parser_parseTypeForDeclaration(this, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {
@@ -675,13 +782,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			// While this is not the end of the valid substitutions
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				token = lmk_parser_eat(this, TokenIdentifier, "expected an identifier that denotes the name of a base");
-				LmkAst* result = lmk_getClassDeclaration(this, token->value); // Find the base class that has that name
-
-				// If this is not a base implementation
-				if(is_not_undefined(result) && result->type != LmkAstType_BaseDefinition) {
-					__lmkPrintError(this->file, "This identifier does not denote a base that a type can inherit from", token->line, token->column, true);
-				}
+				LmkAst* result = lmk_parser_parseTypeForDeclaration(this, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {
@@ -705,11 +806,6 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 			token = lmk_parser_peek(this, 0);
 		}
 
-		// Add this template type to the function so we can move on with life.
-		if(is_not_undefined(lmk_ast_getSymbolById(templateGroup, template->id))) { // if we've already declared this template
-			__lmkPrintError(this->file, "Duplicate template parameter identifier", template->line, template->column, true);
-		}
-
 		// If we can proceed.
 		lmk_ast_addChild(templateGroup, template);
 		token = lmk_parser_peek(this, 0); // Look towards what comes next.
@@ -726,4 +822,127 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Return this template group
 	return templateGroup; // This is the template you are to use.
+}
+
+LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution) {
+	// First, perform a shallow copy.
+	LmkAst* ast = lmk_ast_copy(context);
+
+	// First, iron this out.			
+	LmkString* needle = lmk_str_init("$$", true);
+	lmk_str_pushString(needle, name);
+
+	// If this has a template...
+	if (is_not_undefined(context->template)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->template->children->cursor;
+
+		// Then reset it.
+		context->template->children->cursor = 0;
+
+		// First, create a shallow copy of the initial template.
+		ast->template = lmk_ast_copy(context->template);
+		ast->template->children = lmk_vec_init(Pointer);
+		ast->template->children->mutable = true;
+
+		// Moving forward...
+		LmkAst* child = lmk_vec_next(context->template->children);
+
+		// While there is something.
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, name)) {
+				// Copy this first...
+				child = lmk_ast_copy(child);
+				lmk_str_replace(child->id, name, substitution->dataType);
+			}
+
+			lmk_vec_push(ast->template->children, child);
+			child = lmk_vec_next(context->template->children);
+		}
+
+		// Restore the cursor.
+		context->template->children->cursor = former;
+	}
+
+	if (is_not_undefined(context->dependencies)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->dependencies->cursor;
+		context->dependencies->cursor = 0;
+
+		ast->dependencies = lmk_vec_init(context->dependencies->type);
+		ast->dependencies->mutable = true;
+
+		// Now... we want to deep copy each dependency and then substitute when we find them.
+		LmkAst* dependency = lmk_vec_next(context->dependencies);
+
+		// While there is still a child.
+		while(is_not_undefined(dependency)) {
+			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			dependency = lmk_vec_next(context->dependencies);
+		}
+
+		// Rewind this to rectify all the BS we are seeing.
+		context->dependencies->cursor = former;
+	}
+
+	// If this has children...
+	if (is_not_undefined(context->children)) {
+		// Keep the old state of the cursor here....
+		size_t former = context->children->cursor;
+		context->children->cursor = 0;
+
+		ast->children = lmk_vec_init(context->type);
+		ast->children->mutable = true;
+
+		// Now... we want to deep copy each one in here and swap.
+		LmkAst* child = lmk_vec_next(context->children);
+
+		// While there is still a child.
+		while(is_not_undefined(child)) {
+			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(child, name, substitution));
+			child = lmk_vec_next(context->children);
+		}
+
+		// Rewind this to rectify all the BS we are seeing.
+		context->children->cursor = former;
+	}
+
+	if (is_not_undefined(context->lhs)) {
+		// Just directly replace everything inside of this...
+		ast->lhs = lmk_parser_parseTemplateSubstitution(context->lhs, name, substitution);
+	}
+
+	if (is_not_undefined(context->rhs)) {
+		ast->rhs = lmk_parser_parseTemplateSubstitution(context->rhs, name, substitution);
+	}
+
+	// Now... to handle this one in itself.
+	if(context->type == LmkAstType_TypeIdentifier) {
+		printf("\n\nFound that Odd Case!!! WTF {{\n'%s'}}\n\n", lmk_str_toCString(lmk_ast_toString(context)));
+	}
+
+	if(is_not_undefined(context->typeClass)) {
+		if(context->typeClass->type == LmkAstType_TypeIdentifier && lmk_str_equals(context->typeClass->id, name)) {
+			// Adjust the type information.
+			ast->typeClass = substitution->typeClass;
+			ast->typeName = substitution->typeName;
+			ast->dataType = substitution->dataType;
+		}
+	}
+
+	if (is_not_undefined(ast->id) && lmk_str_contains(ast->id, needle))  {
+		// Perform the necessary string replacements.
+		lmk_str_replace(ast->id, needle, substitution->dataType);
+	}
+
+	if (is_not_undefined(ast->alias) && lmk_str_contains(ast->alias, needle)) {
+		lmk_str_replace(ast->alias, needle, substitution->dataType);
+	}
+
+	// If this is not undefined and it has what we are looking for....
+	if(is_not_undefined(ast->raw) && lmk_str_contains(ast->raw, needle)) {
+		lmk_str_replace(ast->raw, needle, substitution->dataType);
+	}
+
+	return ast;
 }

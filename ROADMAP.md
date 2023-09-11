@@ -16,20 +16,26 @@
 12. Parse attribute declarations.
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
-15. ~~Parse runnable declarations correctly~~
-16. Parse class properties references (.)
-17. Parse static (class, namespaces, or base) properties references (::) 
+15. ~~Parse function as value declarations correctly~~
+16. ~~Parse class properties references (.)~~
+17. Parse static (class, namespaces, enum, or base) properties references (::) 
 18. ~~Parse selective conditional statements (if-else, when)~~
 19. ~~Parse iterative conditional statements (forever, while)~~
-20. Parse references to objects by context
+20. ~~Parse references to objects by context~~
 	- ~~Parse References to objects local to a function.~~
-	- Parse References to objects in another class.
-		- I would need to be able to walk into the implementation list of a class for this to work.
+	- ~~Parse References to objects in another class.~~
+		- ~~I would need to be able to walk into the implementation list of a class for this to work.~~
 	- ~~Parse references to objects in another namespace.~~
-		- Parse references to a jump label correctly.
-21. Parse error handling test expressions.
-22. Parse an entire application correctly.
-23. Parse an entire library correctly.
+21. Parse references to a jump label correctly.
+22. Parse attribute references correctly.
+23. Parse enum references correctly.
+24. Parse all directives 
+	- The `return` directive
+	- The `jump` directive
+	- The `lock` directive
+	- The `unlock` directive
+25. Parse an entire application correctly.
+26. Parse an entire library correctly.
 
 
 # Emitter
@@ -52,7 +58,7 @@
 	- Support for Console I/O
 	- Support for File I/O
 	- Support for Network I/O
-4. Add Multi-Thread support for better parallelism and concurrency with runnables
+4. Add Multi-Thread support for better parallelism and concurrency with async functions
 
 
 # Linter
@@ -105,9 +111,9 @@
 	- ~~`pointer_i<type T>` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside of it.~~
 	- ~~`arena_i` native type hence adding arena allocation to the standard library for easier management of lifetimes. It is worth noting that the behavior of the `arena_i` is of higher priority than that of `lock`, `unlock`, and `pointer_i`. Meaning, that if you have any pointers to an object that was allocated from an arena or any aliases created and managed with `lock` and `unlock`, they would still get cleaned up. Every time. There is no way or precedent to override this behavior because it is what is most logical and efficient.~~
 	- memory related functions like copying, moving, and stuff like that.
-12. Add the `Event<type T>`, and `EventListener` classes where the `Event<type T>` class would work such that it is basically a wrapper type that would notify the listener when the value assigned to it changes. The syntax would be simplistic and it would just exist as a nice alternative to the kind of parallelism that `runnable`s offer.
-13. A foreign function interface for interoperability with other native languages
-14. Some libraries that make working with runnables much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on.
+12. Add the `Event<type T>`, and `EventListener` classes where the `Event<type T>` class would work such that it is basically a wrapper type that would notify the listener when the value assigned to it changes. The syntax would be simplistic and it would just exist as a nice alternative to the kind of parallelism that `async` functions offer.
+13. A foreign function interface for interoperability with (other) compiled languages
+14. Some interfaces that make working with async functions much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on.
 
 # Frameworks and Libraries
 1. For web development

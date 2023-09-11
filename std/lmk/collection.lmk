@@ -1,0 +1,8 @@
+__declared 
+base Collection<type K, type V> {
+	public
+	function get(key: K): V;
+
+	public
+	function size(this): int;
+}

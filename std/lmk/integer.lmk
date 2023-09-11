@@ -1,6 +1,26 @@
-__declared
+__lmk_native
+class byte {
+    /**
+    * Is this byte unsigned? If true, this means that the value of this byte can always only be greater
+    * than or equal to 0. UNsigned bytes are better when trying to process streams since those are typically
+    * unsigned bytes.
+    */
+    internal public
+    unsigned: boolean;
+
+    // The default value for a number is 0.
+    public default() => 0 as byte;
+}
+
 __lmk_native
 class int {
+    /**
+    * Is this integer unsigned? If true, this means that the value of this integer can always only be greater
+    * than or equal to 0.
+    */
+    internal public
+    unsigned: boolean;
+
     // The default value for a number is 0.
     public default() => 0;
 }
@@ -44,5 +64,47 @@ use assignable_i<int> on int {
     classified
     function assignXor(mut this, other: int) {
         this = this ^ other;
+    }
+}
+
+use assignable_i<int> on byte {
+    classified
+    function assignAdd(mut this, other: int) {
+        this = (this + other) as byte;
+    }
+
+    classified
+    function assignSubtract(mut this, other: int) {
+        this = (this - other) as byte;
+    }
+
+    classified
+    function assignRemainder(mut this, other: int) {
+        this = (this % other) as byte;
+    }
+
+    classified
+    function assignDivide(mut this, other: int) {
+        this = (this /~ other) as byte;
+    }
+
+    classified
+    function assignMultiply(mut this, other: int) {
+        this = (this * other) as byte;
+    }
+
+    classified
+    function assignRaise(mut this, other: int) {
+        this = (this ** other) as byte;
+    }
+
+    classified
+    function assignOr(mut this, other: int) {
+        this = (this | other) as byte;
+    }
+
+    classified
+    function assignXor(mut this, other: int) {
+        this = (this ^ other) as byte;
     }
 }

@@ -154,7 +154,7 @@ As one can already tell, the any type does give room to write code that may lead
 use it. This should be done with the `is` operator. That is one of the reasons it exists anyway.
 
 ## Methods
-Like I said in the previous section, in Landmark, methods are not treated as a data type but a method, procedure or routine. Landmark explicitly separates methods into two categories the *asynchronous* `runnable` method type and the synchronous `function` method type. 
+
 
 
 

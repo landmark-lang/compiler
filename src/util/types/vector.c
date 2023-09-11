@@ -42,6 +42,24 @@ void *lmk_vec_itemAt(LmkVector *this, size_t index) {
 	return this->raw[index];
 }
 
+LmkVector* lmk_vec_clone(LmkVector* this) {
+	LmkVector* vector = (LmkVector*)lmk_alloc_alloc(__arena, sizeof(LmkVector));
+	vector->length = this->length;
+	vector->cursor = this->cursor;
+	vector->disposableItems = this->disposableItems;
+	vector->mutable = this->mutable;
+	vector->single = this->single;
+	vector->size = this->size;
+	vector->type = this->type;
+
+	if(is_not_undefined(this->raw)) {
+		vector->raw = lmk_alloc_alloc(__arena, vector->size * vector->single);
+		memcpy(vector->raw, this->raw, this->single * this->size);
+	}
+
+	return vector;
+}
+
 LmkVector *lmk_vec_init_sized(LmkType type, size_t size) {
 	LmkVector* this = (LmkVector*)lmk_alloc_alloc(__arena, sizeof(LmkVector));
 	
@@ -88,8 +106,13 @@ inline void lmk_vec_push(LmkVector *this, void *item) {
 }
 
 void* lmk_vec_next(LmkVector* this) {
+	if(is_undefined(this)) {
+		return undefined;
+	}
+
 	// If this is out of bounds...
 	if(this->cursor >= this->length) {
+		this->cursor = 0; // Reset the cursor
 		return undefined;
 	}
 

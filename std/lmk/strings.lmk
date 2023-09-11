@@ -1,0 +1,23 @@
+__lmk_native
+class string {
+    // The default value for a string is an empty string literal.
+    public default() => "";
+
+    internal __lmk_native
+    function elementAt(i: int): int;
+}
+
+use Collection<int, int> on string {
+    exclusive
+	length: int;
+
+	internal __lmk_native
+	function get(index: int): int {
+		elementAt(index);
+	}
+
+	public
+	function size(this): int {
+	    this.length;
+	}
+}

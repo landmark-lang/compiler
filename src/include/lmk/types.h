@@ -80,11 +80,8 @@ typedef enum __LandmarkType {
 	/// @brief This is a function.
 	Function	= 8,
 
-	/// @brief This is a runnable.
-	Runnable	= 9,
-
 	/// @brief This is a method.
-	Method		= 10,
+	Method		= 9,
 
 	/// @brief This is a pointer.
 	Pointer		= 99,

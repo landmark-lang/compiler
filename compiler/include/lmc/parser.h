@@ -121,9 +121,6 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
 // We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name);
 
-
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
-
 /**
  * @since 0.0.1
  * @brief A function used to parse composite statements in Landmark source code.
@@ -187,7 +184,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context);
  * 		// Do something else
  * }
  * 
- * let otherListener: runnable(Event) = runnable(event: Event) {
+ * let otherListener: async function(Event) = async function(event: Event) {
  * 		// Do something
  * }
  * ```
@@ -196,7 +193,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
- * @brief This is used to parse the declaration of a variable or something else where a function or runnable is its
+ * @brief This is used to parse the declaration of a variable or something else where a function is its
  * type. It might look awkward in practice but it just makes for better functional programming support. I suppose.
  */
 LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
@@ -206,7 +203,14 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context);
  * @brief This is used to retrieve the abstract syntax tree that represents the body of a class and its declaration
  * or something like that. Basically.
  */
-LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkString* name);
+LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to check if a class implements a base using its name.
+ */
+LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name);
 
 /**
  * @since 0.0.1
@@ -218,7 +222,20 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function);
  * @since 0.0.1
  * @brief This is used to parse the reference to some structural type. Or something.
  */
-LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseStructuralReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the reference to some field or class method.
+ */
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
+
+/**
+ * @since 0.0.1
+ * @brief This function is used to parse a function call.
+ */
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context);
 
 
 /**
@@ -270,6 +287,12 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
+ * @brief This is a helper function used to parse a statement in a class. 
+ */
+LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
  * @brief This is used to parse includes that come from the standard library. Useful for bootstrapping the 
  * runtime and all necessary parts of code to any app/library before it is compiled.
  */
@@ -299,4 +322,13 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast);
  * template has been used
  */
 LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the substitution of a single element in a template.
+ */
+LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution);
+
+
+LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast);
 #endif

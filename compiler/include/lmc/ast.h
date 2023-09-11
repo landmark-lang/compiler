@@ -5,6 +5,7 @@
 #include <lmk/types.h>
 #include <lmk/string.h>
 
+/// ?--Parsed
 /// Any unused abstract syntax tree that neither represents a value nor operation.
 #define	LmkAstType_Unused  				(0)
 
@@ -99,24 +100,18 @@
 #define	LmkAstType_From  				(20)
 
 /// ?--Parsed
-/// This is a runnable's declaration.
-#define	LmkAstType_RunnableDeclaration  (21)
-
-/// ?--Parsed
-/// This is a runnable's call.
-#define	LmkAstType_RunnableCall  		(22)
-
-/// ?--Parsed
 /// This is the definition of a given template which should look something like `<type T is(Something)>` 
 /// or `<type T>` or `<type T ==(Valid, Valid2)>` or `<type T ==(Valid1, Valid2) !=(Ban1, Ban2, Ban3)>`
 #define	LmkAstType_TemplateDefinition	(23)
 
+/// ?--Parsed
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
 #define	LmkAstType_TemplateUtilization  (24)
 
-/// ?--Parsed
-/// Basically, anything in a class body that starts with the keyword `default`.
-#define	LmkAstType_Constructor 			(25)
+// ?--Parsed
+/// Basically, anything in a class body that can be called by appending a dot operator to the tail of an
+/// identifier. We expect to see something else on the other side too.
+#define	LmkAstType_ObjectReference 		(25)
 
 /// ?--Parsed
 /// This is an array literal which looks like...
@@ -145,6 +140,7 @@
 /// and is kind of only used internally. I wonder.
 #define	LmkAstType_KeyPair				(29)
 
+/// ?--Parsed
 /// This is an operation that involves the implementation of a base for a class or another base. It starts with
 /// `use` and generally looks like `use (something) for (something else)`.
 #define	LmkAstType_BaseImplementation  	(30)
@@ -190,6 +186,10 @@
 /// ?--Parsed
 /// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
 #define LmkAstType_InstanceReference	(39)
+
+/// ?--Parsed
+/// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
+#define LmkAstType_StaticReference		(40)
 
 
 
@@ -330,12 +330,12 @@
 #define	LmkAstScope_Local		(1 << 1)
 
 /// ?--Parsed
-/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
-#define	LmkAstScope_Internal 	(1 << 2)
+/// This is something that is exported to the outside of the namespace. Even without manual importation.
+#define	LmkAstScope_Declared 	(1 << 2)
 
 /// ?--Parsed
-/// This is something that is exported to the outside of the namespace. Even without manual importation.
-#define	LmkAstScope_Declared 	(1 << 3)
+/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
+#define	LmkAstScope_Internal 	(1 << 3)
 
 /// ?--Parsed
 /// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
@@ -365,6 +365,7 @@
 /// The pointer this AST represents cannot be assigned to any other variable.
 #define	LmkAstFlag_Final  		(1 << 27)
 
+/// ?--Parsed
 /// This is a symbol in a class that exists in static context. Meaning, it is typically the same for all instances
 /// and it is bound to the class.
 #define	LmkAstFlag_Static  		(1 << 26)
@@ -380,6 +381,10 @@
 /// This means that this is something declared in some library that is written in another — which is 
 /// more than likely — a native language. 
 #define	LmkAstFlag_External  	(1 << 23)
+
+/// ?--Parsed
+/// This function or object that does something particularly unsafe from an unsafe concept or such.
+#define	LmkAstFlag_Async  		(1 << 22)
 
 
 
@@ -412,13 +417,13 @@
 #define	LmkAstDirective_Test		(8)
 
 
-/// This is an `await` statement. This can ONLY be called from another `runnable` (an asynchronous function) and is typically used only when you wish to wait for the
-/// result of a runnable call to be completed before you move forward. This typically means you just wait until the result is returned before you actually do something.
+/// This is an `await` statement. This can ONLY be called from another asynchronous function and is typically used only when you wish to wait for the
+/// result of a async function call to be completed before you move forward. This typically means you just wait until the result is returned before you actually do something.
 #define	LmkAstDirective_Await 		(9)
 
-/// This is a `block` statement. You see, this is what functions call when they want to wait for a runnable to complete before they progress in execution. It is kind of
+/// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
 /// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
-/// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the runnable that it is blocking for.
+/// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the async function that it is blocking for.
 #define	LmkAstDirective_Block 		(10)
 
 /// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
@@ -428,7 +433,7 @@
 
 /// This is a `delete` directive which is used to directly delete an in-place reference of a given variable. It also calls the destructor implementation if it has any. It
 /// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
-/// the direct reference to a variable when you desire it to be a shared resource between different runnables and/or across packages. 
+/// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
 #define	LmkAstDirective_Delete  	(12)
 
 /// This is the `update` directive and it is used to change the memory location that a given identifier is associated with. This should NEVER be used on a variable that has
@@ -534,6 +539,9 @@ typedef struct __LMK_AST {
 	/// The type of this Abstract Syntax Tree
 	uint32_t type;
 
+	/// The type of this abstract syntax tree when we take all of its nuances and subtleties into consideration.
+	uint32_t resolvedType;
+
 	/// The identifier of this abstract syntax tree.
 	LmkString* id;
 
@@ -555,7 +563,7 @@ typedef struct __LMK_AST {
 	struct __LMK_AST* typeClass;
 
 	/// A the children of this abstract syntax tree and it is worth noting that this is typically only useful when the abstract syntax tree
-	/// is a body of code. Otherwise, it is meaningless. Therefore, for functions, runnables, classes and control structures, this is where
+	/// is a body of code. Otherwise, it is meaningless. Therefore, for functions, classes and control structures, this is where
 	/// their sub-symbols would go.
 	Vec(struct __LMK_AST*)* children;
 
@@ -583,14 +591,10 @@ typedef struct __LMK_AST {
 	/// difficult road down.
 	struct __LMK_AST* template;
 
-	/// This is used when the type that this AST comes from is a template type. In this case, one might be required
-	/// to specify all the type parameters that make up this template definition. 
-	struct __LMK_AST* substitutions;
-
 	/// The symbols that this AST depends on in order to function normally. These are the base structures that 
 	/// would pretty much behave like Rust traits or Java interfaces that represent the concept of inheritance
 	/// in Landmark.
-	Vec(struct __LMK_AST*) dependencies;
+	Vec(struct __LMK_AST*)* dependencies;
 
 	/// The raw value of this abstract syntax tree. Useful mostly for strings, and other literals because this is where
 	/// we keep their true values. However, for most things else, this is where their true names are stored. True names
@@ -610,6 +614,14 @@ typedef struct __LMK_AST {
  * @return A blank ast of the specified type.
  */
 LmkAst* lmk_ast_init(uint32_t type);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to create a deep(-ish) copy of an abstract syntax tree. It is useful typically only when
+ * we are performing template substitutions. 
+ */
+LmkAst* lmk_ast_copy(LmkAst* this);
 
 /**
  * @since 0.0.1
@@ -643,6 +655,11 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* dependency);
  */
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
 
+
+/**
+ * @brief This function gets a child from an abstract syntax tree without recursing.
+ */
+LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id);
 
 /**
  * @since 0.0.1

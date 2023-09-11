@@ -17,10 +17,10 @@ let str: string = "Hello \u1F5FA";
 
 internal
 function main(env: mut Environment) {
-	let a = 1;
-	if i == 1 str; 
+	let mut a = 1;
 
 	if str == "Hello \u1F5FA" {
+		a.unsigned = true;
 		print(str);
 	}
 
@@ -29,6 +29,7 @@ function main(env: mut Environment) {
 	}
 
 	else {
-		
+		a = stub::i; 
+		stub::makeMe(str, a);
 	}
 }

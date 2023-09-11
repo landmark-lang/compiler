@@ -2,24 +2,207 @@
 #include <lmk/console.h>
 #include <lmc/build.h>
 
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
+	// This is fair enough.
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* class;
+
+	// The string where we keep the identifier of the 
+	LmkString* uniqueID = lmk_str_init(null, true);
+
+	if(token->type == TokenSelf) {
+		class = context;
+
+		while(class->type != LmkAstType_ClassDefinition && class->type != LmkAstType_BaseDefinition) {
+			// Advance first.
+			class = class->context;
+
+			// If this is not defined...
+			if (is_undefined(class)) {
+				__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
+			}
+		}
+
+		// Push this to the top of the unique ID.
+		lmk_str_pushString(uniqueID, class->id);
+	}
+
+	else {
+		class = lmk_getClassDeclaration(this, context, token->value);
+
+		// Push this to the top of the unique ID.
+		lmk_str_pushString(uniqueID, token->value);
+	}
+
+	// For now we do not care if it is null or not. We just do it.
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->mutable = false;
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// Now... we eat the identifier.
+	if(token->type == TokenSelf) {
+		lmk_parser_eat(this, TokenSelf, "???");
+	}
+
+	else {
+		lmk_parser_eat(this, TokenIdentifier, "???");
+	}
+
+	lmk_parser_eat(this, TokenLParen, "???");
+
+	// Push the opening parenthesis to the... string.
+	lmk_str_push_char(uniqueID, '(');
+
+	// Move forward a little bit.
+	token = lmk_parser_peek(this, 0);
+
+	// While this is not the end of the road
+	while(token->type != TokenRParen) {
+		uint32_t flags = 0;
+
+		// if this token is the mut keyword.
+		if(token->type == TokenMutable) {
+			// Push the mutable keyword and one space to the identifier.
+			lmk_str_push(uniqueID, "mut ");
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenMutable, "???");
+
+			// Make the parameter mutable.
+			flags |= LmkAstFlag_Mutable;
+
+			// Advance token to the next string.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// If this even happens...
+		LmkAst* param = lmk_parser_parseExpression(this, context);
+		param->flags = flags;
+
+		// If this is not a variable declaration
+		if(param->resolvedType != LmkAstType_VariableDeclaration 
+			&& param->resolvedType != LmkAstType_Identifier
+			&& param->resolvedType != LmkAstType_FunctionCall 
+			&& param->resolvedType != LmkAstType_FunctionDeclaration 
+			&& param->resolvedType != LmkAstType_InstanceReference
+			&& param->symbolType != LmkSymbolType_Literal) {
+			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
+		}
+
+		// If this is mutable
+		if(param->flags & LmkAstFlag_Mutable && !(param->lhs->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was declared as mutable", param->line, param->column, true);
+		}
+
+		if(is_undefined(param->id)) {
+			param->id = str_clone("$functionParam");
+		}
+
+		// Now, we get the data type of this lad and push it to the uniqueID
+		lmk_str_pushString(uniqueID, param->dataType);
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// If we find a comma...
+		if(token->type == TokenComma) {
+			// Push the comma too.
+			lmk_str_push(uniqueID, ", ");
+
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+
+			// Move forward and push this to the list of parameters.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// This is what we to the top.
+		lmk_vec_push(ast->lhs->children, param);
+	}
+
+	// This is fine.
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+	lmk_str_push_char(uniqueID, ')');
+
+	// This is your ID
+	ast->id = uniqueID;
+
+	// This is moving forward from this
+	token = lmk_parser_peek(this,  0);
+
+	// If we find this as a constructor...
+	LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
+
+	// If this is in fact a constructor...
+	if(is_undefined(function)) {
+		LmkString* classId = lmk_str_substring(uniqueID, 0, lmk_str_firstIndexOf(uniqueID, str_clone("(")));
+
+		if (is_undefined(class) || class->type != LmkAstType_ClassDefinition) {
+			char buffer[2048];
+			sprintf(buffer, "The symbol '%s' does not name a type. This means that there was no class defined at this scope with the given identifier.", lmk_str_toCString(classId));
+			__lmkPrintError(this->file,buffer, token->line, token->column, true);
+			return ast;
+		}
+
+		// This should be the function.
+		function = lmk_ast_getSymbolById(class, uniqueID);
+	}
+
+	// If this function is undefined...
+	if(is_undefined(function)) {
+		if(lmk_str_equals(uniqueID, context->id)) {
+			if(context->type == LmkAstType_FunctionDeclaration) {
+				function = context; // This is what I am talking about.	
+			}
+
+			else if(context->type == LmkAstType_ClassDefinition) {
+				function = lmk_ast_getSymbolById(context, uniqueID);
+			}
+		}
+	}
+
+	if(is_undefined(function)) {
+		__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
+		return ast;
+	}
+
+	else {
+		ast->dataType = function->dataType;
+		ast->typeClass = function->typeClass;
+		ast->typeName = function->typeName;
+		ast->alias = function->alias;
+		ast->rhs = function;
+	}
+
+	// Return this abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	/// The token of current interest.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
-	/// Is this function an asynchronous runnable?
-	boolean async = token->type == TokenRunnable;
+	/// Is this function asynchronous?
+	boolean objectFound = false;
 
 	// Eat the function keyword we have there.
-	lmk_parser_eat(this, async ? TokenRunnable : TokenFunction, "the 'function' or 'runnable' keyword");
+	lmk_parser_eat(this, TokenFunction, "the 'function' keyword to denote the beginning of this function's declaration");
 
 	/// The abstract syntax tree that represents this function.
-	LmkAst* ast = lmk_ast_init(async ? LmkAstType_RunnableDeclaration : LmkAstType_FunctionDeclaration);
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionDeclaration);
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->mutable = false;
 	ast->context = context;
-	ast->children = lmk_vec_init(Pointer);
-	ast->children->mutable = true;
 
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
 	ast->lhs->line = token->line;
@@ -37,6 +220,9 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	LmkString* typeName = null;
 	LmkString* dataType = null;
 	LmkAst* typeClass = null;
+
+	// This is fine.
+	ast->raw = lmk_str_cloneString(token->value);
 
 	// The fullname of the function that we use to keep track of overrides
 	LmkString* uniqueID = lmk_str_init_sized(token->value->raw, true, token->value->length);
@@ -62,21 +248,25 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
 		// If we have found an instance reference...
-		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)
-			&& (context->type == LmkAstType_BaseDefinition || context->type == LmkAstType_ClassDefinition)) {
+		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)) {
+			if(!(context->type == LmkAstType_BaseDefinition || context->type == LmkAstType_ClassDefinition)) {
+				__lmkPrintError(this->file, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", token->line, token->column, true);
+			}
+
 			// Declare the AST for this parameter.
 			LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
 			param->line = token->line;
 			param->column = token->column;
 			param->context = ast;
 			param->mutable = false;
+			param->dataType = context->alias;
+			param->typeName = str_clone(lmk_getTypeName(this, context->id));
+			param->typeClass = context;
 			param->scope = LmkAstScope_Local; // This is local to the function.
+			objectFound = true;
 
 			// If this all just happens to be fine...
 			if(token->type == TokenMutable) {
-				// Push the mutable keyword and one space to the identifier.
-				lmk_str_push(uniqueID, "mut ");
-
 				// Eat the mutable token
 				lmk_parser_eat(this, TokenMutable, "???");
 
@@ -87,22 +277,25 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 				token = lmk_parser_peek(this, 0);
 			}
 
+			// This parameter's id is 'this'.
+			param->id = token->value;
+
 			// Eat the this keyword
 			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
 			token = lmk_parser_peek(this,  0); // GO to the top now.
 
-			// This is fine too.
-			lmk_str_pushString(uniqueID, context->alias);
+			param->typeClass = context;
 			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
 
 			// If we find a comma...
 			if(token->type == TokenComma) {
-				// Push the comma too.
-				lmk_str_push(uniqueID, ", ");
-
 				// Eat the comma
 				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
 			}
+
+			// Increase this by 1
+			index++;
+			continue;
 		}
 
 		// Declare the AST for this parameter.
@@ -208,9 +401,14 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		typeName = str_clone(lmk_getTypeName(this, str_clone(async ? "runnable" : "function")));
+		typeName = str_clone(lmk_getTypeName(this, str_clone("function")));
 		dataType = typeName;
-		typeClass = lmk_getClassDeclaration(this, str_clone(async ? "runnable" : "function"));
+		typeClass = lmk_getClassDeclaration(this, context, str_clone("function"));
+	}
+
+	// If we didn't find any reference to the 'this' object and we are inside a class or base...
+	if(!objectFound && (context->type == LmkAstType_ClassDefinition || context->type == LmkAstType_BaseDefinition)) {
+		ast->flags |= LmkAstFlag_Static; // Then... this abstract syntax tree is static.
 	}
 
 	// Assign the data type and things like that.
@@ -223,7 +421,12 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// After the colon... we need to parse the function body.
 	if(token->type == TokenLBrace) { // If this is an opening brace...
-		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function/runnable");
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Eat the closing brace.
+		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function");
 
 		// After eating the left brace... shift the token to the next one.
 		token = lmk_parser_peek(this,  0);
@@ -238,7 +441,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		// Eat the closing brace after we are done.
-		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function/runnable");
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function");
 
 		// There might be a need for this so move the token forward by 1 context.
 		token = lmk_parser_peek(this,  0);
@@ -249,6 +452,10 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 	}
@@ -271,8 +478,6 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->id = str_clone("$if");
 		ast->mutable = false;
 		ast->context = function;
-		ast->children = lmk_vec_init(Pointer);
-		ast->children->mutable = true;
 
 		// Look ahead
 		token = lmk_parser_peek(this, 0);
@@ -300,6 +505,11 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 		// If this is an opening brace...
 		if(token->type == TokenLBrace) { // If this is an opening brace...
+			// Initialize the children of this AST because it now matters.
+			ast->children = lmk_vec_init(Pointer);
+			ast->children->mutable = true;
+
+			// Eat the opening brace...
 			lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this if block");
 
 			// After eating the left brace... shift the token to the next one.
@@ -318,7 +528,15 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this if block");
 		}
 
+		else if(token->type == TokenSemicolon) {
+			lmk_parser_parseEndOfStatement(this);
+		}
+
 		else {
+			// Initialize the children of the AST because it also matters right now.			
+			ast->children = lmk_vec_init(Pointer);
+			ast->children->mutable = true;
+
 			// Parse the statement in the function and then add it to the body of the function as a child.
 			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 		}
@@ -359,6 +577,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 				// Eat the closing brace after we are done.
 				lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of an else block");
+			}
+
+			else if(token->type == TokenSemicolon) {
+				lmk_parser_parseEndOfStatement(this);
 			}
 
 			else {
@@ -442,6 +664,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this when block");
 		}
 
+		else if(token->type == TokenSemicolon) {
+			lmk_parser_parseEndOfStatement(this);
+		}
+
 		else {
 			// Parse the statement in the function and then add it to the body of the function as a child.
 			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
@@ -507,6 +733,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this while loop");
 		}
 
+		else if(token->type == TokenSemicolon) {
+			lmk_parser_parseEndOfStatement(this);
+		}
+
 		else {
 			// Parse the statement in the function and then add it to the body of the function as a child.
 			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
@@ -549,6 +779,10 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 			// Eat the closing brace after we are done.
 			lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this forever loop");
+		}
+
+		else if(token->type == TokenSemicolon) {
+			lmk_parser_parseEndOfStatement(this);
 		}
 
 		else {
@@ -605,16 +839,13 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
-	// Is this function asynchronous?
-	boolean async = token->type == TokenRunnable;
-
-	// Eat the runnable or function token.
-	lmk_parser_eat(this, token->type, "?????");
-	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the type information for this function/runnable type");
+	// Eat the function token.
+	lmk_parser_eat(this, TokenFunction, "?????");
+	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the type information for this function type");
 
 	// Move the token forward and look at what comes next.
 	token = lmk_parser_peek(this, 0);
-	LmkString* typeID = lmk_str_init(async ? "runnable" : "function", true);
+	LmkString* typeID = lmk_str_init("function", true);
 	lmk_str_push_char(typeID, '(');
 
 	// THe abstract syntax we would be returning.
@@ -622,7 +853,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->id = str_clone("$functionAsType");
-	ast->typeClass = lmk_getClassDeclaration(this, token->value);
+	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true;
 	ast->children->disposableItems = true;
@@ -646,31 +877,17 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 		// If this even happens...
 		LmkAst* typeParam;
 
-		// If this is... for an annoying reason a function as a type or value.
-		if(token->type == TokenFunction || token->type == TokenRunnable) {
-			if((flags & LmkAstFlag_Mutable) && __compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-				__lmkPrintWarning(this->file, "Functions or runnables can never be mutable even when used as a type declaration. Discarding qualifier.", token->line, token->column);
-			}
-
-			// How infinite.
-			typeParam = lmk_parseFunctionAsType(this, context);
-
-			// Now, we get the data type of this lad and push it to the uniqueID
-			lmk_str_pushString(typeID, typeParam->typeName);
+		// Parse this as a type for a declaration.
+		if(flags & LmkAstFlag_Mutable) {
+			// Push the mutable keyword and one space to the identifier.
+			lmk_str_push(typeID, "mut ");
 		}
 
-		else {
-			if(flags & LmkAstFlag_Mutable) {
-				// Push the mutable keyword and one space to the identifier.
-				lmk_str_push(typeID, "mut ");
-			}
+		typeParam = lmk_parser_parseTypeForDeclaration(this, context);
+		typeParam->flags = flags;
 
-			typeParam = lmk_parser_parseStatement(this, context, false);
-			typeParam->flags = flags;
-
-			// Now, we get the data type of this lad and push it to the uniqueID
-			lmk_str_pushString(typeID, typeParam->alias);
-		}
+		// Now, we get the data type of this lad and push it to the uniqueID
+		lmk_str_pushString(typeID, typeParam->dataType);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -702,6 +919,198 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
+	/// The token of current interest is the function keyword.
+	LmkToken* token = lmk_parser_eat(this, TokenFunction, "the 'function' keyword to denote the beginning of this function's declaration");
+
+	/// The abstract syntax tree that represents this function.
 	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionDeclaration);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->mutable = false;
+	ast->context = null; // These are typically anonymous.
+
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionParams");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// If we made it this far...
+	char tempest[32];
+	memset(tempest, 0, 32);
+	sprintf(tempest, "%p", ast); // Something like this.
+	LmkAst* typeClass = lmk_getClassDeclaration(this, context, str_clone("function"));
+
+	// The fullname of the function that we use to keep track of overrides
+	LmkString* uniqueID = lmk_str_init("function(", true); // To further diversify the identifier.
+
+	// Look forward  to sync this correctly
+	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+
+	// Next, move forward by one token, again.
+	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
+	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+
+	// While this is not the end of the arguments list.
+	while(token->type != TokenRParen) {
+		// This is fair enough.
+		LmkAst* locate = lmk_parser_getSymbolById(this, context, token->value);
+
+		// Declare the AST for this parameter.
+		LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
+		param->line = token->line;
+		param->column = token->column;
+		param->context = ast;
+		param->mutable = false;
+		param->scope = LmkAstScope_Local; // This is local to the function.
+
+		// Next, parse the identifier...
+		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of a function parameter");
+		param->id = token->value;
+
+		// If this is found and it is not some kind of override....
+		if(is_not_undefined(locate) && locate->type == LmkAstType_VariableDeclaration && lmk_parser_peek(this, 0)->type != TokenColon) {
+			// Append the right type to the uniqueID.
+			lmk_str_pushString(uniqueID, locate->dataType);
+
+			// Push this up to it as is....
+			lmk_vec_push(ast->lhs->children, locate);
+
+			// Look ahead.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		else  {
+			// After that, eat a colon.
+			lmk_parser_eat(this, TokenColon, "a colon that would have been before the type of this parameter");
+
+			// Now, it is time to enter the round of types.
+			token = lmk_parser_peek(this, 0);
+
+			// if this token is the mut keyword.
+			if(token->type == TokenMutable) {
+				// Push the mutable keyword and one space to the identifier.
+				lmk_str_push(uniqueID, "mut ");
+
+				// Eat the mutable token
+				lmk_parser_eat(this, TokenMutable, "???");
+
+				// Make the parameter mutable.
+				param->flags |= LmkAstFlag_Mutable;
+
+				// Advance token to the next string.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// If the next token is a primitive type.
+			LmkAst* typeData = lmk_parser_parseTypeForDeclaration(this, context);
+			param->dataType = typeData->dataType;
+			param->typeName = typeData->typeName;
+			param->typeClass = typeData->typeClass;
+
+			// Append the right type to the uniqueID.
+			lmk_str_pushString(uniqueID, typeData->dataType);
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// Now you can push this up to it.
+			lmk_vec_push(ast->lhs->children, param); // Push this up to it.
+		}
+
+		// If we find a comma...
+		if(token->type == TokenComma) {
+			// Push the comma too.
+			lmk_str_push(uniqueID, ", ");
+
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+		}
+
+		// When we are done with anything we need to be doing... just do this.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	// Now, we expect to
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
+
+	// The identifier is the value of the token in question.
+	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
+
+	// We set the alias for each parameter.
+	LmkAst* param = lmk_vec_next(ast->lhs->children);
+
+	// While this is not undefined...
+	while(is_not_undefined(param)) {
+		// Set the alias of this parameter.
+		lmk_setAliasFromContext(this, ast, param);
+
+		// Move this forward.
+		param = lmk_vec_next(ast->lhs->children);
+	}
+
+	// Reset the iterator so it starts from the top next time.
+	ast->lhs->children->cursor = 0;
+
+	// Assign the data type and things like that.
+	ast->dataType = uniqueID; // To further diversify the identifier.
+	ast->typeName = ast->dataType;
+	ast->typeClass = typeClass;
+
+	// Now we set the identifier of this anonymous function
+	ast->id = lmk_str_init("<", true); // Randomize the identifier of this anonymous function as much as possible
+	lmk_str_push(ast->id, tempest);
+	lmk_str_push(ast->id, ">::");
+	lmk_str_pushString(ast->id, uniqueID);
+	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the alias of this function.
+
+	// Move the token forward once more.
+	token = lmk_parser_peek(this, 0);
+
+	// After the colon... we need to parse the function body.
+	if(token->type == TokenLBrace) { // If this is an opening brace...
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Eat the closing brace.
+		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function");
+
+		// After eating the left brace... shift the token to the next one.
+		token = lmk_parser_peek(this,  0);
+
+		// While this is not a closing brace...
+		while(token->type != TokenRBrace) {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+
+			// There might be a need for this so move the token forward by 1 context.
+			token = lmk_parser_peek(this,  0);
+		}
+
+		// Eat the closing brace after we are done.
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function");
+
+		// There might be a need for this so move the token forward by 1 context.
+		token = lmk_parser_peek(this,  0);
+	}
+
+	else if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "????");
+	}
+
+	else {
+		// Initialize the children of this function because it now has relevance
+		ast->children = lmk_vec_init(Pointer);
+		ast->children->mutable = true;
+
+		// Parse the statement in the function and then add it to the body of the function as a child.
+		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+	}
+
+	// This is fair enough
 	return ast;
 }

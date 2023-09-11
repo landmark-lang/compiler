@@ -241,6 +241,15 @@ LmkString* str_fromInt(int i, int radix);
  */
 char* lmk_str_toCString(LmkString* this);
 
+/**
+ * @since 0.0.1
+ * @brief This checks to see if a given string contains some other string.
+ */
+boolean lmk_str_contains(LmkString* this, LmkString* other);
 
+/**
+ * @since 0.0.1
+ * @brief This returns a deep copy of a givens string.
+ */
 LmkString* lmk_str_cloneString(LmkString* this);
 #endif // !LandmarkSDK_Util_Args

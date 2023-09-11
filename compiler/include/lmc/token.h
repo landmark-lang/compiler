@@ -125,9 +125,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 
-	/// This is an identifier type token that represents a primitive type in Landmark.
-	TokenPrimitiveType2,
-
 	/// This is the `is` keyword which  is used to investigate if a value is descended from a given parent. 
 	/// Essentially, it is used to check if a class inherits from a given base.
 	TokenInstanceOf,
@@ -198,9 +195,8 @@ typedef enum __LMK_TokenType {
 	/// This is the `defer` keyword which we might not need but we reserve it nonetheless.
 	TokenDefer,
 
-	/// This is the `runnable` keyword which is pretty much equivalent to async in any other
-	/// language.
-	TokenRunnable,
+	/// This is the `async` keyword which is pretty much equivalent to async in any other language.
+	TokenAsync,
 
 	/// This is the `mut` keyword. This is to tell the compiler and runtime that the value of
 	/// this variable CAN change.
