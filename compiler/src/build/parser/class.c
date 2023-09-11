@@ -73,25 +73,15 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
-		else {
-			printf("Pass 1: '%s' && ('%s' === '%s')\n", 
-				(validProbe->scope & LmkAstScope_Classified || validProbe->scope  & LmkAstScope_Exclusive) ? "true" : "false", 
-				lmk_str_toCString(originalClass->alias), lmk_str_toCString(validProbe->context->alias)
-			);
-		}
-
 		if((validProbe->scope & LmkAstScope_Internal) && 
 			!lmk_str_equals(correctNamespace->id, argumentNamespace->id)) {
 			char buffer[1024];
 			sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. Are you a Pervert 👀?", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
-
-		else {
-			printf("Pass 2: '%s' && ('%s' === '%s')\n\n", 
+			printf("Failed: '%s' && ('%s' === '%s')\n\n", 
 				validProbe->scope & LmkAstScope_Internal ? "true" : "false",
 				lmk_str_toCString(correctNamespace->id), lmk_str_toCString(argumentNamespace->id)
 			);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 	}
 
@@ -479,8 +469,6 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 		ast =  lmk_parseStatementInClass(this, context);
 		ast->flags |= mods.flags;
 		ast->scope |= mods.scope;
-
-		printf("Scope(%s): '%c%c'\n", lmk_str_toCString(ast->id), ast->scope & LmkAstScope_Internal ? 'i' : 'd', ast->scope & LmkAstScope_Public ? 'p' : ast->scope & LmkAstScope_Classified ? 'c' : 'e');
 	}
 
 	else if(token->type == TokenDefault) {

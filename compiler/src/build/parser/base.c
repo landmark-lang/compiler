@@ -3,33 +3,41 @@
 
 LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* ast;
 
 	if(lmk_is_modifier_for_symbol(token)) {
 		__LmkModifiers mods = lmk_getModifiersInClass(this);
-		LmkAst* ast =  lmk_parseStatementInBase(this, context);
+		ast =  lmk_parseStatementInBase(this, context);
 		ast->flags |= mods.flags;
 		ast->scope |= mods.scope;
-		return ast;
 	}
 
 	else if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributes(this, context);
-		LmkAst* ast = lmk_parseStatementInBase(this, context);
+		ast = lmk_parseStatementInBase(this, context);
 		ast->attributes = attributes;
-		return ast;
 	}
 
 	else if(token->type == TokenFunction) {
-		return lmk_parseFunctionDeclaration(this, context);
+		ast = lmk_parseFunctionDeclaration(this, context);
 	}
 
 	else {
+		ast = null;
 		char buffer[4096];
 		sprintf(buffer, "Unexpected token '%s' in a base body. Expected a function declaration with or without a defining body.", lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
-	return null;
+	if(!(ast->scope & LmkAstScope_Declared || ast->scope & LmkAstScope_Internal)) {
+		ast->scope |= LmkAstScope_Declared; // It shall default to declared.
+	}
+
+	if(!(ast->scope & LmkAstScope_Public || ast->scope & LmkAstScope_Exclusive || ast->scope & LmkAstScope_Classified)) {
+		ast->scope |= LmkAstScope_Exclusive; // It shall default to exclusive.
+	}
+
+	return ast;
 }
 
 LmkAst* lmk_parseStatementInBaseImplementation(LmkParser* this, LmkAst* class, LmkAst* base) {

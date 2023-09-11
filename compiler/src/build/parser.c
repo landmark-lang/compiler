@@ -1023,9 +1023,8 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 
 	else if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributes(this, namespace);
-		LmkAst* ast = lmk_parser_parseStatementInNamespace(this, namespace);
+		ast = lmk_parser_parseStatementInNamespace(this, namespace);
 		ast->attributes = attributes;
-		return ast;
 	}
  
 	else if(token->type == TokenBase) {
