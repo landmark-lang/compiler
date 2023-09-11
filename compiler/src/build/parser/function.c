@@ -180,6 +180,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		ast->typeClass = function->typeClass;
 		ast->typeName = function->typeName;
 		ast->alias = function->alias;
+		ast->rhs = function;
 	}
 
 	// Return this abstract syntax tree.
@@ -219,6 +220,9 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	LmkString* typeName = null;
 	LmkString* dataType = null;
 	LmkAst* typeClass = null;
+
+	// This is fine.
+	ast->raw = lmk_str_cloneString(token->value);
 
 	// The fullname of the function that we use to keep track of overrides
 	LmkString* uniqueID = lmk_str_init_sized(token->value->raw, true, token->value->length);

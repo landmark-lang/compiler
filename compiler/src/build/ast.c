@@ -91,21 +91,23 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		this->template->children->cursor = 0;
 	}
 	
-	// If this was not a function declaration, or we couldn't find it there...
-	child = lmk_vec_next(this->children);
-
-	while(is_not_undefined(child)) {
-		if(lmk_str_equals(child->id, id)) {
-			this->children->cursor = 0;
-			return child;
-		}
-
-		// So... we probably did not find it.
+	// If this was not a function declaration, or we couldn't find it there and we have children...
+	if(is_not_undefined(this->children)) {
 		child = lmk_vec_next(this->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, id)) {
+				this->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->children);
+		}
+		
+		// Reset the cursor.
+		this->children->cursor = 0;
 	}
-	
-	// Reset the cursor.
-	this->children->cursor = 0;
 
 	// Do not advance to the parents.
 	return null;
@@ -161,21 +163,23 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 		this->template->children->cursor = 0;
 	}
 	
-	// If this was not a function declaration, or we couldn't find it there...
-	child = lmk_vec_next(this->children);
-
-	while(is_not_undefined(child)) {
-		if(lmk_str_equals(child->id, id)) {
-			this->children->cursor = 0;
-			return child;
-		}
-
-		// So... we probably did not find it.
+	// If this was not a function declaration, or we couldn't find it there and we have children...
+	if(is_not_undefined(this->children)) {
 		child = lmk_vec_next(this->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->id, id)) {
+				this->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->children);
+		}
+		
+		// Reset the cursor.
+		this->children->cursor = 0;
 	}
-	
-	// Reset the cursor.
-	this->children->cursor = 0;
 
 	// If this has a context at all...
 	if(is_not_undefined(this->context)) {
@@ -209,21 +213,23 @@ LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias) {
 		this->lhs->children->cursor = 0;
 	}
 	
-	// If this was not a function declaration, or we couldn't find it there...
-	child = lmk_vec_next(this->children);
-
-	while(is_not_undefined(child)) {
-		if(lmk_str_equals(child->alias, alias)) {
-			this->children->cursor = 0;
-			return child;
-		}
-
-		// So... we probably did not find it.
+	// If this was not a function declaration, or we couldn't find it there and we have children...
+	if(is_not_undefined(this->children)) {
 		child = lmk_vec_next(this->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->alias, alias)) {
+				this->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->children);
+		}
+		
+		// Reset the cursor.
+		this->children->cursor = 0;
 	}
-	
-	// Reset the cursor.
-	this->children->cursor = 0;
 
 	// If this has a context at all...
 	if(is_not_undefined(this->context)) {
@@ -268,21 +274,33 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 	}
 
 	if(is_not_undefined(this->rhs)) {
-		lmk_str_pushString(str, lmk_ast_printPadded(this->rhs, indent));
+		if(this->rhs->type != LmkAstType_FunctionDeclaration) {
+			lmk_str_pushString(str, lmk_ast_printPadded(this->rhs, indent));
+		}
+
+		else {
+			lmk_str_push(str, indentation);
+			lmk_str_push(str, "    <...>\n");
+		}
 	}
 
 	if(is_not_undefined(this->children)) {
-		LmkAst* child = lmk_vec_next(this->children);
+		if(this->type == LmkAstType_Namespace && !lmk_str_contains(this->id, lmk_str_init("::", false))) {
+			lmk_str_pushString(str, lmk_str_init(indentation, false));
+			lmk_str_push(str, "    <...>\n");
+		}	else {
+			LmkAst* child = lmk_vec_next(this->children);
 
-		// While there are still children.
-		while(is_not_undefined(child)) {
-			lmk_str_pushString(str, lmk_ast_printPadded(child, indent + 1));
+			// While there are still children.
+			while(is_not_undefined(child)) {
+				lmk_str_pushString(str, lmk_ast_printPadded(child, indent + 1));
 
-			// Move forward.
-			child = lmk_vec_next(this->children);
+				// Move forward.
+				child = lmk_vec_next(this->children);
+			}
+
+			this->children->cursor = 0;
 		}
-
-		this->children->cursor = 0;
 	}
 
 	// Deallocate the string since we no longer need it.

@@ -178,7 +178,7 @@ LmkAst* lmk_parser_parseExpression_0(LmkParser* this, LmkAst* context) {
 	}
 
 	// Just shift this forward in case it has any field references.
-	lhs = lmk_parser_parseObjectReference(this, lhs, lhs);
+	lhs = lmk_parser_parseObjectReference(this, context, lhs);
 
 	// Peek to see the token at the very top of this.
 	token = lmk_parser_peek(this, 0);
