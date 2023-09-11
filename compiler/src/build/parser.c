@@ -785,7 +785,7 @@ LmkAst* lmk_parser_includeFromLibrary(LmkParser* this, LmkString* given) {
 	return ast;
 }
 
-void lmk_parser_parseIncludeStatement(LmkParser* this) {
+void lmk_parser_parseIncludeStatement(LmkParser* this, LmkAst* context) {
 	// First, eat the include token->
 	lmk_parser_eat(this, TokenInclude, "??");
 
@@ -1064,9 +1064,12 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 		ast = null;
 	}
 
-	if(!(ast->scope & LmkAstScope_Declared || ast->scope & LmkAstScope_Internal)) {
+	if(!(ast->scope & LmkAstScope_Declared) && !(ast->scope & LmkAstScope_Internal)) {
 		ast->scope |= LmkAstScope_Declared; // It shall default to declared.
 	}
+
+	// If it is in a namespace, it has to be static.
+	ast->flags |= LmkAstFlag_Static;
 
 	return ast;
 }
@@ -1093,7 +1096,7 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	// While this is not the end of the file...
 	while(token->type != TokenEof) {
 		if(token->type == TokenInclude) {
-			lmk_parser_parseIncludeStatement(this);
+			lmk_parser_parseIncludeStatement(this, ast);
 		}
 
 		else if(token->type == TokenFrom) {
