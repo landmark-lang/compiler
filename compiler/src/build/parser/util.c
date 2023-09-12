@@ -445,9 +445,6 @@ LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast) {
 		}
 	}
 
-	// Fair enough
-	printf("The Parent is: %s\n", parent->alias->raw);
-
 	return parent;
 }
 

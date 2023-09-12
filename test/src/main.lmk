@@ -13,14 +13,15 @@ internal
 let final mut i: float = -33.3e+10;
 
 internal
-let str: string = "Hello \u1F5FA";
+let mut str: string = "Hello \u1F5FA";
 
 internal
 function main(env: mut Environment) {
 	let mut a = 1;
+	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
 
 	if str == "Hello \u1F5FA" {
-		a.unsigned = true;
+		str = pst.(1).(0);
 		print(str);
 	}
 

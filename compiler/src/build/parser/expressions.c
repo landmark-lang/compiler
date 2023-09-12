@@ -325,7 +325,19 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
 	}
 
-	return lhs;
+	// Well... to catch the potential class references that might be attached to objects.
+	return lmk_parser_parseObjectReference(this, context, lhs);
+}
+
+LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* token) {
+	LmkAst* ast = lmk_ast_init(LmkAstType_TupleType);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->id = str_clone("tuple");
+	ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("tuple"));
+	ast->children = lmk_vec_init(Pointer);
+	ast->children->mutable = true;
+	return ast;
 }
 
 LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean standalone) {
@@ -428,6 +440,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<int>");
+		ast->context = context;
 		ast->typeName = str_clone("std::lmk::integer::int");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("int"));
@@ -450,6 +463,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<float>");
+		ast->context = context;
 		ast->typeName = str_clone("std::lmk::decimal::float<64>");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("float"));
@@ -473,6 +487,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<string>");
 		ast->typeName = str_clone("std::lmk::strings::string");
+		ast->context = context;
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("string"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -494,6 +509,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<nullable_i>");
+		ast->context = context;
 		ast->typeName = str_clone("std::lmk::base::nullable_i");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("nullable_i"));
@@ -517,6 +533,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<boolean>");
 		ast->typeName = str_clone("std::lmk::base::boolean");
+		ast->context = context;
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("boolean"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -547,9 +564,10 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<tuple>");
+		ast->context = context;
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("tuple")));
 		ast->dataType = ast->typeName;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("tuple"));
+		ast->typeClass = lmk_initializeTupleType(this, context, token);
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
 
@@ -569,6 +587,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 			// Now to push something to this tuple's value.
 			lmk_str_pushString(str, tupleItem->dataType);
+			lmk_ast_addChild(ast->typeClass, tupleItem->typeClass);
 
 			// Move the token forward once more.
 			token = lmk_parser_peek(this, 0);
@@ -592,8 +611,14 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// Push the closing parenthesis
 		lmk_str_push_char(str, ')');
 
+		if(ast->children->length < 1) {
+			__lmkPrintError(this->file, "A tuple must have a length that is greater than or equal to 1.", token->line, token->column, true);
+		}
+
 		// After pushing the closing parenthesis... do not forget that this is the raw form of the tuple.
 		ast->raw = str;
+		ast->typeClass->typeName = str;
+		ast->typeClass->dataType = str;
 
 		// Eat the closing parenthesis
 		lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close the body of this tuple literal");
@@ -618,6 +643,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->id = str_clone("$raw<array>");
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("array")));
 		ast->dataType = ast->typeName;
+		ast->context = context;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("array"));;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
@@ -671,6 +697,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->id = str_clone("$raw<map>");
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("map")));
 		ast->dataType = ast->typeName;
+		ast->context = context;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("map"));;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
@@ -1100,6 +1127,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			ast->typeName = var->typeName;
 			ast->attributes = var->attributes;
 			ast->lhs = var;
+			ast->rhs = var->rhs;
 
 			if(standalone) {
 				// First, eat the identifier.
