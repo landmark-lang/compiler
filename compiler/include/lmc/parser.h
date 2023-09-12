@@ -129,6 +129,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 /**
  * @since 0.0.1
+ * @brief Initializes a tuple type.
+ */
+LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* token);
+
+/**
+ * @since 0.0.1
  * @brief Used to eat the trailing semicolon at the tail of a statement.
  */
 void lmk_parser_parseEndOfStatement(LmkParser* this);

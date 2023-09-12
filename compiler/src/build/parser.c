@@ -215,6 +215,13 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {	
 	// Next, move forward by one token, again.
 	LmkToken* token = lmk_parser_peek(this, 0);
+	boolean grouped = false;
+
+	if(token->type == TokenLParen) {
+		grouped = true;
+		lmk_parser_eat(this, TokenLParen, "???");
+		token = lmk_parser_peek(this, 0);
+	}
 
 	// Make the abstract syntax tree.
 	LmkAst* ast = lmk_ast_init(LmkAstType_TypeIdentifier);
@@ -229,7 +236,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 
 	if(token->type == TokenTuple) {
 		LmkAst* tupleType = lmk_parseTupleAsType(this, context);
-		typeClass = lmk_getClassDeclaration(this, context, str_clone("tuple"));
+		typeClass = tupleType;
 		typeName = tupleType->typeName;
 		dataType = tupleType->dataType;
 	}
@@ -402,6 +409,10 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		}
 	}
 
+	if(grouped) {
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis to end this guarded type.");
+	}
+
 	// Make the changes
 	ast->typeClass = typeClass;
 	ast->typeName = typeName;
@@ -422,17 +433,15 @@ LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	LmkString* tupleType = lmk_str_init("tuple(", true);
 
 	// The abstract syntax tree to initialize.
-	LmkAst* ast = lmk_ast_init(LmkAstType_TupleLiteral);
-	ast->line = token->line;
-	ast->column = token->column;
-	ast->children = lmk_vec_init(Pointer);
-	ast->children->mutable = true;
-	
+	LmkAst* ast = lmk_initializeTupleType(this, context, token);
+
+	// Now... we advance. 
 	while(token->type != TokenRParen) {
 		// Just add this into the tuple, whatever it is.
 		// If this even happens...
 		LmkAst* tupleItem = lmk_parser_parseTypeForDeclaration(this, context);
 		lmk_str_pushString(tupleType, tupleItem->dataType); // We use this opportunity to just do this
+		lmk_ast_addChild(ast, tupleItem->typeClass);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -460,7 +469,6 @@ LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	lmk_str_push_char(tupleType, ')');
 	ast->typeName 	= tupleType;
 	ast->dataType 	= tupleType;
-	ast->typeClass 	= lmk_getClassDeclaration(this, context, str_clone("tuple")); 
 
 	// Return this as is.
 	return ast;
@@ -546,7 +554,12 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		if(rhs->type == LmkAstType_TypeIdentifier) {
-			__lmkPrintError(this->file, "The right hand side of this expression can never denote a type.", token->line, token->column, true);
+			__lmkPrintError(this->file, "The right hand side of an expression can never denote a type.", token->line, token->column, true);
+		}
+
+		// If this is an identifier for something else.
+		if(rhs->type == LmkAstType_Identifier) {
+			rhs = rhs->lhs; // Reference the original variable directly.
 		}
 
 		// Now, if this already has an assigned data type...

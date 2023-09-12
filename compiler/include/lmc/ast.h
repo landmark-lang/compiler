@@ -191,8 +191,9 @@
 /// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
 #define LmkAstType_StaticReference		(40)
 
-
-
+/// ?--Parsed
+/// A reference to a member inside of a tuple. Typically, when it is a class object.
+#define LmkAstType_TupleType			(41)
 
 
 /// This is used to mark abstract syntax trees that should really not perform any operations in their scope or

@@ -198,6 +198,71 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 	return ast;
 }
 
+LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* context, LmkAst* var) {
+	LmkAst* ast = lmk_ast_init(LmkAstType_Identifier);
+	ast->column = token->column;
+	ast->line = token->line;
+	ast->context = context;
+	ast->alias = var->alias;
+	ast->dataType = var->dataType;
+	ast->dependencies = var->dependencies;
+	ast->directive = var->directive;
+	ast->flags = var->flags;
+	ast->id = token->value;
+	ast->mutable = var->mutable;
+	ast->op = var->op;
+	ast->scope = var->scope;
+	ast->symbolType = var->symbolType;
+	ast->typeName = var->typeName;
+	ast->attributes = var->attributes;
+	ast->typeClass = var->typeClass;
+	return ast;
+}
+
+LmkAst* lmk_parseTupleAccess(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	// Get the type that represents this tuple.
+	LmkAst* tuple = lhs->typeClass;
+
+	// If this comes from a rather strange place which might typically be a class or function....
+	if(is_not_undefined(tuple) && tuple->type == LmkAstType_TypeIdentifier) {
+		tuple = tuple->typeClass;
+	}
+
+	if(is_undefined(tuple) || tuple->type != LmkAstType_TupleType) {
+		char buffer[1024];
+		sprintf(buffer, "Expected a std::lmk::base::tuple as the left hand side of this argument. We found '%s(%d)'\n", is_not_undefined(tuple) ? lmk_str_toCString(tuple->alias) : "<undefined>", tuple->type);
+		__lmkPrintError(this->file, buffer, lhs->line, lhs->column, true);
+	}
+
+	// Find Just getting this one.
+	LmkToken* token = lmk_parser_eat(this, TokenLiteralInt, "an integer that denotes the index of this tuple item");
+
+	// Parse this literal.
+	int index = atoll(lmk_str_toCString(token->value));
+
+	// If this is out of bounds.
+	if(index >= tuple->children->length) {
+		char buffer[1024];
+		sprintf(buffer, "This tuple does not have the required number of elements for this index to be valid. Maximum we expected is '%ld' but we found '%u'. \n", tuple->children->length - 1, index);
+		__lmkPrintError(this->file, buffer, lhs->line, lhs->column, true);
+	}
+
+	// Retrieve the type
+	LmkAst* type = lmk_vec_itemAt(tuple->children, index);
+
+	// This is fine.
+	LmkAst* ast = lmk_ast_init(LmkAstType_Identifier);
+	ast->column = token->column;
+	ast->line = token->line;
+	ast->context = context;
+	ast->alias = token->value;
+	ast->dataType = type->alias;
+	ast->id = token->value;
+	ast->typeName = type->alias;
+	ast->typeClass = type;
+	return ast;
+}
+
 LmkAst* lmk_getParentClass(LmkParser* this, LmkAst* ast) {
 	LmkAst* parent = ast;
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -223,10 +288,12 @@ LmkAst* lmk_getParentNamespace(LmkParser* this, LmkAst* ast) {
 	// While this is outside of it.
 	while(parent->type != LmkAstType_Namespace) {
 		// Advance first.
+		LmkAst* old = parent;
 		parent = parent->context;
 
 		// If this is not defined...
 		if (is_undefined(parent)) {
+			printf("Cause: %s", lmk_ast_toString(old)->raw);
 			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
 		}
 	}
@@ -245,42 +312,59 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 
 	// First... eat the dot for the class
 	lmk_parser_eat(this, TokenDotClass, "??? Dot Class in lmk_parser_parseObjectReference(LmkParser*, LmkAst*, LmkAst*)");
-
-	// Look at the identifier on the top of this
-	token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the member in this class.");
+	token = lmk_parser_peek(this, 0);
 
 	// Now... parse the right hand side.
-	// Something like that.
-	LmkAst* rhs = lmk_ast_getChildFrom(lhs->typeClass, token->value);
+	LmkAst* rhs;
+	boolean groupedExpression = false;
 
-	// If we did not find it like this...
-	if(is_undefined(rhs)) {
-		rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
-
-		// If we could not find this.
-		if(is_undefined(rhs)) {
-			char buffer[1024];
-			sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(lhs->typeClass->alias), lmk_str_toCString(token->value));
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
-
-		// Then we can move forward.
-		rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+	// How 
+	if(token->type == TokenLParen) {
+		groupedExpression = true;
+		lmk_parser_eat(this, TokenLParen, "????");
+		token = lmk_parser_peek(this, 0);
 	}
 
-	// Now map a parent class to it.
-	LmkAst* parent = lmk_getParentClass(this, rhs);
+	// If this is a number...
+	if(token->type == TokenLiteralInt || str_equals(lhs->typeClass->id, "tuple")) {
+		rhs = lmk_parseTupleAccess(this, context, lhs);
+	}
 
-	// If this is just the way it is...
-	LmkAst* validProbe = lmk_ast_getChildFrom(parent, rhs->id);
+	else {
+		// Look at the identifier on the top of this
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the member in this class.");
+		rhs = lmk_ast_getChildFrom(lhs->typeClass, token->value);
 
-	// This is fair enough.
-	if(is_not_undefined(validProbe)) {
-		LmkAst* correctNamespace = lmk_getParentNamespace(this, originalClass);
-		LmkAst* argumentNamespace = lmk_getParentNamespace(this, lhs);
+		// If we did not find it like this...
+		if(is_undefined(rhs)) {
+			rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
 
-		// First, we test to see if this object is classified and they do NOT come from the same class.
-		if(!(validProbe->scope & LmkAstScope_Public)) {
+			// If we could not find this.
+			if(is_undefined(rhs)) {
+				char buffer[1024];
+				sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(lhs->typeClass->alias), lmk_str_toCString(token->value));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Then we can move forward.
+			rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+		}
+
+		else {
+			rhs = lmk_parseVariableWithHint(this, token, lhs->typeClass, rhs);
+		}
+
+		// Now map a parent class to it.
+		LmkAst* parent = lmk_getParentClass(this, rhs);
+
+		// If this is just the way it is...
+		LmkAst* validProbe = lmk_ast_getChildFrom(parent, rhs->id);
+
+		// This is fair enough.
+		if(is_not_undefined(validProbe)) {
+			LmkAst* correctNamespace = lmk_getParentNamespace(this, originalClass);
+			LmkAst* argumentNamespace = lmk_getParentNamespace(this, lhs);
+
 			if((validProbe->scope & LmkAstScope_Classified || validProbe->scope  & LmkAstScope_Exclusive)
 				&& !lmk_str_equals(originalClass->alias, validProbe->context->alias)) {
 				char buffer[1024];
@@ -293,9 +377,9 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 				printf("%s\n", lmk_ast_toString(originalClass)->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
-
+		
 			if((validProbe->scope & LmkAstScope_Internal) &&
-				!lmk_str_equals(correctNamespace->id, argumentNamespace->id)) {
+				!lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
 				char buffer[1024];
 				sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. Are you a Pervert 👀?", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
 				printf("Failed: '%s' && ('%s' === '%s')\n\n",
@@ -305,12 +389,16 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 		}
+
+		if(!lmk_str_equals(rhs->id, id) && is_undefined(validProbe)) {
+			char buffer[1024];
+			sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
 	}
 
-	if(!lmk_str_equals(rhs->id, id) && is_undefined(validProbe)) {
-		char buffer[1024];
-		sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	if(groupedExpression) {
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis to mark the ending of this grouped field");
 	}
 
 	// Fair enough.
@@ -373,6 +461,10 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 		rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
 	}
 
+	else {
+		rhs = lmk_parseVariableWithHint(this, token, lhs, rhs);
+	}
+
 	// If this is just the way it is...
 	LmkAst* validProbe = lmk_ast_getChildFrom(parent, rhs->id);
 
@@ -382,11 +474,12 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 		LmkAst* argumentNamespace = lmk_getParentNamespace(this, lhs);
 
 		if(ancestor->type == LmkAstType_Namespace) {
-			if(validProbe->scope & LmkAstScope_Internal && !lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
+			if((validProbe->scope & LmkAstScope_Internal) 
+				&& !lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
 				char buffer[1024];
-				sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
+				sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
 				printf("Failed: '%c%c' && ('%s' === '%s')\n",
-					validProbe->scope & LmkAstScope_Declared ? 'd' : validProbe->scope & LmkAstScope_Internal ? 'i' : '?',
+					validProbe->scope & LmkAstScope_Internal ? 'i' : validProbe->scope & LmkAstScope_Declared ? 'd' : '?',
 					validProbe->scope & LmkAstScope_Public ? 'p' : validProbe->scope & LmkAstScope_Classified ? 'c' : validProbe->scope & LmkAstScope_Exclusive? 'e' : '?',
 					lmk_str_toCString(ancestor->alias), lmk_str_toCString(validProbe->context->alias)
 				);
@@ -409,7 +502,7 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 			}
 
 			if((validProbe->scope & LmkAstScope_Internal) &&
-				!lmk_str_equals(correctNamespace->id, argumentNamespace->id)) {
+				!lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
 				char buffer[1024];
 				sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. Are you a Pervert 👀?", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
 				printf("Failed: '%s' && ('%s' === '%s')\n\n",
@@ -507,19 +600,16 @@ LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
 	// Move to the next token.
 	token = lmk_parser_peek(this, 0); // Look ahead by this much.
 
-	// If the next token is a colon
-	if(token->type == TokenColon) {
-		// First, eat the colon token.
-		lmk_parser_eat(this, TokenColon, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `:` token.");
+	// First, eat the colon token.
+	lmk_parser_eat(this, TokenColon, "a colon before the type of this field");
 
-		LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
-		typeName = type->typeName;
-		dataType = type->dataType;
-		typeClass = type->typeClass;
+	LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
+	typeName = type->typeName;
+	dataType = type->dataType;
+	typeClass = type->typeClass;
 
-		// Move the token forward once more.
-		token = lmk_parser_peek(this, 0);
-	}
+	// Move the token forward once more.
+	token = lmk_parser_peek(this, 0);
 
 	// Set the alias of this field.
 	lmk_setAliasFromContext(this, context, ast);

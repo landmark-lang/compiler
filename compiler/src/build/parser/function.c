@@ -927,7 +927,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->mutable = false;
-	ast->context = null; // These are typically anonymous.
+	ast->context = context; // These are typically anonymous.
 
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
 	ast->lhs->line = token->line;
