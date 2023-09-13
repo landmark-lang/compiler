@@ -492,13 +492,6 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 				);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
-
-			else {
-				printf("Passed: '%s' && ('%s' === '%s') from '%s'\n",
-					validProbe->scope & LmkAstScope_Internal ? "true" : "false",
-					lmk_str_toCString(correctNamespace->alias), lmk_str_toCString(argumentNamespace->alias), lmk_str_toCString(validProbe->alias)
-				);
-			}
 		}
 	}
 

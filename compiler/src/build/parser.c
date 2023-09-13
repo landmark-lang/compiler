@@ -865,6 +865,7 @@ void lmk_parser_parseIncludeStatement(LmkParser* this, LmkAst* context) {
 
 		// Change the identifier of this import to something else.
 		ast->id = identifier->value;
+		ast->context = context;
 
 		// If this was not added.
 		if(!lmk_parser_addImport(this, identifier->value, ast)) {
@@ -1000,6 +1001,18 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 			__lmkPrintError(this->file, buffer, symbolToken->line, symbolToken->column, true);
 		}
 
+		if(symbol->scope & LmkAstScope_Internal) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(symbol->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				symbol->scope & LmkAstScope_Internal ? 'i' : symbol->scope & LmkAstScope_Declared ? 'd' : '?',
+				symbol->scope & LmkAstScope_Public ? 'p' : symbol->scope & LmkAstScope_Classified ? 'c' : symbol->scope & LmkAstScope_Exclusive? 'e' : '?',
+				lmk_str_toCString(symbol->context->alias), "<anonymous>", lmk_str_toCString(symbol->alias)
+			);
+			LmkToken* token = lmk_parser_peek(this, 0);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
 		// Doing this
 		symbol->importedDirectly = true;
 
@@ -1100,6 +1113,8 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_Namespace);
 	ast->id = id;
+	ast->scope = LmkAstScope_Internal;
+	ast->flags = LmkAstFlag_Static;
 	ast->alias = lmk_str_cloneString(id);
 	ast->dataType = str_clone("$std::internal::__namespace_i");
 	ast->typeName = ast->dataType;

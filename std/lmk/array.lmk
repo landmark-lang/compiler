@@ -1,7 +1,7 @@
 __lmk_native
 class array<type T> {
 	internal __lmk_native
-	function elementAt(i: int): T;
+	function elementAt(this, i: int): T;
 }
 
 use Collection<int, type T> on array {	
@@ -9,8 +9,8 @@ use Collection<int, type T> on array {
 	length: int;
 
 	internal __lmk_native
-	function get(index: int): T {
-		elementAt(index);
+	function get(this, index: int): T {
+		this.elementAt(index);
 	}
 
 	public

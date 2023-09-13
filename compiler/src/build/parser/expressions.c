@@ -813,7 +813,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 		
 			// We want to capture all object references too.
-			lhs = lmk_parser_parseObjectReference(this, parent, lhs);
+			lhs = lmk_parser_parseObjectReference(this, context, lhs);
 			return lhs;
 		}
 
