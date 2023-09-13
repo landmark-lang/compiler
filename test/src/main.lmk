@@ -20,6 +20,8 @@ function main(env: mut Environment) {
 	let mut a = 1;
 	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
 	let s = stub::Symbols::Reserved;
+	let arr = [ "", "" ];
+	let m = {"Hello": "World", "Hello": "World"};
 
 	if str == "Hello \u1F5FA" {
 		str = pst.(1).(0);

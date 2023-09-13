@@ -149,10 +149,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenMutable;
 	}
 
-	else if(str_equals(value, "inject")) {
-		token_type = TokenInject;
-	}
-
 	else if(str_equals(value, "final")) {
 		token_type = TokenFinal;
 	}

@@ -250,7 +250,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-	 	LmkAst* template = lmk_getTemplateFromScope(context, token->value);
+		LmkAst* template = lmk_getTemplateFromScope(context, token->value);
 
 		// if this does not exist
 		if(is_not_undefined(typeClass)) {
@@ -305,7 +305,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 			lmk_str_pushString(ast->id, template->raw);
 
 			// Look for this without going outside.
-			LmkAst* found = lmk_ast_getSymbolById(typeClass->context, ast->id);
+			LmkAst* found = lmk_ast_getChildFrom(typeClass->context, ast->id);
 
 			if(is_undefined(found)) {
 				// Save the state of the cursor then reset it.

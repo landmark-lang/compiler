@@ -856,6 +856,15 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 	if(lmk_is_modifier_for_symbol(token)) {
 		__LmkModifiers mods = lmk_getModifiersInClass(this);
 		ast =  lmk_parseStatementInClass(this, context);
+
+		// If this
+		if(
+			ast->flags & LmkAstFlag_Static && ast->type == LmkAstType_FunctionDeclaration
+			&& !(ast->flags & LmkAstFlag_Static)
+		) {
+			__lmkPrintError(this->file, "Cannot modify an instance function as static", ast->line, ast->column, true);
+		}
+
 		ast->flags |= mods.flags;
 		ast->scope |= mods.scope;
 	}
