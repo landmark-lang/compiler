@@ -6,6 +6,15 @@ let final i: int = 1;
 internal
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
-__declared function makeMe(str: string, i: int) {
+function makeMe(str: string, i: int) {
 	printLine(str);
+}
+
+enum Symbols {
+	internal
+	Identifier,
+
+	Reserved,
+
+	Unknown,
 }

@@ -93,7 +93,7 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// If this is not mutable...
-	if(!(lhs->flags & LmkAstFlag_Mutable) || lhs->flags & LmkAstFlag_Final) {
+	if(!(lhs->flags & LmkAstFlag_Mutable)) {
 		__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
 	}
 
@@ -1063,18 +1063,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 			// First, we get the variable this identifier represents at this context.
 			LmkAst* var = lmk_parser_getSymbolById(this, context, token->value);
-			LmkAst* typeBox = lmk_parser_classImplements(context, str_clone("box"));
-
-			// If this is undefined BUT it inherits from BOX
-			if(is_undefined(var) && is_not_undefined(typeBox)) {
-				LmkAst* only = lmk_vec_next(typeBox->template->children);
-				typeBox->template->children->cursor = 0; // Go backward.
-
-				// If this is a REAL data type.
-				if(only->type == LmkAstType_ClassDefinition) {
-					var = lmk_ast_getSymbolById(only->typeClass, token->value);
-				}
-			}
 
 			// If there is no such variable at this scope..
 			if(is_undefined(var)) {
@@ -1096,16 +1084,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 
 			// If this is not a variable but some kind of type declaration...
-			if(var->type == LmkAstType_ClassDefinition || var->type == LmkAstType_BaseDefinition) {
+			if(var->type == LmkAstType_ClassDefinition || var->type == LmkAstType_BaseDefinition || var->type == LmkAstType_EnumDeclaration) {
 				LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
 
-				// If this stands alone...
-				if(standalone) {
-					return type;
-				}
-
-				// Return this 
-				return lmk_parser_parseStructuralReference(this, type->typeClass, type->typeClass);
+				// Return the typeClass
+				return type->typeClass;
 			}
 
 			// If we did find the identifier...

@@ -171,8 +171,8 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::map::base::map";
 	}
 
-	else if(str_equals(value, "box")) {
-		return "std::lmk::base::box";
+	else if(str_equals(value, "Box")) {
+		return "std::lmk::base::Box";
 	}
 
 	// If this is a primitive type and it is still not covered, it is more than likely a reserved keyword.
@@ -193,7 +193,6 @@ char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token) {
 	}
 }
 
-// We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	LmkAst* ast = lmk_ast_getSymbolById(ns, name);
 
@@ -242,7 +241,11 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
 	// If this is a class and it points to itself... return it.
 	if(is_not_undefined(context) && is_not_undefined(context->id)
-		&& context->type == LmkAstType_ClassDefinition && lmk_str_equals(context->id, name)) {
+		&& (
+			context->type == LmkAstType_ClassDefinition || context->type == LmkAstType_BaseDefinition 
+			|| context->type == LmkAstType_AttributeDefinition || context->type != LmkAstType_EnumDeclaration
+		) 
+		&& lmk_str_equals(context->id, name)) {
 		return context;
 	}
 
@@ -258,7 +261,16 @@ LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* nam
 	}
 
 	// If we have not found it so far, then it does not exist.
-	return lmk_parser_getSymbolById(this, namespace, name);
+	LmkAst *result = lmk_parser_getSymbolById(this, namespace, name);
+
+	// If this is not a class
+	if(
+		is_not_undefined(result) && result->type != LmkAstType_ClassDefinition && result->type != LmkAstType_EnumDeclaration
+		&& result->type != LmkAstType_BaseDefinition && result->type != LmkAstType_AttributeDefinition) {
+		return null;
+	}
+
+	return result;
 }
 
 void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
@@ -292,7 +304,7 @@ void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage) {
 	LmkToken* token = lmk_vec_next(this->tokens);
 
-	if(is_undefined(token)) {
+	if(is_undefined(token) || (token->type == TokenEof && expected != TokenEof)) {
 		LmkToken* last = this->tokens->raw[this->tokens->length - 1];
 		terminate_unexpected_end_of_file(this->file, last->line, last->column);
 	}
@@ -435,12 +447,58 @@ LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// While this is outside of it.
-	while(parent->type != LmkAstType_Namespace && parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+	while(parent->type != LmkAstType_Namespace 
+		&& parent->type != LmkAstType_AttributeDefinition && parent->type != LmkAstType_EnumDeclaration
+		&& parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+		// Advance first.
+		LmkAst* old = parent;
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			printf("Cause: %s\n", lmk_ast_toString(old)->raw);
+			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
+		}
+	}
+
+	// Return what you found.
+	return parent;
+}
+
+LmkAst* lmk_getParentClass(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(
+		parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition 
+		&& parent->type != LmkAstType_AttributeDefinition && parent->type != LmkAstType_EnumDeclaration
+	) {
 		// Advance first.
 		parent = parent->context;
 
 		// If this is not defined...
 		if (is_undefined(parent)) {
+			__lmkPrintError(this->file, "Broken this badly.", token->line, token->column, true);
+		}
+	}
+
+	return parent;
+}
+
+LmkAst* lmk_getParentNamespace(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace) {
+		// Advance first.
+		LmkAst* old = parent;
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			printf("Cause: %s", lmk_ast_toString(old)->raw);
 			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
 		}
 	}

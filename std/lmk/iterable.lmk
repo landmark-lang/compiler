@@ -1,4 +1,4 @@
-__declared __lmk_native base iterable_i<type T> {
+__lmk_native base iterable_i<type T> {
 	public function last(): T;
 	public function first(): T;
 	public function next(): T;

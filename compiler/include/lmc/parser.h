@@ -335,6 +335,34 @@ LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
  */
 LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution);
 
-
+/**
+ * @since 0.0.1
+ * @brief This is used to retrieve the closest absolute parent of an AST — be it an attribute, base, class, enum,
+ * or a namespace.
+ */
 LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief Look for the parent namespace of a given enum.
+ */
+LmkAst* lmk_getParentNamespace(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief Look for the parent attribute, base, class or enum of a given abstract syntax tree.
+ */
+LmkAst* lmk_getParentClass(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is a helper function used to parse the declaration of an enum.
+ */
+LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is a helper function used to parse the declaration of an attribute.
+ */
+LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context);
 #endif

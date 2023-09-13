@@ -39,6 +39,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->mutable = false;
+	ast->context = context;
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
 	ast->lhs->line = token->line;
 	ast->lhs->column = token->column;

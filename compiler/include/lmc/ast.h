@@ -195,6 +195,17 @@
 /// A reference to a member inside of a tuple. Typically, when it is a class object.
 #define LmkAstType_TupleType			(41)
 
+/// ?--Parsed
+/// A reference to a a declaration of an enum and its body.
+#define LmkAstType_EnumDeclaration		(42)
+
+/// ?--Parsed
+/// A reference to any child inside of an enum that can represent one of its variants.
+#define LmkAstType_EnumVariant			(43)
+
+
+
+
 
 /// This is used to mark abstract syntax trees that should really not perform any operations in their scope or
 /// cannot perform any 
@@ -505,6 +516,9 @@
 
 /// This is a mathematical expression.
 #define	LmkSymbolType_Expression	(9)
+
+/// This is a base declaration.
+#define	LmkSymbolType_Enum		 	(10)
 
 /// This has nothing inside of it.
 #define	LmkSymbolType_None 		 	(999)

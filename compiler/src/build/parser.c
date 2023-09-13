@@ -228,6 +228,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->id = lmk_str_cloneString(token->value);
+	ast->context = context;
 
 	// Assign the typename nonetheless
 	LmkString* typeName = str_clone(lmk_getTypenameFromToken(this, token)); // This is the typename nonetheless
@@ -255,6 +256,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		if(is_not_undefined(typeClass)) {
 			// The datatype of this ast is the alias of this one.
 			dataType = lmk_str_cloneString(typeClass->alias);
+			typeName = typeClass->alias;
 		}
 
 		else if(is_not_undefined(template)) {
@@ -1039,6 +1041,10 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 		ast = lmk_parser_parseStatementInNamespace(this, namespace);
 		ast->attributes = attributes;
 	}
+
+	else if(token->type == TokenAttribute) {
+		ast = lmk_parser_parseAttributeDeclaration(this, namespace);
+	}
  
 	else if(token->type == TokenBase) {
 		ast = lmk_parser_parseBaseDeclaration(this, namespace);
@@ -1046,6 +1052,10 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 
 	else if(token->type == TokenClass) {
 		ast = lmk_parser_parseClassDeclaration(this, namespace);
+	}
+
+	else if(token->type == TokenEnum) {
+		ast = lmk_parser_parseEnumDeclaration(this, namespace);
 	}
 
 	else if(token->type == TokenUse) {
