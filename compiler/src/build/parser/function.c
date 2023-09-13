@@ -100,8 +100,8 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		}
 
 		// If this is mutable
-		if(param->flags & LmkAstFlag_Mutable && !(param->lhs->flags & TokenMutable)) {
-			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was declared as mutable", param->line, param->column, true);
+		if((flags & TokenMutable) && !(param->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
 		}
 
 		if(is_undefined(param->id)) {
@@ -143,6 +143,25 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// If we find this as a constructor...
 	LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
 
+	// If this is still undefined... look again.
+	if(is_undefined(function)) {
+		LmkAst* fParent = context;
+
+		while(is_not_undefined(fParent) && fParent->type != LmkAstType_FunctionDeclaration) {
+			fParent = fParent->context;
+
+			// If this is not defined
+			if(is_undefined(fParent)) {
+				__lmkPrintError(this->file, "We could not locate any function that matches this identifier.", token->line, token->column, true);
+				return ast;
+			}
+		}
+
+		if(lmk_str_equals(uniqueID, fParent->id)) {
+			function = fParent; // This is what I am talking about.
+		}
+	}
+
 	// If this is in fact a constructor...
 	if(is_undefined(function)) {
 		LmkString* classId = lmk_str_substring(uniqueID, 0, lmk_str_firstIndexOf(uniqueID, str_clone("(")));
@@ -159,18 +178,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	}
 
 	// If this function is undefined...
-	if(is_undefined(function)) {
-		if(lmk_str_equals(uniqueID, context->id)) {
-			if(context->type == LmkAstType_FunctionDeclaration) {
-				function = context; // This is what I am talking about.	
-			}
-
-			else if(context->type == LmkAstType_ClassDefinition) {
-				function = lmk_ast_getSymbolById(context, uniqueID);
-			}
-		}
-	}
-
 	if(is_undefined(function)) {
 		__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
 		return ast;

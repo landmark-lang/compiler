@@ -966,6 +966,12 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 			while(token->type != TokenRParen) {
 				LmkString* dataType = null;
 
+				if(token->type == TokenMutable) {
+					lmk_str_push(symbolIdentifier, "mut ");
+					lmk_parser_eat(this, TokenMutable, "???");
+					token = lmk_parser_peek(this, 0);
+				}
+
 				// This is fair enough
 				LmkAst* type = lmk_parser_parseTypeForDeclaration(this, ast);
 				dataType = type->dataType;

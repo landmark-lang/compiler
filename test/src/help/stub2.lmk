@@ -7,7 +7,8 @@ internal
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
 function makeMe(str: string, i: int) {
-	printLine(str);
+	let mut a = 2;
+	makeMe(str, a);
 }
 
 enum Symbols {
@@ -17,4 +18,14 @@ enum Symbols {
 	Reserved,
 
 	Unknown,
+}
+
+attr Get {
+	default(str: string) {
+		this.blank = 2;
+	}
+
+	default(str: array<string>) {
+		this.blank.blue.fuck = 3;
+	}
 }

@@ -139,8 +139,8 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 		}
 
 		// If this is mutable
-		if(param->flags & LmkAstFlag_Mutable && !(param->lhs->flags & TokenMutable)) {
-			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was declared as mutable", param->line, param->column, true);
+		if((flags & TokenMutable) && !(param->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
 		}
 
 		if(is_undefined(param->id)) {
@@ -213,10 +213,11 @@ LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* cont
 	ast->mutable = var->mutable;
 	ast->op = var->op;
 	ast->scope = var->scope;
-	ast->symbolType = var->symbolType;
+	ast->symbolType = LmkSymbolType_Identifier;
 	ast->typeName = var->typeName;
 	ast->attributes = var->attributes;
 	ast->typeClass = var->typeClass;
+
 	return ast;
 }
 
@@ -291,6 +292,31 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 	// If this is a number...
 	if(token->type == TokenLiteralInt || str_equals(lhs->typeClass->id, "tuple")) {
 		rhs = lmk_parseTupleAccess(this, context, lhs);
+	}
+
+	else if(str_equals(originalClass->id, "any")) {
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the member in this class.");
+		
+		rhs = lmk_ast_init(LmkAstType_Identifier);
+		rhs->column = token->column;
+		rhs->line = token->line;
+		rhs->context = context;
+
+		// This is fair.
+		rhs->alias = lmk_str_init_sized(lhs->alias->raw, true, lhs->alias->length);
+		lmk_str_push_char(rhs->alias, '.');
+		lmk_str_pushString(rhs->alias, token->value);
+
+		// This is fair enough
+		rhs->typeClass = originalClass;
+		rhs->dataType = rhs->typeClass->alias;
+		rhs->typeName = rhs->dataType;
+		rhs->flags = lhs->flags;
+		rhs->lhs = lhs;
+		rhs->id = token->value;
+		rhs->scope = lhs->scope;
+		rhs->mutable = false;
+		rhs->symbolType = LmkSymbolType_Identifier;
 	}
 
 	else {
