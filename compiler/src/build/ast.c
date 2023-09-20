@@ -312,8 +312,7 @@ LmkString* lmk_ast_toString(LmkAst* this) {
 }
 
 boolean lmk_ast_isUnaryOperation(LmkAst* this) {
-	return this->op == LmkAstOp_UnaryIsNull || this->op == LmkAstOp_UnaryNotNull ||
-	this->op == LmkAstOp_Not;
+	return this->op == LmkAstOp_UnaryIsNull || this->op == LmkAstOp_Not;
 }
 
 /// This is a function used to check if a given operator is in fact an arithmetic operator.

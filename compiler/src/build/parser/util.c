@@ -459,13 +459,8 @@ uint32_t get_matching_operator(TokenType token_type) {
 			return LmkAstOp_Not;
 		}
 
-
 		case TokenAs: {
 			return LmkAstOp_Typecast;
-		}
-
-		case TokenWhenNull: {
-			return LmkAstOp_TernaryWhenNull;
 		}
 
 		default: {
