@@ -555,25 +555,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
 		ast->line = token->line;
 		ast->column = token->column;
-		ast->op = LmkAstOp_UnaryNotNull;
-		ast->symbolType = LmkSymbolType_Expression;
-		ast->id = str_clone("$std::internal::ops");
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("boolean"));
-		ast->rhs = lmk_parser_parseExpression(this, context);
-		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("boolean")));
-		ast->dataType = ast->typeName;
-		return ast;
-	}
-
-	// If this is a unary is null operator
-	else if(token->type == TokenWhenNull) {
-		// Eat the token first.
-		lmk_parser_eat(this, token->type, "????????????");
-
-		// Now...
-		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
-		ast->line = token->line;
-		ast->column = token->column;
 		ast->op = LmkAstOp_UnaryIsNull;
 		ast->symbolType = LmkSymbolType_Expression;
 		ast->id = str_clone("$std::internal::ops");
