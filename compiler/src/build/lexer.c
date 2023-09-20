@@ -695,34 +695,16 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		else if(c == '?') {
 			char next = i < (size - 2) ? arr[i + 1] : '\0';
 
-			if(next == '?') {
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("?=")));
+
 				++i;
-
-				// Move the next cursor to this place.
-				next = i < (size - 2) ? arr[i + 1] : '\0';
-
-				// If this is the end of the file though...
-				if(next == '\0') {
-					terminate_unexpected_end_of_file(path, line, column);
-				}
-
-				else if(next == '=') {
-					lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("\?\?=")));
-
-					++i;
-					column += 3; 
-				}
-
-				else {
-					lmk_vec_push(tokens, lmk_token_init(TokenWhenNull, line, column, str_clone("??")));
-					column += 2;
-				}
+				column += 2; 
 			}
 
 			else {
 				lmk_vec_push(tokens, lmk_token_init(TokenQuestionMark, line, column++, str_clone("?")));			
 			}
-
 		}
 
 

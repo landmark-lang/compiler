@@ -304,12 +304,15 @@
 /// The bitwise right shift operation
 #define	LmkAstOp_RightShift				(23)
 
-/// This is the `>` operation used for... a lot of things I guess in the language.
+/// ?--Parsed
+/// This is the `=>` operation used for... a lot of things I guess in the language.
 #define	LmkAstOp_FatArrow  				(25)
 
+/// ?--Parsed
 /// This is the `::` operator and it usually means we want to fetch something from static context.
 #define	LmkAstOp_StaticReference 		(26)
 
+/// ?--Parsed
 /// This is the `.` operator and it usually means we want to retrieve an object field or method.
 #define	LmkAstOp_ObjectReference  		(27)
 
@@ -317,11 +320,6 @@
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 /// equivalent to the JS `!` expression and is denoted be a prefixed '??'
 #define	LmkAstOp_UnaryIsNull			(28)
-
-/// ?--Parsed
-/// This is the operator that is used to check if a given field or function is not null or it is defined in a given
-/// object and this is denoted with an expression prefixed with a `?`.
-#define	LmkAstOp_UnaryNotNull			(29)
 
 /// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 /// it would return the right hand side.

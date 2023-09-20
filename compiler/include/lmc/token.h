@@ -85,9 +85,6 @@ typedef enum __LMK_TokenType {
 
 	/// This looks like `?`
 	TokenQuestionMark,
-
-	/// This looks like `??`
-	TokenWhenNull,
  
 
 

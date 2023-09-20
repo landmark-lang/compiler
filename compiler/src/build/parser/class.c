@@ -398,6 +398,7 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 	ast->flags = lhs->flags;
 	ast->lhs = lhs;
 	ast->id = id;
+	ast->op = LmkAstOp_ObjectReference;
 	ast->rhs = lmk_parseObjectReferenceFromClass(this, context, rhs, originalClass);
 	ast->scope = ast->rhs->scope;
 	ast->context = ast->rhs->context;
@@ -534,6 +535,7 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 	ast->mutable = false;
 	ast->flags = lhs->flags;
 	ast->lhs = lhs;
+	ast->op = LmkAstOp_StaticReference;
 	ast->id = id;
 	ast->rhs = lmk_parseStructuralReferenceFromParent(this, context, rhs, nextAncestor);
 	ast->context = ast->rhs->context;
