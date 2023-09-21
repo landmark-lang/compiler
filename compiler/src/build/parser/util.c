@@ -790,6 +790,9 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
+	LmkString* uniqueID = lmk_str_init(null, true);
+	lmk_str_push_char(uniqueID, '<');
+
 	// While this is not the end of the template type declaration
 	while(token->type != TokenGreater) {
 		// Define the abstract syntax tree for this template
@@ -805,6 +808,10 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		// Save the identifier of this template so we know what to use to replace it in the future.
 		template->id = token->value;
 		token = lmk_parser_peek(this, 0); // Look ahead one more time.
+
+		// Push the template identifier
+		lmk_str_push(uniqueID, "$$");
+		lmk_str_pushString(uniqueID, template->id);
 
 		if(token->type == TokenLogicalEquals) {
 			// For the list of valid substitutions		
@@ -894,6 +901,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 		// If this is a comma
 		if(token->type == TokenComma) {
+			lmk_str_push(uniqueID, ", ");
 			lmk_parser_eat(this, TokenComma, "??? Eat the Comma for function template ???");
 			token = lmk_parser_peek(this, 0); // Move forward so we can parse this correctly
 		}
@@ -901,6 +909,10 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 	// First eat the greater than symbol
  	lmk_parser_eat(this, TokenGreater, "???? Greater than in type templates ????");
+	lmk_str_push_char(uniqueID, '>'); // Push  this at the end.
+
+	// This is what we need.
+	templateGroup->raw = uniqueID;
 
 	// Return this template group
 	return templateGroup; // This is the template you are to use.
@@ -916,21 +928,24 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 	// If this has a template...
 	if (is_not_undefined(context->template)) {
-		// Keep the old state of the cursor here....
-		size_t former = context->template->children->cursor;
-
 		// Then reset it.
-		context->template->children->cursor = 0;
+		int cursor = 0;
 
 		// First, create a shallow copy of the initial template.
 		ast->template = lmk_ast_copy(context->template);
 		ast->template->children = lmk_vec_init(Pointer);
 		ast->template->children->mutable = true;
+		ast->template->raw = lmk_str_cloneString(context->template->raw);
 
 		// Moving forward...
-		LmkAst* child = lmk_vec_next(context->template->children);
+		LmkAst* child = lmk_vec_itemAt(context->template->children, cursor++);
 
-		// While there is something.
+		// If this is not undefined and it has what we are looking for....
+		if(lmk_str_contains(ast->template->raw, needle)) {
+			lmk_str_replace(ast->template->raw, needle, substitution->dataType);
+		}
+
+		// While there is something to consume.
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, name)) {
 				// Copy this first...
@@ -939,11 +954,11 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 			}
 
 			lmk_vec_push(ast->template->children, child);
-			child = lmk_vec_next(context->template->children);
+			child = lmk_vec_itemAt(context->template->children, cursor++);
 		}
 
-		// Restore the cursor.
-		context->template->children->cursor = former;
+		// Restore the cursor
+		ast->template->children->cursor = 0;
 	}
 
 	if (is_not_undefined(context->dependencies)) {
@@ -1004,12 +1019,20 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 	}
 
 	if(is_not_undefined(context->typeClass)) {
-		if(context->typeClass->type == LmkAstType_TypeIdentifier && lmk_str_equals(context->typeClass->id, name)) {
+		if(context->typeClass->type == LmkAstType_TypeIdentifier && (lmk_str_equals(context->typeClass->id, name) || lmk_str_equals(context->typeClass->id, needle))) {
 			// Adjust the type information.
 			ast->typeClass = substitution->typeClass;
 			ast->typeName = substitution->typeName;
 			ast->dataType = substitution->dataType;
 		}
+	}
+
+	if(is_not_undefined(ast->dataType) && lmk_str_contains(ast->dataType, needle)) {
+		lmk_str_replace(ast->dataType, needle, substitution->dataType);	
+	}
+
+	if(is_not_undefined(ast->typeName) && lmk_str_contains(ast->typeName, needle)) {
+		lmk_str_replace(ast->typeName, needle, substitution->dataType);	
 	}
 
 	if (is_not_undefined(ast->id) && lmk_str_contains(ast->id, needle))  {

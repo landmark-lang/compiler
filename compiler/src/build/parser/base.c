@@ -81,7 +81,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// If this symbol does not exist.
 	if(is_undefined(ast->typeClass)) {
 		char buffer[1024];
-		sprintf(buffer, "Unexpected identifier '%s'. There is no symbol defined in this context with that identifier.", lmk_str_toCString(token->value));
+		sprintf(buffer, "Unexpected identifier '%s'. There is no symbol defined in this context with that identifier that denotes a base.", lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -107,6 +107,14 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	// Parse this for declaration.
 	LmkAst* class = lmk_parser_parseTypeForDeclaration(this, context);
+
+	// If these do not have the same number of unsatisfied templates
+	if(is_not_undefined(class->typeClass->template) 
+		 && class->typeClass->unsatisfiedTemplates != base->typeClass->unsatisfiedTemplates) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %u but expected %u). When handling generic types,  not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", base->typeClass->alias->raw, class->typeClass->alias->raw, base->typeClass->unsatisfiedTemplates, class->typeClass->unsatisfiedTemplates);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);		
+	}
 
 	// The former version of the LHS
 	LmkAst* __old = class->typeClass->lhs;
@@ -214,6 +222,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	// If this is a template type...
 	if(token->type == TokenLesser) {
 		ast->template = lmk_parser_parseTemplateDeclaration(this, context);
+		ast->unsatisfiedTemplates = ast->template->children->length;
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 

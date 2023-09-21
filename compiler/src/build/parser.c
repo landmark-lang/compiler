@@ -158,6 +158,7 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 	templateGroup->children = lmk_vec_init(Pointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
+	templateGroup->unsatisfiedTemplates = 0;
 
 	// This is the ID of the substitution to put into consideration.
 	LmkString* uniqueID = lmk_str_init("<", true);
@@ -178,11 +179,17 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 			template->line = token->line;
 			template->column = token->column;
 			template->id = token->value;
+
 			template->typeName = lmk_str_init("$$", true);
 			lmk_str_pushString(template->typeName, token->value);
 			template->dataType = template->typeName;
 			template->typeClass = template;
-			lmk_str_pushString(uniqueID, template->id);
+
+			// Push this to the unique ID of this template.
+			lmk_str_pushString(uniqueID, template->typeName);
+
+			// One more unsatisfied template.
+			templateGroup->unsatisfiedTemplates++;
 		}
 
 		else {
@@ -308,13 +315,11 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 			LmkAst* found = lmk_ast_getChildFrom(typeClass->context, ast->id);
 
 			if(is_undefined(found)) {
-				// Save the state of the cursor then reset it.
-				size_t older = typeClass->template->children->cursor;
-				typeClass->template->children->cursor = 0;
+				int cursor = 0;
 
 				// Let's work on this...
-				LmkAst* substitute = lmk_vec_next(template->children);
-				LmkAst* original = lmk_vec_next(typeClass->template->children);
+				LmkAst* substitute = lmk_vec_itemAt(template->children, cursor);
+				LmkAst* original = lmk_vec_itemAt(typeClass->template->children, cursor++);
 
 				// While substitute remains something defined...
 				while(is_not_undefined(substitute) && is_not_undefined(original)) {
@@ -384,15 +389,25 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 					}
 
 					// We incrementally change the contents of each generic mapping.
+					LmkAst* t = typeClass->template;
 					typeClass = lmk_parser_parseTemplateSubstitution(typeClass, original->id, substitute);
-					typeClass->template = template;
+					typeClass->template = t;
+
+					if(template->children->cursor == 1) {
+						typeClass->unsatisfiedTemplates = template->unsatisfiedTemplates;
+					}
+
+					// Then this is fair enough
+					if(substitute->type != LmkAstType_TypeIdentifier) {
+						typeClass->unsatisfiedTemplates--; // Reduce this by 1.
+					}
 
 					// TODO: Fix this dirty hack. This exists because without it, the cursor for the typeClass template's children stays at 0.
 					typeClass->template->children->cursor = template->children->cursor;
 
 					// Advance the both of them...
-					substitute = lmk_vec_next(template->children);
-					original = lmk_vec_next(typeClass->template->children);
+					substitute = lmk_vec_itemAt(template->children, cursor);
+					original = lmk_vec_itemAt(typeClass->template->children, cursor++);
 				}
 
 				// Now... add this to your parent after cloning it.
@@ -401,8 +416,10 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 				lmk_ast_addChild(typeClass->context, typeClass);
 				typeClass->context->children->mutable = false; // Make it immutable again.
 
+				// Update the template of this type.
+				typeClass->template = template;
+				typeClass->unsatisfiedTemplates = template->unsatisfiedTemplates;
 				template->children->cursor = 0;
-				typeClass->template->children->cursor = older;
 			}
 
 			else {

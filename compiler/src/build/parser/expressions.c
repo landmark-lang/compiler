@@ -388,12 +388,11 @@ LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken*
 	// Fair enough.
 	if(is_undefined(found)) {
 		// Save the state of the cursor then reset it.
-		size_t older = typeClass->template->children->cursor;
-		typeClass->template->children->cursor = 0;
+		int cursor = 0;
 
 		// Let's work on this...
-		LmkAst* substitute = lmk_vec_next(template->children);
-		LmkAst* original = lmk_vec_next(typeClass->template->children);
+		LmkAst* substitute = lmk_vec_itemAt(template->children, cursor);
+		LmkAst* original = lmk_vec_itemAt(typeClass->template->children, cursor++);
 
 		// While substitute remains something defined...
 		while(is_not_undefined(substitute) && is_not_undefined(original)) {
@@ -463,15 +462,16 @@ LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken*
 			}
 
 			// We incrementally change the contents of each generic mapping.
+			LmkAst* t = typeClass->template;
 			typeClass = lmk_parser_parseTemplateSubstitution(typeClass, original->id, substitute);
-			typeClass->template = template;
+			typeClass->template = t;
 
 			// TODO: Fix this dirty hack. This exists because without it, the cursor for the typeClass template's children stays at 0.
 			typeClass->template->children->cursor = template->children->cursor;
 
 			// Advance the both of them...
-			substitute = lmk_vec_next(template->children);
-			original = lmk_vec_next(typeClass->template->children);
+			substitute = lmk_vec_itemAt(template->children, cursor);
+			original = lmk_vec_itemAt(typeClass->template->children, cursor++);
 		}
 
 		// Now... add this to your parent after cloning it.
@@ -479,9 +479,11 @@ LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken*
 		typeClass->context->children->mutable = true; // Make this mutable first.
 		lmk_ast_addChild(typeClass->context, typeClass);
 		typeClass->context->children->mutable = false; // Make it immutable again.
-
 		template->children->cursor = 0;
-		typeClass->template->children->cursor = older;
+
+		// This is fine.
+		typeClass->template = template;
+		typeClass->unsatisfiedTemplates = template->unsatisfiedTemplates;
 	}
 
 	else {
@@ -911,8 +913,9 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				}
 
 				// We incrementally change the contents of each generic mapping.
+				LmkAst* t = typeClass->template;
 				typeClass = lmk_parser_parseTemplateSubstitution(typeClass, original->id, substitute);
-				typeClass->template = template;
+				typeClass->template = t;
 
 				// TODO: Fix this dirty hack. This exists because without it, the cursor for the typeClass template's children stays at 0.
 				typeClass->template->children->cursor = template->children->cursor;
@@ -927,9 +930,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			typeClass->context->children->mutable = true; // Make this mutable first.
 			lmk_ast_addChild(typeClass->context, typeClass);
 			typeClass->context->children->mutable = false; // Make it immutable again.
-
 			template->children->cursor = 0;
 			typeClass->template->children->cursor = older;
+
+			// This should be 0.
+			typeClass->template = template;
+			typeClass->unsatisfiedTemplates = template->unsatisfiedTemplates;
 		}
 
 		else {
@@ -960,7 +966,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("map")));
 		ast->dataType = ast->typeName;
 		ast->context = context;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("map"));;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
 		
@@ -1025,8 +1030,9 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			keyPair->column = token->column;
 			keyPair->dataType = pairType;
 			keyPair->id = str_clone("$keyPair");
-			keyPair->typeName = pairType;
 			keyPair->typeClass = lmk_implementTemplateForPair(this, context, token, keyType, valueType, "key_pair");;
+			keyPair->typeName = pairType;
+			keyPair->dataType = pairType;
 
 			// Move this forward by one step too.
 			token = lmk_parser_peek(this, 0);
@@ -1049,6 +1055,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		// This is good.
 		ast->typeClass =  lmk_implementTemplateForPair(this, context, token, keyType, valueType, "map");
+		ast->dataType = ast->typeClass->dataType;
 
 		// Eat the 
 		return ast;	
