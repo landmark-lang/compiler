@@ -15,7 +15,7 @@ LFLAGS = -L/usr/lib  -L./lib
 # define any libraries to link into executable:
 #   if I want to link in libraries (libx.so or libx.a) I use the -llibname 
 #   option, something like (this will link in libmylib.so and libm.so:
-LIBS = -lwregex -lcjson
+LIBS = -lwregex.linux_x86_64 -lcjson.linux_x86_64
 
 # define the C source files
 SRCS = $(shell find src/ -maxdepth 4 -type f -regex ".*\.c")

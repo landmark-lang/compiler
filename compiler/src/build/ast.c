@@ -17,6 +17,7 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->alias = lmk_str_init(undefined, true);
 	lmk_str_pushString(ast->alias, this->alias);
 
+	ast->unsatisfiedTemplates = this->unsatisfiedTemplates;
 	ast->attributes = this->attributes;
 	ast->children = this->children;
 	ast->column = this->column;

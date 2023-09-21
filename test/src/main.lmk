@@ -16,13 +16,26 @@ internal
 let mut str: string = "Hello \u1F5FA";
 
 internal
+function genericFunction<type T>(i: mut int): T {
+	let b: T = 2;
+	i = i + 1;
+	i = i + b;
+}
+
+internal
 function main(env: mut Environment) {
 	let mut a = 1;
 	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
 	let s = stub::Symbols::Reserved;
 	let arr = [ "", "" ];
-	let m = {"Hello": "World", "Hello": "World"};
+	let m = {"Hello": "World", "Hello": 1};
+	let mmm4: map<string, string>;
 
+	// This is interesting
+	let mmm = array<string>();
+	//genericFunction<int>(mut a);
+
+	// Set up the generic function.
 	if str == "Hello \u1F5FA" {
 		str = pst.(1).(0);
 		print(str);

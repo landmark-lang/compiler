@@ -1,5 +1,13 @@
 __lmk_native
 class array<type T> {
+	__lmk_native public
+	default(size: int);
+
+	public
+	default() {
+		Self(32);
+	}
+
 	internal __lmk_native
 	function elementAt(this, i: int): T;
 }

@@ -570,6 +570,9 @@ typedef struct __LMK_AST {
 	/// The directive performed with this abstract syntax tree.
 	uint32_t directive;
 
+	/// This is the number of templates inside a generic type that are not a concrete type.
+	uint32_t unsatisfiedTemplates;
+
 	/// A reference to the AST that represents the type of this one. For variable declarations, it is the class
 	/// that denotes the type of the variable as was declared. For others, it is basically the type that was
 	/// evaluated based on the expression.

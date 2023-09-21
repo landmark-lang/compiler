@@ -666,6 +666,12 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 	// The fullname of the function that we use to keep track of overrides
 	LmkString* uniqueID = lmk_str_init_sized(context->id->raw, true, context->id->length);
+
+	// If this has a template expression bound to it...
+	if(is_not_undefined(context->template)) {
+		lmk_str_pushString(uniqueID, context->template->raw); // This is a part of your identifier. 
+	}
+
 	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
 
 	// Eat the left parenthesis for the
@@ -758,6 +764,13 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	// The identifier is the value of the token in question.
 	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
 	ast->id = uniqueID;
+	ast->raw = lmk_str_cloneString(uniqueID);
+
+	// If this has templates...
+	if(is_not_undefined(context->template)) {
+		lmk_str_replace(ast->raw, context->template->raw, str_clone(""));
+	}
+
 	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the Alias of this function.
 
 	// We set the alias for each parameter.
@@ -928,14 +941,14 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true; // This should be editable.
-	ast->id = token->value;
+	ast->id = lmk_str_cloneString(token->value);
 	ast->mutable = false;
 	ast->context = context;
 
 	// Set the alias of this class
 	lmk_setAliasFromContext(this, context, ast);
 	ast->typeClass = ast; // This is this one in and of itself.
-	ast->dataType = ast->alias;
+	ast->dataType = lmk_str_cloneString(ast->alias);
 	ast->typeName = str_clone(lmk_getTypeName(this, str_clone("object_i")));
 
 	if(lmk_isDeclaredInScope(context, ast->id)) {
@@ -949,6 +962,8 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	if(token->type == TokenLesser) {
 		ast->template = lmk_parser_parseTemplateDeclaration(this, context);
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
+		lmk_str_pushString(ast->dataType, ast->template->raw);
+		ast->unsatisfiedTemplates = ast->template->children->length;
 	}
 
 	// If this lacks its own body...

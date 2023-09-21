@@ -11,20 +11,20 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	LmkString* uniqueID = lmk_str_init(null, true);
 
 	if(token->type == TokenSelf) {
-		class = context;
+		// This is fair.
+		class = lmk_getParentClass(this, context);
 
-		while(class->type != LmkAstType_ClassDefinition && class->type != LmkAstType_BaseDefinition) {
-			// Advance first.
-			class = class->context;
-
-			// If this is not defined...
-			if (is_undefined(class)) {
-				__lmkPrintError(this->file, "The 'Self' keyword is only valid when used inside a class or base body.", token->line, token->column, true);
-			}
+		// If this class has a template
+		if(is_not_undefined(class->template)) {
+			// Push this to the top of the unique ID.
+			lmk_str_pushString(uniqueID, class->id);
+			lmk_str_pushString(uniqueID, class->template->raw);
 		}
 
-		// Push this to the top of the unique ID.
-		lmk_str_pushString(uniqueID, class->id);
+		else {
+			// Push this to the top of the unique ID.
+			lmk_str_pushString(uniqueID, class->id);
+		}
 	}
 
 	else {
@@ -58,6 +58,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenIdentifier, "???");
 	}
 
+	// This is fair.
 	lmk_parser_eat(this, TokenLParen, "???");
 
 	// Push the opening parenthesis to the... string.
@@ -234,7 +235,6 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// The fullname of the function that we use to keep track of overrides
 	LmkString* uniqueID = lmk_str_init_sized(token->value->raw, true, token->value->length);
-	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
 
 	// Look forward  to sync this correctly
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
@@ -244,9 +244,18 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		LmkAst* template = lmk_parser_parseTemplateDeclaration(this, context);
 		ast->template = template;
 
+		// This is fair.
+		lmk_str_pushString(uniqueID, template->raw);
+
 		// Move the token forward to continue the normal parsing of this function type
 		token = lmk_parser_peek(this, 0);
+
+		// We do ths too.
+		ast->unsatisfiedTemplates = ast->template->children->length;
 	}
+
+	// Now push this.
+	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
 
 	// Next, move forward by one token, again.
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
@@ -402,7 +411,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenColon, "????");
 
 		// This is fair enough because even functions can return functions.
-		LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
+		LmkAst* type = lmk_parser_parseTypeForDeclaration(this, ast);
 		typeName = type->typeName;
 		dataType = type->dataType;
 		typeClass = type->typeClass;
