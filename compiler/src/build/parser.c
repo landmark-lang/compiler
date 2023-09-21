@@ -529,7 +529,6 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Now, before returning...
 	bailout:lmk_setAliasFromContext(this, context, ast);
-	
 
 	// Assign the data type, typename, operator, and type class to the abstract syntax tree.
 	ast->dataType = dataType;
@@ -538,6 +537,11 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeName = typeName;
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
+
+	// Just make it general
+	if(typeClass->type == LmkAstType_FunctionalType) {
+		ast->raw = lmk_str_cloneString(ast->id);
+	}
 
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);

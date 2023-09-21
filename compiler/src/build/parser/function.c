@@ -67,7 +67,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		lmk_parser_eat(this, TokenIdentifier, "???");
+		lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the unique name of this identifier.");
 	}
 
 	// Move forward.
@@ -91,7 +91,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	lmk_str_push_char(uniqueID, '(');
 	
 	// This is fair.
-	lmk_parser_eat(this, TokenLParen, "???");
+	lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to start the list of arguments.");
 	token = lmk_parser_peek(this, 0);
 
 	// While this is not the end of the road
@@ -988,7 +988,21 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	// Change this up a little bit.
 	ast->typeName = typeID;
 	ast->dataType = typeID;
+	ast->raw = typeID;
 
+	return ast;
+}
+
+LmkAst* lmk_createFunctionalType(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionalType);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->id = str_clone("$functionAsType");
+	ast->typeClass = ast;
+	ast->children = lmk_vec_init(Pointer);
+	ast->children->mutable = true;
+	ast->children->disposableItems = true;
 	return ast;
 }
 
@@ -1016,9 +1030,12 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	char tempest[32];
 	memset(tempest, 0, 32);
 	sprintf(tempest, "%p", ast); // Something like this.
-	LmkAst* typeClass = lmk_getClassDeclaration(this, context, str_clone("function"));
+	LmkAst* typeClass = lmk_createFunctionalType(this, context);
 
 	// The fullname of the function that we use to keep track of overrides
+	ast->raw = lmk_str_init(null, true);
+
+	// Something like this.
 	LmkString* uniqueID = lmk_str_init("function(", true); // To further diversify the identifier.
 
 	// Look forward  to sync this correctly
@@ -1130,7 +1147,9 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	ast->lhs->children->cursor = 0;
 
 	// Assign the data type and things like that.
-	ast->dataType = uniqueID; // To further diversify the identifier.
+	typeClass->dataType = uniqueID;
+	ast->raw = uniqueID;
+	ast->dataType = typeClass->dataType; // To further diversify the identifier.
 	ast->typeName = ast->dataType;
 	ast->typeClass = typeClass;
 

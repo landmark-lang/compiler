@@ -20,6 +20,16 @@ enum Symbols {
 	Unknown,
 }
 
+let func = function(str: string) {
+
+};
+
+function genericFunction<type T>(i: mut int): T {
+	let b: T = 2;
+	i = i + 1;
+	i = i + b;
+}
+
 attr Get {
 	default(str: string) {
 		this.blank = 2;

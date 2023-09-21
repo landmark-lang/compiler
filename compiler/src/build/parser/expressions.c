@@ -93,16 +93,8 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// If this is not mutable...
-	if(lhs->type == LmkAstType_Identifier) {
-		if(!(lhs->lhs->flags & LmkAstFlag_Mutable)) {
-			__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
-		}
-	}
-
-	else {
-		if(!(lhs->flags & LmkAstFlag_Mutable)) {
-			__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
-		}
+	if(!(lhs->flags & LmkAstFlag_Mutable)) {
+		__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
 	}
 
 	// If this is an equal to sign
@@ -125,6 +117,10 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 			char buffer[1024];
 			sprintf(buffer, "Cannot assign the value of the right hand side to the left hand side of this expression. Reason is that the type of the right hand side is '%s' and the type of the left hand side is '%s'", lmk_str_toCString(ast->rhs->dataType), lmk_str_toCString(ast->lhs->dataType));
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
+		if(ast->rhs->type == LmkAstType_FunctionalType) {
+			ast->raw = lmk_str_cloneString(lhs->id);
 		}
 
 		return ast;

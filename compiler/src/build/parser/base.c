@@ -108,9 +108,10 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// Parse this for declaration.
 	LmkAst* class = lmk_parser_parseTypeForDeclaration(this, context);
 
-	// If these do not have the same number of unsatisfied templates
+	// If these do not have the same number of unsatisfied templates and the base has any templates
 	if(is_not_undefined(class->typeClass->template) 
-		 && class->typeClass->unsatisfiedTemplates != base->typeClass->unsatisfiedTemplates) {
+		 && class->typeClass->unsatisfiedTemplates != base->typeClass->unsatisfiedTemplates
+		 && base->typeClass->unsatisfiedTemplates != 0) {
 		char buffer[1024];
 		snprintf(buffer, 1024, "The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %u but expected %u). When handling generic types,  not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", base->typeClass->alias->raw, class->typeClass->alias->raw, base->typeClass->unsatisfiedTemplates, class->typeClass->unsatisfiedTemplates);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);		

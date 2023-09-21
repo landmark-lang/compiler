@@ -1,7 +1,7 @@
 
-base Collection<type K, type V> {
+base Collection<type K> {
 	public
-	function get(this, key: K): V;
+	function get(this, key: K);
 
 	public
 	function size(this): int;

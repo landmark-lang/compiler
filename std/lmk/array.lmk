@@ -12,7 +12,7 @@ class array<type T> {
 	function elementAt(this, i: int): T;
 }
 
-use Collection<int, type T> on array {	
+use Collection<int> on array {	
 	exclusive
 	length: int;
 
@@ -40,8 +40,12 @@ use Iterable on array {
 	exclusive
 	lowerBound: int;
 
+	exclusive
+	trait: function(int);
+
 	public function last(this): T {
 		this.get(this.length - 1);
+		this.trait(1);
 	}
 
 	public function first(this): T {
@@ -86,6 +90,7 @@ use Iterable on array {
 		else 
 			this.cursor = this.upperBound;
 
+		// Toggle this one
 		this.backward = !this.backward;
 	}
 

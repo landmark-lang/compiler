@@ -7,7 +7,7 @@ class string {
     function elementAt(this, i: int): int;
 }
 
-use Collection<int, int> on string {
+use Collection<int> on string {
     exclusive
 	length: int;
 
