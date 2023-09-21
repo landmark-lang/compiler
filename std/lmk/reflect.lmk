@@ -1,0 +1,32 @@
+/*
+  The runtime reflection of a class.
+ */
+class Type;
+
+/*
+ The runtime reflection of a field, parameter, 
+ */
+class Variable {
+	objectType: Type;
+	isMutable: boolean;
+	isLocked: boolean;
+	objectId: int;
+	parentThread: int;
+}
+
+class Function {
+	name: string;
+	parameters: Nullable<array<Variable>>;
+	returnType: Nullable<Type>;
+	closures: Nullable<array<Self>>;
+}
+
+internal
+base __Class;
+
+use __Class on Type {
+	name: string;
+	fields: Nullable<array<string>>;
+	functions: Nullable<array<Function>>;
+	isFunctionalType: boolean;
+}

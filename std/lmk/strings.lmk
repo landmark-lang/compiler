@@ -4,7 +4,7 @@ class string {
     public default() => "";
 
     internal __lmk_native
-    function elementAt(this, i: int): int;
+    fn elementAt(this, i: int): int;
 }
 
 use Collection<int> on string {
@@ -12,12 +12,12 @@ use Collection<int> on string {
 	length: int;
 
 	internal __lmk_native
-	function get(this, index: int): int {
+	fn get(this, index: int): int {
 		this.elementAt(index);
 	}
 
 	public
-	function size(this): int {
+	fn size(this): int {
 	    this.length;
 	}
 }

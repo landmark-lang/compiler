@@ -201,13 +201,12 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 
 			else if(function->typeClass->type == LmkAstType_FunctionalType) {
 				// This is not even right...
-				LmkString* functionTypeId = lmk_str_init("function", true);
+				LmkString* functionTypeId = lmk_str_init("fn", true);
 				lmk_str_pushString(functionTypeId, lmk_str_substring(uniqueID, ast->raw->length, -1));
 
 				// If this is NOT the same thing as the data type in the other place.
 				if(!lmk_str_equals(function->dataType, functionTypeId)) {
 					function = null; // Yeah then we have not found it.
-					printf("Shit.\n");
 				}
 			}
 
@@ -866,7 +865,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// What we tie into it.
 		LmkAst* returnExpr;
 
-		if(is_not_undefined(result) && str_equals(result->typeName, "function")) {
+		if(is_not_undefined(result) && str_equals(result->typeName, "fn")) {
 			returnExpr = result;
 		}
 

@@ -12,7 +12,7 @@ class boolean {
 * This is fair enough in the and it represents the default type in Landmark.
 */
 __lmk_native
-class function;
+class fn;
 
 __lmk_native
 class tuple;
@@ -33,37 +33,37 @@ base Box<type T>;
 __lmk_native 
 base Assignable<type T> {
     classified
-    function assignAdd(mut this, other: T) {}
+    fn assignAdd(mut this, other: T) {}
 
     classified
-    function assignSubtract(mut this, other: T) {}
+    fn assignSubtract(mut this, other: T) {}
 
     classified
-    function assignRemainder(mut this, other: T) {}
+    fn assignRemainder(mut this, other: T) {}
 
     classified
-    function assignDivide(mut this, other: T) {}
+    fn assignDivide(mut this, other: T) {}
 
     classified
-    function assignMultiply(mut this, other: T) {}
+    fn assignMultiply(mut this, other: T) {}
 
     classified
-    function assignRaise(mut this, other: T) {}
+    fn assignRaise(mut this, other: T) {}
 
     classified
-    function assignOr(mut this, other: T) {}
+    fn assignOr(mut this, other: T) {}
 
     classified
-    function assignXor(mut this, other: T) {}
+    fn assignXor(mut this, other: T) {}
 }
 
 /**
  This is the base type that all things that can be null inherit from. It is worth noting that the value type `null`
- is not like the way it is in other languages in Landmark. The `nullable_i` type is pretty much closer in meaning
+ is not like the way it is in other languages in Landmark. The `Nullable` type is pretty much closer in meaning
  to the Rust `None` enum variant in its `Option<T>` type. It is baked into the language directly and is not defined
  in the standard library.
 */
 __lmk_native
-class nullable_i<type T> {
+class Nullable<type T> {
     default() => null;
 }

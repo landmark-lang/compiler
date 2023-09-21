@@ -106,7 +106,7 @@ typedef enum __LMK_TokenType {
 	/// This is the `let` keyword which is used to initialize variables.
 	TokenLet, // Implementation declared
 
-	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
+	/// This is the `fn` keyword that is used to describe an executable body of code in Landmark.
 	TokenFunction, // Implementation declared
 
 	/// This is the `from` keyword which is used to add specificity to import statements. The syntax is generally

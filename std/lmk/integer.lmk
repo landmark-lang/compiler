@@ -27,84 +27,84 @@ class int {
 
 use Assignable<int> on int {
     classified
-    function assignAdd(mut this, other: int) {
+    fn assignAdd(mut this, other: int) {
         this = this + other;
     }
 
     classified
-    function assignSubtract(mut this, other: int) {
+    fn assignSubtract(mut this, other: int) {
         this = this - other;
     }
 
     classified
-    function assignRemainder(mut this, other: int) {
+    fn assignRemainder(mut this, other: int) {
         this = this % other;
     }
 
     classified
-    function assignDivide(mut this, other: int) {
+    fn assignDivide(mut this, other: int) {
         this = this /~ other;
     }
 
     classified
-    function assignMultiply(mut this, other: int) {
+    fn assignMultiply(mut this, other: int) {
         this = this * other;
     }
 
     classified
-    function assignRaise(mut this, other: int) {
+    fn assignRaise(mut this, other: int) {
         this = this ** other;
     }
 
     classified
-    function assignOr(mut this, other: int) {
+    fn assignOr(mut this, other: int) {
         this = this | other;
     }
 
     classified
-    function assignXor(mut this, other: int) {
+    fn assignXor(mut this, other: int) {
         this = this ^ other;
     }
 }
 
 use Assignable<int> on byte {
     classified
-    function assignAdd(mut this, other: int) {
+    fn assignAdd(mut this, other: int) {
         this = (this + other) as byte;
     }
 
     classified
-    function assignSubtract(mut this, other: int) {
+    fn assignSubtract(mut this, other: int) {
         this = (this - other) as byte;
     }
 
     classified
-    function assignRemainder(mut this, other: int) {
+    fn assignRemainder(mut this, other: int) {
         this = (this % other) as byte;
     }
 
     classified
-    function assignDivide(mut this, other: int) {
+    fn assignDivide(mut this, other: int) {
         this = (this /~ other) as byte;
     }
 
     classified
-    function assignMultiply(mut this, other: int) {
+    fn assignMultiply(mut this, other: int) {
         this = (this * other) as byte;
     }
 
     classified
-    function assignRaise(mut this, other: int) {
+    fn assignRaise(mut this, other: int) {
         this = (this ** other) as byte;
     }
 
     classified
-    function assignOr(mut this, other: int) {
+    fn assignOr(mut this, other: int) {
         this = (this | other) as byte;
     }
 
     classified
-    function assignXor(mut this, other: int) {
+    fn assignXor(mut this, other: int) {
         this = (this ^ other) as byte;
     }
 }

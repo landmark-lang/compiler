@@ -19,7 +19,7 @@
   ```
  */
 __lmk_native
-unsafe function getRawOf(value: any): array<byte>;
+unsafe fn getRawOf(value: any): array<byte>;
 
 
 /**
@@ -34,7 +34,8 @@ class pointer_i<type T> {
 	 the lower-level runtime in the future and to provide help when debugging.
 	*/
 	__lmk_native
-	public function getAddress(): int;
+	public
+	fn getAddress(): int;
 }
 
 
@@ -55,10 +56,10 @@ class lifecycle_i {
 	exclusive size: int;
 
 	public
-	onFree: function();
+	onFree: fn();
 
 	__lmk_native
-	public function add(obj: any);
+	public fn add(obj: any);
 }
 
 /*

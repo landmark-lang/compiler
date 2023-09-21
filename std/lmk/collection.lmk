@@ -1,8 +1,8 @@
 
-base Collection<type K> {
+base Collection<type T> {
 	public
-	function get(this, key: K);
+	fn get(this, key: T);
 
 	public
-	function size(this): int;
+	fn size(this): int;
 }

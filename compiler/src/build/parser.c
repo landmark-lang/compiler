@@ -249,6 +249,20 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		dataType = tupleType->dataType;
 	}
 
+	else if(token->type == TokenSelf) {
+		LmkAst* class = lmk_getParentClass(this, context);
+		lmk_parser_eat(this, TokenSelf, "the `Self` token while parsing a type");
+
+		if(is_undefined(class)) {
+			__lmkPrintError(this->file, "Invalid use of a keyword. The `Self` keyword can only be used in symbols that are declared inside the body of a class. The `Self` keyword is used to tell the compiler that you are referring the current class it is parsing as the type specifically where you wish to use it.", token->line, token->column, true);
+		}
+
+		// This is beautiful, right?
+		typeClass = class;
+		typeName = lmk_str_cloneString(class->alias);
+		dataType = lmk_str_cloneString(typeName);
+	}
+
 	else if(token->type == TokenFunction) {
 		LmkAst* lhs = lmk_parseFunctionAsType(this, context);
 		typeClass = lhs;
@@ -263,7 +277,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		if(is_not_undefined(typeClass)) {
 			// The datatype of this ast is the alias of this one.
 			dataType = lmk_str_cloneString(typeClass->alias);
-			typeName = typeClass->alias;
+			typeName = lmk_str_cloneString(dataType);
 		}
 
 		else if(is_not_undefined(template)) {

@@ -49,7 +49,7 @@ class Error<type T> {
 }
 
 use Box on Result {
-	function help(mut this) {
+	fn help(mut this) {
 		
 	}
 }

@@ -217,7 +217,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 			else if(function->typeClass->type == LmkAstType_FunctionalType) {
 				// This is not even right...
-				LmkString* functionTypeId = lmk_str_init("function", true);
+				LmkString* functionTypeId = lmk_str_init("fn", true);
 				lmk_str_pushString(functionTypeId, lmk_str_substring(uniqueID, ast->raw->length, -1));
 
 				// If this is NOT the same thing as the data type in the other place.
@@ -475,9 +475,9 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		typeName = str_clone(lmk_getTypeName(this, str_clone("function")));
+		typeName = str_clone(lmk_getTypeName(this, str_clone("fn")));
 		dataType = typeName;
-		typeClass = lmk_getClassDeclaration(this, context, str_clone("function"));
+		typeClass = lmk_getClassDeclaration(this, context, str_clone("fn"));
 	}
 
 	// If we didn't find any reference to the 'this' object and we are inside a class or base...
@@ -919,7 +919,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 
 	// Move the token forward and look at what comes next.
 	token = lmk_parser_peek(this, 0);
-	LmkString* typeID = lmk_str_init("function", true);
+	LmkString* typeID = lmk_str_init("fn", true);
 	lmk_str_push_char(typeID, '(');
 
 	// THe abstract syntax we would be returning.
@@ -1036,7 +1036,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	ast->raw = lmk_str_init(null, true);
 
 	// Something like this.
-	LmkString* uniqueID = lmk_str_init("function(", true); // To further diversify the identifier.
+	LmkString* uniqueID = lmk_str_init("fn(", true); // To further diversify the identifier.
 
 	// Look forward  to sync this correctly
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.

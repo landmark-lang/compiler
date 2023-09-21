@@ -170,7 +170,7 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenClass;
 	}
 
-	else if(str_equals(value, "function")) {
+	else if(str_equals(value, "fn")) {
 		token_type = TokenFunction;
 	}
 

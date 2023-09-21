@@ -542,11 +542,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw<nullable_i>");
+		ast->id = str_clone("$raw<Nullable>");
 		ast->context = context;
-		ast->typeName = str_clone("std::lmk::base::nullable_i");
+		ast->typeName = str_clone("std::lmk::base::Nullable");
 		ast->dataType = ast->typeName;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("nullable_i"));
+		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("Nullable"));
 		ast->raw = token->value; // The raw value of this AST.
 
 		if(standalone) {

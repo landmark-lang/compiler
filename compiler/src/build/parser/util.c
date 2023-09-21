@@ -107,7 +107,7 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
 
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
-	if(str_equals(value, "function")) {
+	if(str_equals(value, "fn")) {
 		return "std::lmk::base::function";
 	}
 

@@ -9,7 +9,7 @@ class array<type T> {
 	}
 
 	internal __lmk_native
-	function elementAt(this, i: int): T;
+	fn elementAt(this, i: int): T;
 }
 
 use Collection<int> on array {	
@@ -17,12 +17,12 @@ use Collection<int> on array {
 	length: int;
 
 	internal __lmk_native
-	function get(this, index: int): T {
+	fn get(this, index: int): T {
 		this.elementAt(index);
 	}
 
 	public
-	function size(this): int {
+	fn size(this): int {
 		this.length;
 	}
 }
@@ -40,19 +40,15 @@ use Iterable on array {
 	exclusive
 	lowerBound: int;
 
-	exclusive
-	trait: function(int);
-
-	public function last(this): T {
+	public fn last(this): T {
 		this.get(this.length - 1);
-		this.trait(1);
 	}
 
-	public function first(this): T {
+	public fn first(this): T {
 		this.get(0);
 	}
 
-	public function next(mut this): T {
+	public fn next(mut this): T {
 		// Push back undefined.
 		when this.cursor >= this.length {
 			this.cursor = 0;
@@ -67,7 +63,7 @@ use Iterable on array {
 		this.lowerBound = this.lowerBound + 1;
 	}
 
-	public function previous(mut this): T {
+	public fn previous(mut this): T {
 		// Retreat the cursor.
 		this.cursor = this.cursor - 1;
 		this.upperBound = this.upperBound - 1;
@@ -82,7 +78,7 @@ use Iterable on array {
 		this.get(this.cursor);
 	}
 
-	public function reverse(mut this) {
+	public fn reverse(mut this) {
 		// If this is already going backward...
 		if backward
 			this.cursor = this.lowerBound;
@@ -94,7 +90,7 @@ use Iterable on array {
 		this.backward = !this.backward;
 	}
 
-	public function forEach(this, predicate: function(T)) {
+	public fn forEach(this, predicate: fn(T)) {
 		// Our index  based iterator...
 		let mut i = 0;
 

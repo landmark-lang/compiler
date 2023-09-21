@@ -6,7 +6,7 @@ let final i: int = 1;
 internal
 let final mut j = (i + 1) + (str + i / (4 ** 8));
 
-function makeMe(str: string, i: int) {
+fn makeMe(str: string, i: int) {
 	let mut a = 2;
 	makeMe(str, a);
 }
@@ -20,11 +20,11 @@ enum Symbols {
 	Unknown,
 }
 
-let func = function(str: string) {
+let func = fn(str: string) {
 
 };
 
-function genericFunction<type T>(i: mut int): T {
+fn genericFunction<type T>(i: mut int): T {
 	let b: T = 2;
 	i = i + 1;
 	i = i + b;
