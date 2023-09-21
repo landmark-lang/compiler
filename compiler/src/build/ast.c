@@ -17,6 +17,7 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->alias = lmk_str_init(undefined, true);
 	lmk_str_pushString(ast->alias, this->alias);
 
+	ast->unsatisfiedTemplates = this->unsatisfiedTemplates;
 	ast->attributes = this->attributes;
 	ast->children = this->children;
 	ast->column = this->column;
@@ -51,6 +52,36 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	return ast;
 }
 
+inline LmkAst* lmk_getParentNamespace(LmkAst* ast) {
+	LmkAst* parent = ast;
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace) {
+		// Advance first.
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			return null;
+		}
+	}
+
+	return parent;
+}
+
+static boolean lmk_ast_is_legal(LmkAst* this, LmkAst* other) {
+	LmkAst* namespace = lmk_getParentNamespace(this);
+
+	if(is_not_undefined(other) && other->type != LmkAstType_Namespace && other->flags & LmkAstFlag_Static) {
+		if((other->scope & LmkAstScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, other->context->alias)) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
 LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 	LmkAst* child;
 
@@ -62,6 +93,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->lhs->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -80,6 +114,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->template->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -98,6 +135,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -185,6 +225,74 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 	if(is_not_undefined(this->context)) {
 		// Look for it in the parent context too.
 		return lmk_ast_getSymbolById(this->context, id);
+	}
+
+	// Else, return null.
+	return null;
+}
+
+LmkAst* lmk_ast_getSymbolByRaw(LmkAst* this, LmkString* raw) {
+	LmkAst* child;
+
+	// We first start with the parameters for functions
+	if(this->type == LmkAstType_FunctionDeclaration) {
+		// Look into the children of the parameters.
+		child = lmk_vec_next(this->lhs->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->lhs->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->lhs->children);
+		}
+
+		// Reset the cursor anyways.
+		this->lhs->children->cursor = 0;
+	}
+
+	// If this has a template declaration...
+	if(is_not_undefined(this->template)) {
+		child = lmk_vec_next(this->template->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->template->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->template->children);
+		}
+
+		// Reset the cursor anyways.
+		this->template->children->cursor = 0;
+	}
+	
+	// If this was not a function declaration, or we couldn't find it there and we have children...
+	if(is_not_undefined(this->children)) {
+		child = lmk_vec_next(this->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->children);
+		}
+		
+		// Reset the cursor.
+		this->children->cursor = 0;
+	}
+
+	// If this has a context at all...
+	if(is_not_undefined(this->context)) {
+		// Look for it in the parent context too.
+		return lmk_ast_getSymbolByRaw(this->context, raw);
 	}
 
 	// Else, return null.
@@ -312,8 +420,7 @@ LmkString* lmk_ast_toString(LmkAst* this) {
 }
 
 boolean lmk_ast_isUnaryOperation(LmkAst* this) {
-	return this->op == LmkAstOp_UnaryIsNull || this->op == LmkAstOp_UnaryNotNull ||
-	this->op == LmkAstOp_Not;
+	return this->op == LmkAstOp_UnaryIsNull || this->op == LmkAstOp_Not;
 }
 
 /// This is a function used to check if a given operator is in fact an arithmetic operator.

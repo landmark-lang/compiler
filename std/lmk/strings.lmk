@@ -4,16 +4,16 @@ class string {
     public default() => "";
 
     internal __lmk_native
-    function elementAt(i: int): int;
+    function elementAt(this, i: int): int;
 }
 
-use Collection<int, int> on string {
+use Collection<int> on string {
     exclusive
 	length: int;
 
 	internal __lmk_native
-	function get(index: int): int {
-		elementAt(index);
+	function get(this, index: int): int {
+		this.elementAt(index);
 	}
 
 	public

@@ -18,7 +18,7 @@
   let ssRaw = getRawOf(ss); // should return [90, 'H', 'e', 'l', 'l', 'o', 28];
   ```
  */
-__declared __lmk_native
+__lmk_native
 unsafe function getRawOf(value: any): array<byte>;
 
 
@@ -27,7 +27,7 @@ unsafe function getRawOf(value: any): array<byte>;
   the value object of any given variable is stored. Therefore, it is typically a heap reference and not a stack
   reference.
  */
-__declared __lmk_native
+__lmk_native
 class pointer_i<type T> {
 	/**
 	 This is a function used to get the address of a pointer and return it to the user. It is really just there for
@@ -50,7 +50,7 @@ class pointer_i<type T> {
  Landmark types allocated with it. This also means that there is no guarantee that memory is allocated using
  multiples with the right amount.
 */
-__declared __lmk_native
+__lmk_native
 class lifecycle_i {
 	exclusive size: int;
 
@@ -62,7 +62,7 @@ class lifecycle_i {
 }
 
 /*
- A Pointer should be a box type so there would be no concept of "dereferencing" on pointers. The compiler would make
+ A Pointer should be a Box type so there would be no concept of "dereferencing" on pointers. The compiler would make
  sure there is no difference between them.
 */
-use box on pointer_i;
+use Box on pointer_i;

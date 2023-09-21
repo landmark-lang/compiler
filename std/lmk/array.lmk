@@ -1,20 +1,110 @@
 __lmk_native
 class array<type T> {
+	__lmk_native public
+	default(size: int);
+
+	public
+	default() {
+		Self(32);
+	}
+
 	internal __lmk_native
-	function elementAt(i: int): T;
+	function elementAt(this, i: int): T;
 }
 
-use Collection<int, type T> on array {	
+use Collection<int> on array {	
 	exclusive
 	length: int;
 
 	internal __lmk_native
-	function get(index: int): T {
-		elementAt(index);
+	function get(this, index: int): T {
+		this.elementAt(index);
 	}
 
 	public
 	function size(this): int {
 		this.length;
+	}
+}
+
+use Iterable on array {
+	exclusive
+	cursor: int;
+
+	exclusive
+	backward: boolean;
+
+	exclusive
+	upperBound: int;
+
+	exclusive
+	lowerBound: int;
+
+	exclusive
+	trait: function(int);
+
+	public function last(this): T {
+		this.get(this.length - 1);
+		this.trait(1);
+	}
+
+	public function first(this): T {
+		this.get(0);
+	}
+
+	public function next(mut this): T {
+		// Push back undefined.
+		when this.cursor >= this.length {
+			this.cursor = 0;
+			this.lowerBound = 0;
+		}
+
+		// Get the cursor
+		this.get(this.cursor);
+
+		// Advance the cursor.
+		this.cursor = this.cursor + 1;
+		this.lowerBound = this.lowerBound + 1;
+	}
+
+	public function previous(mut this): T {
+		// Retreat the cursor.
+		this.cursor = this.cursor - 1;
+		this.upperBound = this.upperBound - 1;
+
+		// Something like that.
+		when this.cursor < 0 {
+			this.cursor = 0;
+			this.lowerBound = 0;
+		}
+
+		// Something like this.
+		this.get(this.cursor);
+	}
+
+	public function reverse(mut this) {
+		// If this is already going backward...
+		if backward
+			this.cursor = this.lowerBound;
+
+		else 
+			this.cursor = this.upperBound;
+
+		// Toggle this one
+		this.backward = !this.backward;
+	}
+
+	public function forEach(this, predicate: function(T)) {
+		// Our index  based iterator...
+		let mut i = 0;
+
+		// While i not yet at the end of this...
+		while i < this.length {
+			let item = this.get(i);
+			predicate(item);
+
+			// Advance like this.
+			i = i + 1;
+		}
 	}
 }

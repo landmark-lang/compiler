@@ -151,8 +151,8 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::memory::lifecycle_i";	
 	}
 
-	else if(str_equals(value, "pointer_i")) {
-		return "std::memory::pointer";
+	else if(str_equals(value, "Pointer")) {
+		return "std::memory::Pointer";
 	}
 
 	else if(str_equals(value, "array")) {
@@ -163,16 +163,16 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::lmk::base::tuple";
 	}
 
-	else if(str_equals(value, "key_pair")) {
-		return "std::map::base::key_pair";
+	else if(str_equals(value, "KeyPair")) {
+		return "std::map::base::KeyPair";
 	}
 
-	else if(str_equals(value, "map")) {
-		return "std::map::base::map";
+	else if(str_equals(value, "Map")) {
+		return "std::map::base::Map";
 	}
 
-	else if(str_equals(value, "box")) {
-		return "std::lmk::base::box";
+	else if(str_equals(value, "Box")) {
+		return "std::lmk::base::Box";
 	}
 
 	// If this is a primitive type and it is still not covered, it is more than likely a reserved keyword.
@@ -193,17 +193,19 @@ char* lmk_getTypenameFromToken(LmkParser* this, LmkToken* token) {
 	}
 }
 
-// We first start from there.
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
-	LmkAst* ast = lmk_ast_getSymbolById(ns, name);
+	LmkAst* result = lmk_ast_getSymbolById(ns, name);
 
-	// If we found it in this namespace...
-	if(is_not_undefined(ast)) {
-		return ast; // Return it as is.
+	LmkAst* namespace;
+
+	// If this is not undefined...
+	if(is_not_undefined(result)) {
+		namespace = lmk_getParentNamespace(this, ns);	
+		goto ending;
 	}
 
 	// This is what we do.
-	LmkAst* namespace = lmk_vec_next(this->imports);
+	namespace = lmk_vec_next(this->imports);
 
 	// While there are still imports left.
 	while(is_not_undefined(namespace)) {
@@ -213,8 +215,8 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 		 	|| namespace->type != LmkAstType_Namespace) {
 			// If this just happens to be what we are looking for....
 			if(lmk_str_equals(namespace->id, name)) {
-				this->imports->cursor = 0;
-				return namespace; // Return it. It might have been imported individually.
+				result = namespace; // Return it. It might have been imported individually.
+				break;
 			}
 
 			// We move forward.
@@ -222,27 +224,111 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 			continue; // We move forward if this is not a namespace.
 		}
 
-		ast = lmk_ast_getSymbolById(namespace, name);
+		result = lmk_ast_getSymbolById(namespace, name);
 
 		// If we find it in this namespace... return it.
-		if(is_not_undefined(ast)) {
-			this->imports->cursor = 0;
-			return ast;
+		if(is_not_undefined(result)) {
+			break;
 		}
 
 		// We move forward.
 		namespace = lmk_vec_next(this->imports);
 	}
 
+	// If this is not undefined and it is not a namespace access.
+	ending:
+	if(is_not_undefined(result) && result->type != LmkAstType_Namespace && result->flags & LmkAstFlag_Static) {
+		if((result->scope & LmkAstScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, result->context->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				result->scope & LmkAstScope_Internal ? 'i' : result->scope & LmkAstScope_Declared ? 'd' : '?',
+				result->scope & LmkAstScope_Public ? 'p' : result->scope & LmkAstScope_Classified ? 'c' : result->scope & LmkAstScope_Exclusive? 'e' : '?',
+				lmk_str_toCString(result->context->alias), lmk_str_toCString(namespace->alias), lmk_str_toCString(result->alias)
+			);
+			LmkToken* token = lmk_parser_peek(this, 0);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
 	// Return null
 	this->imports->cursor = 0;
-	return null;
+	return result;
+}
+
+LmkAst* lmk_parser_getSymbolByRaw(LmkParser* this, LmkAst* ns, LmkString* name) {
+	LmkAst* result = lmk_ast_getSymbolByRaw(ns, name);
+
+	LmkAst* namespace;
+
+	// If this is not undefined...
+	if(is_not_undefined(result)) {
+		namespace = lmk_getParentNamespace(this, ns);	
+		goto ending;
+	}
+
+	// This is what we do.
+	namespace = lmk_vec_next(this->imports);
+
+	// While there are still imports left.
+	while(is_not_undefined(namespace)) {
+		// If this is a namespace imported by alias...
+		if((namespace->type == LmkAstType_Namespace && !lmk_str_contains(namespace->id, str_clone("::")))
+		 	// or... it is not a namespace at all.
+		 	|| namespace->type != LmkAstType_Namespace) {
+			// If this just happens to be what we are looking for....
+			if(lmk_str_equals(namespace->id, name)) {
+				result = namespace; // Return it. It might have been imported individually.
+				break;
+			}
+
+			// We move forward.
+			namespace = lmk_vec_next(this->imports);
+			continue; // We move forward if this is not a namespace.
+		}
+
+		result = lmk_ast_getSymbolByRaw(namespace, name);
+
+		// If we find it in this namespace... return it.
+		if(is_not_undefined(result)) {
+			break;
+		}
+
+		// We move forward.
+		namespace = lmk_vec_next(this->imports);
+	}
+
+	// If this is not undefined and it is not a namespace access.
+	ending:
+	if(is_not_undefined(result) && result->type != LmkAstType_Namespace && result->flags & LmkAstFlag_Static) {
+		if((result->scope & LmkAstScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, result->context->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				result->scope & LmkAstScope_Internal ? 'i' : result->scope & LmkAstScope_Declared ? 'd' : '?',
+				result->scope & LmkAstScope_Public ? 'p' : result->scope & LmkAstScope_Classified ? 'c' : result->scope & LmkAstScope_Exclusive? 'e' : '?',
+				lmk_str_toCString(result->context->alias), lmk_str_toCString(namespace->alias), lmk_str_toCString(result->alias)
+			);
+			LmkToken* token = lmk_parser_peek(this, 0);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
+	// Return null
+	this->imports->cursor = 0;
+	return result;
 }
 
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
 	// If this is a class and it points to itself... return it.
 	if(is_not_undefined(context) && is_not_undefined(context->id)
-		&& context->type == LmkAstType_ClassDefinition && lmk_str_equals(context->id, name)) {
+		&& (
+			context->type == LmkAstType_ClassDefinition || context->type == LmkAstType_BaseDefinition 
+			|| context->type == LmkAstType_AttributeDefinition || context->type != LmkAstType_EnumDeclaration
+		) 
+		&& lmk_str_equals(context->id, name)) {
 		return context;
 	}
 
@@ -258,7 +344,29 @@ LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* nam
 	}
 
 	// If we have not found it so far, then it does not exist.
-	return lmk_parser_getSymbolById(this, namespace, name);
+	LmkAst *result = lmk_parser_getSymbolById(this, namespace, name);
+
+	// If this is not a class
+	if(
+		is_not_undefined(result) && result->type != LmkAstType_ClassDefinition && result->type != LmkAstType_EnumDeclaration
+		&& result->type != LmkAstType_BaseDefinition && result->type != LmkAstType_AttributeDefinition) {
+		return null;
+	}
+
+	if(is_not_undefined(result) && (result->scope & LmkAstScope_Internal) 
+		&& !lmk_str_equals(namespace->alias, result->context->alias)) {
+		char buffer[1024];
+		sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
+		printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+			result->scope & LmkAstScope_Internal ? 'i' : result->scope & LmkAstScope_Declared ? 'd' : '?',
+			result->scope & LmkAstScope_Public ? 'p' : result->scope & LmkAstScope_Classified ? 'c' : result->scope & LmkAstScope_Exclusive? 'e' : '?',
+			lmk_str_toCString(result->context->alias), lmk_str_toCString(namespace->alias), lmk_str_toCString(result->alias)
+		);
+		LmkToken* token = lmk_parser_peek(this, 0);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	return result;
 }
 
 void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
@@ -292,7 +400,7 @@ void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage) {
 	LmkToken* token = lmk_vec_next(this->tokens);
 
-	if(is_undefined(token)) {
+	if(is_undefined(token) || (token->type == TokenEof && expected != TokenEof)) {
 		LmkToken* last = this->tokens->raw[this->tokens->length - 1];
 		terminate_unexpected_end_of_file(this->file, last->line, last->column);
 	}
@@ -415,13 +523,8 @@ uint32_t get_matching_operator(TokenType token_type) {
 			return LmkAstOp_Not;
 		}
 
-
 		case TokenAs: {
 			return LmkAstOp_Typecast;
-		}
-
-		case TokenWhenNull: {
-			return LmkAstOp_TernaryWhenNull;
 		}
 
 		default: {
@@ -435,12 +538,58 @@ LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// While this is outside of it.
-	while(parent->type != LmkAstType_Namespace && parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+	while(parent->type != LmkAstType_Namespace 
+		&& parent->type != LmkAstType_AttributeDefinition && parent->type != LmkAstType_EnumDeclaration
+		&& parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+		// Advance first.
+		LmkAst* old = parent;
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			printf("Cause: %s\n", lmk_ast_toString(old)->raw);
+			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
+		}
+	}
+
+	// Return what you found.
+	return parent;
+}
+
+LmkAst* lmk_getParentClass(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(
+		parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition 
+		&& parent->type != LmkAstType_AttributeDefinition && parent->type != LmkAstType_EnumDeclaration
+	) {
 		// Advance first.
 		parent = parent->context;
 
 		// If this is not defined...
 		if (is_undefined(parent)) {
+			__lmkPrintError(this->file, "Broken this badly.", token->line, token->column, true);
+		}
+	}
+
+	return parent;
+}
+
+LmkAst* lmk_getParentNamespace(LmkParser* this, LmkAst* ast) {
+	LmkAst* parent = ast;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace) {
+		// Advance first.
+		LmkAst* old = parent;
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			printf("Cause: %s", lmk_ast_toString(old)->raw);
 			__lmkPrintError(this->file, "Broken this badly because couldn't find parent namespace. Probably need to link all ASTs to their contexts.", token->line, token->column, true);
 		}
 	}
@@ -705,6 +854,9 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
+	LmkString* uniqueID = lmk_str_init(null, true);
+	lmk_str_push_char(uniqueID, '<');
+
 	// While this is not the end of the template type declaration
 	while(token->type != TokenGreater) {
 		// Define the abstract syntax tree for this template
@@ -720,6 +872,10 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		// Save the identifier of this template so we know what to use to replace it in the future.
 		template->id = token->value;
 		token = lmk_parser_peek(this, 0); // Look ahead one more time.
+
+		// Push the template identifier
+		lmk_str_push(uniqueID, "$$");
+		lmk_str_pushString(uniqueID, template->id);
 
 		if(token->type == TokenLogicalEquals) {
 			// For the list of valid substitutions		
@@ -809,6 +965,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 		// If this is a comma
 		if(token->type == TokenComma) {
+			lmk_str_push(uniqueID, ", ");
 			lmk_parser_eat(this, TokenComma, "??? Eat the Comma for function template ???");
 			token = lmk_parser_peek(this, 0); // Move forward so we can parse this correctly
 		}
@@ -816,36 +973,153 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 
 	// First eat the greater than symbol
  	lmk_parser_eat(this, TokenGreater, "???? Greater than in type templates ????");
+	lmk_str_push_char(uniqueID, '>'); // Push  this at the end.
+
+	// This is what we need.
+	templateGroup->raw = uniqueID;
 
 	// Return this template group
 	return templateGroup; // This is the template you are to use.
+}
+
+LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template) {
+	// Make the cursor 0 first..
+	int cursor = 0;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Let's work on this...
+	LmkAst* substitute = lmk_vec_itemAt(template->children, cursor);
+	LmkAst* original = lmk_vec_itemAt(originalSymbol->template->children, cursor++);
+
+	LmkAst* modifiedSymbol = originalSymbol;
+
+	// While substitute remains something defined...
+	while(is_not_undefined(substitute) && is_not_undefined(original)) {
+		// If this substitution must match one of these entries
+		if(is_not_undefined(original->lhs)) {
+			LmkAst* valid = lmk_vec_next(original->lhs->children);
+
+			// Does this substitution match anything we penned down?
+			boolean matches = false;
+
+			// While this is not undefined.
+			while(is_not_undefined(valid)) {
+				// If this is a class...
+				if(valid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, valid->dataType)) {
+					matches = true;
+					original->lhs->children->cursor = 0;
+					break;
+				}
+
+				// If this is a base and the implementation is not undefined in this class... retreat.
+				if(valid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, valid->id))) {
+					matches = true;
+					original->lhs->children->cursor = 0;
+					break;
+				}
+
+				// This is fair enough.
+				valid = lmk_vec_next(original->lhs->children);
+			}
+
+			if(!matches) {
+				char buffer[2048];
+				sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. The implementation does not meet the substitution requirements.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Reset the cursor.
+			original->lhs->children->cursor = 0;
+		}
+
+		// Now if there is anything specifically we do not wish to allow
+		if(is_not_undefined(original->rhs)) {
+			LmkAst* invalid = lmk_vec_next(original->rhs->children);
+
+			// While this is not undefined.
+			while(is_not_undefined(invalid)) {
+				// If this is a class...
+				if(invalid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, invalid->dataType)) {
+					char buffer[2048];
+					sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+					__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				}
+
+				// If this is a base and the implementation is not undefined in this class... retreat.
+				if(invalid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, invalid->id))) {
+					char buffer[2048];
+					sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+					__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				}
+
+				// This is fair enough.
+				invalid = lmk_vec_next(original->rhs->children);
+			}
+
+			// Reset the cursor.
+			original->rhs->children->cursor = 0;
+		}
+
+		// We incrementally change the contents of each generic mapping.
+		LmkAst* t = modifiedSymbol->template;
+		modifiedSymbol = lmk_parser_parseTemplateSubstitution(modifiedSymbol, original->id, substitute);
+		modifiedSymbol->template = t;
+
+		if(template->children->cursor == 1) {
+			modifiedSymbol->unsatisfiedTemplates = template->unsatisfiedTemplates;
+		}
+
+		// Then this is fair enough
+		if(substitute->type != LmkAstType_TypeIdentifier) {
+			modifiedSymbol->unsatisfiedTemplates--; // Reduce this by 1.
+		}
+
+		// Advance the both of them...
+		substitute = lmk_vec_itemAt(template->children, cursor);
+		original = lmk_vec_itemAt(modifiedSymbol->template->children, cursor++);
+	}
+
+	// Now... add this to your parent after cloning it.
+	modifiedSymbol->context->children->mutable = true; // Make this mutable first.
+	lmk_ast_addChild(originalSymbol->context, modifiedSymbol);
+
+	// Update the template of this type.
+	modifiedSymbol->template = template;
+	modifiedSymbol->unsatisfiedTemplates = template->unsatisfiedTemplates;
+	template->children->cursor = 0;
+
+	// Return the symbol we modified.
+	return modifiedSymbol;
 }
 
 LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution) {
 	// First, perform a shallow copy.
 	LmkAst* ast = lmk_ast_copy(context);
 
-	// First, iron this out.			
+	// First, iron this out.		
 	LmkString* needle = lmk_str_init("$$", true);
 	lmk_str_pushString(needle, name);
 
 	// If this has a template...
 	if (is_not_undefined(context->template)) {
-		// Keep the old state of the cursor here....
-		size_t former = context->template->children->cursor;
-
 		// Then reset it.
-		context->template->children->cursor = 0;
+		int cursor = 0;
 
 		// First, create a shallow copy of the initial template.
 		ast->template = lmk_ast_copy(context->template);
 		ast->template->children = lmk_vec_init(Pointer);
 		ast->template->children->mutable = true;
+		ast->template->raw = lmk_str_cloneString(context->template->raw);
 
 		// Moving forward...
-		LmkAst* child = lmk_vec_next(context->template->children);
+		LmkAst* child = lmk_vec_itemAt(context->template->children, cursor++);
 
-		// While there is something.
+		// If this is not undefined and it has what we are looking for....
+		if(lmk_str_contains(ast->template->raw, needle)) {
+			lmk_str_replace(ast->template->raw, needle, substitution->dataType);
+		}
+
+		// While there is something to consume.
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, name)) {
 				// Copy this first...
@@ -854,11 +1128,11 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 			}
 
 			lmk_vec_push(ast->template->children, child);
-			child = lmk_vec_next(context->template->children);
+			child = lmk_vec_itemAt(context->template->children, cursor++);
 		}
 
-		// Restore the cursor.
-		context->template->children->cursor = former;
+		// Restore the cursor
+		ast->template->children->cursor = 0;
 	}
 
 	if (is_not_undefined(context->dependencies)) {
@@ -919,7 +1193,7 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 	}
 
 	if(is_not_undefined(context->typeClass)) {
-		if(context->typeClass->type == LmkAstType_TypeIdentifier && lmk_str_equals(context->typeClass->id, name)) {
+		if(context->typeClass->type == LmkAstType_TypeIdentifier && (lmk_str_equals(context->typeClass->id, name) || lmk_str_equals(context->typeClass->id, needle))) {
 			// Adjust the type information.
 			ast->typeClass = substitution->typeClass;
 			ast->typeName = substitution->typeName;

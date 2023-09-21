@@ -118,8 +118,17 @@ void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol);
 
 void lmk_parser_parseEndOfStatement(LmkParser* this);
 
-// We first start from there.
+/**
+ * @since 0.0.1
+ * @brief This is a function used to retrieve a symbol at the global scale using its unique identifier.
+ */
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name);
+
+/**
+ * @since 0.0.1
+ * @brief This is a function used to retrieve a symbol at the global scale using its raw value.
+ */
+LmkAst* lmk_parser_getSymbolByRaw(LmkParser* this, LmkAst* ns, LmkString* name);
 
 /**
  * @since 0.0.1
@@ -335,6 +344,46 @@ LmkAst* lmk_getTemplateFromScope(LmkAst* context, LmkString* id);
  */
 LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution);
 
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the declaration of a generic template when known values have been substituted
+ * in place of the unknown values.
+ */
+LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context);
 
+/**
+ * @brief THis is used to substitute values inside a template using the information we already have about it... kind of.
+ */
+LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to retrieve the closest absolute parent of an AST — be it an attribute, base, class, enum,
+ * or a namespace.
+ */
 LmkAst* lmk_parser_getParentOrNamespace(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief Look for the parent namespace of a given enum.
+ */
+LmkAst* lmk_getParentNamespace(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief Look for the parent attribute, base, class or enum of a given abstract syntax tree.
+ */
+LmkAst* lmk_getParentClass(LmkParser* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is a helper function used to parse the declaration of an enum.
+ */
+LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is a helper function used to parse the declaration of an attribute.
+ */
+LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context);
 #endif

@@ -195,6 +195,17 @@
 /// A reference to a member inside of a tuple. Typically, when it is a class object.
 #define LmkAstType_TupleType			(41)
 
+/// ?--Parsed
+/// A reference to a a declaration of an enum and its body.
+#define LmkAstType_EnumDeclaration		(42)
+
+/// ?--Parsed
+/// A reference to any child inside of an enum that can represent one of its variants.
+#define LmkAstType_EnumVariant			(43)
+
+
+
+
 
 /// This is used to mark abstract syntax trees that should really not perform any operations in their scope or
 /// cannot perform any 
@@ -293,12 +304,15 @@
 /// The bitwise right shift operation
 #define	LmkAstOp_RightShift				(23)
 
-/// This is the `>` operation used for... a lot of things I guess in the language.
+/// ?--Parsed
+/// This is the `=>` operation used for... a lot of things I guess in the language.
 #define	LmkAstOp_FatArrow  				(25)
 
+/// ?--Parsed
 /// This is the `::` operator and it usually means we want to fetch something from static context.
 #define	LmkAstOp_StaticReference 		(26)
 
+/// ?--Parsed
 /// This is the `.` operator and it usually means we want to retrieve an object field or method.
 #define	LmkAstOp_ObjectReference  		(27)
 
@@ -306,11 +320,6 @@
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 /// equivalent to the JS `!` expression and is denoted be a prefixed '??'
 #define	LmkAstOp_UnaryIsNull			(28)
-
-/// ?--Parsed
-/// This is the operator that is used to check if a given field or function is not null or it is defined in a given
-/// object and this is denoted with an expression prefixed with a `?`.
-#define	LmkAstOp_UnaryNotNull			(29)
 
 /// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 /// it would return the right hand side.
@@ -506,6 +515,13 @@
 /// This is a mathematical expression.
 #define	LmkSymbolType_Expression	(9)
 
+/// This is a base declaration.
+#define	LmkSymbolType_Enum		 	(10)
+
+/// This is a field in a class. We use this sha to know what is up when emitting later on so that we do not
+/// forget to extrapolate the reference from its associated object.
+#define	LmkSymbolType_ClassField	(11)
+
 /// This has nothing inside of it.
 #define	LmkSymbolType_None 		 	(999)
 
@@ -557,6 +573,9 @@ typedef struct __LMK_AST {
 
 	/// The directive performed with this abstract syntax tree.
 	uint32_t directive;
+
+	/// This is the number of templates inside a generic type that are not a concrete type.
+	uint32_t unsatisfiedTemplates;
 
 	/// A reference to the AST that represents the type of this one. For variable declarations, it is the class
 	/// that denotes the type of the variable as was declared. For others, it is basically the type that was
@@ -674,6 +693,11 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id);
  * undefined pointer if there is none.
  */
 LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias);
+
+/**
+ * @brief This function is used to get a child from its parent using its raw name. 
+ */
+LmkAst* lmk_ast_getSymbolByRaw(LmkAst* this, LmkString* raw);
 
 /**
  * @since 0.0.1

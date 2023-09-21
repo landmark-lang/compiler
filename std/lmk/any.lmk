@@ -1,4 +1,2 @@
 __lmk_native
-class any {
-	
-}
+class any;

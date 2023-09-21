@@ -1,7 +1,8 @@
-__declared __lmk_native base iterable_i<type T> {
-	public function last(): T;
-	public function first(): T;
-	public function next(): T;
-	public function previous(): T;
-	public function forEach(predicate: function(T));
+__lmk_native base Iterable<type T> {
+	public function last(this): T;
+	public function first(this): T;
+	public function next(this): T;
+	public function previous(this): T;
+	public function reverse(this);
+	public function forEach(this, predicate: function(T));
 }

@@ -19,9 +19,19 @@ internal
 function main(env: mut Environment) {
 	let mut a = 1;
 	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
+	let s: stub:: Symbols = stub::Symbols::Reserved;
+	let arr = [ "", "" ];
+	let m = {"Hello": "World", "Hello": 1};
+	let mmm4: Map<string, string>;
 
+	// This is interesting
+	let mmm = array<string>();
+	stub::genericFunction<int>(mut a);
+	stub::func("");
+
+	// Set up the generic function.
 	if str == "Hello \u1F5FA" {
-		str = pst.(1).(0);
+		str = pst.1$.0$;
 		print(str);
 	}
 

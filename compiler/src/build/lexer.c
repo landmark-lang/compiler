@@ -8,6 +8,7 @@
 #include <lmc/build.h>
 #include <ctype.h>
 
+#define STATE_TYPE_IDENTIFIER 		(11)
 #define handle_new_line		line += 1;\
 							column = 1
 #define str_clone(v)		lmk_str_init(v, false)
@@ -149,10 +150,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenMutable;
 	}
 
-	else if(str_equals(value, "inject")) {
-		token_type = TokenInject;
-	}
-
 	else if(str_equals(value, "final")) {
 		token_type = TokenFinal;
 	}
@@ -251,6 +248,11 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 	// Okay, so... we found the file. Now, it is time to lex it.
 	int line = 1;
 	int column = 1;
+
+	// This is for managing state information
+	int state = 0;
+	int lesser = 0; // The number of lesser-than symbols we have found.
+
 	size_t size = strlen(arr);
 
 	if(size < 1) {
@@ -598,7 +600,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		// Next, we parse, identifier-like symbols
 		else if(isalpha(c) || c == '_') {
 			LmkString* value = lmk_str_init(null, true);
-	
+
 			// While this is a valid identifier in Landmark.
 			while(isalnum(c) || c == '_') {
 				lmk_str_push_char(value, c);
@@ -618,6 +620,9 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 			// Find out what exactly this is, then push it.
 			lmk_vec_push(tokens, get_symbol_token(value, line, column));
+
+			// we are currently finding type identifiers.
+			state = STATE_TYPE_IDENTIFIER;
 		}
 
 		// After that, we parse whitespace.
@@ -655,6 +660,10 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		}
 
 		else if(c == ';') {
+			// We can semantically assume these ones go back to 0 since it is a new line. 
+			lesser = 0;
+
+			// Push the semicolon
 			lmk_vec_push(tokens, lmk_token_init(TokenSemicolon, line, column++, str_clone(";")));
 		}
 
@@ -699,34 +708,16 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		else if(c == '?') {
 			char next = i < (size - 2) ? arr[i + 1] : '\0';
 
-			if(next == '?') {
+			if(next == '=') {
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("?=")));
+
 				++i;
-
-				// Move the next cursor to this place.
-				next = i < (size - 2) ? arr[i + 1] : '\0';
-
-				// If this is the end of the file though...
-				if(next == '\0') {
-					terminate_unexpected_end_of_file(path, line, column);
-				}
-
-				else if(next == '=') {
-					lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("\?\?=")));
-
-					++i;
-					column += 3; 
-				}
-
-				else {
-					lmk_vec_push(tokens, lmk_token_init(TokenWhenNull, line, column, str_clone("??")));
-					column += 2;
-				}
+				column += 2; 
 			}
 
 			else {
 				lmk_vec_push(tokens, lmk_token_init(TokenQuestionMark, line, column++, str_clone("?")));			
 			}
-
 		}
 
 
@@ -868,6 +859,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 			else {
 				lmk_vec_push(tokens, lmk_token_init(TokenLesser, line, column++, str_clone("<")));
+				lesser++; // Increase the number of less than symbols by 1.
 			}
 		}
 
@@ -882,10 +874,22 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			}
 
 			else if(next == '>') {
-				lmk_vec_push(tokens, lmk_token_init(TokenBitwiseRShift, line, column, str_clone(">>")));
+				// If we still have more than one less than symbol to take care of...
+				if(lesser-- > 0 && state == STATE_TYPE_IDENTIFIER) {
+					lmk_vec_push(tokens, lmk_token_init(TokenGreater, line, column++, str_clone(">")));
 
-				++i;
-				column += 2;
+					// If this has now reset...
+					if(lesser == 0) {
+						state = 0; // State should be reset too.
+					}
+				}
+
+				else {
+					lmk_vec_push(tokens, lmk_token_init(TokenBitwiseRShift, line, column, str_clone(">>")));
+
+					++i;
+					column += 2;
+				}
 			}
 
 			else {

@@ -93,7 +93,7 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// If this is not mutable...
-	if(!(lhs->flags & LmkAstFlag_Mutable) || lhs->flags & LmkAstFlag_Final) {
+	if(!(lhs->flags & LmkAstFlag_Mutable)) {
 		__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
 	}
 
@@ -113,10 +113,14 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 		ast->symbolType = LmkSymbolType_None;
 
 		// This is nice.
-		if(!lmk_str_equals(ast->lhs->dataType, ast->rhs->dataType)) {
+		if(!lmk_str_equals(ast->lhs->dataType, ast->rhs->dataType) && !str_equals(ast->lhs->typeClass->id, "any")) {
 			char buffer[1024];
 			sprintf(buffer, "Cannot assign the value of the right hand side to the left hand side of this expression. Reason is that the type of the right hand side is '%s' and the type of the left hand side is '%s'", lmk_str_toCString(ast->rhs->dataType), lmk_str_toCString(ast->lhs->dataType));
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
+		if(ast->rhs->type == LmkAstType_FunctionalType) {
+			ast->raw = lmk_str_cloneString(lhs->id);
 		}
 
 		return ast;
@@ -340,6 +344,55 @@ LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* toke
 	return ast;
 }
 
+LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
+	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
+	templateGroup->line = 999;
+	templateGroup->column = 999;
+	templateGroup->mutable = true;
+	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children->mutable = true;
+	templateGroup->id = str_clone("$templateGroup");
+
+
+	// Now, let' take the key-value pairs.
+	if(is_not_undefined(key)) {
+		lmk_ast_addChild(templateGroup, key);
+	}
+
+	if(is_not_undefined(value)) {
+		lmk_ast_addChild(templateGroup, value);
+	}
+
+	// Return this template group
+	return templateGroup; // This is the template you are to use.
+}
+
+LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
+	LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone(class));
+	LmkAst* template = lmk_createTemplateForType(keyType, valueType);
+
+	LmkString* id = str_clone(class);
+	lmk_str_push_char(id, '<');
+	lmk_str_pushString(id, keyType->alias);
+	lmk_str_push(id, ", ");
+	lmk_str_pushString(id, valueType->alias);
+	lmk_str_push_char(id, '>');
+	template->raw = id;
+
+	LmkAst* found = lmk_ast_getChildFrom(typeClass->context, id);
+
+	// Fair enough.
+	if(is_undefined(found)) {
+		typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
+	}
+
+	else {
+		typeClass = found;
+	}
+
+	return typeClass;
+}
+
 LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean standalone) {
 	// First, we look at the token on top.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -397,25 +450,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 	// If this is a unary not null operation
 	else if(token->type == TokenQuestionMark) {
-		// Eat the token first.
-		lmk_parser_eat(this, token->type, "????????????");
-
-		// Now...
-		LmkAst* ast = lmk_ast_init(LmkAstType_Expression);
-		ast->line = token->line;
-		ast->column = token->column;
-		ast->op = LmkAstOp_UnaryNotNull;
-		ast->symbolType = LmkSymbolType_Expression;
-		ast->id = str_clone("$std::internal::ops");
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("boolean"));
-		ast->rhs = lmk_parser_parseExpression(this, context);
-		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("boolean")));
-		ast->dataType = ast->typeName;
-		return ast;
-	}
-
-	// If this is a unary is null operator
-	else if(token->type == TokenWhenNull) {
 		// Eat the token first.
 		lmk_parser_eat(this, token->type, "????????????");
 
@@ -642,11 +676,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<array>");
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("array")));
-		ast->dataType = ast->typeName;
 		ast->context = context;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("array"));;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+
+		LmkString* arrayType = str_clone("array<");
+		LmkAst* type = null;
 
 		// While this is not the end.
 		while(token->type != TokenRBracket) {
@@ -656,6 +691,14 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 			if(is_undefined(arrayItem->id)) {
 				arrayItem->id = str_clone("$arrayItem");
+			}
+
+			if(is_undefined(type)) {
+				type = arrayItem->typeClass;
+			}
+
+			else if(str_equals(type->typeClass->id, "any") && !lmk_str_equals(type->typeClass->alias, arrayItem->typeClass->alias)) {
+				type = lmk_getClassDeclaration(this, context, str_clone("any"));
 			}
 
 			// Move the token forward once more.
@@ -677,14 +720,41 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// Eat the closing parenthesis
 		lmk_parser_eat(this, TokenRBracket, "a right bracket ']' to close the body of this array literal");
 
+		lmk_str_pushString(arrayType, type->dataType);
+		lmk_str_push_char(arrayType, '>');
+
+		// Assign this to our datatype.
+		ast->dataType = arrayType;
+
+		// Assign the type.
+		// Save the state of the cursor then reset it.
+		LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone("array"));
+		LmkAst* template = lmk_createTemplateForType(type, null);
+		template->raw = arrayType;
+
+		// Check this out.
+		LmkAst* found = lmk_ast_getChildFrom(typeClass->context, arrayType);
+
+		// Fair enough.
+		if(is_undefined(found)) {
+			typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
+		}
+
+		else {
+			typeClass = found;
+		}
+
+		// Set the typeClass
+		ast->typeClass = typeClass;
+
 		// Eat the 
 		return ast;
 	}
 
-	// Parsing map literals now. 
+	// Parsing Map literals now. 
 	else if(token->type == TokenLBrace) {
 		// Next, we eat the opening parenthesis
-		lmk_parser_eat(this, TokenLBrace, "an opening curly brace '{' to define the start of this map-type literal");
+		lmk_parser_eat(this, TokenLBrace, "an opening curly brace '{' to define the start of this Map-type literal");
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -694,17 +764,20 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw<map>");
-		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("map")));
+		ast->id = str_clone("$raw<Map>");
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("Map")));
 		ast->dataType = ast->typeName;
 		ast->context = context;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("map"));;
 		ast->children = lmk_vec_init(Pointer);
 		ast->children->mutable = true;
+		
+		// The key type and value type.
+		LmkAst* keyType = null;
+		LmkAst* valueType = null;
 
 		// While this is not the end.
 		while(token->type != TokenRBrace) {
-			LmkString* pairType = lmk_str_init(lmk_getTypeName(this, str_clone("key_pair")), true);
+			LmkString* pairType = lmk_str_init(lmk_getTypeName(this, str_clone("KeyPair")), true);
 			lmk_str_push_char(pairType, '<');
 
 			// Just add this into the tuple, whatever it is.
@@ -715,6 +788,14 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				mapKey->id = str_clone("$keyPair_Key");
 			}
 
+			if(is_undefined(keyType)) {
+				keyType = mapKey->typeClass;
+			}
+
+			else if(!str_equals(keyType->typeClass->id, "any") && !lmk_str_equals(keyType->typeClass->alias, mapKey->typeClass->alias)) {
+				keyType = lmk_getClassDeclaration(this, context, str_clone("any"));
+			}
+
 			// Push this as the LHS of the pair type.
 			lmk_str_pushString(pairType, mapKey->dataType);
 			lmk_str_push(pairType, ", ");
@@ -722,7 +803,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			// Move the token forward once more.
 			token = lmk_parser_peek(this, 0);
 
-			// Eat the colon for this map type
+			// Eat the colon for this Map type
 			lmk_parser_eat(this, TokenColon, "a colon that separates the key from the value of this key pair");
 
 			// Just add this into the tuple, whatever it is.
@@ -731,6 +812,14 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 			if(is_undefined(mapValue->id)) {
 				mapValue->id = str_clone("$keyPair_Value");
+			}
+
+			if(is_undefined(valueType)) {
+				valueType = mapKey->typeClass;
+			}
+
+			else if(!str_equals(valueType->typeClass->id, "any") && !lmk_str_equals(valueType->typeClass->alias, mapValue->typeClass->alias)) {
+				valueType = lmk_getClassDeclaration(this, context, str_clone("any"));
 			}
 
 			// Push this as the RHS of the pair type.
@@ -743,8 +832,9 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			keyPair->column = token->column;
 			keyPair->dataType = pairType;
 			keyPair->id = str_clone("$keyPair");
+			keyPair->typeClass = lmk_implementTemplateForPair(this, context, token, keyType, valueType, "KeyPair");;
 			keyPair->typeName = pairType;
-			keyPair->typeClass = lmk_getClassDeclaration(this, context, str_clone("key_pair"));
+			keyPair->dataType = pairType;
 
 			// Move this forward by one step too.
 			token = lmk_parser_peek(this, 0);
@@ -752,7 +842,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			// If we find a comma...
 			if(token->type == TokenComma) {
 				// Eat the comma
-				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of a map-type literal.\n");
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the body of a Map-type literal.\n");
 
 				// Move forward and push this to the list of parameters.
 				token = lmk_parser_peek(this, 0);
@@ -763,7 +853,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		}
 
 		// Eat the closing parenthesis
-		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this map-type literal");
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this Map-type literal");
+
+		// This is good.
+		ast->typeClass =  lmk_implementTemplateForPair(this, context, token, keyType, valueType, "Map");
+		ast->dataType = ast->typeClass->dataType;
 
 		// Eat the 
 		return ast;	
@@ -793,7 +887,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			LmkAst* function = context;
 
 			// While this is outside of it.
-			while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_BaseDefinition) {
+			while(parent->type != LmkAstType_ClassDefinition && parent->type != LmkAstType_AttributeDefinition &&  parent->type != LmkAstType_BaseDefinition) {
 				// Advance first.
 				function = parent; // Yeah, you are the parent.
 				parent = parent->context;
@@ -813,7 +907,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 		
 			// We want to capture all object references too.
-			lhs = lmk_parser_parseObjectReference(this, parent, lhs);
+			lhs = lmk_parser_parseObjectReference(this, context, lhs);
 			return lhs;
 		}
 
@@ -907,137 +1001,29 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
 
 		// If this is a constructor reference...
-		if(is_not_undefined(class) && lookAhead->type == TokenLesser) {
-			LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
-			class = type->typeClass;
+		if(lookAhead->type == TokenLesser) {
+			// If this is 
+			LmkAst* objective = lmk_parser_getSymbolById(this, context, token->value);
 
-			// If this is a base
-			if(type->typeClass->type == LmkAstType_BaseDefinition) {
-				return type;
+			// This is quit sad.
+			if(is_undefined(objective)) {
+				objective = lmk_parser_getSymbolByRaw(this, context, token->value);
 			}
 
-			// The string where we keep the identifier of the 
-			LmkString* uniqueID = lmk_str_cloneString(type->id);
-
-			// For now we do not care if it is null or not. We just do it.
-			LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
-			ast->line = token->line;
-			ast->column = token->column;
-			ast->mutable = false;
-			ast->id = str_clone("$functionCall");
-			ast->lhs = lmk_ast_init(LmkAstType_Parametric);
-			ast->lhs->line = token->line;
-			ast->lhs->column = token->column;
-			ast->lhs->mutable = false;
-			ast->lhs->id = str_clone("$functionArgs");
-			ast->lhs->context = ast;
-			ast->lhs->children = lmk_vec_init(Pointer);
-			ast->lhs->children->mutable = true;
-
-			// Now... we eat the identifier.
-			lmk_parser_eat(this, TokenLParen, "???");
-
-			// Push the opening parenthesis to the... string.
-			lmk_str_push_char(uniqueID, '(');
-
-			// Move forward a little bit.
-			token = lmk_parser_peek(this, 0);
-
-			// While this is not the end of the road
-			while(token->type != TokenRParen) {
-				uint32_t flags = 0;
-
-				// if this token is the mut keyword.
-				if(token->type == TokenMutable) {
-					// Push the mutable keyword and one space to the identifier.
-					lmk_str_push(uniqueID, "mut ");
-
-					// Eat the mutable token
-					lmk_parser_eat(this, TokenMutable, "???");
-
-					// Make the parameter mutable.
-					flags |= LmkAstFlag_Mutable;
-
-					// Advance token to the next string.
-					token = lmk_parser_peek(this, 0);
-				}
-
-				// If this even happens...
-				LmkAst* param = lmk_parser_parseExpression(this, context);
-				param->flags = flags;
-
-				// If this is not a variable declaration
-				if(param->resolvedType != LmkAstType_VariableDeclaration 
-					&& param->resolvedType != LmkAstType_FunctionCall && param->resolvedType != LmkAstType_FunctionDeclaration) {
-					__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
-				}
-
-				// If this is mutable
-				if(param->flags & LmkAstFlag_Mutable && !(param->lhs->flags & TokenMutable)) {
-					__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was declared as mutable", param->line, param->column, true);
-				}
-
-				if(is_undefined(param->id)) {
-					param->id = str_clone("$functionParam");
-				}
-
-				// Now, we get the data type of this lad and push it to the uniqueID
-				lmk_str_pushString(uniqueID, param->dataType);
-
-				// Move the token forward once more.
-				token = lmk_parser_peek(this, 0);
-
-				// If we find a comma...
-				if(token->type == TokenComma) {
-					// Push the comma too.
-					lmk_str_push(uniqueID, ", ");
-
-					// Eat the comma
-					lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
-
-					// Move forward and push this to the list of parameters.
-					token = lmk_parser_peek(this, 0);
-				}
-
-				// This is what we to the top.
-				lmk_vec_push(ast->lhs->children, param);
-			}
-
-			// This is fine.
-			lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
-			lmk_str_push_char(uniqueID, ')');
-
-			// This is moving forward from this
-			token = lmk_parser_peek(this,  0);
-
-			// If we find this as a constructor...
-			LmkAst* function = function = lmk_ast_getSymbolById(class, uniqueID);
-
-			// If this function is undefined...
-			if(is_undefined(function)) {
-				if(lmk_str_equals(uniqueID, context->id)) {
-					if(context->type == LmkAstType_ClassDefinition) {
-						function = lmk_ast_getSymbolById(context, uniqueID);
-					}
-				}
-			}
-
-			if(is_undefined(function)) {
-				char buffer[2048];
-				sprintf(buffer, "We could not locate any constructor defined at this scope with the matching identifier '%s'.", lmk_str_toCString(uniqueID));
+			if(is_undefined(objective)) {
+				char buffer[512];
+				sprintf(buffer, "Use of an undeclared type with the name '%s'. All class fields and variables must be declared at a given scope before their first use.\n", lmk_str_toCString(token->value));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				return ast;
+			}
+
+			// If this is undefined?, 
+			if(objective->type == LmkAstType_ClassDefinition || objective->type == LmkAstType_FunctionDeclaration) {
+				return lmk_parser_parseFunctionCall(this, context);			
 			}
 
 			else {
-				ast->dataType = function->dataType;
-				ast->typeClass = function->typeClass;
-				ast->typeName = function->typeName;
-				ast->alias = function->alias;
+				goto $LastRetreat;
 			}
-
-			// Return this abstract syntax tree.
-			return ast;
 		}
 
 		else if(lookAhead->type == TokenLParen) {
@@ -1052,7 +1038,8 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		// This is just a NORMAL identifier.
 		else {
-			// First, we check if it is a template.
+			$LastRetreat:// First, we check if it is a template.
+			if(true){}
 			LmkAst* template = lmk_getTemplateFromScope(context, token->value);
 			
 			// If it is a template...
@@ -1063,27 +1050,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 			// First, we get the variable this identifier represents at this context.
 			LmkAst* var = lmk_parser_getSymbolById(this, context, token->value);
-			LmkAst* typeBox = lmk_parser_classImplements(context, str_clone("box"));
-
-			// If this is undefined BUT it inherits from BOX
-			if(is_undefined(var) && is_not_undefined(typeBox)) {
-				LmkAst* only = lmk_vec_next(typeBox->template->children);
-				typeBox->template->children->cursor = 0; // Go backward.
-
-				// If this is a REAL data type.
-				if(only->type == LmkAstType_ClassDefinition) {
-					var = lmk_ast_getSymbolById(only->typeClass, token->value);
-				}
-			}
 
 			// If there is no such variable at this scope..
 			if(is_undefined(var)) {
 				char buffer[512];
 				sprintf(buffer, "Use of an undeclared field or variable with the name '%s'. All class fields and variables must be declared at a given scope before their first use.\n", lmk_str_toCString(token->value));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				LmkAst* ast = lmk_ast_init(LmkAstType_Unused);
-				ast->id = token->value;
-				return ast;
 			}
 
 			// If this is a namespace alias...
@@ -1096,16 +1068,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			}
 
 			// If this is not a variable but some kind of type declaration...
-			if(var->type == LmkAstType_ClassDefinition || var->type == LmkAstType_BaseDefinition) {
+			if(var->type == LmkAstType_ClassDefinition || var->type == LmkAstType_BaseDefinition || var->type == LmkAstType_EnumDeclaration) {
 				LmkAst* type = lmk_parser_parseTypeForDeclaration(this, context);
 
-				// If this stands alone...
-				if(standalone) {
-					return type;
-				}
-
-				// Return this 
-				return lmk_parser_parseStructuralReference(this, type->typeClass, type->typeClass);
+				// Return the typeClass
+				return type->typeClass;
 			}
 
 			// If we did find the identifier...

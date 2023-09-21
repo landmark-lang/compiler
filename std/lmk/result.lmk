@@ -48,7 +48,7 @@ class Error<type T> {
 	}
 }
 
-use box on Result {
+use Box on Result {
 	function help(mut this) {
 		
 	}

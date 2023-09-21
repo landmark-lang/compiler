@@ -1,11 +1,11 @@
 # define the C compiler to use
-CC = gcc
+CC = zig cc
 
 # define any compile-time flags
 CFLAGS = -Wall -g
 
 # define any directories containing header files other than /usr/include
-INCLUDES = -I/usr/include  -I./include -I../src/include
+INCLUDES = -I/usr/local/include -I./include -I../src/include
 
 # define library paths in addition to /usr/lib
 #   if I wanted to include libraries not in /usr/lib I'd specify
@@ -32,7 +32,7 @@ SRCS += $(shell find ../src/util/ -maxdepth 4 -type f -regex ".*\.c")
 OBJS = $(SRCS:.c=.o)
 
 # define the executable file 
-MAIN = ../bin/lmi
+MAIN = ../bin/lmk
 
 #
 # The following part of the makefile is generic; it can be used to 
@@ -56,14 +56,14 @@ all:    $(MAIN)
 	@echo  Landmark compiler has been built
 
 $(MAIN): $(OBJS) 
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) -target x86_64-linux-musl
 
 # this is a suffix replacement rule for building .o's from .c's
 # it uses automatic variables $<: the name of the prerequisite of
 # the rule(a .c file) and $@: the name of the target of the rule (a .o file) 
 # (see the gnu make manual section about automatic variables)
 .c.o:
-	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@
+	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ -target x86_64-linux-musl
 
 clean:
 	$(RM) $(OBJS) **~  vgcore.*

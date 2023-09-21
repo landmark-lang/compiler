@@ -85,9 +85,6 @@ typedef enum __LMK_TokenType {
 
 	/// This looks like `?`
 	TokenQuestionMark,
-
-	/// This looks like `??`
-	TokenWhenNull,
  
 
 
@@ -137,11 +134,6 @@ typedef enum __LMK_TokenType {
 
 	/// This is the `as` keyword used for typecasting and modular imports.
 	TokenAs,
-
-	/// This is the `inject` keyword and it is used for adding fields or functions to an object outside of the 
-	/// schema described by its parent `class` or `base`. This directive keyword was made to make attributes
-	/// more meaningful which is why you can't inject into an `attr` and only really a `class` or `base`.
-	TokenInject,
 
 	/// This is the `__lmk_native` keyword which makes the compiler understand that the entity that is behind described
 	/// is something native to the virtual meaning. Meaning, it is not defined in the standard library and the standard

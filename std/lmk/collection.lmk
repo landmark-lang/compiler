@@ -1,7 +1,7 @@
-__declared 
-base Collection<type K, type V> {
+
+base Collection<type K> {
 	public
-	function get(key: K): V;
+	function get(this, key: K);
 
 	public
 	function size(this): int;

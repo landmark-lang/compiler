@@ -91,7 +91,7 @@ void _lmk_str_copy(char* src, char* dest, size_t size) {
 	memcpy(dest, src, size);
 }
 
-inline void lmk_str_push_utf8_2(LmkString* this, uint32_t item) {
+void lmk_str_push_utf8_2(LmkString* this, uint32_t item) {
 	// Get the lower 6 bits of item.
 	uint8_t lead = (uint8_t)((item >> 6) | 0xc0);
 	uint8_t trail = (uint8_t)((item & 0x3f) | 0x80);
@@ -100,7 +100,7 @@ inline void lmk_str_push_utf8_2(LmkString* this, uint32_t item) {
 	lmk_str_push_char(this, trail);
 }
 
-inline void lmk_str_push_utf8_3(LmkString* this, uint32_t item) {
+void lmk_str_push_utf8_3(LmkString* this, uint32_t item) {
 	uint8_t lead 	= (item >> 12) | 0xe0;
 	uint8_t trail1 	= ((item >> 6) & 0x3f) | 0x80;
 	uint8_t trail2 	= (item & 0x3f) | 0x80;
@@ -110,7 +110,7 @@ inline void lmk_str_push_utf8_3(LmkString* this, uint32_t item) {
 	lmk_str_push_char(this, trail2);
 }
 
-inline void lmk_str_push_utf8_4(LmkString* this, uint32_t item) {
+void lmk_str_push_utf8_4(LmkString* this, uint32_t item) {
 	uint8_t lead 	= (item  >> 18) | 0xf0;
 	uint8_t trail1 	= ((item >> 12) & 0x3f) | 0x80;
 	uint8_t trail2 	= ((item >> 6) & 0x3f) | 0x80;
