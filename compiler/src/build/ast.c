@@ -192,6 +192,74 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id) {
 	return null;
 }
 
+LmkAst* lmk_ast_getSymbolByRaw(LmkAst* this, LmkString* raw) {
+	LmkAst* child;
+
+	// We first start with the parameters for functions
+	if(this->type == LmkAstType_FunctionDeclaration) {
+		// Look into the children of the parameters.
+		child = lmk_vec_next(this->lhs->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->lhs->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->lhs->children);
+		}
+
+		// Reset the cursor anyways.
+		this->lhs->children->cursor = 0;
+	}
+
+	// If this has a template declaration...
+	if(is_not_undefined(this->template)) {
+		child = lmk_vec_next(this->template->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->template->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->template->children);
+		}
+
+		// Reset the cursor anyways.
+		this->template->children->cursor = 0;
+	}
+	
+	// If this was not a function declaration, or we couldn't find it there and we have children...
+	if(is_not_undefined(this->children)) {
+		child = lmk_vec_next(this->children);
+
+		while(is_not_undefined(child)) {
+			if(lmk_str_equals(child->raw, raw)) {
+				this->children->cursor = 0;
+				return child;
+			}
+
+			// So... we probably did not find it.
+			child = lmk_vec_next(this->children);
+		}
+		
+		// Reset the cursor.
+		this->children->cursor = 0;
+	}
+
+	// If this has a context at all...
+	if(is_not_undefined(this->context)) {
+		// Look for it in the parent context too.
+		return lmk_ast_getSymbolById(this->context, raw);
+	}
+
+	// Else, return null.
+	return null;
+}
+
 LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias) {
 	LmkAst* child;
 

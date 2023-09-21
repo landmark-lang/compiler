@@ -1260,7 +1260,12 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 				// If this is not a variable declaration
 				if(param->resolvedType != LmkAstType_VariableDeclaration 
-					&& param->resolvedType != LmkAstType_FunctionCall && param->resolvedType != LmkAstType_FunctionDeclaration) {
+					&& param->resolvedType != LmkAstType_Identifier
+					&& param->resolvedType != LmkAstType_FunctionCall 
+					&& param->resolvedType != LmkAstType_FunctionDeclaration 
+					&& param->resolvedType != LmkAstType_InstanceReference
+					&& param->symbolType != LmkSymbolType_Literal
+					&& param->resolvedType != LmkAstType_Expression) {
 					__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 				}
 

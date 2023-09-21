@@ -26,6 +26,6 @@ attr Get {
 	}
 
 	default(str: array<string>) {
-		this.blank.blue.fuck = 3;
+		this.blank.blue.dog = 3;
 	}
 }

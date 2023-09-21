@@ -134,7 +134,8 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 			&& param->resolvedType != LmkAstType_FunctionCall 
 			&& param->resolvedType != LmkAstType_FunctionDeclaration 
 			&& param->resolvedType != LmkAstType_InstanceReference
-			&& param->symbolType != LmkSymbolType_Literal) {
+			&& param->symbolType != LmkSymbolType_Literal
+			&& param->resolvedType != LmkAstType_Expression) {
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 		}
 
@@ -608,10 +609,6 @@ LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
 	LmkString* dataType = null;
 	LmkAst* typeClass = null; // Well... the class that represents the type of this variable.
 
-	// Now, for the stuff that has to do with inline assignments.
-	uint32_t op = 0;
-	LmkAst* rhs = null;
-
 	// Move to the next token.
 	token = lmk_parser_peek(this, 0); // Look ahead by this much.
 
@@ -631,11 +628,10 @@ LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Assign the data type, typename, operator, and type class to the abstract syntax tree.
 	ast->dataType = dataType;
-	ast->op = op;
 	ast->context = context;
 	ast->typeName = typeName;
+	ast->symbolType = LmkSymbolType_ClassField;
 	ast->typeClass = typeClass;
-	ast->rhs = rhs;
 
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);

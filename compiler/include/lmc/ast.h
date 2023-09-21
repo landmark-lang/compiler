@@ -518,6 +518,10 @@
 /// This is a base declaration.
 #define	LmkSymbolType_Enum		 	(10)
 
+/// This is a field in a class. We use this sha to know what is up when emitting later on so that we do not
+/// forget to extrapolate the reference from its associated object.
+#define	LmkSymbolType_ClassField	(11)
+
 /// This has nothing inside of it.
 #define	LmkSymbolType_None 		 	(999)
 
@@ -689,6 +693,11 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id);
  * undefined pointer if there is none.
  */
 LmkAst* lmk_ast_getSymbolByAlias(LmkAst* this, LmkString* alias);
+
+/**
+ * @brief This function is used to get a child from its parent using its raw name. 
+ */
+LmkAst* lmk_ast_getSymbolByRaw(LmkAst* this, LmkString* raw);
 
 /**
  * @since 0.0.1

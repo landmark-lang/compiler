@@ -25,7 +25,7 @@ class int {
     public default() => 0;
 }
 
-use assignable_i<int> on int {
+use Assignable<int> on int {
     classified
     function assignAdd(mut this, other: int) {
         this = this + other;
@@ -67,7 +67,7 @@ use assignable_i<int> on int {
     }
 }
 
-use assignable_i<int> on byte {
+use Assignable<int> on byte {
     classified
     function assignAdd(mut this, other: int) {
         this = (this + other) as byte;

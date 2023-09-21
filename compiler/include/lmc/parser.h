@@ -118,8 +118,17 @@ void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol);
 
 void lmk_parser_parseEndOfStatement(LmkParser* this);
 
-// We first start from there.
+/**
+ * @since 0.0.1
+ * @brief This is a function used to retrieve a symbol at the global scale using its unique identifier.
+ */
 LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name);
+
+/**
+ * @since 0.0.1
+ * @brief This is a function used to retrieve a symbol at the global scale using its raw value.
+ */
+LmkAst* lmk_parser_getSymbolByRaw(LmkParser* this, LmkAst* ns, LmkString* name);
 
 /**
  * @since 0.0.1

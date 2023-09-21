@@ -257,6 +257,70 @@ LmkAst* lmk_parser_getSymbolById(LmkParser* this, LmkAst* ns, LmkString* name) {
 	return result;
 }
 
+LmkAst* lmk_parser_getSymbolByRaw(LmkParser* this, LmkAst* ns, LmkString* name) {
+	LmkAst* result = lmk_ast_getSymbolByRaw(ns, name);
+
+	LmkAst* namespace;
+
+	// If this is not undefined...
+	if(is_not_undefined(result)) {
+		namespace = lmk_getParentNamespace(this, ns);	
+		goto ending;
+	}
+
+	// This is what we do.
+	namespace = lmk_vec_next(this->imports);
+
+	// While there are still imports left.
+	while(is_not_undefined(namespace)) {
+		// If this is a namespace imported by alias...
+		if((namespace->type == LmkAstType_Namespace && !lmk_str_contains(namespace->id, str_clone("::")))
+		 	// or... it is not a namespace at all.
+		 	|| namespace->type != LmkAstType_Namespace) {
+			// If this just happens to be what we are looking for....
+			if(lmk_str_equals(namespace->id, name)) {
+				result = namespace; // Return it. It might have been imported individually.
+				break;
+			}
+
+			// We move forward.
+			namespace = lmk_vec_next(this->imports);
+			continue; // We move forward if this is not a namespace.
+		}
+
+		result = lmk_ast_getSymbolByRaw(namespace, name);
+
+		// If we find it in this namespace... return it.
+		if(is_not_undefined(result)) {
+			break;
+		}
+
+		// We move forward.
+		namespace = lmk_vec_next(this->imports);
+	}
+
+	// If this is not undefined and it is not a namespace access.
+	ending:
+	if(is_not_undefined(result) && result->type != LmkAstType_Namespace && result->flags & LmkAstFlag_Static) {
+		if((result->scope & LmkAstScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, result->context->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				result->scope & LmkAstScope_Internal ? 'i' : result->scope & LmkAstScope_Declared ? 'd' : '?',
+				result->scope & LmkAstScope_Public ? 'p' : result->scope & LmkAstScope_Classified ? 'c' : result->scope & LmkAstScope_Exclusive? 'e' : '?',
+				lmk_str_toCString(result->context->alias), lmk_str_toCString(namespace->alias), lmk_str_toCString(result->alias)
+			);
+			LmkToken* token = lmk_parser_peek(this, 0);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
+	// Return null
+	this->imports->cursor = 0;
+	return result;
+}
+
 LmkAst* lmk_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* name) {
 	// If this is a class and it points to itself... return it.
 	if(is_not_undefined(context) && is_not_undefined(context->id)

@@ -33,7 +33,7 @@ function main(env: mut Environment) {
 
 	// This is interesting
 	let mmm = array<string>();
-	//genericFunction<int>(mut a);
+	genericFunction<int>(mut a);
 
 	// Set up the generic function.
 	if str == "Hello \u1F5FA" {

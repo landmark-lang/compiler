@@ -31,7 +31,7 @@ base Box<type T>;
  the only operators that Landmark allows you to override for now and support for more can come in later.
 */
 __lmk_native 
-base assignable_i<type T> {
+base Assignable<type T> {
     classified
     function assignAdd(mut this, other: T) {}
 
