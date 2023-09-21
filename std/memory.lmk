@@ -34,8 +34,7 @@ class pointer_i<type T> {
 	 the lower-level runtime in the future and to provide help when debugging.
 	*/
 	__lmk_native
-	public
-	fn getAddress(): int;
+	address: int;
 }
 
 
@@ -53,13 +52,17 @@ class pointer_i<type T> {
 */
 __lmk_native
 class lifecycle_i {
-	exclusive size: int;
+	exclusive 
+	size: int;
 
 	public
 	onFree: fn();
 
 	__lmk_native
-	public fn add(obj: any);
+	public fn add(obj: any) {
+		let mut ptr: pointer_i<int>;
+		ptr.unsigned.valid = true;
+	}
 }
 
 /*

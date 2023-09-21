@@ -5,7 +5,7 @@ class byte {
     * than or equal to 0. UNsigned bytes are better when trying to process streams since those are typically
     * unsigned bytes.
     */
-    internal public
+    public
     unsigned: boolean;
 
     // The default value for a number is 0.
@@ -18,7 +18,7 @@ class int {
     * Is this integer unsigned? If true, this means that the value of this integer can always only be greater
     * than or equal to 0.
     */
-    internal public
+    public
     unsigned: boolean;
 
     // The default value for a number is 0.

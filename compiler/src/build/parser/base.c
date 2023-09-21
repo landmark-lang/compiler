@@ -130,6 +130,12 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	class->typeClass->dependencies->mutable = true;
 
+	// If this is the box type you are trying to override...
+	if(str_equals(base->typeClass->alias, lmk_getTypeName(this, "Box")) 
+		&& (is_undefined(class->typeClass->template) || class->typeClass->template->children->length != 1)) {
+		__lmkPrintError(this->file, "No class is allowed to inherit from the Box type if it is not a generic class that has just 1 overridable type.", token->line, token->column, true);
+	}
+
 	// Look at what we have on top.
 	token = lmk_parser_peek(this, 0);
 

@@ -323,6 +323,7 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 	// Now... parse the right hand side.
 	LmkAst* rhs;
 	boolean groupedExpression = false;
+	LmkAst* classInQuestion = originalClass, *nextOne;
 
 	// How 
 	if(token->type == TokenLParen) {
@@ -334,6 +335,7 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 	// If this is a number...
 	if(token->type == TokenLiteralInt || str_equals(lhs->typeClass->id, "tuple")) {
 		rhs = lmk_parseTupleAccess(this, context, lhs);
+		nextOne = rhs->typeClass;
 	}
 
 	else if(str_equals(originalClass->id, "any")) {
@@ -359,6 +361,9 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 		rhs->scope = lhs->scope;
 		rhs->mutable = false;
 		rhs->symbolType = LmkSymbolType_Identifier;
+
+		// Something like this.
+		nextOne = originalClass;
 	}
 
 	else {
@@ -366,34 +371,117 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the member in this class.");
 		rhs = lmk_ast_getChildFrom(lhs->typeClass, token->value);
 
-		// If we did not find it like this...
-		if(is_undefined(rhs)) {
-			rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
+		// Keep this on top.
+		LmkAst* parent;
 
-			// If we could not find this.
+		// If we did not find it like this...
+		if(lmk_parser_classImplements(lhs, str_clone("Box"))) {
+			// If this is not undefined.
 			if(is_undefined(rhs)) {
-				char buffer[1024];
-				sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(lhs->typeClass->alias), lmk_str_toCString(token->value));
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
+
+				// If we could not find this.
+				if(is_not_undefined(rhs)) {
+					// Then we can move forward.
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+				}
 			}
 
-			// Then we can move forward.
-			rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+			else {
+				// Then we need to do some modifications before hand.
+				if(rhs->typeClass->type == LmkAstType_FunctionalType) {
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+				}
+
+				else {
+					rhs = lmk_parseVariableWithHint(this, token, lhs->typeClass, rhs);
+				}
+			}
+
+			// If we did not find it...
+			if(is_undefined(rhs)) {
+				// If the previous one did not have it... check inside the box.
+				LmkAst* boxedType = lmk_vec_next(lhs->typeClass->template->children);
+
+				if(is_undefined(boxedType)) {
+					__lmkPrintError(this->file, "Critical error while unwrapping a Box type on line ??? in src/build/parser/class.c", lhs->line, lhs->column, true);
+				}
+
+				else {
+					boxedType = boxedType->typeClass;
+					classInQuestion = boxedType;
+				}
+
+				// If we have found this...
+				rhs = lmk_ast_getChildFrom(boxedType, token->value);			
+
+				// If this is not defined yet...
+				if(is_undefined(rhs)) {
+					rhs = lmk_getSymbolByRaw(boxedType, token->value);
+
+					// If we could not find this.
+					if(is_undefined(rhs)) {
+						char buffer[1024];
+						sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(boxedType->alias), lmk_str_toCString(token->value));
+						__lmkPrintError(this->file, buffer, token->line, token->column, true);
+					}
+
+					// Then we can move forward.
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+				}
+
+				else {
+					// Then we need to do some modifications before hand.
+					if(rhs->typeClass->type == LmkAstType_FunctionalType) {
+						rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+					}
+
+					else {
+						rhs = lmk_parseVariableWithHint(this, token, boxedType, rhs);
+					}
+				}
+
+				// This is fair enough.
+				parent = boxedType;
+			}
+
+			else {
+				parent = lmk_getParentClass(this, rhs);
+			}
 		}
 
 		else {
-			// Then we need to do some modifications before hand.
-			if(rhs->typeClass->type == LmkAstType_FunctionalType) {
+			if(is_undefined(rhs)) {
+				rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
+
+				// If we could not find this.
+				if(is_undefined(rhs)) {
+					char buffer[1024];
+					sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private.", lmk_str_toCString(lhs->typeClass->alias), lmk_str_toCString(token->value));
+					__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				}
+
+				// Then we can move forward.
 				rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
 			}
 
 			else {
-				rhs = lmk_parseVariableWithHint(this, token, lhs->typeClass, rhs);
+				// Then we need to do some modifications before hand.
+				if(rhs->typeClass->type == LmkAstType_FunctionalType) {
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+				}
+
+				else {
+					rhs = lmk_parseVariableWithHint(this, token, lhs->typeClass, rhs);
+				}
 			}
+
+			// Now map a parent class to it.
+			parent = lmk_getParentClass(this, rhs);
 		}
 
-		// Now map a parent class to it.
-		LmkAst* parent = lmk_getParentClass(this, rhs);
+		// This is fair.
+		nextOne = rhs->typeClass;
 
 		// If this is just the way it is...
 		LmkAst* validProbe = lmk_ast_getChildFrom(parent, rhs->id);
@@ -404,15 +492,15 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 			LmkAst* argumentNamespace = lmk_getParentNamespace(this, lhs);
 
 			if((validProbe->scope & LmkAstScope_Classified || validProbe->scope  & LmkAstScope_Exclusive)
-				&& !lmk_str_equals(originalClass->alias, validProbe->context->alias)) {
+				&& !lmk_str_equals(classInQuestion->alias, validProbe->context->alias)) {
 				char buffer[1024];
 				sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(parent->alias), lmk_str_toCString(rhs->id));
 				printf("Failed: '%c%c' && ('%s' === '%s')\n",
 					validProbe->scope & LmkAstScope_Internal ? 'i' : validProbe->scope & LmkAstScope_Declared ? 'd' : '?',
 					validProbe->scope & LmkAstScope_Public ? 'p' : validProbe->scope & LmkAstScope_Classified ? 'c' : validProbe->scope & LmkAstScope_Exclusive? 'e' : '?',
-					lmk_str_toCString(originalClass->alias), lmk_str_toCString(validProbe->context->alias)
+					lmk_str_toCString(classInQuestion->alias), lmk_str_toCString(validProbe->context->alias)
 				);
-				printf("%s\n", lmk_ast_toString(originalClass)->raw);
+				printf("%s\n", lmk_ast_toString(classInQuestion)->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 		
@@ -451,7 +539,7 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 	ast->lhs = lhs;
 	ast->id = id;
 	ast->op = LmkAstOp_ObjectReference;
-	ast->rhs = lmk_parseObjectReferenceFromClass(this, context, rhs, originalClass);
+	ast->rhs = lmk_parseObjectReferenceFromClass(this, context, rhs, nextOne);
 	ast->scope = ast->rhs->scope;
 	ast->context = ast->rhs->context;
 	ast->dataType = ast->rhs->dataType;
