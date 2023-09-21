@@ -9,7 +9,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 	// The string where we keep the identifier of the 
 	LmkString* uniqueID = lmk_str_init(null, true);
-	boolean templated = false;
+	boolean templated = false, canTemplate = true;
 
 	// Create the AST.
 	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
@@ -32,7 +32,8 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		}
 
 		// Push the opening parenthesis to the... string.
-		ast->raw = uniqueID;
+		ast->raw = lmk_str_cloneString(uniqueID);
+		canTemplate = false;
 	}
 
 	else {
@@ -42,7 +43,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		lmk_str_pushString(uniqueID, token->value);
 
 		// Push the opening parenthesis to the... string.
-		ast->raw = uniqueID;
+		ast->raw = lmk_str_cloneString(uniqueID);
 	}
 
 	// For now we do not care if it is null or not. We just do it.
@@ -69,27 +70,28 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenIdentifier, "???");
 	}
 
-	// This is fair.
-	lmk_parser_eat(this, TokenLParen, "???");
+	// Move forward.
 	token = lmk_parser_peek(this, 0);
 
 	// If we have found a less than symbol...
-	if(token->type == TokenLesser) {
-		LmkAst* template = lmk_parser_parseTemplateDeclaration(this, context);
+	if(token->type == TokenLesser && canTemplate) {
+		LmkAst* template = lmk_parser_parseTemplateUtilization(this, context);
 		ast->template = template;
 
 		// If this is not templated...
-		if(!templated) {
+		if(!templated) { // Then go ahead to do this already now.
 			lmk_str_pushString(uniqueID, template->raw);
 		}
 
-		// Push the opening parenthesis to the... string.
-		ast->raw = uniqueID;
+		// Look for the class specified using the template type.
+		class = lmk_getClassDeclaration(this, context, uniqueID);
 	}
 
+	// Push the opening parenthesis to the... string.// Concatenate this to this one.
 	lmk_str_push_char(uniqueID, '(');
-
-	// Move forward a little bit.
+	
+	// This is fair.
+	lmk_parser_eat(this, TokenLParen, "???");
 	token = lmk_parser_peek(this, 0);
 
 	// While this is not the end of the road
@@ -170,7 +172,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// If we find this as a constructor...
 	LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
 
-	// If this is still undefined... look again.
+	// If this is still undefined... look but now we are checking if this is some kind of recursion.
 	if(is_undefined(function)) {
 		LmkAst* fParent = context;
 
@@ -198,24 +200,36 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// If this is undefined yet again... we look for it by raws... this time.
 	if(is_undefined(function)) {
 		// Fetch this by its raw identifier...
-		function = lmk_parser_getSymbolByRaw(this, context, ast->raw);
+		function = lmk_parser_getSymbolById(this, context, ast->raw);
+
+		if(is_undefined(function)) {
+			function = lmk_parser_getSymbolByRaw(this, context, ast->raw);
+		}
 
 		// Now... we got this and found the required 
 		if(is_not_undefined(function)) {
-			// If this is not a function as a type.
-			if(function->typeClass->type != LmkAstType_FunctionalType) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "We could not locate any function or constructor defined at this scope with the matching identifier '%s' because the type ID of the value denoted by this identifier is a '%s'", uniqueID->raw, function->typeClass->alias->raw);
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			if(function->type == LmkAstType_FunctionDeclaration) {
+				// If this has a template...
+				if(is_not_undefined(function->template)) {
+					function = lmk_parser_substituteForTemplate(this, context, function, ast->template);
+				}
 			}
 
-			// This is not even right...
-			LmkString* functionTypeId = lmk_str_init("function", true);
-			lmk_str_pushString(functionTypeId, lmk_str_substring(uniqueID, ast->raw->length, -1));
+			else if(function->typeClass->type == LmkAstType_FunctionalType) {
+				// This is not even right...
+				LmkString* functionTypeId = lmk_str_init("function", true);
+				lmk_str_pushString(functionTypeId, lmk_str_substring(uniqueID, ast->raw->length, -1));
 
-			// If this is NOT the same thing as the data type in the other place.
-			if(!lmk_str_equals(function->dataType, functionTypeId)) {
-				function = null; // Yeah then we have not found it.
+				// If this is NOT the same thing as the data type in the other place.
+				if(!lmk_str_equals(function->dataType, functionTypeId)) {
+					function = null; // Yeah then we have not found it.
+				}
+			}
+
+			else {
+				char buffer[1024];
+				snprintf(buffer, 1024, "We could not locate any function or constructor defined at this scope with the matching identifier '%s' because the type ID of the value denoted by this identifier is a '%s'", ast->raw->raw, function->typeClass->alias->raw);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 		}
 	}

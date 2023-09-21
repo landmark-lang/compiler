@@ -346,6 +346,18 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 /**
  * @since 0.0.1
+ * @brief This is used to parse the declaration of a generic template when known values have been substituted
+ * in place of the unknown values.
+ */
+LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context);
+
+/**
+ * @brief THis is used to substitute values inside a template using the information we already have about it... kind of.
+ */
+LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template);
+
+/**
+ * @since 0.0.1
  * @brief This is used to retrieve the closest absolute parent of an AST — be it an attribute, base, class, enum,
  * or a namespace.
  */

@@ -1,6 +1,6 @@
-class key_pair<type K, type V>;
+class KeyPair<type K, type V>;
 
 /**
  *
  */
-class map<type K, type V>;
+class Map<type K, type V>;

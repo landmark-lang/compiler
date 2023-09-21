@@ -52,6 +52,36 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	return ast;
 }
 
+inline LmkAst* lmk_getParentNamespace(LmkAst* ast) {
+	LmkAst* parent = ast;
+
+	// While this is outside of it.
+	while(parent->type != LmkAstType_Namespace) {
+		// Advance first.
+		parent = parent->context;
+
+		// If this is not defined...
+		if (is_undefined(parent)) {
+			return null;
+		}
+	}
+
+	return parent;
+}
+
+static boolean lmk_ast_is_legal(LmkAst* this, LmkAst* other) {
+	LmkAst* namespace = lmk_getParentNamespace(this);
+
+	if(is_not_undefined(other) && other->type != LmkAstType_Namespace && other->flags & LmkAstFlag_Static) {
+		if((other->scope & LmkAstScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, other->context->alias)) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
 LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 	LmkAst* child;
 
@@ -63,6 +93,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->lhs->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -81,6 +114,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->template->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -99,6 +135,9 @@ LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id) {
 		while(is_not_undefined(child)) {
 			if(lmk_str_equals(child->id, id)) {
 				this->children->cursor = 0;
+				if(!lmk_ast_is_legal(this, child)) {
+					return null;
+				}
 				return child;
 			}
 
@@ -253,7 +292,7 @@ LmkAst* lmk_ast_getSymbolByRaw(LmkAst* this, LmkString* raw) {
 	// If this has a context at all...
 	if(is_not_undefined(this->context)) {
 		// Look for it in the parent context too.
-		return lmk_ast_getSymbolById(this->context, raw);
+		return lmk_ast_getSymbolByRaw(this->context, raw);
 	}
 
 	// Else, return null.

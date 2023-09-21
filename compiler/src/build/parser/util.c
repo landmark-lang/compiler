@@ -151,8 +151,8 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::memory::lifecycle_i";	
 	}
 
-	else if(str_equals(value, "pointer_i")) {
-		return "std::memory::pointer";
+	else if(str_equals(value, "Pointer")) {
+		return "std::memory::Pointer";
 	}
 
 	else if(str_equals(value, "array")) {
@@ -163,12 +163,12 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 		return "std::lmk::base::tuple";
 	}
 
-	else if(str_equals(value, "key_pair")) {
-		return "std::map::base::key_pair";
+	else if(str_equals(value, "KeyPair")) {
+		return "std::map::base::KeyPair";
 	}
 
-	else if(str_equals(value, "map")) {
-		return "std::map::base::map";
+	else if(str_equals(value, "Map")) {
+		return "std::map::base::Map";
 	}
 
 	else if(str_equals(value, "Box")) {
@@ -982,11 +982,121 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 	return templateGroup; // This is the template you are to use.
 }
 
+LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template) {
+	// Make the cursor 0 first..
+	int cursor = 0;
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Let's work on this...
+	LmkAst* substitute = lmk_vec_itemAt(template->children, cursor);
+	LmkAst* original = lmk_vec_itemAt(originalSymbol->template->children, cursor++);
+
+	LmkAst* modifiedSymbol = originalSymbol;
+
+	// While substitute remains something defined...
+	while(is_not_undefined(substitute) && is_not_undefined(original)) {
+		// If this substitution must match one of these entries
+		if(is_not_undefined(original->lhs)) {
+			LmkAst* valid = lmk_vec_next(original->lhs->children);
+
+			// Does this substitution match anything we penned down?
+			boolean matches = false;
+
+			// While this is not undefined.
+			while(is_not_undefined(valid)) {
+				// If this is a class...
+				if(valid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, valid->dataType)) {
+					matches = true;
+					original->lhs->children->cursor = 0;
+					break;
+				}
+
+				// If this is a base and the implementation is not undefined in this class... retreat.
+				if(valid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, valid->id))) {
+					matches = true;
+					original->lhs->children->cursor = 0;
+					break;
+				}
+
+				// This is fair enough.
+				valid = lmk_vec_next(original->lhs->children);
+			}
+
+			if(!matches) {
+				char buffer[2048];
+				sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. The implementation does not meet the substitution requirements.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Reset the cursor.
+			original->lhs->children->cursor = 0;
+		}
+
+		// Now if there is anything specifically we do not wish to allow
+		if(is_not_undefined(original->rhs)) {
+			LmkAst* invalid = lmk_vec_next(original->rhs->children);
+
+			// While this is not undefined.
+			while(is_not_undefined(invalid)) {
+				// If this is a class...
+				if(invalid->typeClass->type == LmkAstType_ClassDefinition && lmk_str_equals(substitute->dataType, invalid->dataType)) {
+					char buffer[2048];
+					sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+					__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				}
+
+				// If this is a base and the implementation is not undefined in this class... retreat.
+				if(invalid->typeClass->type == LmkAstType_BaseDefinition && is_not_undefined(lmk_parser_classImplements(substitute, invalid->id))) {
+					char buffer[2048];
+					sprintf(buffer, "The substitution '%s' is not valid for the template type '%s'. It is disallowed by the definition of this template type.", lmk_str_toCString(substitute->dataType), lmk_str_toCString(original->id));
+					__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				}
+
+				// This is fair enough.
+				invalid = lmk_vec_next(original->rhs->children);
+			}
+
+			// Reset the cursor.
+			original->rhs->children->cursor = 0;
+		}
+
+		// We incrementally change the contents of each generic mapping.
+		LmkAst* t = modifiedSymbol->template;
+		modifiedSymbol = lmk_parser_parseTemplateSubstitution(modifiedSymbol, original->id, substitute);
+		modifiedSymbol->template = t;
+
+		if(template->children->cursor == 1) {
+			modifiedSymbol->unsatisfiedTemplates = template->unsatisfiedTemplates;
+		}
+
+		// Then this is fair enough
+		if(substitute->type != LmkAstType_TypeIdentifier) {
+			modifiedSymbol->unsatisfiedTemplates--; // Reduce this by 1.
+		}
+
+		// Advance the both of them...
+		substitute = lmk_vec_itemAt(template->children, cursor);
+		original = lmk_vec_itemAt(modifiedSymbol->template->children, cursor++);
+	}
+
+	// Now... add this to your parent after cloning it.
+	modifiedSymbol->context->children->mutable = true; // Make this mutable first.
+	lmk_ast_addChild(originalSymbol->context, modifiedSymbol);
+
+	// Update the template of this type.
+	modifiedSymbol->template = template;
+	modifiedSymbol->unsatisfiedTemplates = template->unsatisfiedTemplates;
+	template->children->cursor = 0;
+
+	// Return the symbol we modified.
+	return modifiedSymbol;
+}
+
 LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, LmkAst* substitution) {
 	// First, perform a shallow copy.
 	LmkAst* ast = lmk_ast_copy(context);
 
-	// First, iron this out.			
+	// First, iron this out.		
 	LmkString* needle = lmk_str_init("$$", true);
 	lmk_str_pushString(needle, name);
 
@@ -1089,14 +1199,6 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 			ast->typeName = substitution->typeName;
 			ast->dataType = substitution->dataType;
 		}
-	}
-
-	if(is_not_undefined(ast->dataType) && lmk_str_contains(ast->dataType, needle)) {
-		lmk_str_replace(ast->dataType, needle, substitution->dataType);	
-	}
-
-	if(is_not_undefined(ast->typeName) && lmk_str_contains(ast->typeName, needle)) {
-		lmk_str_replace(ast->typeName, needle, substitution->dataType);	
 	}
 
 	if (is_not_undefined(ast->id) && lmk_str_contains(ast->id, needle))  {
