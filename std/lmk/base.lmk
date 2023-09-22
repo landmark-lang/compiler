@@ -46,15 +46,6 @@ base Assignable<type T> {
 
     classified
     fn assignMultiply(mut this, other: T) {}
-
-    classified
-    fn assignRaise(mut this, other: T) {}
-
-    classified
-    fn assignOr(mut this, other: T) {}
-
-    classified
-    fn assignXor(mut this, other: T) {}
 }
 
 /**

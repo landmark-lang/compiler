@@ -34,8 +34,7 @@ fn main(env: mut Environment) {
 	a -= 2;
 	a *= 1;
 	a /= 1;
-	a ^= 1;
-	a 
+	a %= 1;
 
 	// Set up the generic fn.
 	if str == "Hello \u1F5FA" {

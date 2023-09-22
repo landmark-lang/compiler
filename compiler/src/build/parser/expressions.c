@@ -88,6 +88,27 @@ void lmk_parser_adjustExpressionType(LmkParser* this, LmkAst* context, LmkAst* a
 	}
 }
 
+LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is funny...
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->id = str_clone("$inlineOperator");
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// Return the abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, LmkAst* lhs) {
 		// The token currently on top.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -126,7 +147,77 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 		return ast;
 	}
 
-	return null;
+	// This is fine
+	token = lmk_parser_eat(this, token->type, "???");
+	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+
+	// First... we put the syntax sugar.
+	if(is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("Assignable")))) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The type '%s' does not inherit from the base Assignable. This is required before any instance of a class is allowed to use any of the inline assignment operators ('+=', '-=', '*=', '/=', and '%%=')", lhs->typeClass->alias->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// The identifier of the function in question.
+	LmkString* functionId = lmk_str_init(null, true);
+
+	switch(token->type) {
+		case TokenAssignDivide: {
+			lmk_str_push(functionId, "assignDivide(");
+		}	break;
+
+		case TokenAssignMinus: {
+			lmk_str_push(functionId, "assignSubtract(");
+		}	break;
+
+		case TokenAssignModulus: {
+			lmk_str_push(functionId, "assignRemainder(");
+		}	break;
+
+		case TokenAssignMultiply: {
+			lmk_str_push(functionId, "assignMultiply(");
+		}	break;
+
+		case TokenAssignPlus: {
+			lmk_str_push(functionId, "assignAdd(");
+		}	break;
+
+		default: {
+			__lmkPrintError(this->file, "Invalid assignment operator", token->line, token->column, true);
+		}	break;
+	}
+
+	// Second... we eat the expression at the right hand side.
+	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+
+	// Push this to the ID...
+	lmk_str_pushString(functionId, rhs->dataType);
+
+	// Push this to the top of that one
+	lmk_str_push_char(functionId, ')');
+
+	// Retrieve the invocation function...
+	LmkAst* function = lmk_ast_getChildFrom(lhs->typeClass, functionId);
+
+	// Is this broken?
+	if(is_undefined(function)) {
+		__lmkPrintError(this->file, "Critical error", token->line, token->column, true);
+	}
+	
+	// Now... we push the object to this first...
+	lmk_ast_addChild(ast->lhs, lhs);
+
+	// Now... we push the operand second
+	lmk_ast_addChild(ast->lhs, rhs);
+
+	// Now... it is time to do your work.
+	ast->typeClass = function->typeClass;
+	ast->typeName = function->typeName;
+	ast->dataType = function->dataType;
+	ast->rhs = function;
+
+	// Return this abstract syntax tree.
+	return ast;
 }
 
 LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
