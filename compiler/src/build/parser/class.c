@@ -376,8 +376,6 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 
 		// If we did not find it like this...
 		if(is_not_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("Box")))) {			
-			printf("So.. you a box?\n");
-
 			// If this is not undefined.
 			if(is_undefined(rhs)) {
 				rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);

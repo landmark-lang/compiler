@@ -1148,7 +1148,14 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 		// While there is still a child.
 		while(is_not_undefined(dependency)) {
-			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			if(is_not_undefined(dependency->template)) {
+				lmk_vec_push(ast->dependencies, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			}
+
+			else {
+				lmk_vec_push(ast->dependencies, dependency);
+			}
+
 			dependency = lmk_vec_next(context->dependencies);
 		}
 

@@ -128,6 +128,9 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 		class->typeClass->dependencies = lmk_vec_init(Pointer);
 	}
 
+	// Make this mutable
+	class->typeClass->dependencies->mutable = true;
+
 	// If this is the box type you are trying to override...
 	if(str_equals(base->typeClass->alias, lmk_getTypeName(this, str_clone("Box"))) 
 		&& (is_undefined(class->typeClass->template) || class->typeClass->template->children->length != 1)) {
