@@ -75,9 +75,7 @@ class Pointer<type T>;
  remember this keeps truthy or falsy values.
 */
 __lmk_native
-class boolean {
-    default() => false;
-}
+class boolean;
 
 /**
 * This is fair enough in the and it represents the default type in Landmark.
@@ -88,6 +86,22 @@ class fn;
 __lmk_native
 class tuple;
 
+
+/**
+ Values returned by `async` functions.
+*/
+__lmk_native
+class Runnable<type T>;
+
+/**
+ Values returned by `async**` functions
+*/
+__lmk_native
+class Stream<type T>;
+
+
+
+// Now for the attribute types
 
 /**
  Any object that inherits from the Box base would work like as if the instance were of the type in the template

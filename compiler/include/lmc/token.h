@@ -178,9 +178,6 @@ typedef enum __LMK_TokenType {
 	/// Of course, without returning any values.
 	TokenWhen,
 
-	/// This is the `await` keyword
-	TokenAwait,
-
 	/// This is the `block` keyword which makes a synchronous function wait until an asynchronous one completes
 	/// before moving forward.
 	TokenBlock,
