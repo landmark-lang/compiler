@@ -998,7 +998,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// a function call, or a '::' which would make it a static object reference or a '.' which would make it a
 		// field object reference.
 		LmkToken* lookAhead = lmk_parser_peek(this, 1);
-		LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
 
 		// If this is a constructor reference...
 		if(lookAhead->type == TokenLesser) {
@@ -1099,7 +1098,9 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			if(standalone) {
 				// First, eat the identifier.
 				token = lmk_parser_eat(this, TokenIdentifier, "???");
-				return ast;
+
+				// Parse the subscript operator here...
+				return lmk_parser_parseSubscriptOperator(this, context, ast);
 			}
 
 			else {

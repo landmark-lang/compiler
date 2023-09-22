@@ -255,8 +255,7 @@ LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* cont
 	ast->typeName = var->typeName;
 	ast->attributes = var->attributes;
 	ast->typeClass = var->typeClass;
-
-	return ast;
+	return lmk_parser_parseSubscriptOperator(this, context, ast);
 }
 
 LmkAst* lmk_parseTupleAccess(LmkParser* this, LmkAst* context, LmkAst* lhs) {
@@ -717,7 +716,6 @@ LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
 		}
 
 		// Advance.
-		printf("Skipping: %s\n", dependency->id->raw);
 		dependency = lmk_vec_next(this->dependencies);
 	}
 

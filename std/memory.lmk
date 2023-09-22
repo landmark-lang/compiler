@@ -65,8 +65,5 @@ class lifecycle_i {
 	onFree: fn();
 
 	__lmk_native
-	public fn add(obj: any) {
-		let mut ptr: pointer_i<int>;
-		ptr.unsigned = true;
-	}
+	public fn add(obj: any);
 }

@@ -2,12 +2,20 @@
 #include <lmk/console.h>
 
 LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
-	LmkToken* token = lmk_parser_eat(this, TokenLBracket, "an opening bracket '[' to start this subscript operator");
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this is not a left bracket...
+	if(token->type != TokenLBracket) {
+		return lhs; // Just return the left hand side.
+	}
+
+	// Eat the left bracket..
+	lmk_parser_eat(this, TokenLBracket, "an opening bracket '[' to start this subscript operator");
 
 	// If this does not implement IndexedCollection
 	if(is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("IndexedCollection")))) {
 		char buffer[1024];
-		snprintf(buffer, 1024, "The type '%s' does not inherit from the base IndexedCollection. This is required before any instance of a class is allowed to use the subscript operator.", lhs->typeClass->alias);
+		snprintf(buffer, 1024, "The type '%s' does not inherit from the base IndexedCollection. This is required before any instance of a class is allowed to use the subscript operator.", lhs->typeClass->alias->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -36,6 +44,15 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	if(is_undefined(function)) {
 		__lmkPrintError(this->file, "Critical error", token->line, token->column, true);
 	}
+
+	// Now... we can push the identifier...
+	lmk_ast_addChild(ast->lhs, lhs); // This is the this keyword...
+
+	// Now we can push the second parameter.
+	lmk_ast_addChild(ast->lhs, rhs); // This is fine.
+
+	// Close the subscript operator...
+	lmk_parser_eat(this, TokenRBracket, "an closing bracket ']' to close this subscript operator");
 
 	// Now... it is time to do your work.
 	ast->typeClass = rhs->typeClass;
