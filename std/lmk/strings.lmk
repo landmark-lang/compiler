@@ -7,7 +7,12 @@ class string {
     fn elementAt(this, i: int): int;
 }
 
-use Collection<int> on string {
+
+// This is fair enough
+use Collection<type T, any> on string;
+
+// This is fair enough too.
+use IndexedCollection<int, any> on string {
     exclusive
 	length: int;
 

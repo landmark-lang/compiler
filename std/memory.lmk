@@ -37,6 +37,12 @@ class pointer_i<type T> {
 	address: int;
 }
 
+/*
+ A Pointer should be a Box type so there would be no concept of "dereferencing" on pointers. The compiler would make
+ sure there is no difference between them.
+*/
+use Box on pointer_i;
+
 
 /**
  This is used to spawn objects directly from a fixed-sized region of memory. This should typically be used only
@@ -61,12 +67,6 @@ class lifecycle_i {
 	__lmk_native
 	public fn add(obj: any) {
 		let mut ptr: pointer_i<int>;
-		ptr.unsigned.valid = true;
+		ptr.unsigned = true;
 	}
 }
-
-/*
- A Pointer should be a Box type so there would be no concept of "dereferencing" on pointers. The compiler would make
- sure there is no difference between them.
-*/
-use Box on pointer_i;

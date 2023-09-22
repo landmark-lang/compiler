@@ -5,9 +5,6 @@
 */
 __lmk_native
 class boolean {
-    public
-    valid: Self;
-
     default() => false;
 }
 

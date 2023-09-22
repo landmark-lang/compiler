@@ -12,7 +12,9 @@ class array<type T> {
 	fn elementAt(this, i: int): T;
 }
 
-use Collection<int> on array {	
+use Collection<type T, any> on array;
+
+use IndexedCollection<int, any> on array {	
 	exclusive
 	length: int;
 

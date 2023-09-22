@@ -76,7 +76,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	ast->dataType = ast->typeName;
 	ast->context = context;
 	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
-	ast->raw = token->value;
+	ast->raw = lmk_str_cloneString(token->value);
 
 	// If this symbol does not exist.
 	if(is_undefined(ast->typeClass)) {
@@ -128,10 +128,8 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 		class->typeClass->dependencies = lmk_vec_init(Pointer);
 	}
 
-	class->typeClass->dependencies->mutable = true;
-
 	// If this is the box type you are trying to override...
-	if(str_equals(base->typeClass->alias, lmk_getTypeName(this, "Box")) 
+	if(str_equals(base->typeClass->alias, lmk_getTypeName(this, str_clone("Box"))) 
 		&& (is_undefined(class->typeClass->template) || class->typeClass->template->children->length != 1)) {
 		__lmkPrintError(this->file, "No class is allowed to inherit from the Box type if it is not a generic class that has just 1 overridable type.", token->line, token->column, true);
 	}
@@ -212,6 +210,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	ast->children->mutable = true; // This should be editable.
 	ast->id = token->value;
 	ast->mutable = false;
+	ast->raw = lmk_str_cloneString(token->value);
 
 	// Set the alias of this base
 	lmk_setAliasFromContext(this, context, ast);

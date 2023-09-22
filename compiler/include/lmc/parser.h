@@ -154,6 +154,14 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
  */
 LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
 
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the subscript operator after we come across it. This operation requires that
+ * the left hand side of the expression be known before you embark on it.
+ */
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
 /**
  * @since 0.0.1
  * @brief This is used to parse the type of the return value or annotated value of a function or variable

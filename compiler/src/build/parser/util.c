@@ -1194,10 +1194,15 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 	if(is_not_undefined(context->typeClass)) {
 		if(context->typeClass->type == LmkAstType_TypeIdentifier && (lmk_str_equals(context->typeClass->id, name) || lmk_str_equals(context->typeClass->id, needle))) {
-			// Adjust the type information.
 			ast->typeClass = substitution->typeClass;
 			ast->typeName = substitution->typeName;
-			ast->dataType = substitution->dataType;
+			ast->dataType = substitution->dataType;			
+		}
+
+		else if(lmk_str_contains(ast->dataType, needle)) {	
+			// Do this.
+			ast->dataType = lmk_str_cloneString(ast->dataType);
+			lmk_str_replace(ast->dataType, needle, substitution->dataType);
 		}
 	}
 

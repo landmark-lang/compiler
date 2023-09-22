@@ -65,7 +65,7 @@ LmkAst* lmk_getSymbolByRaw(LmkAst* this, LmkString* raw) {
 	return null;
 }
 
-LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* hint) {
+LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* hint, LmkAst* lhs) {
 	// This is fair enough.
 	LmkToken* token = lmk_parser_peek(this, 0);
 	
@@ -375,7 +375,9 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 		LmkAst* parent;
 
 		// If we did not find it like this...
-		if(lmk_parser_classImplements(lhs, str_clone("Box"))) {
+		if(is_not_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("Box")))) {			
+			printf("So.. you a box?\n");
+
 			// If this is not undefined.
 			if(is_undefined(rhs)) {
 				rhs = lmk_getSymbolByRaw(lhs->typeClass, token->value);
@@ -383,14 +385,14 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 				// If we could not find this.
 				if(is_not_undefined(rhs)) {
 					// Then we can move forward.
-					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 				}
 			}
 
 			else {
 				// Then we need to do some modifications before hand.
 				if(rhs->typeClass->type == LmkAstType_FunctionalType) {
-					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 				}
 
 				else {
@@ -427,13 +429,13 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 					}
 
 					// Then we can move forward.
-					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 				}
 
 				else {
 					// Then we need to do some modifications before hand.
 					if(rhs->typeClass->type == LmkAstType_FunctionalType) {
-						rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+						rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 					}
 
 					else {
@@ -462,13 +464,13 @@ LmkAst* lmk_parseObjectReferenceFromClass(LmkParser* this, LmkAst* context, LmkA
 				}
 
 				// Then we can move forward.
-				rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+				rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 			}
 
 			else {
 				// Then we need to do some modifications before hand.
 				if(rhs->typeClass->type == LmkAstType_FunctionalType) {
-					rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+					rhs = lmk_parseFunctionCallWithHint(this, context, rhs, lhs);
 				}
 
 				else {
@@ -597,7 +599,7 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 		}
 
 		// Then we can move forward.
-		rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+		rhs = lmk_parseFunctionCallWithHint(this, context, rhs, null);
 	} else
 	
 	// If this is not a class, base, or enum...
@@ -607,7 +609,7 @@ LmkAst* lmk_parseStructuralReferenceFromParent(LmkParser* this, LmkAst* context,
 	) {
 		// Then we need to do some modifications before hand.
 		if(rhs->typeClass->type == LmkAstType_FunctionalType) {
-			rhs = lmk_parseFunctionCallWithHint(this, context, rhs);
+			rhs = lmk_parseFunctionCallWithHint(this, context, rhs, null);
 		}
 
 		else {
@@ -707,6 +709,7 @@ LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
 		return undefined;
 	}
 
+	this->dependencies->cursor = 0;
 	LmkAst* dependency = lmk_vec_next(this->dependencies);
 
 	while(is_not_undefined(dependency)) {
@@ -716,6 +719,7 @@ LmkAst* lmk_parser_classImplements(LmkAst* this, LmkString* name) {
 		}
 
 		// Advance.
+		printf("Skipping: %s\n", dependency->id->raw);
 		dependency = lmk_vec_next(this->dependencies);
 	}
 
@@ -799,8 +803,6 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->flags = LmkAstFlag_Static;
 	ast->context = context;
 	ast->typeClass = context; // This is this one in and of itself.
-	ast->dataType = context->alias;
-	ast->typeName = context->typeName;
 
 	// For the parameters
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
@@ -819,6 +821,15 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	if(is_not_undefined(context->template)) {
 		lmk_str_pushString(uniqueID, context->template->raw); // This is a part of your identifier. 
 	}
+
+	// Now we do this.
+	ast->dataType = lmk_str_cloneString(context->alias);
+
+	if(is_not_undefined(context->template)) {
+		lmk_str_pushString(ast->dataType, context->template->raw);
+	}
+
+	ast->typeName = ast->dataType;
 
 	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
 
@@ -1092,6 +1103,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	ast->id = lmk_str_cloneString(token->value);
 	ast->mutable = false;
 	ast->context = context;
+	ast->raw = lmk_str_cloneString(token->value);
 
 	// Set the alias of this class
 	lmk_setAliasFromContext(this, context, ast);
