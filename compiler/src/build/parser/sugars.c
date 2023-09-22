@@ -4,6 +4,27 @@
 LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
+	// This is funny...
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->id = str_clone("$subscriptOperator");
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// Return the abstract syntax tree.
+	return ast;
+}
+
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
 	// If this is not a left bracket...
 	if(token->type != TokenLBracket) {
 		return lhs; // Just return the left hand side.
@@ -24,6 +45,12 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->id = str_clone("$subscriptOperator");
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
 	ast->lhs->children = lmk_vec_init(Pointer);
 	ast->lhs->children->mutable = true;
 
