@@ -1,4 +1,6 @@
-__lmk_native
-class float {
+internal
+base __LmkFloat;
+
+use __LmkFloat on float {
 	
 }

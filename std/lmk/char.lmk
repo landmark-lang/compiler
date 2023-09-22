@@ -1,5 +1,7 @@
-__lmk_native
-class char {
+internal
+base __LmkCharacter;
+
+use __LmkCharacter on char {
 	exclusive
 	value: int;
 

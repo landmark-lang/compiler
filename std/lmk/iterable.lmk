@@ -1,4 +1,5 @@
-__lmk_native base Iterable<type T> {
+__lmk_native
+base Iterable<type T> {
 	public fn last(this): T;
 	public fn first(this): T;
 	public fn next(this): T;

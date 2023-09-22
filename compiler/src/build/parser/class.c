@@ -1086,6 +1086,25 @@ LmkAst* lmk_parseStatementInClass(LmkParser* this, LmkAst* context) {
 	return ast;
 }
 
+static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, LmkString* typename) {
+	// The field to create.
+	LmkAst* classField = lmk_ast_init(LmkAstType_VariableDeclaration);
+	classField->line = context->line;
+	classField->column = context->column;
+	classField->context = context;
+	classField->mutable = false;
+	classField->scope = LmkAstScope_Exclusive | LmkAstScope_Internal; // This is local to the function.
+	classField->flags = LmkAstFlag_Native | LmkAstFlag_Final | LmkAstFlag_Locked; // This is fair too.
+	classField->id = str_clone(id);
+	classField->typeClass = lmk_getClassDeclaration(this, context, typename);
+	classField->dataType = lmk_str_cloneString(classField->typeClass->alias);
+	classField->typeName = classField->dataType;
+	lmk_setAliasFromContext(this, context, classField);
+
+	// Return the field.
+	return classField;
+}
+
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenClass, "?? Failed to eat `class` keyword in itself ??");
 	LmkToken* token = lmk_parser_peek(this, 0); // Look to what is next.
@@ -1131,6 +1150,14 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 		lmk_str_pushString(ast->dataType, ast->template->raw);
 		ast->unsatisfiedTemplates = ast->template->children->length;
+	}
+
+	//* If this is not one of the reflection types.
+	if(!str_equals_any(ast->id, (char*[]){ "Function", "Type", "string", "Variable" }, 4)) {
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
 	}
 
 	// If this lacks its own body...

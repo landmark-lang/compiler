@@ -570,7 +570,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<int>");
 		ast->context = context;
-		ast->typeName = str_clone("std::lmk::integer::int");
+		ast->typeName = str_clone("std::lmk::base::int");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("int"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -615,7 +615,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<string>");
-		ast->typeName = str_clone("std::lmk::strings::string");
+		ast->typeName = str_clone("std::lmk::base::string");
 		ast->context = context;
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("string"));
