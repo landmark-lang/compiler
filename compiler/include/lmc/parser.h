@@ -165,6 +165,20 @@ LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context);
 
 /**
  * @since 0.0.1
+ * @brief This is used to make a return statement using the information we have collected.
+ */
+LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast);
+
+
+LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* context, LmkAst* var);
+
+/**
+ * @brief This is used to create a function call that maps to an inline allocation
+ */
+LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
+/**
+ * @since 0.0.1
  * @brief This is used to parse the subscript operator after we come across it. This operation requires that
  * the left hand side of the expression be known before you embark on it.
  */

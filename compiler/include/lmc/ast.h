@@ -185,23 +185,19 @@
 
 /// ?--Parsed
 /// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
-#define LmkAstType_InstanceReference	(39)
-
-/// ?--Parsed
-/// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
-#define LmkAstType_StaticReference		(40)
+#define LmkAstType_StaticReference		(39)
 
 /// ?--Parsed
 /// A reference to a member inside of a tuple. Typically, when it is a class object.
-#define LmkAstType_TupleType			(41)
+#define LmkAstType_TupleType			(40)
 
 /// ?--Parsed
 /// A reference to a a declaration of an enum and its body.
-#define LmkAstType_EnumDeclaration		(42)
+#define LmkAstType_EnumDeclaration		(41)
 
 /// ?--Parsed
 /// A reference to any child inside of an enum that can represent one of its variants.
-#define LmkAstType_EnumVariant			(43)
+#define LmkAstType_EnumVariant			(42)
 
 
 
@@ -677,6 +673,7 @@ LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
 
 
 /**
+ * @since 0.0.1
  * @brief This function gets a child from an abstract syntax tree without recursing.
  */
 LmkAst* lmk_ast_getChildFrom(LmkAst* this, LmkString* id);

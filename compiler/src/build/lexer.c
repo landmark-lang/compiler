@@ -654,6 +654,14 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 				column += 2;
 			}
 
+			else if(next == '=') {
+				// Add the static reference operator to the token vector
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignConstruct, line, column, str_clone(":=")));
+
+				++i;
+				column += 2;
+			}
+
 			else {
 				lmk_vec_push(tokens, lmk_token_init(TokenColon, line, column++, str_clone(":")));
 			}

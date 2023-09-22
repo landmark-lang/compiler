@@ -444,6 +444,56 @@ LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	return ast;
 }
 
+LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	// This is fine
+	LmkToken* token = lmk_parser_eat(this, TokenAssignConstruct, "the assign construct operator ':=' to quietly call the corresponding constructor");
+	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+
+	// First... we put the syntax sugar.
+	if(is_undefined(lhs->typeClass) || is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("InlinedInitialize")))) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The type '%s' does not inherit from the base InlinedInitialize. This is required before any instance of a class is allowed to use the inlined initialization operator ':='", lhs->typeClass->alias->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+	
+	// The identifier of the function in question.
+	LmkString* functionId = lmk_str_init("assignInline(", true);
+
+	// Second... we eat the expression at the right hand side.
+	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+
+	// Push this to the ID...
+	lmk_str_pushString(functionId, rhs->dataType);
+
+	// Push this to the top of that one
+	lmk_str_push_char(functionId, ')');
+
+	// Retrieve the invocation function...
+	LmkAst* function = lmk_ast_getChildFrom(lhs->typeClass, functionId);
+
+	// Is this broken?
+	if(is_undefined(function)) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The class %s does not contain the required function %s in question", lhs->typeClass->alias->raw, functionId->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Now... we push the object to this first...
+	lmk_ast_addChild(ast->lhs, lmk_parseVariableWithHint(this, token, context, lhs));
+
+	// Now... we push the operand second
+	lmk_ast_addChild(ast->lhs, rhs);
+
+	// Now... it is time to do your work.
+	ast->typeClass = function->typeClass;
+	ast->typeName = function->typeName;
+	ast->dataType = function->dataType;
+	// ast->rhs = function;
+
+	// Return this abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	// First off, eat the variable declaration.
 	lmk_parser_eat(this, TokenLet, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to parse let token.");
@@ -541,6 +591,18 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		dataType = rhs->dataType;
 		typeName = rhs->typeName;
 		typeClass = rhs->typeClass;
+	}
+
+	else if(token->type == TokenAssignConstruct) {
+		// This is now an inline assignment operation.
+		op = LmkAstOp_InlineAssign;
+
+		// Move the token forward.
+		token = lmk_parser_peek(this, 0);
+
+		// This is what the rhs is.
+		ast->typeClass = typeClass;
+		rhs = lmk_parser_parseInlineAllocator(this, context, ast);
 	}
 
 	// Now, before returning...
@@ -1013,6 +1075,20 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 	lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to terminate the list of the symbols to import from the namespace");
 	lmk_parser_closeImportJob(this, jobId);
 	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
+}
+
+LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+	LmkAst* returnExpr = lmk_ast_init(LmkAstType_Statement);
+	returnExpr->line = token->line;
+	returnExpr->column = token->column;
+	returnExpr->mutable = false;
+	returnExpr->symbolType = LmkSymbolType_Expression;
+	returnExpr->op = 0;
+	returnExpr->id = str_clone("$returnExpr");
+	returnExpr->directive = LmkAstDirective_Return;
+	returnExpr->rhs = ast;
+	return returnExpr;
 }
 
 LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {

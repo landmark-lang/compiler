@@ -378,7 +378,14 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 
 	// If this has a LHS
 	if(is_not_undefined(this->lhs)) {
-		lmk_str_pushString(str, lmk_ast_printPadded(this->lhs, indent));
+		if(this->type != LmkAstType_Identifier) {
+			lmk_str_pushString(str, lmk_ast_printPadded(this->lhs, indent));
+		}
+
+		else {
+			lmk_str_push(str, indentation);
+			lmk_str_push(str, "    <@..>\n");
+		}
 	}
 
 	if(is_not_undefined(this->rhs)) {
@@ -388,7 +395,7 @@ LmkString* lmk_ast_printPadded(LmkAst* this, int indent) {
 
 		else {
 			lmk_str_push(str, indentation);
-			lmk_str_push(str, "    <...>\n");
+			lmk_str_push(str, "    <fn.>\n");
 		}
 	}
 

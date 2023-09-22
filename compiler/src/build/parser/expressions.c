@@ -147,6 +147,10 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 		return ast;
 	}
 
+	else if(token->type == TokenAssignConstruct) {
+		return lmk_parser_parseInlineAllocator(this, context, lhs);
+	}
+
 	// This is fine
 	token = lmk_parser_eat(this, token->type, "???");
 	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
@@ -201,11 +205,11 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 
 	// Is this broken?
 	if(is_undefined(function)) {
-		__lmkPrintError(this->file, "Critical error", token->line, token->column, true);
+		__lmkPrintError(this->file, "Critical error.", token->line, token->column, true);
 	}
 	
 	// Now... we push the object to this first...
-	lmk_ast_addChild(ast->lhs, lhs);
+	lmk_ast_addChild(ast->lhs, lmk_parseVariableWithHint(this, token, context, lhs));
 
 	// Now... we push the operand second
 	lmk_ast_addChild(ast->lhs, rhs);
@@ -1045,7 +1049,26 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		if(token->type == TokenLParen) {
 			if(standalone) {
-				return lmk_parser_parseFunctionCall(this, context);
+				LmkAst* assignment = lmk_ast_init(LmkAstType_Statement);
+				assignment->line = token->line;
+				assignment->column = token->column;
+				assignment->op = LmkAstOp_InlineAssign;
+				assignment->id = str_clone("$updateThis");
+				assignment->lhs = lmk_ast_getChildFrom(context, str_clone("this"));
+
+				// This is fair enough.
+				if(is_undefined(assignment->lhs)) {
+					__lmkPrintError(this->file, "The `Self` constructor literal can only be used DIRECTLY in the body of a class. It is not allowed to reside inside a branch or anything like that.", token->line, token->column, true);
+				}
+
+				// Now... shift the left hand side.
+				assignment->lhs = lmk_parseVariableWithHint(this, token, context, assignment->lhs);
+
+				// This is also fair enough.
+				assignment->rhs = lmk_parser_parseFunctionCall(this, context);
+
+				// This is fair enough
+				return assignment;
 			}
 
 			else {

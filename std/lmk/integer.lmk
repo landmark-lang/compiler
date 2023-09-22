@@ -52,6 +52,18 @@ use Assignable<int> on int {
     }
 }
 
+use InlinedInitialize<byte, int> on int {
+    classified
+    fn assignInline(mut this, other: byte): int {
+       // return other as int;
+    }
+
+    classified
+    fn assignInline(mut this, other: int): int {
+        other;
+    }
+}
+
 use Assignable<int> on byte {
     classified
     fn assignAdd(mut this, other: int) {

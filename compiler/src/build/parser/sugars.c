@@ -52,7 +52,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	}
 
 	// Now... we can push the identifier...
-	lmk_ast_addChild(ast->lhs, lhs); // This is the this keyword...
+	lmk_ast_addChild(ast->lhs, lmk_parseVariableWithHint(this, token, context, lhs));
 
 	// Now we can push the second parameter.
 	lmk_ast_addChild(ast->lhs, rhs); // This is fine.

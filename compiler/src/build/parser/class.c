@@ -107,6 +107,17 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 	// Move forward a little bit.
 	token = lmk_parser_peek(this, 0);
 
+	if(is_not_undefined(lhs)) {
+		if(hint->flags & LmkAstFlag_Static);
+
+		else {
+			LmkAst* this = lmk_ast_getChildFrom(hint, str_clone("this"));
+
+			// This is what we to the top.
+			lmk_vec_push(ast->lhs->children, this);
+		}
+	}
+
 	// While this is not the end of the road
 	while(token->type != TokenRParen) {
 		uint32_t flags = 0;
@@ -135,7 +146,6 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 			&& param->resolvedType != LmkAstType_Identifier
 			&& param->resolvedType != LmkAstType_FunctionCall 
 			&& param->resolvedType != LmkAstType_FunctionDeclaration 
-			&& param->resolvedType != LmkAstType_InstanceReference
 			&& param->symbolType != LmkSymbolType_Literal
 			&& param->resolvedType != LmkAstType_Expression) {
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
@@ -182,8 +192,13 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 	// This is moving forward from this
 	token = lmk_parser_peek(this,  0);
 
-	// TODO: Avoid this honestly pointless repetition.
-	LmkAst* function = lmk_ast_getChildFrom(hint->context, uniqueID);
+	// Something like this.
+	LmkAst* function = hint->flags & LmkAstFlag_Static ? null : hint;
+
+	// If this is not defined... push forward.
+	if(is_undefined(function)) {
+		function = lmk_ast_getChildFrom(hint->context, uniqueID);
+	}
 
 	// If this is undefined.
 	if(is_undefined(function)) {
@@ -247,7 +262,7 @@ LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* cont
 	ast->dependencies = var->dependencies;
 	ast->directive = var->directive;
 	ast->flags = var->flags;
-	ast->id = token->value;
+	ast->id = lmk_str_cloneString(var->id);
 	ast->mutable = var->mutable;
 	ast->op = var->op;
 	ast->scope = var->scope;
@@ -255,6 +270,7 @@ LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* cont
 	ast->typeName = var->typeName;
 	ast->attributes = var->attributes;
 	ast->typeClass = var->typeClass;
+	ast->lhs = var;
 	return lmk_parser_parseSubscriptOperator(this, context, ast);
 }
 
@@ -799,6 +815,8 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->flags = LmkAstFlag_Static;
 	ast->context = context;
 	ast->typeClass = context; // This is this one in and of itself.
+	ast->children = lmk_vec_init(Pointer);
+	ast->children->mutable = true; // This should be editable.
 
 	// For the parameters
 	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
@@ -833,23 +851,22 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this constructor");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
-	if(true) {
-		// Declare the AST for this parameter.
-		LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
-		param->line = token->line;
-		param->column = token->column;
-		param->context = ast;
-		param->mutable = false;
-		param->scope = LmkAstScope_Local; // This is local to the function.
-		param->flags |= LmkAstFlag_Mutable;
-		param->id = str_clone("this");
-		param->dataType = lmk_str_cloneString(context->alias);
-		param->typeName = str_clone(lmk_getTypeName(this, context->id));
-		param->typeClass = context;
+	// First, add the reference THIS reference
+	LmkAst* thisRef = lmk_ast_init(LmkAstType_VariableDeclaration);
+	thisRef->line = token->line;
+	thisRef->column = token->column;
+	thisRef->context = ast;
+	thisRef->mutable = false;
+	thisRef->scope = LmkAstScope_Local; // This is local to the function.
+	thisRef->flags |= LmkAstFlag_Mutable;
+	thisRef->id = str_clone("this");
+	thisRef->dataType = lmk_str_cloneString(context->alias);
+	thisRef->typeName = str_clone(lmk_getTypeName(this, context->id));
+	thisRef->typeClass = context;
+	lmk_setAliasFromContext(this, ast, thisRef);
 
-		// This is fine too.
-		lmk_ast_addChild(ast->lhs, param); // Push this up to it.
-	}
+	// This is fine too.
+	lmk_ast_addChild(ast, thisRef); // Push this up to it.
 
 	// While we are not at the end of this argument list... kind of.
 	// While this is not the end of the arguments list.
@@ -947,10 +964,6 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_peek(this, 0);
 
 	if(token->type == TokenArrow) {
-		// Initialize the AST as needed
-		ast->children = lmk_vec_init(Pointer);
-		ast->children->mutable = true; // This should be editable.
-
 		// Eat the arrow token
 		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
 
@@ -965,14 +978,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		}
 
 		else {
-			returnExpr = lmk_ast_init(LmkAstType_Statement);
-			returnExpr->line = token->line;
-			returnExpr->column = token->column;
-			returnExpr->mutable = false;
-			returnExpr->symbolType = LmkSymbolType_Expression;
-			returnExpr->op = 0;
-			returnExpr->directive = LmkAstDirective_Return;
-			returnExpr->rhs = result;
+			returnExpr = lmk_parser_makeReturnStatement(this, context, result);
 		}
 
 		// If the value you find there somehow is not what we expected...
@@ -990,8 +996,6 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		ast->children = lmk_vec_init(Pointer);
-		ast->children->mutable = true; // This should be editable.
 
 		// This is mutable.
 		// Eat the closing brace.
@@ -1016,6 +1020,13 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this,  0);
 	}
 
+	// After that... it is time to generate the return 
+	LmkAst* returnExpr = lmk_parseVariableWithHint(this, token, context, thisRef);
+	
+	// Add the `return this;` statement automatically to the constructor.
+	lmk_ast_addChild(ast, lmk_parser_makeReturnStatement(this, context, returnExpr));
+
+	// Return this 
 	return ast;
 }
 

@@ -123,7 +123,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 			&& param->resolvedType != LmkAstType_Identifier
 			&& param->resolvedType != LmkAstType_FunctionCall 
 			&& param->resolvedType != LmkAstType_FunctionDeclaration 
-			&& param->resolvedType != LmkAstType_InstanceReference
 			&& param->symbolType != LmkSymbolType_Literal
 			&& param->resolvedType != LmkAstType_Expression) {
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
@@ -324,7 +323,6 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 	int index = 0;
-
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
 		// If we have found an instance reference...
@@ -334,7 +332,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			}
 
 			// Declare the AST for this parameter.
-			LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
+			LmkAst* param = lmk_ast_init(LmkAstType_VariableDeclaration);
 			param->line = token->line;
 			param->column = token->column;
 			param->context = ast;
@@ -358,7 +356,8 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			}
 
 			// This parameter's id is 'this'.
-			param->id = token->value;
+			param->id = str_clone("this");
+			lmk_setAliasFromContext(this, ast, param);
 
 			// Eat the this keyword
 			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
@@ -1199,6 +1198,34 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	else if(token->type == TokenSemicolon) {
 		lmk_parser_eat(this, TokenSemicolon, "????");
+	}
+
+	else if(token->type == TokenArrow) {
+		// Eat the arrow token
+		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
+
+		// Create a return expression since it is just syntactic sugar for a return statement.
+		LmkAst* result = lmk_parseStatementInFunction(this, context);
+
+		// What we tie into it.
+		LmkAst* returnExpr;
+
+		if(is_not_undefined(result) && str_equals(result->typeName, "fn")) {
+			returnExpr = result;
+		}
+
+		else {
+			returnExpr = lmk_parser_makeReturnStatement(this, context, result);
+		}
+
+		// If the value you find there somehow is not what we expected...
+		if(!lmk_str_equals(returnExpr->rhs->dataType, context->alias)) {
+			char buffer[2048];
+			sprintf(buffer, "Unexpected type '%s' for the right hand side of a lambda function. Expected '%s'.", lmk_str_toCString(returnExpr->rhs->dataType), lmk_str_toCString(context->alias));
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
+		lmk_ast_addChild(ast, returnExpr);
 	}
 
 	else {

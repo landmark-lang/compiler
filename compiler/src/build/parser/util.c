@@ -47,7 +47,7 @@ boolean lmk_is_assignment_operator(LmkToken* token) {
 	return token->type == TokenAssignDivide || token->type == TokenAssignEqual 
 	  || token->type == TokenAssignMinus || token->type == TokenAssignModulus 
 	  || token->type == TokenAssignMultiply || token->type == TokenAssignPlus
-	  || token->type == TokenAssignWhenNull;
+	  || token->type == TokenAssignWhenNull || token->type == TokenAssignConstruct;
 }
 
 boolean lmk_isDeclaredInScope(LmkAst* context, LmkString* id) {
@@ -420,7 +420,7 @@ void lmk_parser_parseEndOfStatement(LmkParser* this) {
 }
 
 LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead) {
-	if((this->tokens->cursor + ahead) > this->tokens->length) {
+	if((this->tokens->cursor + ahead) > this->tokens->length || (this->tokens->cursor + ahead) < 0) {
 		LmkToken* last = this->tokens->raw[this->tokens->length - 1];
 		terminate_unexpected_end_of_file(this->file, last->line, last->column);
 	}

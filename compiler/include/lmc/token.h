@@ -23,6 +23,7 @@ typedef enum __LMK_TokenType {
 	TokenAssignDivide,
 	TokenAssignMultiply,
 	TokenAssignModulus,
+	TokenAssignConstruct,
 
 	/**
 	 * This is the `??=` operator which is used to assign a value to a variable only if it was previously null.
