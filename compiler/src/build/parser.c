@@ -369,6 +369,8 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 			if(is_undefined(found)) {
 				typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
 				typeClass->id = lmk_str_cloneString(ast->id);
+				lmk_setAliasFromContext(this, typeClass->context, typeClass);
+				typeClass->dataType = typeClass->alias;
 			}
 
 			else {

@@ -31,6 +31,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 			lmk_str_pushString(uniqueID, class->id);
 		}
 
+
 		// Push the opening parenthesis to the... string.
 		ast->raw = lmk_str_cloneString(uniqueID);
 		canTemplate = false;
@@ -171,6 +172,11 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 	// If we find this as a constructor...
 	LmkAst* function = lmk_parser_getSymbolById(this, context, uniqueID);
+
+	// If this is undefined...
+	if(is_not_undefined(class) && is_undefined(function)) {
+		function = lmk_ast_getChildFrom(class, uniqueID);
+	}
 
 	// If this is still undefined... look but now we are checking if this is some kind of recursion.
 	if(is_undefined(function)) {

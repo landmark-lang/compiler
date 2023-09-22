@@ -29,6 +29,13 @@ fn main(env: mut Environment) {
 	stub::genericFunction<int>(mut a);
 	stub::func("");
 
+	let sub = mmm[1];
+	a += 2;
+	a -= 2;
+	a *= 1;
+	a /= 1;
+	a %= 1;
+
 	// Set up the generic fn.
 	if str == "Hello \u1F5FA" {
 		str = pst.1$.0$;

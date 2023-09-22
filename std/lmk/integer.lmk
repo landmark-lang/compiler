@@ -50,21 +50,6 @@ use Assignable<int> on int {
     fn assignMultiply(mut this, other: int) {
         this = this * other;
     }
-
-    classified
-    fn assignRaise(mut this, other: int) {
-        this = this ** other;
-    }
-
-    classified
-    fn assignOr(mut this, other: int) {
-        this = this | other;
-    }
-
-    classified
-    fn assignXor(mut this, other: int) {
-        this = this ^ other;
-    }
 }
 
 use Assignable<int> on byte {
@@ -91,20 +76,5 @@ use Assignable<int> on byte {
     classified
     fn assignMultiply(mut this, other: int) {
         this = (this * other) as byte;
-    }
-
-    classified
-    fn assignRaise(mut this, other: int) {
-        this = (this ** other) as byte;
-    }
-
-    classified
-    fn assignOr(mut this, other: int) {
-        this = (this | other) as byte;
-    }
-
-    classified
-    fn assignXor(mut this, other: int) {
-        this = (this ^ other) as byte;
     }
 }

@@ -1,6 +1,42 @@
-class KeyPair<type K, type V>;
+class KeyPair<type K, type V> {
+	public
+	key: K;
+
+	public
+	value: V;
+}
 
 /**
  *
  */
-class Map<type K, type V>;
+class Map<type K, type V> {
+	public
+	raw: array<KeyPair<K, V>>;
+
+	public
+	length: int;
+
+	exclusive
+	__len: int;
+
+	exclusive
+	size: int;
+
+	__lmk_native public
+	default(size: int) {
+		// Create the size we require...
+		this.raw = array<KeyPair<K, V>>(size);
+		this.size = size;
+	}
+
+	__lmk_native public
+	default() {
+		Self(32);
+	}
+}
+
+// This is a collection too
+use Collection on Map;
+
+// This is an indexed collection
+use IndexedCollection on Map;
