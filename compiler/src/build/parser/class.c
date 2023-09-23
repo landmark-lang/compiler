@@ -1100,7 +1100,15 @@ static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, L
 	classField->scope = LmkAstScope_Exclusive | LmkAstScope_Internal; // This is local to the function.
 	classField->flags = LmkAstFlag_Native | LmkAstFlag_Final | LmkAstFlag_Locked; // This is fair too.
 	classField->id = str_clone(id);
-	classField->typeClass = lmk_getClassDeclaration(this, context, typename);
+	
+	if(str_equals(typename, "Self")) {
+		classField->typeClass = context;
+	}
+
+	else {
+		classField->typeClass = lmk_getClassDeclaration(this, context, typename);
+	}
+
 	classField->dataType = lmk_str_cloneString(classField->typeClass->alias);
 	classField->typeName = classField->dataType;
 	lmk_setAliasFromContext(this, context, classField);
@@ -1123,6 +1131,40 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 
 	else {
 		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of this class that is being declared");
+	}
+
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!str_equals(context->alias, "std::lmk::base") && str_equals_any(token->value, (char*[]) {
+		"Nullable",
+		"InlinedInitialize",
+		"Assignable",
+		"Box",
+		"Stream",
+		"Runnable",
+		"ObjectLifecycle",
+		"Pointer",
+		"Map",
+		"KeyPair",
+		"array",
+		"boolean",
+		"any",
+		"float",
+		"char",
+		"long",
+		"very_long",
+		"very_precise",
+		"byte",
+		"int",
+		"string",
+		"Function",
+		"Variable",
+		"Type",
+		"tuple",
+		"fn",
+	}, 25)) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by extension.", token->value->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
 	LmkAst* ast = lmk_ast_init(LmkAstType_ClassDefinition);
@@ -1156,11 +1198,43 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		ast->unsatisfiedTemplates = ast->template->children->length;
 	}
 
-	//* If this is not one of the reflection types.
-	if(!str_equals_any(ast->id, (char*[]){ "Function", "Type", "string", "Variable" }, 4)) {
+	// If this is the byte type
+	if(str_equals(ast->id, "any")) {
+		// Do this one too.
+		LmkAst* string = lmk_ast_getChildFrom(context, str_clone("string"));
+
+		// IF we did not find it.
+		if(is_undefined(string)) {
+			__lmkPrintError(this->file, "The 'string' type must be declared before the 'int' type and after the 'byte' type", ast->line, ast->column, true);
+		}
+
+		// Bind the ID field here
+		lmk_ast_addChild(string, lmk_class_makeField(this, string, "__id", str_clone("int")));
+	}
+
+	// If this is an integer
+	if(str_equals(ast->id, "int")) {
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("string")));
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("string")));
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__id", str_clone("Self")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
+	}
+
+	// If this is a string.
+	else if(str_equals(ast->id, "string")) {
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("Self")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("Self")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("Self")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
+	}
+
+	// If this is not a reflection type.
+	else if(!str_equals_any(ast->id, (char*[]){ "Function", "Type", "Variable" }, 3)) {
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
+		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__id", str_clone("int")));
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
 	}
 

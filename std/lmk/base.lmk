@@ -16,16 +16,24 @@ __lmk_native
 class string;
 
 __lmk_native
-class any;
-
-__lmk_native
-class float;
+class int;
 
 __lmk_native
 class byte;
 
+/**
+ This is the class that represents the boolean type in Landmark. It is worth noting that this type is the logical
+ foundation that stores data in one of two states: true or false. Hmm-kay, maybe that was not worth noting. Just
+ remember this keeps truthy or falsy values.
+*/
 __lmk_native
-class int;
+class boolean;
+
+__lmk_native
+class any;
+
+__lmk_native
+class float;
 
 __lmk_native
 class char;
@@ -68,14 +76,6 @@ class ObjectLifecycle;
  */
 __lmk_native
 class Pointer<type T>;
-
-/**
- This is the class that represents the boolean type in Landmark. It is worth noting that this type is the logical
- foundation that stores data in one of two states: true or false. Hmm-kay, maybe that was not worth noting. Just
- remember this keeps truthy or falsy values.
-*/
-__lmk_native
-class boolean;
 
 /**
 * This is fair enough in the and it represents the default type in Landmark.

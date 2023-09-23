@@ -1,8 +1,3 @@
-/*
-  The runtime reflection of a class.
- */
-class Type;
-
 internal
 base __LmkVariable;
 
