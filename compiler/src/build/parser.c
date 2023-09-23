@@ -1140,7 +1140,7 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 			__lmkPrintError(this->file, "ERROR in lmk_parser_parseStatementInNamespace(LmkParser *, LmkAst *). Failed to apply modifiers to a symbol because the symbol returned was undefined.", token->line, token->column, true);
 		}
 
-		if (mods.flags & LmkAstFlag_Async && ast->type != LmkAstType_FunctionDeclaration) {
+		if ((mods.flags & LmkAstFlag_Async || mods.flags & LmkAstFlag_AsyncStream || mods.flags & LmkAstFlag_AsyncVoid) && ast->type != LmkAstType_FunctionDeclaration) {
 			__lmkPrintError(this->file, "Attempted to modify something that is not a function with the 'async' keyword.", token->line, token->column, true);
 		}
 

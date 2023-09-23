@@ -570,7 +570,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<int>");
 		ast->context = context;
-		ast->typeName = str_clone("std::lmk::integer::int");
+		ast->typeName = str_clone("std::lmk::base::int");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("int"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -615,7 +615,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<string>");
-		ast->typeName = str_clone("std::lmk::strings::string");
+		ast->typeName = str_clone("std::lmk::base::string");
 		ast->context = context;
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("string"));
@@ -962,9 +962,29 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// First, eat the async keyword.
 		lmk_parser_eat(this, TokenAsync, "???????");
 
+		// Let us check what is next
+		token = lmk_parser_peek(this, 0);
+
+		int flag = 0;
+
+		// This one....
+		if(token->type == TokenMultiply) {
+			lmk_parser_eat(this, TokenMultiply, "????");
+			flag = LmkAstFlag_AsyncVoid;
+		}
+
+		else if(token->type == TokenPow) {
+			lmk_parser_eat(this, TokenPow, "????");
+			flag = LmkAstFlag_AsyncStream;
+		}
+
+		else {
+			flag = LmkAstFlag_Async;
+		}
+
 		// Next, parse what comes after.
 		LmkAst* function = lmk_parseFunctionAsValue(this, context);
-		function->flags |= LmkAstFlag_Async; // Make this asynchronous
+		function->flags |= flag; // Make this asynchronous
 		return function; // Return it afterwards.
 	}
 

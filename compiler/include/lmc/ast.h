@@ -389,9 +389,16 @@
 #define	LmkAstFlag_External  	(1 << 23)
 
 /// ?--Parsed
-/// This function or object that does something particularly unsafe from an unsafe concept or such.
+/// This is an asynchronous function that contains blocking code.
 #define	LmkAstFlag_Async  		(1 << 22)
 
+/// ?--Parsed
+/// This is an asynchronous function that contains blocking code but handled using an event-driven approach.
+#define	LmkAstFlag_AsyncStream 	(1 << 21)
+
+/// ?--Parsed
+/// A computation bound asynchronous function.
+#define	LmkAstFlag_AsyncVoid 	(1 << 20)
 
 
 

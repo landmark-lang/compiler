@@ -1,5 +1,8 @@
-__lmk_native
-class array<type T> {
+internal
+base __LmkArray;
+
+// This gets funny
+use __LmkArray on array {
 	__lmk_native public
 	default(size: int);
 

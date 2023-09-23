@@ -1,12 +1,81 @@
+// First we define the reflection types.
+
+__lmk_native 
+class Type;
+
+__lmk_native 
+class Variable;
+
+__lmk_native 
+class Function;
+
+
+// Next, the native types.
+
+__lmk_native
+class string;
+
+__lmk_native
+class int;
+
+__lmk_native
+class byte;
+
 /**
  This is the class that represents the boolean type in Landmark. It is worth noting that this type is the logical
  foundation that stores data in one of two states: true or false. Hmm-kay, maybe that was not worth noting. Just
  remember this keeps truthy or falsy values.
 */
 __lmk_native
-class boolean {
-    default() => false;
+class boolean;
+
+__lmk_native
+class any;
+
+__lmk_native
+class float;
+
+__lmk_native
+class char;
+
+__lmk_native
+class long;
+
+__lmk_native
+class very_long;
+
+__lmk_native
+class very_precise;
+
+__lmk_native
+class array<type T>;
+
+__lmk_native
+class KeyPair<type K, type V> {
+	public
+	key: K;
+
+	public
+	value: V;
 }
+
+__lmk_native
+class Map<type K, type V>;
+
+/**
+ This is used to group up objects that should live and die for the same amount of time together. It is useful
+ when you wish to allocate and/or de-allocate a sizable amount of memory all at once. 
+*/
+__lmk_native
+class ObjectLifecycle;
+
+/**
+  A pointer is a kind of handle to every value inside of Landmark. It is the value of the memory location where
+  the value object of any given variable is stored. Therefore, it is typically a heap reference and not a stack
+  reference.
+ */
+__lmk_native
+class Pointer<type T>;
 
 /**
 * This is fair enough in the and it represents the default type in Landmark.
@@ -17,6 +86,22 @@ class fn;
 __lmk_native
 class tuple;
 
+
+/**
+ Values returned by `async` functions.
+*/
+__lmk_native
+class Runnable<type T>;
+
+/**
+ Values returned by `async**` functions
+*/
+__lmk_native
+class Stream<type T>;
+
+
+
+// Now for the attribute types
 
 /**
  Any object that inherits from the Box base would work like as if the instance were of the type in the template

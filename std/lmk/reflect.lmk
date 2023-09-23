@@ -1,12 +1,13 @@
-/*
-  The runtime reflection of a class.
- */
-class Type;
+internal
+base __LmkVariable;
 
-/*
- The runtime reflection of a field, parameter, 
- */
-class Variable {
+internal
+base __LmkClass;
+
+internal
+base __LmkFunction;
+
+use __LmkVariable on Variable {
 	objectType: Type;
 	isMutable: boolean;
 	isLocked: boolean;
@@ -14,17 +15,14 @@ class Variable {
 	parentThread: int;
 }
 
-class Function {
+use __LmkFunction on Function {
 	name: string;
 	parameters: Nullable<array<Variable>>;
 	returnType: Nullable<Type>;
 	closures: Nullable<array<Self>>;
 }
 
-internal
-base __Class;
-
-use __Class on Type {
+use __LmkClass on Type {
 	name: string;
 	fields: Nullable<array<string>>;
 	functions: Nullable<array<Function>>;

@@ -17,6 +17,10 @@ LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 			__lmkPrintError(this->file, "Cannot modify an instance function as static", ast->line, ast->column, true);
 		}
 
+		if ((mods.flags & LmkAstFlag_Async || mods.flags & LmkAstFlag_AsyncStream || mods.flags & LmkAstFlag_AsyncVoid) && ast->type != LmkAstType_FunctionDeclaration) {
+			__lmkPrintError(this->file, "Attempted to modify something that is not a function with the 'async' keyword.", token->line, token->column, true);
+		}
+
 		// If this is not fair enough
 		ast->flags |= mods.flags;
 		ast->scope |= mods.scope;

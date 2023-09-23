@@ -1,5 +1,10 @@
-__lmk_native
-class byte {
+internal
+base __LmkByte;
+
+internal
+base __LmkInt;
+
+use __LmkByte on byte {
     /**
     * Is this byte unsigned? If true, this means that the value of this byte can always only be greater
     * than or equal to 0. UNsigned bytes are better when trying to process streams since those are typically
@@ -12,8 +17,7 @@ class byte {
     public default() => 0 as byte;
 }
 
-__lmk_native
-class int {
+use __LmkInt on int {
     /**
     * Is this integer unsigned? If true, this means that the value of this integer can always only be greater
     * than or equal to 0.
@@ -60,7 +64,19 @@ use InlinedInitialize<byte, int> on int {
 
     classified
     fn assignInline(mut this, other: int): int {
-        other;
+       // return other;
+    }
+}
+
+use InlinedInitialize<int, int> on byte {
+    classified
+    fn assignInline(mut this, other: int): int {
+        // return other as byte;
+    }
+
+    classified
+    fn assignInline(mut this, other: byte): int {
+        // return other;
     }
 }
 

@@ -130,10 +130,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenWhen;
 	}
 
-	else if(str_equals(value, "await")) {
-		token_type = TokenAwait;
-	}
-
 	else if(str_equals(value, "block")) {
 		token_type = TokenBlock;
 	}

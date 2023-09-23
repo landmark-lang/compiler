@@ -116,11 +116,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "byte")) {
-		return "std::lmk::integer::byte";
+		return "std::lmk::base::byte";
 	}
 
 	else if(str_equals(value, "int")) {
-		return "std::lmk::integer::int";
+		return "std::lmk::base::int";
 	}
 
 	/*else if(str_equals(value, "long")) {
@@ -140,23 +140,23 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}*/
 
 	else if(str_equals(value, "string")) {
-		return "std::lmk::strings::string";
+		return "std::lmk::base::string";
 	}
 
 	else if(str_equals(value, "any")) {
-		return "std::lmk::any::any";
+		return "std::lmk::base::any";
 	}
 
-	else if(str_equals(value, "lifecycle_i")) {
-		return "std::memory::lifecycle_i";	
+	else if(str_equals(value, "ObjectLifecycle")) {
+		return "std::lmk::base::ObjectLifecycle";	
 	}
 
 	else if(str_equals(value, "Pointer")) {
-		return "std::memory::Pointer";
+		return "std::lmk::base::Pointer";
 	}
 
 	else if(str_equals(value, "array")) {
-		return "std::lmk::array::array";
+		return "std::lmk::base::array";
 	}
 
 	else if(str_equals(value, "tuple")) {
@@ -164,11 +164,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "KeyPair")) {
-		return "std::map::base::KeyPair";
+		return "std::lmk::base::KeyPair";
 	}
 
 	else if(str_equals(value, "Map")) {
-		return "std::map::base::Map";
+		return "std::lmk::base::Map";
 	}
 
 	else if(str_equals(value, "Box")) {
@@ -643,7 +643,23 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
 			}
 
-			mods.flags |= LmkAstFlag_Async;
+			// Checking it out...
+			token = lmk_parser_peek(this, 0);
+
+			// This one....
+			if(token->type == TokenMultiply) {
+				lmk_parser_eat(this, TokenMultiply, "???");
+				mods.flags |= LmkAstFlag_AsyncVoid;
+			}
+
+			else if(token->type == TokenPow) {
+				lmk_parser_eat(this, TokenPow, "???");
+				mods.flags |= LmkAstFlag_AsyncStream;
+			}
+
+			else {
+				mods.flags |= LmkAstFlag_Async;
+			}
 		}
 
 		else if(token->type == TokenUnsafe) {
@@ -750,7 +766,23 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
 			}
 
-			mods.flags |= LmkAstFlag_Async;
+			// Fix this up.
+			token = lmk_parser_peek(this, 0);
+
+			// This one....
+			if(token->type == TokenMultiply) {
+				lmk_parser_eat(this, TokenMultiply, "???");
+				mods.flags |= LmkAstFlag_AsyncVoid;
+			}
+
+			else if(token->type == TokenPow) {
+				lmk_parser_eat(this, TokenPow, "???");
+				mods.flags |= LmkAstFlag_AsyncStream;
+			}
+
+			else {
+				mods.flags |= LmkAstFlag_Async;
+			}
 		}
 
 		else if(token->type == TokenUnsafe) {

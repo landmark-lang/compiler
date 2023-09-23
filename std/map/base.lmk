@@ -1,15 +1,10 @@
-class KeyPair<type K, type V> {
-	public
-	key: K;
-
-	public
-	value: V;
-}
+internal 
+base __LmkMap;
 
 /**
  *
- */
-class Map<type K, type V> {
+ */ 
+use __LmkMap on Map {
 	public
 	raw: array<KeyPair<K, V>>;
 
