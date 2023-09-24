@@ -616,6 +616,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
 
+	if(is_not_undefined(rhs)) {
+		ast->flags |= rhs->flags;
+	}
+
 	// Just make it general
 	if(typeClass->type == LmkAstType_FunctionalType) {
 		ast->raw = lmk_str_cloneString(ast->id);

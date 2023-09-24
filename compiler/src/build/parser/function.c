@@ -2,6 +2,29 @@
 #include <lmk/console.h>
 #include <lmc/build.h>
 
+static LmkAst* lmk_createTemplateForType(LmkToken* token, LmkAst* key, LmkAst* value) {
+	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
+	templateGroup->line = token->line;
+	templateGroup->column = token->column;
+	templateGroup->mutable = true;
+	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children->mutable = true;
+	templateGroup->id = str_clone("$templateGroup");
+
+
+	// Now, let' take the key-value pairs.
+	if(is_not_undefined(key)) {
+		lmk_ast_addChild(templateGroup, key);
+	}
+
+	if(is_not_undefined(value)) {
+		lmk_ast_addChild(templateGroup, value);
+	}
+
+	// Return this template group
+	return templateGroup; // This is the template you are to use.
+}
+
 LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// This is fair enough.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -246,13 +269,86 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
+	//If this is an asynchronous function... meaning it is supposed to return a runnable.
+	
+
+	//If this is an asynchronous function... meaning it is supposed to return a runnable.
+	if(function->flags & LmkAstFlag_Async) {
+		LmkAst* classType = function->typeClass->type == LmkAstType_FunctionalType ? lmk_getClassDeclaration(this, context, str_clone("fn")) : function->typeClass;
+
+		// Start this first...
+		LmkString* fType = lmk_str_init("Runnable<", true);
+		lmk_str_pushString(fType, classType->dataType);
+		lmk_str_push_char(fType, '>'); // Close it off..
+
+		// If such a class declaration already exists...
+		LmkAst* resolved = lmk_getClassDeclaration(this, context, fType);
+
+		// We do this.
+		if(is_undefined(resolved)) {
+			LmkAst* runnable = lmk_getClassDeclaration(this, context, str_clone("Runnable"));
+			resolved = lmk_parser_substituteForTemplate(this, context, runnable, lmk_createTemplateForType(token, classType, null));
+			resolved->id = fType;
+
+			// Update the value...
+			boolean old = runnable->context->children->mutable;
+			runnable->context->children->mutable = true;
+			lmk_ast_addChild(runnable->context, resolved);
+			runnable->context->children->mutable = old; // Restore it to its previous state.
+		}
+
+		// Restore this
+		ast->typeClass = resolved;
+		ast->dataType = resolved->dataType;
+		ast->typeName = resolved->dataType;
+	}
+
+	else if(function->flags & LmkAstFlag_AsyncStream) {
+		// First, we decide the type class...
+		LmkAst* classType = function->typeClass->type == LmkAstType_FunctionalType ? lmk_getClassDeclaration(this, context, str_clone("fn")) : function->typeClass;
+
+		// Start this first...
+		LmkString* fType = lmk_str_init("Stream<", true);
+		lmk_str_pushString(fType, classType->dataType);
+		lmk_str_push_char(fType, '>'); // Close it off..
+
+		// If such a class declaration already exists...
+		LmkAst* resolved = lmk_getClassDeclaration(this, context, fType);
+
+		// We do this.
+		if(is_undefined(resolved)) {
+			LmkAst* streamClass = lmk_getClassDeclaration(this, context, str_clone("Stream"));
+			resolved = lmk_parser_substituteForTemplate(this, context, streamClass, lmk_createTemplateForType(token, classType, null));
+			resolved->id = fType;
+
+			// Update the value...
+			boolean old = streamClass->context->children->mutable;
+			streamClass->context->children->mutable = true;
+			lmk_ast_addChild(streamClass->context, resolved);
+			streamClass->context->children->mutable = old; // Restore it to its previous state.
+		}
+		
+		// Now update them
+		ast->typeClass = resolved;
+		ast->dataType = resolved->dataType;
+		ast->typeName = resolved->dataType;
+	}
+
+	// If this is a compute bound asynchronous function that returns a value.
+	else if(function->flags & LmkAstFlag_AsyncVoid && !str_equals(function->typeClass->id, "fn")) {
+		char buffer[512];
+		snprintf(buffer, 512, "You are not allowed to return a value inside a compute-bound function. You are required to remove the return type of the original function and remove all return statements in it too. Expected 'std::lmk::base::fn' but found '%s'.", function->typeClass->id->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
 	else {
 		ast->dataType = function->dataType;
 		ast->typeClass = function->typeClass;
 		ast->typeName = function->typeName;
-		ast->alias = function->alias;
-		ast->rhs = function;
 	}
+
+	ast->alias = function->alias;
+	ast->rhs = function;
 
 	// Return this abstract syntax tree.
 	return ast;
@@ -931,7 +1027,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionalType);
 	ast->line = token->line;
 	ast->column = token->column;
-	ast->id = str_clone("$functionAsType");
+	ast->id = str_clone("fn");
 	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true;
@@ -1003,7 +1099,7 @@ LmkAst* lmk_createFunctionalType(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionalType);
 	ast->line = token->line;
 	ast->column = token->column;
-	ast->id = str_clone("$functionAsType");
+	ast->id = str_clone("fn");
 	ast->typeClass = ast;
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true;

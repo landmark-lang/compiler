@@ -389,11 +389,12 @@
 #define	LmkAstFlag_External  	(1 << 23)
 
 /// ?--Parsed
-/// This is an asynchronous function that contains blocking code.
+/// This is an asynchronous function that contains blocking code. This should return a Runnable<T> usually.
 #define	LmkAstFlag_Async  		(1 << 22)
 
 /// ?--Parsed
 /// This is an asynchronous function that contains blocking code but handled using an event-driven approach.
+/// This should usually result in a Stream<T>.
 #define	LmkAstFlag_AsyncStream 	(1 << 21)
 
 /// ?--Parsed

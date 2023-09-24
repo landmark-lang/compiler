@@ -382,7 +382,8 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context);
 
 /**
- * @brief THis is used to substitute values inside a template using the information we already have about it... kind of.
+ * @brief This is used to substitute values inside a template using the information we already have about it... kind of.
+ * It modified the templates we identify in @p originalSymbol to their matching replacements (by indices) in @p template.
  */
 LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template);
 
