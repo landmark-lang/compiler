@@ -139,7 +139,7 @@ obj2: SomeClass = SomeClass("Changed"); // str is "Changed!"
 ```
 
 ### The ```any``` type
-In Landmark, to flag a variable as dynamically typed, use the typename `any`. Like its name implies it can store literally anything except methods. In Landmark methods are not treated as a data type but a means. They are treated like routines or procedures which means that they are, as their name implies, methods to manipulate data as needed and nothing more than that.
+In Landmark, to flag a variable as dynamically typed, use the typename `any`. Like its name implies it can store literally anything except methods. In Landmark although `fn` is a return type and there are functional types, functions are still treated more of like a procedure than an object since they are a means and not information.
 
 ```lmk
 // With the any type, you can do just about anything.
