@@ -909,6 +909,10 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_str_push(uniqueID, "$$");
 		lmk_str_pushString(uniqueID, template->id);
 
+		template->typeName = lmk_str_init("$$", true);
+		lmk_str_pushString(template->typeName, template->id);
+		template->dataType = template->typeName;
+
 		if(token->type == TokenLogicalEquals) {
 			// For the list of valid substitutions		
 			template->lhs = lmk_ast_init(LmkAstType_TupleLiteral);

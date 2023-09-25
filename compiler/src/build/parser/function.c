@@ -25,6 +25,21 @@ static LmkAst* lmk_createTemplateForType(LmkToken* token, LmkAst* key, LmkAst* v
 	return templateGroup; // This is the template you are to use.
 }
 
+static LmkAst* lmk_findLoopById(LmkAst* context, LmkString* id) {
+	LmkAst* child = context;
+
+	while(is_not_undefined(child)) {
+		if((lmk_str_equals(child->id, id) || str_equals(id, "**")) && (child->type == LmkAstType_While || child->type == LmkAstType_Forever)) {
+			return child;
+		}
+
+		// Keep sweeping up.
+		child = child->context;
+	}
+
+	return null;
+}
+
 LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// This is fair enough.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -576,9 +591,9 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		typeName = str_clone(lmk_getTypeName(this, str_clone("fn")));
+		typeName = str_clone("?");
 		dataType = typeName;
-		typeClass = lmk_getClassDeclaration(this, context, str_clone("fn"));
+		typeClass = null;
 	}
 
 	// If we didn't find any reference to the 'this' object and we are inside a class or base...
@@ -633,6 +648,13 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
+	}
+
+	// If this is still undefined...
+	if(is_undefined(ast->typeClass)) {
+		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("fn")));
+		ast->dataType = ast->typeName;
+		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("fn"));
 	}
 
 	// This is fair enough
@@ -974,7 +996,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		lmk_parser_eat(this, TokenLabel, "??? LABEL ???");
 
 		// What we use as the value of the label.
-		LmkString* label = lmk_str_init("$", true);
+		LmkString* label = lmk_str_init("$$$", true);
 
 		// Eat the token or... something like that.
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this label. The identifier is allowed to comprise of underscores, alphabets, and numbers. However, it must either start with an underscore or an alphabetic character.");
@@ -983,20 +1005,169 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		// Push the identifier to the label.
 		lmk_str_pushString(label, token->value);
 
-		// Build the label abstract syntax tree.
-		LmkAst* ast = lmk_ast_init(LmkAstType_Label);
-		ast->line = token->line;
-		ast->column = token->column;
-		ast->mutable = false;
-		ast->typeName = str_clone("$label");
-		ast->dataType = ast->typeName;
-		ast->id = label;
+		// Next, we parse this statement,
+		LmkAst *next = lmk_parseStatementInFunction(this, function);
 
-		// Set the ALIAS
-		lmk_setAliasFromContext(this, function, ast);
+		// This is nice. 
+		if(next->type != LmkAstType_While && next->type != LmkAstType_Forever) {
+			__lmkPrintError(this->file, "Labels are only (currently) allowed to name a while or forever loop.", next->line, next->column, true);
+		}
+
+		// This is fair.
+		next->id = label; // Set the identifier of the symbol.
+		lmk_setAliasFromContext(this, function, next); // Set the alias of the symbol too.
 
 		// Return this abstract syntax tree.
+		return next;
+	}
+
+	else if(token->type == TokenReturn) {
+		// First, eat the return statement.
+		lmk_parser_eat(this, TokenReturn, "return instruction while parsing function body.");
+
+		// The return expression
+		LmkAst* rValue =  lmk_parser_parseExpression(this, function);
+		LmkAst* ast = lmk_parser_makeReturnStatement(this, function, rValue);
+
+		// if this has not been defined yet.
+		if(is_undefined(function->typeClass)) {
+			function->typeClass = rValue->typeClass;
+			function->dataType = rValue->dataType;
+			function->typeName = rValue->typeName;
+		}
+
+		else if(!lmk_str_equals(rValue->dataType, function->typeClass->dataType)) {
+			char buffer[512];
+			snprintf(
+				buffer, 512, 
+				"The function '%s' cannot return a '%s' because the return type has already been bound as '%s'",
+				is_undefined(function->alias) ? "<???>" : function->alias->raw, 
+				is_undefined(rValue->dataType) ? "<???>" : rValue->dataType->raw,
+				is_undefined(function->typeClass->dataType) ? "<???>" : function->typeClass->dataType->raw);
+			__lmkPrintError(this->file, buffer, rValue->line, rValue->column, true);
+		}
+		
+		// The end of the statement.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the return expression.
 		return ast;
+	}
+
+	else if(token->type == TokenLock) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenLock, "lock statement while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* id = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* lockStmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Lock, null, id);
+		lockStmt->id = str_clone("$lockStatement");
+		lockStmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return lockStmt;
+	}
+	
+	else if(token->type == TokenUnlock) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenUnlock, "unlock statement while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* id = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* lockStmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Unlock, null, id);
+		lockStmt->id = str_clone("$unlockStatement");
+		lockStmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return lockStmt;
+	}
+
+	else if(token->type == TokenJump) {
+		// First, eat the lock instruction.
+		__lmkPrintError(this->file, "The 'jump' keyword is currently disabled and is reserved. This instruction might become available in the future if we identify a need for it.", token->line, token->column, true);
+
+		// Something like this.
+		lmk_parser_eat(this, TokenJump, "jump statement while parsing function body.");
+		lmk_parser_eat(this, TokenLabel, "a label '$' indicating the label belonging to the position you want to escape to.");
+
+		// Look ahead to see what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkString* label = lmk_str_init("$$$", true);
+		lmk_str_pushString(label, token->value);
+
+		// We go away.
+		LmkAst* id = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Jump, null, id);
+		stmt->id = str_clone("$jumpStatement");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenBreak) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenBreak, "break statement while parsing function body.");
+
+		// Look ahead to see what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// If this is fine...
+		LmkString* label = lmk_str_init(null, true);
+		
+		// If this is the label token...
+		if(token->type == TokenLabel) {
+			// First, eat the label token.
+			lmk_parser_eat(this, TokenLabel, "label '$' token while parsing a break instruction.");
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name attached to this label");
+
+			// Next push all relevant info to the top of this string.
+			lmk_str_push(label, "$$$");
+			lmk_str_pushString(label, token->value);
+		}
+
+		else {
+			lmk_str_push(label, "**");
+		}
+
+		/*
+		TODO: This validity check happens during emission.
+		// This is fair enough.
+		LmkAst* id = lmk_findLoopById(function, label);
+
+		// If this is null.
+		if(is_undefined(id)) {
+			__lmkPrintError(this->file, "There is no loop around this break statement that matches the label if specified OR in the body of the function if no label was specified at all.", token->line, token->column,  true);
+		}
+		*/
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Break, null, null);
+		stmt->id = str_clone("$breakStatement");
+		stmt->alias = label; // Set this so we remember it.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
 	}
 
 	else {

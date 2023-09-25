@@ -28,6 +28,16 @@ fn genericFunction<type T>(i: mut int): T {
 	let b: T = 2;
 	i = i + 1;
 	i = i + b;
+
+	$table:while true {
+		if true
+			break;
+
+		else 
+			break $table;
+	}
+
+	return b;
 }
 
 attr Get {

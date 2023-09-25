@@ -1234,7 +1234,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				token = lmk_parser_eat(this, TokenIdentifier, "???");
 
 				// Parse the subscript operator here...
-				return lmk_parser_parseSubscriptOperator(this, context, ast);
+				return lmk_parser_parseSubscriptOperator(this, context, lmk_parser_parseObjectReference(this, context, ast));
 			}
 
 			else {

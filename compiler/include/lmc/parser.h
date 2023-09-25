@@ -170,6 +170,16 @@ LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast);
 
 
+/**
+ * @since 0.0.1
+ * @brief This is used to make a directive statement.
+ */
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int type, LmkAst* lhs, LmkAst* rhs);
+
+/**
+ * @since 0.0.1
+ * @brief This is typically used to parse an identifier for a variable.
+ */
 LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* context, LmkAst* var);
 
 /**
