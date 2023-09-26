@@ -400,7 +400,7 @@
 
 
 
-
+/// ?--Parsed
 /// No directives have been used.
 #define	LmkAstDirective_None 		(0)
 
@@ -412,6 +412,7 @@
 /// This is used to break out of a loop. It MIGHT also have a label so we know what loop you're trying to break.
 #define	LmkAstDirective_Break  		(4)
 
+/// ?--Parsed
 /// This is used to continue a loop. It just returns control straight to the top of a loop and it is worth noting that this skips the execution of anything after it.
 #define	LmkAstDirective_Continue  	(5)
 
@@ -419,25 +420,30 @@
 /// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
 #define	LmkAstDirective_Return  	(7)
 
+/// ?--Parsed
 /// This is `test` as a directive that is used to check if the value of a given variable inherits from an error 
 /// class or is an instance of an error class. 
 #define	LmkAstDirective_Test		(8)
 
+/// ?--Parsed
 /// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
 /// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
 /// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the async function that it is blocking for.
 #define	LmkAstDirective_Block 		(10)
 
+/// ?--Parsed
 /// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
 /// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
 /// more heavily in Landmark.
 #define	LmkAstDirective_Defer		(11)
 
+/// ?--Parsed
 /// This is a `delete` directive which is used to directly delete an in-place reference of a given variable. It also calls the destructor implementation if it has any. It
 /// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
 /// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
 #define	LmkAstDirective_Delete  	(12)
 
+/// ?--Parsed
 /// This is the `update` directive and it is used to change the memory location that a given identifier is associated with. This should NEVER be used on a variable that has
 /// been initialized if the value it was initialized has not been destroyed using some other alias. The correct way to use this is to create an alias to hand out to other
 /// threads or packages that want to use a public variable.

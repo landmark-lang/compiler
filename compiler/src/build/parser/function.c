@@ -1170,6 +1170,171 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		return stmt;
 	}
 
+	else if(token->type == TokenContinue) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenContinue, "continue statement while parsing function body.");
+
+		// Look ahead to see what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// If this is fine...
+		LmkString* label = lmk_str_init(null, true);
+		
+		// If this is the label token...
+		if(token->type == TokenLabel) {
+			// First, eat the label token.
+			lmk_parser_eat(this, TokenLabel, "label '$' token while parsing a continue instruction.");
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name attached to the label for the look that you wish to continue.");
+
+			// Next push all relevant info to the top of this string.
+			lmk_str_push(label, "$$$");
+			lmk_str_pushString(label, token->value);
+		}
+
+		else {
+			lmk_str_push(label, "**");
+		}
+
+		/*
+		TODO: This validity check happens during emission.
+		// This is fair enough.
+		LmkAst* id = lmk_findLoopById(function, label);
+
+		// If this is null.
+		if(is_undefined(id)) {
+			__lmkPrintError(this->file, "There is no loop around this break statement that matches the label if specified OR in the body of the function if no label was specified at all.", token->line, token->column,  true);
+		}
+		*/
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Continue, null, null);
+		stmt->id = str_clone("$continueStatement");
+		stmt->alias = label; // Set this so we remember it.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenTest) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenTest, "test expression while parsing function body.");
+
+		// Next, err... parse the expression we are supposed to test.
+		LmkAst* id = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the test statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Test, null, id);
+		stmt->id = str_clone("$testExpression");
+		stmt->typeClass = function; // We just do this because it might come in handy.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenDefer) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenDefer, "defer expression while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* expression = lmk_parser_parseStatement(this, function, true);
+
+		// If this is not a function call...
+		if(expression->resolvedType != LmkAstType_FunctionCall) {
+			__lmkPrintError(this->file, "The 'defer' expression can only be used on a function call. Attempting to defer something else would result in undefined behaviour so the compiler just blocks all attempts to do this.", token->line, token->column, true);
+		}
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Defer, null, expression);
+		stmt->id = str_clone("$deferExpression");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenDelete) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenDelete, "delete expression while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* id = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Delete, null, id);
+		stmt->id = str_clone("$deleteExpression");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenBlock) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenBlock, "block expression while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* fn = lmk_parser_parseStatement(this, function, true);
+
+		// If this is not a function call...
+		if(fn->resolvedType != LmkAstType_FunctionCall) {
+			__lmkPrintError(this->file, "The 'block' expression can only be used on a function call. The block expression is used to tell the runtime that it should BLOCK until the function call it is modifying has been completed. It is worth noting that this would ONLY block the thread of execution that the function that invoked the blocking function comes from to minimize the effect of a blocking function.", token->line, token->column, true);
+		}
+
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Block, null, fn);
+		stmt->id = str_clone("$deleteExpression");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+	
+	else if(token->type == TokenUpdate) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenUpdate, "update expression while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* expression = lmk_parser_parseStatement(this, function, true);
+
+		// If this is not a function call...
+		if(expression->resolvedType != LmkAstType_Identifier) {
+			__lmkPrintError(this->file, "The 'update' expression can only be used on an identifier. Attempting to update something else that is not an identifier might lead to undefined behavior so the compiler helps you avoid that hoop. The update expression is used to change the object that is referenced by an alias into the right hand side of the argument.", token->line, token->column, true);
+		}
+
+		// Next... eat the to expression.
+		lmk_parser_eat(this, TokenTo, "a `to` token after the identifier you wish to use as an alias AND before the expression you wish it to alias.");
+
+		// This is fair enough.
+		LmkAst* rhs = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Update, expression, rhs);
+		stmt->id = str_clone("$deferExpression");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
 	else {
 		// Parse the statement...
 		LmkAst* ast = lmk_parser_parseStatement(this, function, false);

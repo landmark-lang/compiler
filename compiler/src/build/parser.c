@@ -1087,6 +1087,7 @@ LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int 
 	stmt->line = token->line;
 	stmt->column = token->column;
 	stmt->mutable = false;
+	stmt->context =  context;
 	stmt->symbolType = LmkSymbolType_Expression;
 	stmt->op = 0;
 	stmt->id = str_clone("$directiveStmt");
@@ -1102,6 +1103,7 @@ LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst*
 	returnExpr->line = token->line;
 	returnExpr->column = token->column;
 	returnExpr->mutable = false;
+	returnExpr->context = context;
 	returnExpr->symbolType = LmkSymbolType_Expression;
 	returnExpr->op = 0;
 	returnExpr->id = str_clone("$returnExpr");
