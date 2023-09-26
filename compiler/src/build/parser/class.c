@@ -907,6 +907,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->mutable = false;
 	ast->flags = LmkAstFlag_Static;
 	ast->context = context;
+	ast->symbolType = LmkSymbolType_ClassField;
 	ast->typeClass = context; // This is this one in and of itself.
 	ast->children = lmk_vec_init(Pointer);
 	ast->children->mutable = true; // This should be editable.

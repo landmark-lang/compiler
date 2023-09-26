@@ -285,9 +285,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	}
 
 	//If this is an asynchronous function... meaning it is supposed to return a runnable.
-	
-
-	//If this is an asynchronous function... meaning it is supposed to return a runnable.
 	if(function->flags & LmkAstFlag_Async) {
 		LmkAst* classType = function->typeClass->type == LmkAstType_FunctionalType ? lmk_getClassDeclaration(this, context, str_clone("fn")) : function->typeClass;
 
