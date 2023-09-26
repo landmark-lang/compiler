@@ -1192,17 +1192,6 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			lmk_str_push(label, "**");
 		}
 
-		/*
-		TODO: This validity check happens during emission.
-		// This is fair enough.
-		LmkAst* id = lmk_findLoopById(function, label);
-
-		// If this is null.
-		if(is_undefined(id)) {
-			__lmkPrintError(this->file, "There is no loop around this break statement that matches the label if specified OR in the body of the function if no label was specified at all.", token->line, token->column,  true);
-		}
-		*/
-
 		// After that, we put the lock statement in there.
 		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Continue, null, null);
 		stmt->id = str_clone("$continueStatement");
@@ -1289,10 +1278,9 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			__lmkPrintError(this->file, "The 'block' expression can only be used on a function call. The block expression is used to tell the runtime that it should BLOCK until the function call it is modifying has been completed. It is worth noting that this would ONLY block the thread of execution that the function that invoked the blocking function comes from to minimize the effect of a blocking function.", token->line, token->column, true);
 		}
 
-
 		// After that, we put the lock statement in there.
 		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Block, null, fn);
-		stmt->id = str_clone("$deleteExpression");
+		stmt->id = str_clone("$blockExpression");
 		stmt->typeClass = function; // We use this to keep track of who locked this statement.
 
 		// We are at the end of the statement so you can eat it up.
@@ -1322,7 +1310,26 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 		// After that, we put the lock statement in there.
 		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Update, expression, rhs);
-		stmt->id = str_clone("$deferExpression");
+		stmt->id = str_clone("$updateExpression");
+		stmt->typeClass = function; // We use this to keep track of who locked this statement.
+
+		// We are at the end of the statement so you can eat it up.
+		lmk_parser_parseEndOfStatement(this);
+
+		// Return the lock expression.
+		return stmt;
+	}
+
+	else if(token->type == TokenTake) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenTake, "take expression while parsing function body.");
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* expression = lmk_parser_parseStatement(this, function, true);
+
+		// After that, we put the lock statement in there.
+		LmkAst* stmt = lmk_parser_makeDirectiveStatement(this, function, LmkAstDirective_Take, null, expression);
+		stmt->id = str_clone("$takeExpression");
 		stmt->typeClass = function; // We use this to keep track of who locked this statement.
 
 		// We are at the end of the statement so you can eat it up.
