@@ -1119,6 +1119,22 @@ LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAs
 	modifiedSymbol->context->children->mutable = true; // Make this mutable first.
 	lmk_ast_addChild(originalSymbol->context, modifiedSymbol);
 
+	// Iterate over each element in the class... if it is a class.
+	if(modifiedSymbol->type == LmkAstType_ClassDefinition) {
+		cursor = 0;
+		LmkAst* child = lmk_vec_itemAt(modifiedSymbol->children, cursor++);
+
+		while(is_not_undefined(child)) {
+			// If this is a constructor...
+			if(child->type == LmkAstType_FunctionDeclaration && child->symbolType == LmkSymbolType_ClassField) {
+				//! The data type of a constructor function SHOULD be changed to the modified class to not break the invocations.
+				child->typeClass = modifiedSymbol;
+			}
+
+			child = lmk_vec_itemAt(modifiedSymbol->children, cursor++);
+		}
+	}
+
 	// Update the template of this type.
 	modifiedSymbol->template = template;
 	modifiedSymbol->unsatisfiedTemplates = template->unsatisfiedTemplates;
