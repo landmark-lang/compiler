@@ -439,7 +439,7 @@ LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* toke
 	return ast;
 }
 
-LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
+static LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
 	templateGroup->line = 999;
 	templateGroup->column = 999;
@@ -462,7 +462,7 @@ LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 	return templateGroup; // This is the template you are to use.
 }
 
-LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
+static LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
 	LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone(class));
 	LmkAst* template = lmk_createTemplateForType(keyType, valueType);
 
@@ -1234,7 +1234,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 				token = lmk_parser_eat(this, TokenIdentifier, "???");
 
 				// Parse the subscript operator here...
-				return lmk_parser_parseSubscriptOperator(this, context, ast);
+				return lmk_parser_parseSubscriptOperator(this, context, lmk_parser_parseObjectReference(this, context, ast));
 			}
 
 			else {

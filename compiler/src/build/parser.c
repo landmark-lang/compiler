@@ -616,6 +616,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
 
+	if(is_not_undefined(rhs)) {
+		ast->flags |= rhs->flags;
+	}
+
 	// Just make it general
 	if(typeClass->type == LmkAstType_FunctionalType) {
 		ast->raw = lmk_str_cloneString(ast->id);
@@ -1077,12 +1081,29 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
 }
 
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int type, LmkAst* lhs, LmkAst* rhs) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+	LmkAst* stmt = lmk_ast_init(LmkAstType_Statement);
+	stmt->line = token->line;
+	stmt->column = token->column;
+	stmt->mutable = false;
+	stmt->context =  context;
+	stmt->symbolType = LmkSymbolType_Expression;
+	stmt->op = 0;
+	stmt->id = str_clone("$directiveStmt");
+	stmt->directive = type;
+	stmt->lhs = lhs;
+	stmt->rhs = rhs;
+	return stmt;
+}
+
 LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast) {
 	LmkToken* token = lmk_parser_peek(this, -1);
 	LmkAst* returnExpr = lmk_ast_init(LmkAstType_Statement);
 	returnExpr->line = token->line;
 	returnExpr->column = token->column;
 	returnExpr->mutable = false;
+	returnExpr->context = context;
 	returnExpr->symbolType = LmkSymbolType_Expression;
 	returnExpr->op = 0;
 	returnExpr->id = str_clone("$returnExpr");

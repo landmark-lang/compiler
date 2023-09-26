@@ -21,11 +21,11 @@ use IndexedCollection<int, any> on string {
 
 	internal __lmk_native
 	fn get(this, index: int): int {
-		this.elementAt(index);
+		return this.elementAt(index);
 	}
 
 	public
 	fn size(this): int {
-	    this.length;
+	    return this.length;
 	}
 }

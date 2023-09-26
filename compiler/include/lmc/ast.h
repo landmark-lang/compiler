@@ -52,9 +52,10 @@
 /// ?--Parsed
 /// This starts with the `$` operator and it is usually used to start a label. A label is used to either identify a loop
 /// or to mark a certain region in a function. For the latter use case, you would want to pair it up with the `jump`
-/// keyword which should technically be paired with a 
+/// keyword which should technically be paired with some... "CONTROL FLOW" logic.
 #define	LmkAstType_Label 				(10)
 
+/// ?--Parsed
 /// This is an AST that annotates another one. It usually starts with a `#` and the name that follows MUST be a valid `attr`.
 /// Think of this kind of like how you handle the annotations you make on Landmark objects in Landmark.
 #define	LmkAstType_Annotation  			(11)
@@ -102,29 +103,23 @@
 /// ?--Parsed
 /// This is the definition of a given template which should look something like `<type T is(Something)>` 
 /// or `<type T>` or `<type T ==(Valid, Valid2)>` or `<type T ==(Valid1, Valid2) !=(Ban1, Ban2, Ban3)>`
-#define	LmkAstType_TemplateDefinition	(23)
+#define	LmkAstType_TemplateDefinition	(21)
 
 /// ?--Parsed
 /// This is basically the usage of an already defined template. It usually looks something like `<int>` or `<SomeClass>`
-#define	LmkAstType_TemplateUtilization  (24)
+#define	LmkAstType_TemplateUtilization  (22)
 
 // ?--Parsed
 /// Basically, anything in a class body that can be called by appending a dot operator to the tail of an
 /// identifier. We expect to see something else on the other side too.
-#define	LmkAstType_ObjectReference 		(25)
+#define	LmkAstType_ObjectReference 		(23)
 
 /// ?--Parsed
 /// This is an array literal which looks like...
 /// ```lmk
 /// let arr: array<int> = [1, 2, 3];
 /// ```
-#define	LmkAstType_ArrayLiteral			(26)
-
-/// This is the access of a given offset inside an array this looks like
-/// ```
-/// arr[0]; // Should show 0
-/// ```
-#define	LmkAstType_DictionaryAccess 	(27)
+#define	LmkAstType_ArrayLiteral			(24)
 
 /// ?--Parsed
 /// This is the literal of a map or a map body. This can typically be represented like a JSON object.
@@ -133,33 +128,33 @@
 /// 	"key": 1 // Value.
 /// };
 /// ``` 
-#define	LmkAstType_MapLiteral			(28)
+#define	LmkAstType_MapLiteral			(25)
 
 /// ?--Parsed
 /// This is a single key-value pair from a map-type literal. It is worth noting that this is only valid for map-types
 /// and is kind of only used internally. I wonder.
-#define	LmkAstType_KeyPair				(29)
+#define	LmkAstType_KeyPair				(26)
 
 /// ?--Parsed
 /// This is an operation that involves the implementation of a base for a class or another base. It starts with
 /// `use` and generally looks like `use (something) for (something else)`.
-#define	LmkAstType_BaseImplementation  	(30)
+#define	LmkAstType_BaseImplementation  	(27)
 
 /// ?--Parsed
 /// This is the declaration of a tuple in Landmark.
-#define	LmkAstType_TupleLiteral 		(31)
+#define	LmkAstType_TupleLiteral 		(28)
 
 /// ?--Parsed
 /// Is this the identifier for a type?
-#define	LmkAstType_TypeIdentifier		(32)
+#define	LmkAstType_TypeIdentifier		(29)
 
 /// ?--Parsed
 /// This is an if block.
-#define	LmkAstType_If  					(33)
+#define	LmkAstType_If  					(30)
 
 /// ?--Parsed
 /// This is an else block.
-#define	LmkAstType_Else  				(34)
+#define	LmkAstType_Else  				(31)
 
 /// ?--Parsed
 /// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
@@ -168,37 +163,43 @@
 /// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
 /// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
 /// inside the closure. This closure should assert if the result is an error and then do something when it is.  
-#define	LmkAstType_When  				(35)
+#define	LmkAstType_When  				(32)
 
 /// ?--Parsed
 /// A `while` loop. This goes without saying.
-#define LmkAstType_While				(36)
+#define LmkAstType_While				(33)
 
 /// ?--Parsed
 /// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
 /// of explicitly, it would go on forever (until the program is terminated).
-#define LmkAstType_Forever				(37)
+#define LmkAstType_Forever				(34)
 
 /// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
 /// is usually a shorthand for something else that would be cumbersome to write in its own regard.
-#define LmkAstType_CompileTimeAlias		(38)
+#define LmkAstType_CompileTimeAlias		(35)
 
 /// ?--Parsed
 /// A reference to the instance of this class. This is actually just a `this` keyword and nothing more.
-#define LmkAstType_StaticReference		(39)
+#define LmkAstType_StaticReference		(36)
 
 /// ?--Parsed
 /// A reference to a member inside of a tuple. Typically, when it is a class object.
-#define LmkAstType_TupleType			(40)
+#define LmkAstType_TupleType			(37)
 
 /// ?--Parsed
 /// A reference to a a declaration of an enum and its body.
-#define LmkAstType_EnumDeclaration		(41)
+#define LmkAstType_EnumDeclaration		(38)
 
 /// ?--Parsed
 /// A reference to any child inside of an enum that can represent one of its variants.
-#define LmkAstType_EnumVariant			(42)
+#define LmkAstType_EnumVariant			(39)
 
+
+/// A pattern matching AST. This is like a switch statement but on steroids. Rust has them too.
+#define LmkAstType_MatchBlock			(40)
+
+/// A peculiar AST because it can only be found inside a match block... really. So... we good.
+#define LmkAstType_InValueRange			(41)
 
 
 
@@ -301,33 +302,29 @@
 #define	LmkAstOp_RightShift				(23)
 
 /// ?--Parsed
-/// This is the `=>` operation used for... a lot of things I guess in the language.
-#define	LmkAstOp_FatArrow  				(25)
-
-/// ?--Parsed
 /// This is the `::` operator and it usually means we want to fetch something from static context.
-#define	LmkAstOp_StaticReference 		(26)
+#define	LmkAstOp_StaticReference 		(24)
 
 /// ?--Parsed
 /// This is the `.` operator and it usually means we want to retrieve an object field or method.
-#define	LmkAstOp_ObjectReference  		(27)
+#define	LmkAstOp_ObjectReference  		(25)
 
 /// ?--Parsed
 /// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 /// equivalent to the JS `!` expression and is denoted be a prefixed '??'
-#define	LmkAstOp_UnaryIsNull			(28)
+#define	LmkAstOp_UnaryIsNull			(26)
 
 /// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 /// it would return the right hand side.
-#define	LmkAstOp_TernaryWhenNull  		(30)
+#define	LmkAstOp_TernaryWhenNull  		(27)
 
 /// ?--Parsed
 /// This is the operator used to cast an object from one type to another. It is denoted with the `as` operator.
-#define	LmkAstOp_Typecast  				(31)
+#define	LmkAstOp_Typecast  				(28)
 
 /// ?--Parsed
 /// This is used to check if the value on the left hand side is and instance of the type on the right hand side.
-#define	LmkAstOp_InstanceOf  			(32)
+#define	LmkAstOp_InstanceOf  			(29)
 
 
 
@@ -389,11 +386,12 @@
 #define	LmkAstFlag_External  	(1 << 23)
 
 /// ?--Parsed
-/// This is an asynchronous function that contains blocking code.
+/// This is an asynchronous function that contains blocking code. This should return a Runnable<T> usually.
 #define	LmkAstFlag_Async  		(1 << 22)
 
 /// ?--Parsed
 /// This is an asynchronous function that contains blocking code but handled using an event-driven approach.
+/// This should usually result in a Stream<T>.
 #define	LmkAstFlag_AsyncStream 	(1 << 21)
 
 /// ?--Parsed
@@ -402,53 +400,50 @@
 
 
 
-
+/// ?--Parsed
 /// No directives have been used.
 #define	LmkAstDirective_None 		(0)
 
+/// ?--Parsed
 /// This is a statement that needs us to jump to some label and it is worth noting that this skips the execution of anything in-between them.
 #define	LmkAstDirective_Jump 		(1)
 
-/// This is a for loop directive. Which means that this is a loop body that should
-/// execute while some certain iterator is still in range.
-#define	LmkAstDirective_For  		(2)
-
-/// This is a loop that, you guessed it, runs forever until it is explicitly escaped.
-#define	LmkAstDirective_Forever 	(3)
-
+/// ?--Parsed
 /// This is used to break out of a loop. It MIGHT also have a label so we know what loop you're trying to break.
 #define	LmkAstDirective_Break  		(4)
 
+/// ?--Parsed
 /// This is used to continue a loop. It just returns control straight to the top of a loop and it is worth noting that this skips the execution of anything after it.
 #define	LmkAstDirective_Continue  	(5)
 
+/// ?--Parsed
 /// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
 #define	LmkAstDirective_Return  	(7)
 
+/// ?--Parsed
 /// This is `test` as a directive that is used to check if the value of a given variable inherits from an error 
 /// class or is an instance of an error class. 
 #define	LmkAstDirective_Test		(8)
 
-
-/// This is an `await` statement. This can ONLY be called from another asynchronous function and is typically used only when you wish to wait for the
-/// result of a async function call to be completed before you move forward. This typically means you just wait until the result is returned before you actually do something.
-#define	LmkAstDirective_Await 		(9)
-
+/// ?--Parsed
 /// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
 /// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
 /// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the async function that it is blocking for.
 #define	LmkAstDirective_Block 		(10)
 
+/// ?--Parsed
 /// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
 /// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
 /// more heavily in Landmark.
 #define	LmkAstDirective_Defer		(11)
 
+/// ?--Parsed
 /// This is a `delete` directive which is used to directly delete an in-place reference of a given variable. It also calls the destructor implementation if it has any. It
 /// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
 /// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
 #define	LmkAstDirective_Delete  	(12)
 
+/// ?--Parsed
 /// This is the `update` directive and it is used to change the memory location that a given identifier is associated with. This should NEVER be used on a variable that has
 /// been initialized if the value it was initialized has not been destroyed using some other alias. The correct way to use this is to create an alias to hand out to other
 /// threads or packages that want to use a public variable.
@@ -476,10 +471,12 @@
 /// ```
 #define	LmkAstDirective_Update  	(16)
 
+/// ?--Parsed
 /// This is a `lock` directive. A lock permanently directive associates an identifier to its memory location, fixes the value of the memory location,
 /// and makes it such that a variable cannot be cleaned up even when it goes out of scope. It is essentially `locked` in the state it was in.
 #define	LmkAstDirective_Lock  		(17)
 
+/// ?--Parsed
 /// This is an `unlock` directive. It is used to open up the state of a variable which was previously locked using the `lock` keyword. This wouldn't make
 /// make a variable that was not declared as `mut`able _mutable_. That would be a sham and security risk. It only works on something that was explicitly locked
 /// with the `lock` keyword. 
@@ -677,7 +674,6 @@ void lmk_ast_addDependency(LmkAst* this, LmkAst* dependency);
  * if there is none.
  */
 LmkAst* lmk_ast_getSymbolById(LmkAst* this, LmkString* id);
-
 
 /**
  * @since 0.0.1

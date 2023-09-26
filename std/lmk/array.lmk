@@ -23,12 +23,12 @@ use IndexedCollection<int, any> on array {
 
 	internal __lmk_native
 	fn get(this, index: int): T {
-		this.elementAt(index);
+		return this.elementAt(index);
 	}
 
 	public
 	fn size(this): int {
-		this.length;
+		return this.length;
 	}
 }
 
@@ -46,11 +46,11 @@ use Iterable on array {
 	lowerBound: int;
 
 	public fn last(this): T {
-		this.get(this.length - 1);
+		return this.get(this.length - 1);
 	}
 
 	public fn first(this): T {
-		this.get(0);
+		return this.get(0);
 	}
 
 	public fn next(mut this): T {
@@ -60,12 +60,12 @@ use Iterable on array {
 			this.lowerBound = 0;
 		}
 
-		// Get the cursor
-		this.get(this.cursor);
-
 		// Advance the cursor.
 		this.cursor = this.cursor + 1;
 		this.lowerBound = this.lowerBound + 1;
+
+		// Get the cursor
+		return this.get(this.cursor - 1);
 	}
 
 	public fn previous(mut this): T {
@@ -80,7 +80,7 @@ use Iterable on array {
 		}
 
 		// Something like this.
-		this.get(this.cursor);
+		return this.get(this.cursor);
 	}
 
 	public fn reverse(mut this) {

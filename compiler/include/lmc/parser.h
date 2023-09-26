@@ -170,6 +170,16 @@ LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast);
 
 
+/**
+ * @since 0.0.1
+ * @brief This is used to make a directive statement.
+ */
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int type, LmkAst* lhs, LmkAst* rhs);
+
+/**
+ * @since 0.0.1
+ * @brief This is typically used to parse an identifier for a variable.
+ */
 LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* context, LmkAst* var);
 
 /**
@@ -382,7 +392,8 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context);
 
 /**
- * @brief THis is used to substitute values inside a template using the information we already have about it... kind of.
+ * @brief This is used to substitute values inside a template using the information we already have about it... kind of.
+ * It modified the templates we identify in @p originalSymbol to their matching replacements (by indices) in @p template.
  */
 LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template);
 

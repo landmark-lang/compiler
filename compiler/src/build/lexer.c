@@ -126,6 +126,14 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenTest;
 	}
 
+	else if(str_equals(value, "match")) {
+		token_type = TokenMatch;
+	}
+
+	else if(str_equals(value, "in")) {
+		token_type = TokenIn;
+	}
+
 	else if(str_equals(value, "when")) {
 		token_type = TokenWhen;
 	}
@@ -212,7 +220,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	
 	return lmk_token_init(token_type, line, column, value);
 }
-
 
 LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, LmkString *value) {
 	LmkToken* token = lmk_alloc_alloc(__arena, sizeof(LmkToken));
