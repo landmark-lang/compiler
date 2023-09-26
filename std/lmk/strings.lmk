@@ -7,7 +7,10 @@ use __LmkString on string {
     public default() => "";
 
     internal __lmk_native
-    fn elementAt(this, i: int): int;
+    fn __elementAt(this, i: int): int;
+
+	internal __lmk_native
+    fn __elementAt_set(this, i: int, value: int);
 }
 
 
@@ -15,13 +18,23 @@ use __LmkString on string {
 use Collection<type T, any> on string;
 
 // This is fair enough too.
-use IndexedCollection<int, any> on string {
+use IndexedCollection<int, int> on string {
     exclusive
 	length: int;
 
-	internal __lmk_native
+	public
 	fn get(this, index: int): int {
-		return this.elementAt(index);
+		return this.__elementAt(index);
+	}
+
+	public
+	fn set(mut this, index: int, value: int) {
+		this.__elementAt_set(index, value);
+	}
+
+	public
+	fn set(mut this, index: int, value: byte) {
+		this.__elementAt_set(index, value as int);
 	}
 
 	public

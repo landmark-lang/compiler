@@ -36,9 +36,42 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	// This is the right hand side of the expression
 	LmkAst* rhs = lmk_parser_parseExpression(this, context);
 
-	// This is fair enough.
-	LmkString* indexType = lmk_str_init("get(", true);
+	// Close the subscript operator...
+	lmk_parser_eat(this, TokenRBracket, "an closing bracket ']' to close this subscript operator");
+
+	// The new value if this is a setter type expression.
+	LmkAst* nValue = null;
+
+	// This is fair enough  for now.
+	LmkString* indexType = lmk_str_init(null, true);
+
+	// Let us look at what comes next.
+	token = lmk_parser_peek(this, 0);
+
+	// If this is an assignment type operator.
+	if(token->type == TokenAssignEqual && lhs->flags & LmkAstFlag_Mutable) {
+		// This is fair enough as well.
+		lmk_parser_eat(this, TokenAssignEqual, "= operator when parsing a subscript setter operation.");
+
+		// This is fair enough.
+		lmk_str_push(indexType, "set(");
+
+		// Now...
+		nValue = lmk_parser_parseExpression(this, context);
+	}
+
+	else {
+		lmk_str_push(indexType, "get(");
+	}
+
+	// Push the rest of the method onto there...
 	lmk_str_pushString(indexType, rhs->dataType);
+
+	// This is quite ridiculous.
+	if(is_not_undefined(nValue)) {
+		lmk_str_push(indexType, ", ");
+		lmk_str_pushString(indexType, nValue->dataType);
+	}
 
 	// Push this to the top of that one
 	lmk_str_push_char(indexType, ')');
@@ -48,7 +81,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 
 	// This  is a problem
 	if(is_undefined(function)) {
-		__lmkPrintError(this->file, "Critical error", token->line, token->column, true);
+		__lmkPrintError(this->file, "Critical error because the function required does not exist.", token->line, token->column, true);
 	}
 
 	// Now... we can push the identifier...
@@ -57,8 +90,15 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	// Now we can push the second parameter.
 	lmk_ast_addChild(ast->lhs, rhs); // This is fine.
 
-	// Close the subscript operator...
-	lmk_parser_eat(this, TokenRBracket, "an closing bracket ']' to close this subscript operator");
+	// If this was a valid subscript setter expression...
+	if(is_not_undefined(nValue)) {
+		lmk_str_push(ast->id, "Setter");
+		lmk_ast_addChild(ast->lhs, nValue);
+	}
+
+	else {
+		lmk_str_push(ast->id, "Getter");
+	}
 
 	// Now... it is time to do your work.
 	ast->typeClass = rhs->typeClass;

@@ -134,6 +134,10 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenIn;
 	}
 
+	else if(str_equals(value, "take")) {
+		token_type = TokenTake;
+	}
+
 	else if(str_equals(value, "when")) {
 		token_type = TokenWhen;
 	}

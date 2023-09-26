@@ -482,6 +482,12 @@
 /// with the `lock` keyword. 
 #define	LmkAstDirective_Unlock		(18)
 
+/// ?--Parsed
+/// This is an `take` directive. It is used to assume ownership of a variable at a given scope. If you wish to
+/// automatically collect a variable to a given scope but use it afterwards... take is your best option because
+/// it would kind of do that Rust thing and bind the lifetime of the object to your function you `took` it from.  
+#define	LmkAstDirective_Take		(19)
+
 
 
 

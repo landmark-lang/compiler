@@ -158,6 +158,9 @@ typedef enum __LMK_TokenType {
 	/// This is the `match` keyword which is used ot construct pattern matching blocks.
 	TokenMatch,
 
+	// This is the take keyword that is used to assume ownership of a variable at a given scope.
+	TokenTake,
+
 	/// This is the `in` keyword which is used in pattern matching blocks to test if a numeric value is in the
 	/// range `in(min, max)`
 	TokenIn,
