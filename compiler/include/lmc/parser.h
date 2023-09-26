@@ -154,6 +154,46 @@ void lmk_parser_parseEndOfStatement(LmkParser* this);
  */
 LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
 
+
+/**
+ * @since 0.0.1
+ * @brief This is used to create function call ASTs that map to operators declared using syntactic sugar. THIS
+ * DOES NOT PARSE! It only creates the ASTs and would leave it to the caller to populate/modify the ASTs as is
+ * required. 
+ */
+LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to make a return statement using the information we have collected.
+ */
+LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast);
+
+
+/**
+ * @since 0.0.1
+ * @brief This is used to make a directive statement.
+ */
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int type, LmkAst* lhs, LmkAst* rhs);
+
+/**
+ * @since 0.0.1
+ * @brief This is typically used to parse an identifier for a variable.
+ */
+LmkAst* lmk_parseVariableWithHint(LmkParser* this, LmkToken* token, LmkAst* context, LmkAst* var);
+
+/**
+ * @brief This is used to create a function call that maps to an inline allocation
+ */
+LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to parse the subscript operator after we come across it. This operation requires that
+ * the left hand side of the expression be known before you embark on it.
+ */
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+
 /**
  * @since 0.0.1
  * @brief This is used to parse the type of the return value or annotated value of a function or variable
@@ -352,7 +392,8 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context);
 
 /**
- * @brief THis is used to substitute values inside a template using the information we already have about it... kind of.
+ * @brief This is used to substitute values inside a template using the information we already have about it... kind of.
+ * It modified the templates we identify in @p originalSymbol to their matching replacements (by indices) in @p template.
  */
 LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkAst* template);
 

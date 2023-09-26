@@ -126,12 +126,16 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenTest;
 	}
 
-	else if(str_equals(value, "when")) {
-		token_type = TokenWhen;
+	else if(str_equals(value, "match")) {
+		token_type = TokenMatch;
 	}
 
-	else if(str_equals(value, "await")) {
-		token_type = TokenAwait;
+	else if(str_equals(value, "in")) {
+		token_type = TokenIn;
+	}
+
+	else if(str_equals(value, "when")) {
+		token_type = TokenWhen;
 	}
 
 	else if(str_equals(value, "block")) {
@@ -170,7 +174,7 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenClass;
 	}
 
-	else if(str_equals(value, "function")) {
+	else if(str_equals(value, "fn")) {
 		token_type = TokenFunction;
 	}
 
@@ -216,7 +220,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	
 	return lmk_token_init(token_type, line, column, value);
 }
-
 
 LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, LmkString *value) {
 	LmkToken* token = lmk_alloc_alloc(__arena, sizeof(LmkToken));
@@ -649,6 +652,14 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			if(next == ':') {
 				// Add the static reference operator to the token vector
 				lmk_vec_push(tokens, lmk_token_init(TokenStaticReference, line, column, str_clone("::")));
+
+				++i;
+				column += 2;
+			}
+
+			else if(next == '=') {
+				// Add the static reference operator to the token vector
+				lmk_vec_push(tokens, lmk_token_init(TokenAssignConstruct, line, column, str_clone(":=")));
 
 				++i;
 				column += 2;

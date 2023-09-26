@@ -1,5 +1,8 @@
-__lmk_native
-class array<type T> {
+internal
+base __LmkArray;
+
+// This gets funny
+use __LmkArray on array {
 	__lmk_native public
 	default(size: int);
 
@@ -9,21 +12,23 @@ class array<type T> {
 	}
 
 	internal __lmk_native
-	function elementAt(this, i: int): T;
+	fn elementAt(this, i: int): T;
 }
 
-use Collection<int> on array {	
+use Collection<type T, any> on array;
+
+use IndexedCollection<int, any> on array {	
 	exclusive
 	length: int;
 
 	internal __lmk_native
-	function get(this, index: int): T {
-		this.elementAt(index);
+	fn get(this, index: int): T {
+		return this.elementAt(index);
 	}
 
 	public
-	function size(this): int {
-		this.length;
+	fn size(this): int {
+		return this.length;
 	}
 }
 
@@ -40,34 +45,30 @@ use Iterable on array {
 	exclusive
 	lowerBound: int;
 
-	exclusive
-	trait: function(int);
-
-	public function last(this): T {
-		this.get(this.length - 1);
-		this.trait(1);
+	public fn last(this): T {
+		return this.get(this.length - 1);
 	}
 
-	public function first(this): T {
-		this.get(0);
+	public fn first(this): T {
+		return this.get(0);
 	}
 
-	public function next(mut this): T {
+	public fn next(mut this): T {
 		// Push back undefined.
 		when this.cursor >= this.length {
 			this.cursor = 0;
 			this.lowerBound = 0;
 		}
 
-		// Get the cursor
-		this.get(this.cursor);
-
 		// Advance the cursor.
 		this.cursor = this.cursor + 1;
 		this.lowerBound = this.lowerBound + 1;
+
+		// Get the cursor
+		return this.get(this.cursor - 1);
 	}
 
-	public function previous(mut this): T {
+	public fn previous(mut this): T {
 		// Retreat the cursor.
 		this.cursor = this.cursor - 1;
 		this.upperBound = this.upperBound - 1;
@@ -79,10 +80,10 @@ use Iterable on array {
 		}
 
 		// Something like this.
-		this.get(this.cursor);
+		return this.get(this.cursor);
 	}
 
-	public function reverse(mut this) {
+	public fn reverse(mut this) {
 		// If this is already going backward...
 		if backward
 			this.cursor = this.lowerBound;
@@ -94,7 +95,7 @@ use Iterable on array {
 		this.backward = !this.backward;
 	}
 
-	public function forEach(this, predicate: function(T)) {
+	public fn forEach(this, predicate: fn(T)) {
 		// Our index  based iterator...
 		let mut i = 0;
 

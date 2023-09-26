@@ -1,4 +1,4 @@
 internal
-function main(env: mut Environment) {
+fn main(env: mut Environment) {
 	printLine("Hello World!");
 }

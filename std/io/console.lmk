@@ -1,7 +1,7 @@
 __lmk_native
-function print(s: string); 
+fn print(s: string); 
 
-function printLine(s: string) {
+fn printLine(s: string) {
 	print(s);
 	print("\n");
 }

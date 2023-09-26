@@ -1,23 +1,31 @@
-__lmk_native
-class string {
+internal
+base __LmkString;
+
+// Just putting it out there like that.
+use __LmkString on string {
     // The default value for a string is an empty string literal.
     public default() => "";
 
     internal __lmk_native
-    function elementAt(this, i: int): int;
+    fn elementAt(this, i: int): int;
 }
 
-use Collection<int> on string {
+
+// This is fair enough
+use Collection<type T, any> on string;
+
+// This is fair enough too.
+use IndexedCollection<int, any> on string {
     exclusive
 	length: int;
 
 	internal __lmk_native
-	function get(this, index: int): int {
-		this.elementAt(index);
+	fn get(this, index: int): int {
+		return this.elementAt(index);
 	}
 
 	public
-	function size(this): int {
-	    this.length;
+	fn size(this): int {
+	    return this.length;
 	}
 }

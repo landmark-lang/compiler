@@ -249,6 +249,20 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		dataType = tupleType->dataType;
 	}
 
+	else if(token->type == TokenSelf) {
+		LmkAst* class = lmk_getParentClass(this, context);
+		lmk_parser_eat(this, TokenSelf, "the `Self` token while parsing a type");
+
+		if(is_undefined(class)) {
+			__lmkPrintError(this->file, "Invalid use of a keyword. The `Self` keyword can only be used in symbols that are declared inside the body of a class. The `Self` keyword is used to tell the compiler that you are referring the current class it is parsing as the type specifically where you wish to use it.", token->line, token->column, true);
+		}
+
+		// This is beautiful, right?
+		typeClass = class;
+		typeName = lmk_str_cloneString(class->alias);
+		dataType = lmk_str_cloneString(typeName);
+	}
+
 	else if(token->type == TokenFunction) {
 		LmkAst* lhs = lmk_parseFunctionAsType(this, context);
 		typeClass = lhs;
@@ -263,7 +277,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 		if(is_not_undefined(typeClass)) {
 			// The datatype of this ast is the alias of this one.
 			dataType = lmk_str_cloneString(typeClass->alias);
-			typeName = typeClass->alias;
+			typeName = lmk_str_cloneString(dataType);
 		}
 
 		else if(is_not_undefined(template)) {
@@ -355,6 +369,8 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 			if(is_undefined(found)) {
 				typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
 				typeClass->id = lmk_str_cloneString(ast->id);
+				lmk_setAliasFromContext(this, typeClass->context, typeClass);
+				typeClass->dataType = typeClass->alias;
 			}
 
 			else {
@@ -425,6 +441,56 @@ LmkAst* lmk_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	ast->dataType 	= tupleType;
 
 	// Return this as is.
+	return ast;
+}
+
+LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	// This is fine
+	LmkToken* token = lmk_parser_eat(this, TokenAssignConstruct, "the assign construct operator ':=' to quietly call the corresponding constructor");
+	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+
+	// First... we put the syntax sugar.
+	if(is_undefined(lhs->typeClass) || is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("InlinedInitialize")))) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The type '%s' does not inherit from the base InlinedInitialize. This is required before any instance of a class is allowed to use the inlined initialization operator ':='", lhs->typeClass->alias->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+	
+	// The identifier of the function in question.
+	LmkString* functionId = lmk_str_init("assignInline(", true);
+
+	// Second... we eat the expression at the right hand side.
+	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+
+	// Push this to the ID...
+	lmk_str_pushString(functionId, rhs->dataType);
+
+	// Push this to the top of that one
+	lmk_str_push_char(functionId, ')');
+
+	// Retrieve the invocation function...
+	LmkAst* function = lmk_ast_getChildFrom(lhs->typeClass, functionId);
+
+	// Is this broken?
+	if(is_undefined(function)) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The class %s does not contain the required function %s in question", lhs->typeClass->alias->raw, functionId->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Now... we push the object to this first...
+	lmk_ast_addChild(ast->lhs, lmk_parseVariableWithHint(this, token, context, lhs));
+
+	// Now... we push the operand second
+	lmk_ast_addChild(ast->lhs, rhs);
+
+	// Now... it is time to do your work.
+	ast->typeClass = function->typeClass;
+	ast->typeName = function->typeName;
+	ast->dataType = function->dataType;
+	// ast->rhs = function;
+
+	// Return this abstract syntax tree.
 	return ast;
 }
 
@@ -527,6 +593,18 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		typeClass = rhs->typeClass;
 	}
 
+	else if(token->type == TokenAssignConstruct) {
+		// This is now an inline assignment operation.
+		op = LmkAstOp_InlineAssign;
+
+		// Move the token forward.
+		token = lmk_parser_peek(this, 0);
+
+		// This is what the rhs is.
+		ast->typeClass = typeClass;
+		rhs = lmk_parser_parseInlineAllocator(this, context, ast);
+	}
+
 	// Now, before returning...
 	bailout:lmk_setAliasFromContext(this, context, ast);
 
@@ -537,6 +615,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeName = typeName;
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
+
+	if(is_not_undefined(rhs)) {
+		ast->flags |= rhs->flags;
+	}
 
 	// Just make it general
 	if(typeClass->type == LmkAstType_FunctionalType) {
@@ -999,6 +1081,37 @@ void lmk_parser_parseSpecificIncludeStatement(LmkParser* this) {
 	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
 }
 
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, int type, LmkAst* lhs, LmkAst* rhs) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+	LmkAst* stmt = lmk_ast_init(LmkAstType_Statement);
+	stmt->line = token->line;
+	stmt->column = token->column;
+	stmt->mutable = false;
+	stmt->context =  context;
+	stmt->symbolType = LmkSymbolType_Expression;
+	stmt->op = 0;
+	stmt->id = str_clone("$directiveStmt");
+	stmt->directive = type;
+	stmt->lhs = lhs;
+	stmt->rhs = rhs;
+	return stmt;
+}
+
+LmkAst* lmk_parser_makeReturnStatement(LmkParser* this, LmkAst* context, LmkAst* ast) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+	LmkAst* returnExpr = lmk_ast_init(LmkAstType_Statement);
+	returnExpr->line = token->line;
+	returnExpr->column = token->column;
+	returnExpr->mutable = false;
+	returnExpr->context = context;
+	returnExpr->symbolType = LmkSymbolType_Expression;
+	returnExpr->op = 0;
+	returnExpr->id = str_clone("$returnExpr");
+	returnExpr->directive = LmkAstDirective_Return;
+	returnExpr->rhs = ast;
+	return returnExpr;
+}
+
 LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* ast;
@@ -1048,7 +1161,7 @@ LmkAst* lmk_parser_parseStatementInNamespace(LmkParser* this, LmkAst* namespace)
 			__lmkPrintError(this->file, "ERROR in lmk_parser_parseStatementInNamespace(LmkParser *, LmkAst *). Failed to apply modifiers to a symbol because the symbol returned was undefined.", token->line, token->column, true);
 		}
 
-		if (mods.flags & LmkAstFlag_Async && ast->type != LmkAstType_FunctionDeclaration) {
+		if ((mods.flags & LmkAstFlag_Async || mods.flags & LmkAstFlag_AsyncStream || mods.flags & LmkAstFlag_AsyncVoid) && ast->type != LmkAstType_FunctionDeclaration) {
 			__lmkPrintError(this->file, "Attempted to modify something that is not a function with the 'async' keyword.", token->line, token->column, true);
 		}
 

@@ -33,9 +33,9 @@ class Error<type T> {
 		this.report = report;
 
 		// Next... its time to lock all the fields so they cannot be reassigned.
-		//lock this.code;
-		//lock this.data;
-		//lock this.report;
+		lock this.code;
+		lock this.data;
+		lock this.report;
 	}
 
 	default(report: string, data: T) {
@@ -48,8 +48,4 @@ class Error<type T> {
 	}
 }
 
-use Box on Result {
-	function help(mut this) {
-		
-	}
-}
+use Box on Result;

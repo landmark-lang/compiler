@@ -47,7 +47,7 @@ boolean lmk_is_assignment_operator(LmkToken* token) {
 	return token->type == TokenAssignDivide || token->type == TokenAssignEqual 
 	  || token->type == TokenAssignMinus || token->type == TokenAssignModulus 
 	  || token->type == TokenAssignMultiply || token->type == TokenAssignPlus
-	  || token->type == TokenAssignWhenNull;
+	  || token->type == TokenAssignWhenNull || token->type == TokenAssignConstruct;
 }
 
 boolean lmk_isDeclaredInScope(LmkAst* context, LmkString* id) {
@@ -107,7 +107,7 @@ void lmk_terminateAlreadyDeclaredInScope(LmkParser* this, LmkAst* ast) {
 
 char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	// If this is a function type...
-	if(str_equals(value, "function")) {
+	if(str_equals(value, "fn")) {
 		return "std::lmk::base::function";
 	}
 
@@ -116,11 +116,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "byte")) {
-		return "std::lmk::integer::byte";
+		return "std::lmk::base::byte";
 	}
 
 	else if(str_equals(value, "int")) {
-		return "std::lmk::integer::int";
+		return "std::lmk::base::int";
 	}
 
 	/*else if(str_equals(value, "long")) {
@@ -140,23 +140,23 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}*/
 
 	else if(str_equals(value, "string")) {
-		return "std::lmk::strings::string";
+		return "std::lmk::base::string";
 	}
 
 	else if(str_equals(value, "any")) {
-		return "std::lmk::any::any";
+		return "std::lmk::base::any";
 	}
 
-	else if(str_equals(value, "lifecycle_i")) {
-		return "std::memory::lifecycle_i";	
+	else if(str_equals(value, "ObjectLifecycle")) {
+		return "std::lmk::base::ObjectLifecycle";	
 	}
 
 	else if(str_equals(value, "Pointer")) {
-		return "std::memory::Pointer";
+		return "std::lmk::base::Pointer";
 	}
 
 	else if(str_equals(value, "array")) {
-		return "std::lmk::array::array";
+		return "std::lmk::base::array";
 	}
 
 	else if(str_equals(value, "tuple")) {
@@ -164,11 +164,11 @@ char* lmk_getTypeName(LmkParser* this, LmkString* value) {
 	}
 
 	else if(str_equals(value, "KeyPair")) {
-		return "std::map::base::KeyPair";
+		return "std::lmk::base::KeyPair";
 	}
 
 	else if(str_equals(value, "Map")) {
-		return "std::map::base::Map";
+		return "std::lmk::base::Map";
 	}
 
 	else if(str_equals(value, "Box")) {
@@ -420,7 +420,7 @@ void lmk_parser_parseEndOfStatement(LmkParser* this) {
 }
 
 LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead) {
-	if((this->tokens->cursor + ahead) > this->tokens->length) {
+	if((this->tokens->cursor + ahead) > this->tokens->length || (this->tokens->cursor + ahead) < 0) {
 		LmkToken* last = this->tokens->raw[this->tokens->length - 1];
 		terminate_unexpected_end_of_file(this->file, last->line, last->column);
 	}
@@ -643,7 +643,23 @@ __LmkModifiers lmk_getModifiersInNamespace(LmkParser* this, boolean throws) {
 				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
 			}
 
-			mods.flags |= LmkAstFlag_Async;
+			// Checking it out...
+			token = lmk_parser_peek(this, 0);
+
+			// This one....
+			if(token->type == TokenMultiply) {
+				lmk_parser_eat(this, TokenMultiply, "???");
+				mods.flags |= LmkAstFlag_AsyncVoid;
+			}
+
+			else if(token->type == TokenPow) {
+				lmk_parser_eat(this, TokenPow, "???");
+				mods.flags |= LmkAstFlag_AsyncStream;
+			}
+
+			else {
+				mods.flags |= LmkAstFlag_Async;
+			}
 		}
 
 		else if(token->type == TokenUnsafe) {
@@ -750,7 +766,23 @@ __LmkModifiers lmk_getModifiersInClass(LmkParser* this) {
 				__lmkPrintError(this->file, "Duplicate use of the `async` keyword on a single entity. An asynchronous asynchronous function... I might just make that and even inside a thread in an update. Who knows?", token->line, token->column, true);
 			}
 
-			mods.flags |= LmkAstFlag_Async;
+			// Fix this up.
+			token = lmk_parser_peek(this, 0);
+
+			// This one....
+			if(token->type == TokenMultiply) {
+				lmk_parser_eat(this, TokenMultiply, "???");
+				mods.flags |= LmkAstFlag_AsyncVoid;
+			}
+
+			else if(token->type == TokenPow) {
+				lmk_parser_eat(this, TokenPow, "???");
+				mods.flags |= LmkAstFlag_AsyncStream;
+			}
+
+			else {
+				mods.flags |= LmkAstFlag_Async;
+			}
 		}
 
 		else if(token->type == TokenUnsafe) {
@@ -876,6 +908,10 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		// Push the template identifier
 		lmk_str_push(uniqueID, "$$");
 		lmk_str_pushString(uniqueID, template->id);
+
+		template->typeName = lmk_str_init("$$", true);
+		lmk_str_pushString(template->typeName, template->id);
+		template->dataType = template->typeName;
 
 		if(token->type == TokenLogicalEquals) {
 			// For the list of valid substitutions		
@@ -1148,7 +1184,14 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 		// While there is still a child.
 		while(is_not_undefined(dependency)) {
-			lmk_vec_push(ast->children, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			if(is_not_undefined(dependency->template)) {
+				lmk_vec_push(ast->dependencies, lmk_parser_parseTemplateSubstitution(dependency, name, substitution));
+			}
+
+			else {
+				lmk_vec_push(ast->dependencies, dependency);
+			}
+
 			dependency = lmk_vec_next(context->dependencies);
 		}
 
@@ -1194,10 +1237,15 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 	if(is_not_undefined(context->typeClass)) {
 		if(context->typeClass->type == LmkAstType_TypeIdentifier && (lmk_str_equals(context->typeClass->id, name) || lmk_str_equals(context->typeClass->id, needle))) {
-			// Adjust the type information.
 			ast->typeClass = substitution->typeClass;
 			ast->typeName = substitution->typeName;
-			ast->dataType = substitution->dataType;
+			ast->dataType = substitution->dataType;			
+		}
+
+		else if(lmk_str_contains(ast->dataType, needle)) {	
+			// Do this.
+			ast->dataType = lmk_str_cloneString(ast->dataType);
+			lmk_str_replace(ast->dataType, needle, substitution->dataType);
 		}
 	}
 

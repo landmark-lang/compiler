@@ -19,50 +19,36 @@
   ```
  */
 __lmk_native
-unsafe function getRawOf(value: any): array<byte>;
+unsafe fn getRawOf(value: any): array<byte>;
 
+internal
+base __LmkObjectLifecycle;
 
-/**
-  A pointer is a kind of handle to every value inside of Landmark. It is the value of the memory location where
-  the value object of any given variable is stored. Therefore, it is typically a heap reference and not a stack
-  reference.
- */
-__lmk_native
-class pointer_i<type T> {
+internal
+base __LmkPointer;
+
+use __LmkPointer on Pointer {
 	/**
 	 This is a function used to get the address of a pointer and return it to the user. It is really just there for
 	 the lower-level runtime in the future and to provide help when debugging.
 	*/
 	__lmk_native
-	public function getAddress(): int;
-}
-
-
-/**
- This is used to spawn objects directly from a fixed-sized region of memory. This should typically be used only
- when you are rather interested in managing the lifetime of all the variables and objects you spawn with it. If an
- object that was spawned from an arena is locked, it is worth noting that freeing up the entire arena would still
- free up this locked object. Essentially meaning that the behavior of arenas takes higher priority than that of a
- lock.
-
- Although, even at runtime types are heavily abstracted because of the safety enhancements Landmark tries to give
- the arena type does not return a formatted region of memory. It returns a region of memory that does no have any
- Landmark types allocated with it. This also means that there is no guarantee that memory is allocated using
- multiples with the right amount.
-*/
-__lmk_native
-class lifecycle_i {
-	exclusive size: int;
-
-	public
-	onFree: function();
-
-	__lmk_native
-	public function add(obj: any);
+	address: int;
 }
 
 /*
  A Pointer should be a Box type so there would be no concept of "dereferencing" on pointers. The compiler would make
  sure there is no difference between them.
 */
-use Box on pointer_i;
+use Box on Pointer;
+
+use __LmkObjectLifecycle on ObjectLifecycle {
+	exclusive 
+	size: int;
+
+	public
+	onFree: fn();
+
+	__lmk_native
+	public fn add(obj: any);
+}

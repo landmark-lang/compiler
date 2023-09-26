@@ -43,7 +43,7 @@ LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 		// If this is not a namespace... shout the shit out of everywhere.
 		if(is_undefined(ns) && ns->type != LmkAstType_Namespace) {
 			char buffer[1024];
-			sprintf("The identifier '%s' does not belong to any known namespace. This might be because you did not perform this import by an alias or you wrote the wrong identifier.", ast->raw->raw);
+			snprintf(buffer, 1024, "The identifier '%s' does not belong to any known namespace. This might be because you did not perform this import by an alias or you wrote the wrong identifier.", ast->raw->raw);
 			__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
 		}
 
@@ -64,7 +64,7 @@ LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 	// If this is not undefined.
 	if(is_undefined(attribute) || attribute->type != LmkAstType_AttributeDefinition) {
 		char buffer[1024];
-		sprintf(buffer, "There is no attribute declared at the scope with the name '%s'. This might be because you forgot to import a specific file or it might be because it is undefined.", ast->raw->raw);
+		snprintf(buffer, 1024, "There is no attribute declared at the scope with the name '%s'. This might be because you forgot to import a specific file or it might be because it is undefined.", ast->raw->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -104,7 +104,6 @@ LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 			&& param->resolvedType != LmkAstType_Identifier
 			&& param->resolvedType != LmkAstType_FunctionCall 
 			&& param->resolvedType != LmkAstType_FunctionDeclaration 
-			&& param->resolvedType != LmkAstType_InstanceReference
 			&& param->symbolType != LmkSymbolType_Literal) {
 			__lmkPrintError(this->file, "Invalid parameter value type for an attribute decorator. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 		}
@@ -220,21 +219,22 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
 	if(true) {
-		// Declare the AST for this parameter.
-		LmkAst* param = lmk_ast_init(LmkAstType_InstanceReference);
-		param->line = token->line;
-		param->column = token->column;
-		param->context = ast;
-		param->mutable = false;
-		param->scope = LmkAstScope_Local; // This is local to the function.
-		param->flags |= LmkAstFlag_Mutable;
-		param->id = str_clone("this");
-		param->dataType = lmk_str_cloneString(context->alias);
-		param->typeName = str_clone(lmk_getTypeName(this, context->id));
-		param->typeClass = lmk_getClassDeclaration(this, context, str_clone("any"));
+		// Push the `this` identifier...
+		LmkAst* thisRef = lmk_ast_init(LmkAstType_VariableDeclaration);
+		thisRef->line = token->line;
+		thisRef->column = token->column;
+		thisRef->context = ast;
+		thisRef->mutable = false;
+		thisRef->scope = LmkAstScope_Local; // This is local to the function.
+		thisRef->flags |= LmkAstFlag_Mutable;
+		thisRef->id = str_clone("this");
+		thisRef->dataType = lmk_str_cloneString(context->alias);
+		thisRef->typeName = str_clone(lmk_getTypeName(this, context->id));
+		thisRef->typeClass = lmk_getClassDeclaration(this, context, str_clone("any"));
+		lmk_setAliasFromContext(this, ast, thisRef);
 
 		// This is fine too.
-		lmk_ast_addChild(ast->lhs, param); // Push this up to it.
+		lmk_ast_addChild(ast->lhs, thisRef); // Push this up to it.
 	}
 
 	// While we are not at the end of this argument list... kind of.
@@ -351,6 +351,9 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 
 		// Eat the closing brace after we are done.
 		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
+
+		// Now... emit the return instruction.
+		
 
 		// There might be a need for this so move the token forward by 1 context.
 		token = lmk_parser_peek(this,  0);

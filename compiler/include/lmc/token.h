@@ -23,6 +23,7 @@ typedef enum __LMK_TokenType {
 	TokenAssignDivide,
 	TokenAssignMultiply,
 	TokenAssignModulus,
+	TokenAssignConstruct,
 
 	/**
 	 * This is the `??=` operator which is used to assign a value to a variable only if it was previously null.
@@ -106,7 +107,7 @@ typedef enum __LMK_TokenType {
 	/// This is the `let` keyword which is used to initialize variables.
 	TokenLet, // Implementation declared
 
-	/// This is the `function` keyword that is used to describe an executable body of code in Landmark.
+	/// This is the `fn` keyword that is used to describe an executable body of code in Landmark.
 	TokenFunction, // Implementation declared
 
 	/// This is the `from` keyword which is used to add specificity to import statements. The syntax is generally
@@ -154,6 +155,13 @@ typedef enum __LMK_TokenType {
 	/// This is the `break` keyword which is used to leave the context of execution of a given loop and enter its parent
 	TokenBreak,
 
+	/// This is the `match` keyword which is used ot construct pattern matching blocks.
+	TokenMatch,
+
+	/// This is the `in` keyword which is used in pattern matching blocks to test if a numeric value is in the
+	/// range `in(min, max)`
+	TokenIn,
+
 	/// This is the `forever` keyword
 	TokenContinue,
 
@@ -170,15 +178,12 @@ typedef enum __LMK_TokenType {
 	TokenElse,
 
 	/// This is the `test` keyword which is used to terminate the entire program if the value of a variable is either
-	/// an extension of the 'error_i' class, is undefined, or it is false.
+	/// an extension of the 'Error' class, is undefined, or it is false.
 	TokenTest,
 
 	/// This is the `when` keyword which is used to do something little and end a function when a condition is met.
 	/// Of course, without returning any values.
 	TokenWhen,
-
-	/// This is the `await` keyword
-	TokenAwait,
 
 	/// This is the `block` keyword which makes a synchronous function wait until an asynchronous one completes
 	/// before moving forward.

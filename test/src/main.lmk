@@ -16,7 +16,7 @@ internal
 let mut str: string = "Hello \u1F5FA";
 
 internal
-function main(env: mut Environment) {
+fn main(env: mut Environment) {
 	let mut a = 1;
 	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
 	let s: stub:: Symbols = stub::Symbols::Reserved;
@@ -29,7 +29,14 @@ function main(env: mut Environment) {
 	stub::genericFunction<int>(mut a);
 	stub::func("");
 
-	// Set up the generic function.
+	let sub = mmm[1];
+	a += 2;
+	a -= 2;
+	a *= 1;
+	a /= 1;
+	a %= 1;
+
+	// Set up the generic fn.
 	if str == "Hello \u1F5FA" {
 		str = pst.1$.0$;
 		print(str);

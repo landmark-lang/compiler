@@ -1,0 +1,30 @@
+internal
+base __LmkVariable;
+
+internal
+base __LmkClass;
+
+internal
+base __LmkFunction;
+
+use __LmkVariable on Variable {
+	objectType: Type;
+	isMutable: boolean;
+	isLocked: boolean;
+	objectId: int;
+	parentThread: int;
+}
+
+use __LmkFunction on Function {
+	name: string;
+	parameters: Nullable<array<Variable>>;
+	returnType: Nullable<Type>;
+	closures: Nullable<array<Self>>;
+}
+
+use __LmkClass on Type {
+	name: string;
+	fields: Nullable<array<string>>;
+	functions: Nullable<array<Function>>;
+	isFunctionalType: boolean;
+}

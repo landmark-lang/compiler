@@ -88,6 +88,27 @@ void lmk_parser_adjustExpressionType(LmkParser* this, LmkAst* context, LmkAst* a
 	}
 }
 
+LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is funny...
+	LmkAst* ast = lmk_ast_init(LmkAstType_FunctionCall);
+	ast->line = token->line;
+	ast->column = token->column;
+	ast->id = str_clone("$inlineOperator");
+	ast->lhs = lmk_ast_init(LmkAstType_Parametric);
+	ast->lhs->line = token->line;
+	ast->lhs->column = token->column;
+	ast->lhs->mutable = false;
+	ast->lhs->id = str_clone("$functionArgs");
+	ast->lhs->context = ast;
+	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children->mutable = true;
+
+	// Return the abstract syntax tree.
+	return ast;
+}
+
 LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, LmkAst* lhs) {
 		// The token currently on top.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -126,7 +147,81 @@ LmkAst* lmk_parser_parseAssignmentExpression(LmkParser* this, LmkAst* context, L
 		return ast;
 	}
 
-	return null;
+	else if(token->type == TokenAssignConstruct) {
+		return lmk_parser_parseInlineAllocator(this, context, lhs);
+	}
+
+	// This is fine
+	token = lmk_parser_eat(this, token->type, "???");
+	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+
+	// First... we put the syntax sugar.
+	if(is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("Assignable")))) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The type '%s' does not inherit from the base Assignable. This is required before any instance of a class is allowed to use any of the inline assignment operators ('+=', '-=', '*=', '/=', and '%%=')", lhs->typeClass->alias->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// The identifier of the function in question.
+	LmkString* functionId = lmk_str_init(null, true);
+
+	switch(token->type) {
+		case TokenAssignDivide: {
+			lmk_str_push(functionId, "assignDivide(");
+		}	break;
+
+		case TokenAssignMinus: {
+			lmk_str_push(functionId, "assignSubtract(");
+		}	break;
+
+		case TokenAssignModulus: {
+			lmk_str_push(functionId, "assignRemainder(");
+		}	break;
+
+		case TokenAssignMultiply: {
+			lmk_str_push(functionId, "assignMultiply(");
+		}	break;
+
+		case TokenAssignPlus: {
+			lmk_str_push(functionId, "assignAdd(");
+		}	break;
+
+		default: {
+			__lmkPrintError(this->file, "Invalid assignment operator", token->line, token->column, true);
+		}	break;
+	}
+
+	// Second... we eat the expression at the right hand side.
+	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+
+	// Push this to the ID...
+	lmk_str_pushString(functionId, rhs->dataType);
+
+	// Push this to the top of that one
+	lmk_str_push_char(functionId, ')');
+
+	// Retrieve the invocation function...
+	LmkAst* function = lmk_ast_getChildFrom(lhs->typeClass, functionId);
+
+	// Is this broken?
+	if(is_undefined(function)) {
+		__lmkPrintError(this->file, "Critical error.", token->line, token->column, true);
+	}
+	
+	// Now... we push the object to this first...
+	lmk_ast_addChild(ast->lhs, lmk_parseVariableWithHint(this, token, context, lhs));
+
+	// Now... we push the operand second
+	lmk_ast_addChild(ast->lhs, rhs);
+
+	// Now... it is time to do your work.
+	ast->typeClass = function->typeClass;
+	ast->typeName = function->typeName;
+	ast->dataType = function->dataType;
+	ast->rhs = function;
+
+	// Return this abstract syntax tree.
+	return ast;
 }
 
 LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
@@ -344,7 +439,7 @@ LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* toke
 	return ast;
 }
 
-LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
+static LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
 	templateGroup->line = 999;
 	templateGroup->column = 999;
@@ -367,7 +462,7 @@ LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 	return templateGroup; // This is the template you are to use.
 }
 
-LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
+static LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
 	LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone(class));
 	LmkAst* template = lmk_createTemplateForType(keyType, valueType);
 
@@ -475,7 +570,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<int>");
 		ast->context = context;
-		ast->typeName = str_clone("std::lmk::integer::int");
+		ast->typeName = str_clone("std::lmk::base::int");
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("int"));
 		ast->raw = token->value; // The raw value of this AST.
@@ -520,7 +615,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
 		ast->id = str_clone("$raw<string>");
-		ast->typeName = str_clone("std::lmk::strings::string");
+		ast->typeName = str_clone("std::lmk::base::string");
 		ast->context = context;
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("string"));
@@ -542,11 +637,11 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->line = token->line;
 		ast->column = token->column;
 		ast->symbolType = LmkSymbolType_Literal;
-		ast->id = str_clone("$raw<nullable_i>");
+		ast->id = str_clone("$raw<Nullable>");
 		ast->context = context;
-		ast->typeName = str_clone("std::lmk::base::nullable_i");
+		ast->typeName = str_clone("std::lmk::base::Nullable");
 		ast->dataType = ast->typeName;
-		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("nullable_i"));
+		ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("Nullable"));
 		ast->raw = token->value; // The raw value of this AST.
 
 		if(standalone) {
@@ -867,9 +962,29 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// First, eat the async keyword.
 		lmk_parser_eat(this, TokenAsync, "???????");
 
+		// Let us check what is next
+		token = lmk_parser_peek(this, 0);
+
+		int flag = 0;
+
+		// This one....
+		if(token->type == TokenMultiply) {
+			lmk_parser_eat(this, TokenMultiply, "????");
+			flag = LmkAstFlag_AsyncVoid;
+		}
+
+		else if(token->type == TokenPow) {
+			lmk_parser_eat(this, TokenPow, "????");
+			flag = LmkAstFlag_AsyncStream;
+		}
+
+		else {
+			flag = LmkAstFlag_Async;
+		}
+
 		// Next, parse what comes after.
 		LmkAst* function = lmk_parseFunctionAsValue(this, context);
-		function->flags |= LmkAstFlag_Async; // Make this asynchronous
+		function->flags |= flag; // Make this asynchronous
 		return function; // Return it afterwards.
 	}
 
@@ -954,7 +1069,26 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 
 		if(token->type == TokenLParen) {
 			if(standalone) {
-				return lmk_parser_parseFunctionCall(this, context);
+				LmkAst* assignment = lmk_ast_init(LmkAstType_Statement);
+				assignment->line = token->line;
+				assignment->column = token->column;
+				assignment->op = LmkAstOp_InlineAssign;
+				assignment->id = str_clone("$updateThis");
+				assignment->lhs = lmk_ast_getChildFrom(context, str_clone("this"));
+
+				// This is fair enough.
+				if(is_undefined(assignment->lhs)) {
+					__lmkPrintError(this->file, "The `Self` constructor literal can only be used DIRECTLY in the body of a class. It is not allowed to reside inside a branch or anything like that.", token->line, token->column, true);
+				}
+
+				// Now... shift the left hand side.
+				assignment->lhs = lmk_parseVariableWithHint(this, token, context, assignment->lhs);
+
+				// This is also fair enough.
+				assignment->rhs = lmk_parser_parseFunctionCall(this, context);
+
+				// This is fair enough
+				return assignment;
 			}
 
 			else {
@@ -998,7 +1132,6 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// a function call, or a '::' which would make it a static object reference or a '.' which would make it a
 		// field object reference.
 		LmkToken* lookAhead = lmk_parser_peek(this, 1);
-		LmkAst* class = lmk_getClassDeclaration(this, context, token->value);
 
 		// If this is a constructor reference...
 		if(lookAhead->type == TokenLesser) {
@@ -1099,7 +1232,9 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 			if(standalone) {
 				// First, eat the identifier.
 				token = lmk_parser_eat(this, TokenIdentifier, "???");
-				return ast;
+
+				// Parse the subscript operator here...
+				return lmk_parser_parseSubscriptOperator(this, context, lmk_parser_parseObjectReference(this, context, ast));
 			}
 
 			else {

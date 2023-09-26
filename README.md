@@ -23,7 +23,7 @@ function main(env: mut Environment) {
 ```
 
 As the line comment starting with `//` and the statement terminated with a semicolon `;` imply, Landmark's syntax was largely inherited from the C family.
-I would not claim C has really great syntax but, I just took the parts of C that make the language easier to learn. Namely the rules around syntax. Because the most problems that come from C are type based. That is why in Landmark, we only have 7 primitive types: `byte`, `int`, `boolean`, `float`, `long`, `any`, and `string`. Well, that is if you choose to ignore arrays, maps, tuples, arenas, pointers, and nullables really.
+I would not claim C has really great syntax but, I just took the parts of C that make the language easier to learn. Namely the rules around syntax. Because the most problems that come from C are type based. That is why in Landmark, we only have 7 primitive types: `byte`, `int`, `boolean`, `float`, `long`, `any`, and `string`. Well, that is if you choose to ignore arrays, maps, tuples, lifetimes, pointers, and nullables really.
 
 # Landmark as a High-Level Language
 > Right now Landmark is only an interpreted language, however, in the future, I hope to make a native flavour of the compiler that would be able to directly use the existing development environment while providing
@@ -127,8 +127,8 @@ An object in Landmark is an instance of some class. I would refrain from talking
 class SomeClass {
 	str: string;
 
-	default {
-		str = "Default Value";
+	default() {
+		this.str = "Default Value";
 	}
 
 	default(str);
@@ -139,7 +139,7 @@ obj2: SomeClass = SomeClass("Changed"); // str is "Changed!"
 ```
 
 ### The ```any``` type
-In Landmark, to flag a variable as dynamically typed, use the typename `any`. Like its name implies it can store literally anything except methods. In Landmark methods are not treated as a data type but a means. They are treated like routines or procedures which means that they are, as their name implies, methods to manipulate data as needed and nothing more than that.
+In Landmark, to flag a variable as dynamically typed, use the typename `any`. Like its name implies it can store literally anything except methods. In Landmark although `fn` is a return type and there are functional types, functions are still treated more of like a procedure than an object since they are a means and not information.
 
 ```lmk
 // With the any type, you can do just about anything.
@@ -150,11 +150,21 @@ a = SomeClass();
 a = 3.142;
 ```
 
-As one can already tell, the any type does give room to write code that may lead to undefined behavior because its usage generally really implies that in Landmark, there are sometimes you need to check the type of variable before you
-use it. This should be done with the `is` operator. That is one of the reasons it exists anyway.
+As one can already tell, the any type does give room to write code that may lead to undefined behavior because its usage generally really implies that in Landmark, there are sometimes you need to check the type of variable before you use it. This should be done with the `is` operator. That is one of the reasons it exists anyway.
 
-## Methods
+## Functions
+In Landmark, there is next to no difference between `async` functions and regular functions in how you use them. There are however 3 different concurrent programming models in Landmark: event-driven concurrency, computation-bound concurrency, and data-driven concurrency. These 3 models are denoted with the `async**`, `async*`, and `async` respectively. The `async**` modifies your function return type `T` to return a `Stream<T>`. The `async*` modifier does not allow your function return any value no matter the data type. The `async` modifies your function return type `T` to return a `Runnable<T>`. The reason I said _**modify your function return type**_ is that a concurrent function no matter the, return type, is not expected to specify the model that the Landmark runtime uses to run it. Take note of the example below.
 
+```lmk
+async
+fn doSomething(): int {
 
+}
 
+async
+fn doSomethingElse(): Runnable<int> {
 
+}
+```
+// This is fair enough
+The data type of the function `doSomething()` would be `Runnable<int>` while for do something else, it would be `Runnable<Runnable<int>>`. Not like you would expect coming from basically any programming language save for Go since in Landmark, adding the `block` before any concurrent function call reduces it to a synchronized function call. Your functions are only asynchronous when you want them to be. The only time time this does not apply would be to `async**` concurrent functions since they are `Stream`s which are effectively an _**event-driven model**_.

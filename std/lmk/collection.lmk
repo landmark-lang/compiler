@@ -1,8 +1,10 @@
 
-base Collection<type K> {
+base IndexedCollection<type T, type _> {
 	public
-	function get(this, key: K);
+	fn get(this, key: T);
 
 	public
-	function size(this): int;
+	fn size(this): int;
 }
+
+base Collection<type K, type V>;

@@ -1,2 +1,6 @@
-__lmk_native
-class any;
+internal
+base __LmkAny;
+
+use __LmkAny on any {
+	
+}
