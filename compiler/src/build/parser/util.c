@@ -1129,10 +1129,15 @@ LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAs
 			if(child->type == LmkAstType_FunctionDeclaration && child->symbolType == LmkSymbolType_ClassField) {
 				//! The data type of a constructor function SHOULD be changed to the modified class to not break the invocations.
 				child->typeClass = modifiedSymbol;
+				lmk_table_insert(__compiler->symbolTable, child->alias, TypeString, (LmkMapValue) {.as_ref = child->alias});
 			}
 
 			child = lmk_vec_itemAt(modifiedSymbol->children, cursor++);
 		}
+	}
+
+	else {
+		lmk_table_insert(__compiler->symbolTable, modifiedSymbol->alias, TypeString, (LmkMapValue) {.as_ref = modifiedSymbol->alias});
 	}
 
 	// Update the template of this type.

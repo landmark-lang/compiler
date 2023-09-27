@@ -97,6 +97,7 @@ LmkHashTable* lmk_table_init(uint32_t size, byte type) {
 	table->entries = lmk_alloc_alloc(__arena, sizeof(void*) * size);
 	table->size = size; 
 	table->type = type;
+	table->length = 0;
 	table->mutable = true;
 	return table;
 }
@@ -130,12 +131,12 @@ void lmk_table_print(LmkHashTable* table) {
 
 		// If this child is not undefined.
 		if(is_not_undefined(child)) {
-			printf("\t%i\t\n", i);
+			printf("  %i\t", i);
 
 			// Move child to this one.
 			while(is_not_undefined(child)) {
 				if(child->type == TypeString) {
-					printf("\"%s\"(%p) -> ", child->key->raw, ((LmkString*)child->value.as_ref)->raw);
+					printf("\"%s\"(%p) -> ", child->key->raw, is_not_undefined(child->value.as_ref) ? ((LmkString*)child->value.as_ref)->raw : "<?>");
 				}
 
 				else if(child->type == TypeInt) {
@@ -143,7 +144,7 @@ void lmk_table_print(LmkHashTable* table) {
 				}
 
 				else if(child->type == TypeFloat) {
-					printf("\"%s\"(%lf) -> ", child->key->raw, child->value.as_double);
+					printf("\"%s\"(%Lf) -> ", child->key->raw, child->value.as_double);
 				}
 
 				else {
@@ -160,23 +161,26 @@ void lmk_table_print(LmkHashTable* table) {
 	printf("\n:Table End -->\n");
 }
 
-boolean lmk_table_insert(LmkHashTable* table, LmkString* name, LmkMapValue value) {
+boolean lmk_table_insert(LmkHashTable* table, LmkString* name, byte type, LmkMapValue value) {
 	// Just straight up fail if any of this shit happens.
 	if(is_undefined(table) || is_undefined(name) || (table->type == TypePointer && is_undefined(value.as_ref))) {
 		return false;
 	}
 
 	// Next, let us create the keypair here.
-	LmkKeyPair* pair = lmk_keyPair_init(name, value, table->type);
+	LmkKeyPair* pair = lmk_keyPair_init(name, value, type);
 	uint32_t index = pair->hash % table->size; // The current size of the hash table.
 
 	// If this already exists...
-	if(lmk_table_lookup(table, name)) {
+	if(is_not_undefined(lmk_table_lookup(table, name))) {
 		return false; // Return false and just quit here.
 	}
 
 	// Make the previous head of the linked list what comes after us.
 	pair->next = table->entries[index];
+
+	// The index of this pair when we look at it logically is the current length of the symbol table.
+	pair->index = table->length++;
 
 	// Make the new key-value pair the head of the linked list in that position.
 	table->entries[index] = pair;
@@ -192,7 +196,7 @@ LmkKeyPair* lmk_table_lookup(LmkHashTable* table, LmkString* name) {
 	}
 
 	// Find the hash that corresponds to this name.
-	uint32_t index = lmk_table_getHash(name) & table->size;
+	uint32_t index = lmk_table_getHash(name) % table->size;
 	LmkKeyPair* child = table->entries[index];
 
 	// While not at end... please return child.
@@ -211,7 +215,7 @@ LmkKeyPair* lmk_table_delete(LmkHashTable* table, LmkString* name) {
 	}
 
 	// Find the hash that corresponds to this name.
-	uint32_t index = lmk_table_getHash(name) & table->size;
+	uint32_t index = lmk_table_getHash(name) % table->size;
 	LmkKeyPair* child = table->entries[index], *previous;
 
 	// While not at end... please return child.

@@ -545,6 +545,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		index++; // Increase this by 1.
 	}
 
+	// If this is beyond the allowed number of parameters in a single function.
+	if(ast->lhs->children->length > 20) {
+		__lmkPrintError(this->file, "A single function is only allowed to have up to 20 parameters.", token->line, token->column, true);
+	}
+
 	// Now, we expect to
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
 
@@ -555,6 +560,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	if(lmk_isDeclaredInScope(context, ast->id)) {
 		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
+	// If this is undefined...
+	if(is_undefined(ast->template)) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 	}
 
 	// We set the alias for each parameter.
@@ -1571,6 +1581,11 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	// The identifier is the value of the token in question.
 	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
+
+	// If this is beyond the allowed number of parameters in a single function.
+	if(ast->lhs->children->length > 20) {
+		__lmkPrintError(this->file, "A single function is only allowed to have up to 20 parameters.", token->line, token->column, true);
+	}
 
 	// We set the alias for each parameter.
 	LmkAst* param = lmk_vec_next(ast->lhs->children);

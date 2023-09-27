@@ -27,6 +27,7 @@ int main(int argc, char** args) {
         __compiler->threads = 1;
         __compiler->canQuit = true;
         __compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
+        __compiler->symbolTable = lmk_table_init(1024 * 1024, TypeAny);
 
         boolean foundWd = false;
         boolean foundOptimisation = false;

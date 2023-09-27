@@ -371,6 +371,9 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 				typeClass->id = lmk_str_cloneString(ast->id);
 				lmk_setAliasFromContext(this, typeClass->context, typeClass);
 				typeClass->dataType = typeClass->alias;
+
+				// After the final update, insert what was fixed into the symbol table.
+				lmk_table_insert(__compiler->symbolTable, typeClass->alias, TypeString, (LmkMapValue) {.as_ref = typeClass->alias});
 			}
 
 			else {
@@ -615,6 +618,7 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeName = typeName;
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
+	ast->index = context->variables++; // We do this... again.
 
 	if(is_not_undefined(rhs)) {
 		ast->flags |= rhs->flags;
@@ -624,6 +628,9 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	if(typeClass->type == LmkAstType_FunctionalType) {
 		ast->raw = lmk_str_cloneString(ast->id);
 	}
+
+	// This is fair.
+	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
 
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);
@@ -1238,8 +1245,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	lmk_parser_eat(this, TokenEof, "end of the file");
 	ast->children->mutable = false; // This is no longer mutable.
 	ast->children->cursor = 0;
-
-	printf("%s\n", lmk_str_toCString(lmk_ast_toString(ast)));
 
 	// Return the abstract syntax tree.
 	return ast;	

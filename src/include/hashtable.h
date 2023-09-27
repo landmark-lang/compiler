@@ -25,8 +25,8 @@ extern "C" {
 #endif
 
 typedef union {
-	uint64_t as_int;
-	double as_double;
+	int64_t as_int;
+	long double as_double;
 	void* as_ref;
 }	LmkMapValue;
 
@@ -45,6 +45,11 @@ typedef struct __LmkHTEntry {
 	 * @brief The hash code of this specific pair's key. Just kept here for keeping sake.
 	 */
 	uint32_t hash;
+
+	/**
+	 * @brief The position of this element in the symbol table.
+	 */
+	uint32_t index;
 
 	/**
 	 * @brief The reference to the next entry in this hashtable since we use external chaining.
@@ -67,6 +72,11 @@ typedef struct {
 	 * @brief The size of this hashtable.
 	 */
 	uint32_t size;
+
+	/**
+	 * @brief The number of items that have been put into this symbol table.
+	 */
+	uint64_t length;
 
 	/**
 	 * @brief What kind of elements are inside this HashTable?
@@ -102,7 +112,7 @@ void lmk_table_print(LmkHashTable* table);
  * @brief This places a given element inside the hashtable after calculating and using its hash.
  * This returns true if the insert was successful in the first place and false otherwise.
  */
-boolean lmk_table_insert(LmkHashTable* table, LmkString* name, LmkMapValue value);
+boolean lmk_table_insert(LmkHashTable* table, LmkString* name, byte type, LmkMapValue value);
 
 /**
  * @since 0.0.1

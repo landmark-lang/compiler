@@ -5,6 +5,8 @@
 LmkAst* lmk_ast_init(uint32_t type) {
 	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
 	ast->type = type;
+	ast->index = 0;
+	ast->variables = 0;
 
 	// The resolved types starts out as type before we expand on it.
 	ast->resolvedType = type;
@@ -25,6 +27,8 @@ LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->dataType = this->dataType;
 	ast->dependencies = this->dependencies;
 	ast->directive = this->directive;
+	ast->index = this->index;
+	ast->variables = this->variables;
 	ast->flags = this->flags;
 
 	ast->id = lmk_str_init(undefined, true);

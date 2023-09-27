@@ -1,6 +1,6 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
-
+#include <lmc/build.h>
 
 LmkAst* lmk_parseEnumVariant(LmkParser* this, LmkAst* context) {
 	// First, eat the identifier for this enum's variant.
@@ -53,6 +53,9 @@ LmkAst* lmk_parseEnumVariant(LmkParser* this, LmkAst* context) {
 	// Set up the information about this AST
 	ast->id = token->value;
 	lmk_setAliasFromContext(this, context, ast);
+
+	// This works fine.
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return the AST.
 	return ast;
@@ -108,6 +111,9 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Eat up the right parenthesis for this enum's declaration 
 	lmk_parser_eat(this, TokenRBrace, "an opening brace '}' to end the body of this enum declaration");
+
+	// Add this to the symbol table.
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return this enum after building it.
 	return ast;

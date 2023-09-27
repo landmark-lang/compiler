@@ -1,5 +1,6 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
+#include <lmc/build.h>
 
 LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization");
@@ -359,6 +360,9 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this,  0);
 	}
 
+	// Fair enough.
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+
 	// Return this abstract syntax tree.
 	return ast;
 }
@@ -397,6 +401,7 @@ LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context) {
 
 	// A closing brace to start the body of this attribute declaration
 	lmk_parser_eat(this, TokenRBrace, "an closing brace '}' to start the body of this attribute declaration");
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return this attribute declaration. Easy, write?
 	return ast;
