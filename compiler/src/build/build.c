@@ -1,11 +1,19 @@
 #include <unistd.h>
 #include <stdlib.h>
+#include <lmk/lmia.h>
+#include <lmc/emit.h>
 #include <lmc/build.h>
 #include <lmc/lexer.h>
 #include <lmk/fs.h>
+#include <sys/stat.h>
 #include <lmc/parser.h>
 #include <lmc/manifest.h>
 #include <lmk/alloc_tracker.h>
+#include <sys/time.h>
+#include <time.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <lmc/version.h>
 
 typedef struct {
 	/**
@@ -18,6 +26,54 @@ typedef struct {
 	 */
 	uint32_t current;
 }	LmkBuildTarget;
+
+static long long current_timestamp() {
+    struct timeval te; 
+    gettimeofday(&te, NULL); // get current time
+    long long milliseconds = te.tv_sec*1000LL + te.tv_usec/1000; // calculate milliseconds
+    return milliseconds;
+}
+
+static int msleep(long msec) {
+    struct timespec ts;
+    int res;
+
+    if (msec < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    ts.tv_sec = msec / 1000;
+    ts.tv_nsec = (msec % 1000) * 1000000;
+
+    do {
+        res = nanosleep(&ts, &ts);
+    } while (res && errno == EINTR);
+
+    return res;
+}
+
+static void lmk_compiler_makeDirectory(char* file_path, int mode) {
+	char *path = strdup(file_path);
+    char  *save_path = path;
+    char *sep1;
+    char *sep2=0;
+    do {
+        int idx = (sep2-path)<0 ? 0 : sep2-path;
+        sep1 = strchr(path + idx , '/');    
+        sep2 = strchr(sep1+1, '/');
+        if (sep2) {
+            path[sep2-path]=0;
+        }
+        if(mkdir(path, mode) && errno != EEXIST)
+            break;
+        if (sep2) {
+            path[sep2-path]='/';
+        }
+    } while (sep2);
+
+    free(save_path);
+}
 
 // This utility function is used to help us print the progress bar.
 static void updateProgressBar(LmkBuildTarget target) {
@@ -51,10 +107,27 @@ static void updateProgressBar(LmkBuildTarget target) {
 		printf("▇");
 	}
 
-	// Print more of this to the screen.
-	printf("  %u of %u objects built", target.current, target.total);
+	// Print more of this to the screen and increase the amount of progress by 1.
+	printf("  %u of %u objects built", target.current++, target.total);
 	fflush(stdout); // Flush this to the standard output stream.
 }
+
+static void writeFile(LmkString* target, LmkString* content) {
+	// This is the file we open
+	int file = open(target->raw, O_WRONLY | O_CREAT, 0777);
+
+	// If we could not open the symbol table cache, shit on it.
+	if(file == -1) {
+		printf("Bail.\n");
+		exit(01);
+	}
+
+	// Write this into the file.
+	write(file, content->raw, content->length);
+
+	// Close the file.
+	close(file);
+} 
 
 void lmk_compilePackage() {
 	LmkString* manFile = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
@@ -93,6 +166,8 @@ void lmk_compilePackage() {
 			? "native" : "cross-platform");
 	}
 
+	long long start = current_timestamp();
+
 	// Moving forward with life...
 	Vec(LmkToken*)* tokens = lmk_lexer_tokenize(entryFile);
 
@@ -106,7 +181,7 @@ void lmk_compilePackage() {
 
 	// The directory where the compiler keeps build projects.
 	LmkString* buildDir = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
-	lmk_str_push(buildDir, "/target");
+	lmk_str_push(buildDir, "/build");
 
 	// If this is debug mode...
 	if(__compiler->debug) {
@@ -129,17 +204,61 @@ void lmk_compilePackage() {
 	// Now... we have built the main AST.
 	LmkAst* ast = lmk_parser_parse(parser, mainID);
 
-	// Let's count the number of files the compiler has emitted code for.
-	LmkBuildTarget package;
-	package.current = 0;
-	package.total = parser->imports->length + 2; // Add the main namespace and the symbol table.
-
-	for(int i = 0; i <= package.total; i++) {
-		updateProgressBar(package);
-		package.current++;
-		sleep(1);
+	// If this is undefined.
+	if(is_undefined(ast)) {
+		printf("??\n");
+		exit(200);
 	}
 
+	// Let's count the number of files the compiler has emitted code for.
+	LmkBuildTarget package;
+	package.current = 1;
+	package.total = parser->imports->length + 2; // Add the main namespace and the symbol table.
+
+	// First... let's make the build directory and the cache directory.
+	lmk_compiler_makeDirectory(cacheDir->raw, 0777);
+	lmk_compiler_makeDirectory(buildDir->raw, 0777);
+
+	// First... make the symbol table cache file.
+	LmkString* symbolTableCache = lmk_str_init(null, true);
+	lmk_str_pushString(symbolTableCache, cacheDir);
+	lmk_str_push(symbolTableCache, "/symbols.0.lmia");
+
+	// We have built it kind of...?
+	LmkString* executableFile = lmk_str_init(null, true);
+	lmk_str_pushString(executableFile, buildDir);
+	lmk_str_push(executableFile, "/app.lmia");
+
+	// Open the symbol table file for writing.
+	LmkString* bytecode = lmk_str_init(null, true);
+
+	// Next, let us instantiate the emitter.
+	LmkEmitter* emitter = lmk_emitter_init();
+
+	// First... we push the head section to the bytecode
+	lmk_str_pushInt32(bytecode, LMK_LMIA_SIGNATURE);
+	lmk_str_pushInt32(bytecode, LMC_VERSION_CODE);
+	lmk_str_pushInt16(bytecode, LMK_LMIA_VERSION);
+
+	// Next... we parse the symbolTable using the current emitter and then just spit it out.
+	LmkString* symbolTableRaw = lmk_emitter_emitSymbolTable(emitter);
+
+	// Next, write the symbol table cache.
+	writeFile(symbolTableCache, symbolTableRaw);
+	
+	// Append the relevant byte code to the symbol table.
+	lmk_str_pushString(bytecode, symbolTableRaw);
+
+	// Now, update the progress bar because we have successfully parsed the symbol table.
+	updateProgressBar(package);
+
+	// Close the symbol table file.
+	writeFile(executableFile, bytecode);
+
+	// Next, write the symbol table cache.
+	writeFile(symbolTableCache, symbolTableRaw);
+
 	// After building it, we tell the user it was successful.
-    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m\n", lmk_str_toCString(manifest->name));
+	long double end = (long double)current_timestamp();
+    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m in %.3Lf seconds\n", lmk_str_toCString(manifest->name), (end - start)/1000);
 }
