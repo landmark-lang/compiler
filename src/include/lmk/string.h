@@ -8,7 +8,7 @@ typedef struct __LandmarkString {
 	char* raw;
 
 	/// @brief The number of bytes currently in this string.
-	size_t length;
+	int64_t length;
 
 	/// @brief The maximum size of elements this string can temporarily keep.
 	size_t size;
@@ -259,6 +259,12 @@ LmkString* lmk_str_cloneString(LmkString* this);
  * string before pushing but just pushes it as bytes.
  */
 void lmk_str_pushInt32(LmkString* this, int32_t value);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to push a 64-bit number ot the top of a string. 
+ */
+void lmk_str_pushInt64(LmkString* this, int64_t value);
 
 /**
  * @since 0.0.1

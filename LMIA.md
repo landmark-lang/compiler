@@ -20,3 +20,6 @@ dw 1
 ```
 
 After the head, we have the symbol table. The symbol table is weird because each entry has a variable length.
+For strings, we first emit the string type identifier as a byte, then we follow it up with the length of the string. After that, we push the string itself. For double and integer literals, we first push the type code and THEN we push the literals converted to a big-endian array of bytes.
+
+After the symbol table, we emit the namespaces that are depended upon in order starting from the standard library.

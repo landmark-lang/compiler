@@ -107,13 +107,26 @@ static void updateProgressBar(LmkBuildTarget target) {
 		printf("▇");
 	}
 
-	// Print more of this to the screen.
-	printf("  %u of %u objects built", target.current, target.total);
+	// Print more of this to the screen and increase the amount of progress by 1.
+	printf("  %u of %u objects built", target.current++, target.total);
 	fflush(stdout); // Flush this to the standard output stream.
 }
 
-static void writeFile(int file, LmkString* content) {
+static void writeFile(LmkString* target, LmkString* content) {
+	// This is the file we open
+	int file = open(target->raw, O_WRONLY | O_CREAT, 0777);
+
+	// If we could not open the symbol table cache, shit on it.
+	if(file == -1) {
+		printf("Bail.\n");
+		exit(01);
+	}
+
+	// Write this into the file.
 	write(file, content->raw, content->length);
+
+	// Close the file.
+	close(file);
 } 
 
 void lmk_compilePackage() {
@@ -211,14 +224,13 @@ void lmk_compilePackage() {
 	lmk_str_pushString(symbolTableCache, cacheDir);
 	lmk_str_push(symbolTableCache, "/symbols.0.lmia");
 
+	// We have built it kind of...?
+	LmkString* executableFile = lmk_str_init(null, true);
+	lmk_str_pushString(executableFile, buildDir);
+	lmk_str_push(executableFile, "/app.lmia");
+
 	// Open the symbol table file for writing.
 	LmkString* bytecode = lmk_str_init(null, true);
-	int symbols = open(symbolTableCache->raw, O_WRONLY | O_CREAT);
-
-	if(symbols == -1) {
-		printf("Bail.\n");
-		exit(01);
-	}
 
 	// Next, let us instantiate the emitter.
 	LmkEmitter* emitter = lmk_emitter_init();
@@ -228,16 +240,23 @@ void lmk_compilePackage() {
 	lmk_str_pushInt32(bytecode, LMC_VERSION_CODE);
 	lmk_str_pushInt16(bytecode, LMK_LMIA_VERSION);
 
-	// Let's just do this for now to fire up our progress bar.
-	for(int i = 0; i < package.total; i++) {
-		updateProgressBar(package);
-		package.current++;
-		msleep(500);
-	}
+	// Next... we parse the symbolTable using the current emitter and then just spit it out.
+	LmkString* symbolTableRaw = lmk_emitter_emitSymbolTable(emitter);
+
+	// Next, write the symbol table cache.
+	writeFile(symbolTableCache, symbolTableRaw);
+	
+	// Append the relevant byte code to the symbol table.
+	lmk_str_pushString(bytecode, symbolTableRaw);
+
+	// Now, update the progress bar because we have successfully parsed the symbol table.
+	updateProgressBar(package);
 
 	// Close the symbol table file.
-	writeFile(symbols, bytecode);
-	close(symbols);
+	writeFile(executableFile, bytecode);
+
+	// Next, write the symbol table cache.
+	writeFile(symbolTableCache, symbolTableRaw);
 
 	// After building it, we tell the user it was successful.
 	long double end = (long double)current_timestamp();
