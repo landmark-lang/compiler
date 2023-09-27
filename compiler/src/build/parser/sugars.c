@@ -30,7 +30,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// This is the right hand side of the expression

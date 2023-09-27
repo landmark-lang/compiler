@@ -25,11 +25,11 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
 	parser->importJobs.mutable = true;
 	parser->importJobs.single = sizeof(void*);
 	parser->importJobs.size = 4;
-	parser->importJobs.type = Pointer;
+	parser->importJobs.type = TypePointer;
 	parser->importJobs.raw = lmk_alloc_alloc(__arena, 4 * sizeof(void*));
 
 	// Set up the imports
-	parser->imports =  lmk_vec_init(Pointer);
+	parser->imports =  lmk_vec_init(TypePointer);
 	parser->imports->mutable = true;
 
 	// Set up the token vector
@@ -155,7 +155,7 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 	templateGroup->unsatisfiedTemplates = 0;
@@ -1195,7 +1195,7 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	ast->typeName = ast->dataType;
 
 	// Set up the children vector.
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This needs to be mutable.
 
 	// For the next token.

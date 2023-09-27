@@ -71,7 +71,7 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->mutable = false;
 	ast->context = context;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true;
 	ast->typeClass = ast;
 	ast->symbolType = LmkSymbolType_Enum;

@@ -239,7 +239,7 @@ inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t col
 }
 
 LmkVector* lmk_lexer_tokenize(LmkString* raws) {
-	LmkVector* tokens = lmk_vec_init(Pointer);
+	LmkVector* tokens = lmk_vec_init(TypePointer);
 	tokens->mutable = true;
 	tokens->disposableItems = true;
 

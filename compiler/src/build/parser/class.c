@@ -70,7 +70,7 @@ static LmkAst* lmk_createTemplateForType(LmkToken* token, LmkAst* key, LmkAst* v
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
@@ -111,7 +111,7 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// If we have found a less than symbol...
@@ -909,7 +909,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->context = context;
 	ast->symbolType = LmkSymbolType_ClassField;
 	ast->typeClass = context; // This is this one in and of itself.
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 
 	// For the parameters
@@ -919,7 +919,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$constructorParams");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// The fullname of the function that we use to keep track of overrides
@@ -1264,7 +1264,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_ClassDefinition);
 	ast->line = token->line;
 	ast->column = token->column;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 	ast->id = lmk_str_cloneString(token->value);
 	ast->mutable = false;

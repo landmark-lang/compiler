@@ -17,7 +17,7 @@ LmkVector* lmk_vec_init(LmkType type) {
 	this->raw = lmk_alloc_alloc(__arena, 4 * this->single);
 
 	// If this is internally used then the items probably are not disposable
-	this->disposableItems = this->type != Pointer;
+	this->disposableItems = this->type != TypePointer;
 
 	return this;
 }
@@ -75,7 +75,7 @@ LmkVector *lmk_vec_init_sized(LmkType type, size_t size) {
 	this->raw = lmk_alloc_alloc(__arena, size * this->single);
 
 	// If this is internally used then the items probably are not disposable
-	this->disposableItems = this->type != Pointer;
+	this->disposableItems = this->type != TypePointer;
 
 	return this;
 }

@@ -129,7 +129,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	
 	// If this has not yet been initialized.
 	if(is_undefined(class->typeClass->dependencies)) {
-		class->typeClass->dependencies = lmk_vec_init(Pointer);
+		class->typeClass->dependencies = lmk_vec_init(TypePointer);
 	}
 
 	// Make this mutable
@@ -213,7 +213,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->context = context;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 	ast->id = token->value;
 	ast->mutable = false;
