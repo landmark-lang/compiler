@@ -1,14 +1,19 @@
 #include <unistd.h>
 #include <stdlib.h>
+#include <lmk/lmia.h>
+#include <lmc/emit.h>
 #include <lmc/build.h>
 #include <lmc/lexer.h>
 #include <lmk/fs.h>
+#include <sys/stat.h>
 #include <lmc/parser.h>
 #include <lmc/manifest.h>
 #include <lmk/alloc_tracker.h>
 #include <sys/time.h>
 #include <time.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <lmc/version.h>
 
 typedef struct {
 	/**
@@ -48,6 +53,28 @@ static int msleep(long msec) {
     return res;
 }
 
+static void lmk_compiler_makeDirectory(char* file_path, int mode) {
+	char *path = strdup(file_path);
+    char  *save_path = path;
+    char *sep1;
+    char *sep2=0;
+    do {
+        int idx = (sep2-path)<0 ? 0 : sep2-path;
+        sep1 = strchr(path + idx , '/');    
+        sep2 = strchr(sep1+1, '/');
+        if (sep2) {
+            path[sep2-path]=0;
+        }
+        if(mkdir(path, mode) && errno != EEXIST)
+            break;
+        if (sep2) {
+            path[sep2-path]='/';
+        }
+    } while (sep2);
+
+    free(save_path);
+}
+
 // This utility function is used to help us print the progress bar.
 static void updateProgressBar(LmkBuildTarget target) {
 	const int bars = 50;
@@ -84,6 +111,10 @@ static void updateProgressBar(LmkBuildTarget target) {
 	printf("  %u of %u objects built", target.current, target.total);
 	fflush(stdout); // Flush this to the standard output stream.
 }
+
+static void writeFile(int file, LmkString* content) {
+	write(file, content->raw, content->length);
+} 
 
 void lmk_compilePackage() {
 	LmkString* manFile = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
@@ -137,7 +168,7 @@ void lmk_compilePackage() {
 
 	// The directory where the compiler keeps build projects.
 	LmkString* buildDir = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
-	lmk_str_push(buildDir, "/target");
+	lmk_str_push(buildDir, "/build");
 
 	// If this is debug mode...
 	if(__compiler->debug) {
@@ -160,10 +191,42 @@ void lmk_compilePackage() {
 	// Now... we have built the main AST.
 	LmkAst* ast = lmk_parser_parse(parser, mainID);
 
+	// If this is undefined.
+	if(is_undefined(ast)) {
+		printf("??\n");
+		exit(200);
+	}
+
 	// Let's count the number of files the compiler has emitted code for.
 	LmkBuildTarget package;
 	package.current = 1;
 	package.total = parser->imports->length + 2; // Add the main namespace and the symbol table.
+
+	// First... let's make the build directory and the cache directory.
+	lmk_compiler_makeDirectory(cacheDir->raw, 0777);
+	lmk_compiler_makeDirectory(buildDir->raw, 0777);
+
+	// First... make the symbol table cache file.
+	LmkString* symbolTableCache = lmk_str_init(null, true);
+	lmk_str_pushString(symbolTableCache, cacheDir);
+	lmk_str_push(symbolTableCache, "/symbols.0.lmia");
+
+	// Open the symbol table file for writing.
+	LmkString* bytecode = lmk_str_init(null, true);
+	int symbols = open(symbolTableCache->raw, O_WRONLY | O_CREAT);
+
+	if(symbols == -1) {
+		printf("Bail.\n");
+		exit(01);
+	}
+
+	// Next, let us instantiate the emitter.
+	LmkEmitter* emitter = lmk_emitter_init();
+
+	// First... we push the head section to the bytecode
+	lmk_str_pushInt32(bytecode, LMK_LMIA_SIGNATURE);
+	lmk_str_pushInt32(bytecode, LMC_VERSION_CODE);
+	lmk_str_pushInt16(bytecode, LMK_LMIA_VERSION);
 
 	// Let's just do this for now to fire up our progress bar.
 	for(int i = 0; i < package.total; i++) {
@@ -171,6 +234,10 @@ void lmk_compilePackage() {
 		package.current++;
 		msleep(500);
 	}
+
+	// Close the symbol table file.
+	writeFile(symbols, bytecode);
+	close(symbols);
 
 	// After building it, we tell the user it was successful.
 	long double end = (long double)current_timestamp();

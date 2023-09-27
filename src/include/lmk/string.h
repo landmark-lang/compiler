@@ -252,4 +252,18 @@ boolean lmk_str_contains(LmkString* this, LmkString* other);
  * @brief This returns a deep copy of a givens string.
  */
 LmkString* lmk_str_cloneString(LmkString* this);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to push a 32-bit number to the top of a string. Well... this does not convert it to a
+ * string before pushing but just pushes it as bytes.
+ */
+void lmk_str_pushInt32(LmkString* this, int32_t value);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to push a 16-bit number to the top of a string. This does not convert the number to a 
+ * string before pushing.
+ */
+void lmk_str_pushInt16(LmkString* this, int16_t value);
 #endif // !LandmarkSDK_Util_Args
