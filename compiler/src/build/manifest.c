@@ -132,7 +132,7 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 	if (is_not_undefined(devDependencies) && cJSON_IsObject(devDependencies)) {
 		cJSON* next = devDependencies->child;
-		manifest->devDependencies = lmk_vec_init(Pointer);
+		manifest->devDependencies = lmk_vec_init(TypePointer);
 		manifest->devDependencies->disposableItems = true;
 		manifest->devDependencies->mutable = true;
 
@@ -183,7 +183,7 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 	if (is_not_undefined(dependencies) && cJSON_IsObject(dependencies)) {
 		cJSON* next = dependencies->child;
-		manifest->dependencies = lmk_vec_init(Pointer);
+		manifest->dependencies = lmk_vec_init(TypePointer);
 		manifest->dependencies->disposableItems = true;
 		manifest->dependencies->mutable = true;
 
@@ -234,7 +234,7 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 	if (is_not_undefined(distros) && cJSON_IsObject(distros)) {
 		cJSON* next = distros->child;
-		manifest->dist = lmk_vec_init(Pointer);
+		manifest->dist = lmk_vec_init(TypePointer);
 		manifest->dist->disposableItems = true;
 		manifest->dist->mutable = true;
 
@@ -247,8 +247,8 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 			if(str_equals(distro->name, "full")) {
 				foundFull = true;
 			}
-			distro->includes = lmk_vec_init(Pointer);
-			distro->excludes = lmk_vec_init(Pointer);
+			distro->includes = lmk_vec_init(TypePointer);
+			distro->excludes = lmk_vec_init(TypePointer);
 
 			cJSON* includes = cJSON_GetObjectItemCaseSensitive(next, "include");
 			cJSON* excludes = cJSON_GetObjectItemCaseSensitive(next, "exclude");

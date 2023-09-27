@@ -102,7 +102,7 @@ LmkAst* lmk_parserUtil_createOperatorCall(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// Return the abstract syntax tree.
@@ -434,7 +434,7 @@ LmkAst* lmk_initializeTupleType(LmkParser* this, LmkAst* context, LmkToken* toke
 	ast->column = token->column;
 	ast->id = str_clone("tuple");
 	ast->typeClass = lmk_getClassDeclaration(this, context, str_clone("tuple"));
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true;
 	return ast;
 }
@@ -444,7 +444,7 @@ static LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 	templateGroup->line = 999;
 	templateGroup->column = 999;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
@@ -697,7 +697,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("tuple")));
 		ast->dataType = ast->typeName;
 		ast->typeClass = lmk_initializeTupleType(this, context, token);
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Make this string so we can keep some kind of unique ID for this tuple.
@@ -772,7 +772,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->id = str_clone("$raw<array>");
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("array")));
 		ast->context = context;
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		LmkString* arrayType = str_clone("array<");
@@ -863,7 +863,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		ast->typeName = str_clone(lmk_getTypeName(this, str_clone("Map")));
 		ast->dataType = ast->typeName;
 		ast->context = context;
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 		
 		// The key type and value type.

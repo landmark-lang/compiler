@@ -882,7 +882,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* templateGroup = lmk_ast_init(LmkAstType_TemplateDefinition);
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
@@ -916,7 +916,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		if(token->type == TokenLogicalEquals) {
 			// For the list of valid substitutions		
 			template->lhs = lmk_ast_init(LmkAstType_TupleLiteral);
-			template->lhs->children = lmk_vec_init(Pointer);
+			template->lhs->children = lmk_vec_init(TypePointer);
 			template->lhs->children->mutable = true;
 			template->lhs->symbolType = LmkSymbolType_List;
 
@@ -957,7 +957,7 @@ LmkAst* lmk_parser_parseTemplateDeclaration(LmkParser* this, LmkAst* context) {
 		if(token->type == TokenLogicalNot) {
 			// For the list of invalid substitutions
 			template->rhs = lmk_ast_init(LmkAstType_TupleLiteral);
-			template->rhs->children = lmk_vec_init(Pointer);
+			template->rhs->children = lmk_vec_init(TypePointer);
 			template->rhs->children->mutable = true;
 			template->rhs->symbolType = LmkSymbolType_List;
 
@@ -1129,10 +1129,15 @@ LmkAst* lmk_parser_substituteForTemplate(LmkParser* this, LmkAst* context, LmkAs
 			if(child->type == LmkAstType_FunctionDeclaration && child->symbolType == LmkSymbolType_ClassField) {
 				//! The data type of a constructor function SHOULD be changed to the modified class to not break the invocations.
 				child->typeClass = modifiedSymbol;
+				lmk_table_insert(__compiler->symbolTable, child->alias, TypeString, (LmkMapValue) {.as_ref = child->alias});
 			}
 
 			child = lmk_vec_itemAt(modifiedSymbol->children, cursor++);
 		}
+	}
+
+	else {
+		lmk_table_insert(__compiler->symbolTable, modifiedSymbol->alias, TypeString, (LmkMapValue) {.as_ref = modifiedSymbol->alias});
 	}
 
 	// Update the template of this type.
@@ -1159,7 +1164,7 @@ LmkAst* lmk_parser_parseTemplateSubstitution(LmkAst* context, LmkString* name, L
 
 		// First, create a shallow copy of the initial template.
 		ast->template = lmk_ast_copy(context->template);
-		ast->template->children = lmk_vec_init(Pointer);
+		ast->template->children = lmk_vec_init(TypePointer);
 		ast->template->children->mutable = true;
 		ast->template->raw = lmk_str_cloneString(context->template->raw);
 

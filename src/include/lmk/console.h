@@ -3,6 +3,12 @@
 
 #include <lmk/types.h>
 
+
+/**
+ A single character in our progress bar compiler screen that just makes life honestly easier for us.
+*/
+#define Lmk_ProgressBarSingle	((char*)"▇")
+
 /**
  * @since 0.0.1
  * @brief This is a helper function used to provide a kind of uniform interface to printing warnings to the user

@@ -50,41 +50,75 @@
 /**
  * @brief A boolean object in Landmark.
  */
-typedef int8_t		boolean;
+typedef uint8_t		boolean;
+
+/**
+ * @brief A single byte of information.
+ */
+typedef int8_t 		byte;
+
+/**
+ * @brief A 128 bit integer in Landmark.
+ */
+typedef __int128_t  LmkLong;
 
 typedef enum __LandmarkType {
 	/// @brief This is essentially a NULL literal.
-	Null 		= 0,
+	TypeNull 		= 0,
 
 	/// @brief This is a Landmark String.
-	String 		= 1,
+	TypeString 		= 1,
 
 	/// @brief This is an 8-bit number
-	Byte 		= 2,
+	TypeByte 		= 2,
 
 	/// @brief This is a 64-bit number.
-	Int 		= 3,
+	TypeInt 		= 3,
 
 	/// @brief  This is a 128-bit number.
-	Long 		= 4,
+	TypeLong 		= 4,
 
 	/// @brief This is a 64-bit floating point number.
-	Float 		= 5,
+	TypeFloat 		= 5,
 
 	/// @brief This is a... 128-bit... floating point number.
-	VeryPrecise = 6,
+	TypeVeryPrecise = 6,
 
 	/// @brief This is an object that is the instance of a class that is not a native type.
-	Object 		= 7,
+	TypeObject 		= 7,
 
 	/// @brief This is a function.
-	Function	= 8,
+	TypeFunction	= 8,
 
-	/// @brief This is a method.
-	Method		= 9,
+	/// @brief This is a key-value pair.
+	TypeKeyPair		= 9,
 
 	/// @brief This is a pointer.
-	Pointer		= 99,
+	TypePointer		= 10,
+
+	/// @brief This is an object lifecycle.
+	TypeObjectLifecycle = 11,
+
+	/// @brief This is a class.
+	TypeObjectClass = 12,
+
+	/// @brief This is an object with no schema.
+	TypeAny = 13,
+
+	/// @brief This is an object that represents a list.
+	TypeList = 14,
+
+	/// @brief This is an object that represents a key value pair.
+	TypeMap = 15,
+
+	/// @brief This is an object that represents a stream
+	TypeStream = 16,
+
+	/// @brief This is an object that represents a runnable.
+	TypeRunnable = 17,
+
+	/// @brief This is an object that represents a nullable type.
+	TypeNullable = 18,
 }	LmkType;
 
 #endif

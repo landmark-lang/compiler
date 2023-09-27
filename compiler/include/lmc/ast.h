@@ -490,44 +490,56 @@
 
 
 
-
+/// ?--Parsed
 /// This symbol is a namespace
 #define	LmkSymbolType_Namespace 	(0)
 
+/// ?--Parsed
 /// This symbol is a closure. Basically, a function inside a function.
 #define	LmkSymbolType_Closure		(1)
 
+/// ?--Parsed
 /// This symbol is a class.
 #define	LmkSymbolType_Class		 	(2)
 
+/// ?--Parsed
 /// This symbol is a method.
 #define	LmkSymbolType_Method 		(3)
 
+/// ?--Parsed
 /// This is an attribute declaration.
 #define	LmkSymbolType_Attribute	 	(4)
 
+/// ?--Parsed
 /// This is a base declaration.
 #define	LmkSymbolType_Base		 	(5)
 
+/// ?--Parsed
 /// A list of symbols separated by a comma
 #define	LmkSymbolType_List			(6)
 
+/// ?--Parsed
 /// This is a literal
 #define	LmkSymbolType_Literal 	 	(7)
 
+/// ?--Parsed
 /// This is a variable identifier
 #define	LmkSymbolType_Identifier	(8)
 
+/// ?--Parsed
 /// This is a mathematical expression.
 #define	LmkSymbolType_Expression	(9)
 
+/// ?--Parsed
 /// This is a base declaration.
 #define	LmkSymbolType_Enum		 	(10)
 
+/// ?--Parsed
 /// This is a field in a class. We use this sha to know what is up when emitting later on so that we do not
 /// forget to extrapolate the reference from its associated object.
 #define	LmkSymbolType_ClassField	(11)
 
+/// ?--Parsed
 /// This has nothing inside of it.
 #define	LmkSymbolType_None 		 	(999)
 
@@ -629,6 +641,16 @@ typedef struct __LMK_AST {
 	/// This would usually look something like `landmark-test::main:i` where i was the name of some variable declared
 	/// inside the package `landmark-test` and the namespace `main.lmk`
 	LmkString* raw;
+
+	/**
+	 * @brief This is the index of a variable inside a given parent at any point in time.
+	 */
+	uint16_t index;
+
+	/**
+	 * @brief This is the number of variables in a scope at any given point in time.
+	 */
+	uint16_t variables;
 }	LmkAst;
 
 /**
