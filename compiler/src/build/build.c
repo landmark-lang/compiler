@@ -6,6 +6,9 @@
 #include <lmc/parser.h>
 #include <lmc/manifest.h>
 #include <lmk/alloc_tracker.h>
+#include <sys/time.h>
+#include <time.h>
+#include <errno.h>
 
 typedef struct {
 	/**
@@ -18,6 +21,32 @@ typedef struct {
 	 */
 	uint32_t current;
 }	LmkBuildTarget;
+
+static long long current_timestamp() {
+    struct timeval te; 
+    gettimeofday(&te, NULL); // get current time
+    long long milliseconds = te.tv_sec*1000LL + te.tv_usec/1000; // calculate milliseconds
+    return milliseconds;
+}
+
+static int msleep(long msec) {
+    struct timespec ts;
+    int res;
+
+    if (msec < 0) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    ts.tv_sec = msec / 1000;
+    ts.tv_nsec = (msec % 1000) * 1000000;
+
+    do {
+        res = nanosleep(&ts, &ts);
+    } while (res && errno == EINTR);
+
+    return res;
+}
 
 // This utility function is used to help us print the progress bar.
 static void updateProgressBar(LmkBuildTarget target) {
@@ -93,6 +122,8 @@ void lmk_compilePackage() {
 			? "native" : "cross-platform");
 	}
 
+	long long start = current_timestamp();
+
 	// Moving forward with life...
 	Vec(LmkToken*)* tokens = lmk_lexer_tokenize(entryFile);
 
@@ -131,15 +162,17 @@ void lmk_compilePackage() {
 
 	// Let's count the number of files the compiler has emitted code for.
 	LmkBuildTarget package;
-	package.current = 0;
+	package.current = 1;
 	package.total = parser->imports->length + 2; // Add the main namespace and the symbol table.
 
-	for(int i = 0; i <= package.total; i++) {
+	// Let's just do this for now to fire up our progress bar.
+	for(int i = 0; i < package.total; i++) {
 		updateProgressBar(package);
 		package.current++;
-		sleep(1);
+		msleep(500);
 	}
 
 	// After building it, we tell the user it was successful.
-    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m\n", lmk_str_toCString(manifest->name));
+	long double end = (long double)current_timestamp();
+    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m in %.3Lf seconds\n", lmk_str_toCString(manifest->name), (end - start)/1000);
 }
