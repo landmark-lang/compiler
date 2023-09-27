@@ -1,9 +1,60 @@
+#include <unistd.h>
+#include <stdlib.h>
 #include <lmc/build.h>
 #include <lmc/lexer.h>
 #include <lmk/fs.h>
 #include <lmc/parser.h>
 #include <lmc/manifest.h>
 #include <lmk/alloc_tracker.h>
+
+typedef struct {
+	/**
+	 * @brief The total number of files the compiler needs to emit code for.
+	 */
+	uint32_t total;
+
+	/**
+	 * @brief The number of files the compiler has emitted code for.
+	 */
+	uint32_t current;
+}	LmkBuildTarget;
+
+// This utility function is used to help us print the progress bar.
+static void updateProgressBar(LmkBuildTarget target) {
+	const int bars = 50;
+
+	// Push the gray text color modifier...
+	printf("\r%s  ", "🏗️");
+	if(target.current == 0) {
+		printf("\e[37m");
+	}
+
+	// Push the green text color modifier...
+	else {
+		printf("\e[32m");
+	}
+
+	// Now... we do the match with our total number of objects.
+	int current = target.current * bars / target.total;
+	int other = bars - current;
+
+	// Then this is fair enough...
+	for(int i = 0; i < current; i++) {
+		printf("▇");
+	}
+
+	// Now for the rest...
+	printf("\e[37m");
+
+	// This is fair enough....
+	for(int i = 0; i < other; i++) {
+		printf("▇");
+	}
+
+	// Print more of this to the screen.
+	printf("  %u of %u objects built", target.current, target.total);
+	fflush(stdout); // Flush this to the standard output stream.
+}
 
 void lmk_compilePackage() {
 	LmkString* manFile = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
@@ -49,16 +100,46 @@ void lmk_compilePackage() {
 	LmkString* temp = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
 	lmk_str_push(temp, "/src");  // First, draft the package root.
 
+	// The directory where the compiler keeps build caches.
+	LmkString* cacheDir = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
+	lmk_str_push(cacheDir, "/cache");
+
+	// The directory where the compiler keeps build projects.
+	LmkString* buildDir = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
+	lmk_str_push(buildDir, "/target");
+
+	// If this is debug mode...
+	if(__compiler->debug) {
+		lmk_str_push(buildDir, "/debug");
+	}
+
+	else {
+		lmk_str_push(buildDir, "/release");
+	}
+
 	// The ID of the main namespace...
 	LmkString* mainID = lmk_str_init_sized(manifest->name->raw, true, manifest->name->length);
 	lmk_str_push(mainID, "::main");
 
 	// This is fair enough.
 	LmkParser* parser = lmk_parser_init(tokens, lmk_str_toCString(entryFile), lmk_str_toCString(temp), manifest);
-	lmk_parser_includeFromStd(parser, str_clone("std://std"));
+	lmk_parser_includeFromStd(parser, str_clone("std://std")); // Include the standard library so that the user does not have to go through the pain of doing so.
 	parser->main = null; // Reset this so that the parser does not get any weird ideas...
+
+	// Now... we have built the main AST.
 	LmkAst* ast = lmk_parser_parse(parser, mainID);
 
+	// Let's count the number of files the compiler has emitted code for.
+	LmkBuildTarget package;
+	package.current = 0;
+	package.total = parser->imports->length + 2; // Add the main namespace and the symbol table.
+
+	for(int i = 0; i <= package.total; i++) {
+		updateProgressBar(package);
+		package.current++;
+		sleep(1);
+	}
+
 	// After building it, we tell the user it was successful.
-    printf("✅ \e[32;3mBuilt %s successfully\e[0m\n", lmk_str_toCString(manifest->name));
+    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m\n", lmk_str_toCString(manifest->name));
 }
