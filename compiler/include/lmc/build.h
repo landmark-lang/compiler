@@ -3,8 +3,8 @@
 
 // Include the Landmark typeset.
 #include <lmc/manifest.h>
-#include <args.h>
-#include <hashtable.h>
+#include <lmk/args.h>
+#include <lmk/hashtable.h>
 
 
 /// No warnings at all.
