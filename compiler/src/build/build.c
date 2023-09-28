@@ -114,7 +114,7 @@ static void updateProgressBar(LmkBuildTarget target) {
 
 static void writeFile(LmkString* target, LmkString* content) {
 	// This is the file we open
-	int file = open(target->raw, O_WRONLY | O_CREAT, 0777);
+	int file = open(target->raw, O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
 	// If we could not open the symbol table cache, shit on it.
 	if(file == -1) {
@@ -222,7 +222,7 @@ void lmk_compilePackage() {
 	// First... make the symbol table cache file.
 	LmkString* symbolTableCache = lmk_str_init(null, true);
 	lmk_str_pushString(symbolTableCache, cacheDir);
-	lmk_str_push(symbolTableCache, "/symbols.0.lmia");
+	lmk_str_push(symbolTableCache, "/___symbols.0.lmia");
 
 	// We have built it kind of...?
 	LmkString* executableFile = lmk_str_init(null, true);
@@ -294,17 +294,28 @@ void lmk_compilePackage() {
 	lmk_str_pushString(cacheFile, namespaceId);
 	lmk_str_push(cacheFile, ".0.lmia");
 
-	// TODO: Next, emit the entry point instruction.
-
 	// Write it to the file.
 	writeFile(cacheFile, namespaceCode);
 	lmk_str_pushString(bytecode, namespaceCode); // Then... you emit the main namespace.
 
-
 	package.current++;
 	updateProgressBar(package);
 
-	// TODO: After that... emit the instruction that calls the main function which should be the OP_enter %mainFunctionName% Instruction
+	// Finally... emit the tail end of the executable.
+	lmk_str_pushString(bytecode, emitter->staticInitialization);
+
+	// Next, we find the main function inside the namespace we have there.
+	LmkAst* main = lmk_ast_getChildFrom(ast, str_clone("main(mut std::sys::env::Environment)"));
+
+	// If we could not find the main function.
+	if(is_undefined(main)) {
+		printf("🔒 \e[3mUnable to find the main function.");
+		exit(111);
+	}
+
+	// We enter with it.
+	lmk_str_push_char(bytecode, OP_enter);
+	lmk_str_pushString(bytecode, lmk_emitter_emitSymbolTableIndex(emitter, main));
 
 	// Close the symbol table file.
 	writeFile(executableFile, bytecode);

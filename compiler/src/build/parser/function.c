@@ -1690,6 +1690,9 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 	}
 
+	// If this is undefined...
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+
 	// This is fair enough
 	return ast;
 }

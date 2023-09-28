@@ -23,6 +23,10 @@ typedef struct {
 	uint32_t rhs;
 }	__attribute__((packed)) LmkInstruction;
 
+typedef struct {
+	LmkString* value;
+	byte type;
+}	LmkChunk;
 
 typedef struct {
 	/**
@@ -48,6 +52,12 @@ typedef struct {
 	 * jump offsets.
 	 */
 	uint32_t correction;
+
+	/**
+	 * @brief This is the tail section of a Landmark namespace and it contains code that statically initializes
+	 * the global variables, and calls the main function.
+	 */
+	LmkString* staticInitialization;
 
 	/**
 	 * @brief This is the file that kind of is the target executable.
@@ -129,5 +139,35 @@ LmkString* lmk_emitter_emitVariableDeclaration(LmkEmitter* this, LmkAst* ast);
  * functions with no templates (with unsubstituted templates left) would be emitted.
  */
 LmkString* lmk_emitter_emitFunctionDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the value of an AST that is found to be constant.
+ */
+LmkString* lmk_emitter_emitConstantValue(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to lookup a symbol in the symbol table and then emit its index.
+ */
+LmkString* lmk_emitter_emitSymbolTableIndex(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit an expression from a specific context.
+ */
+LmkString* lmk_emitter_emitExpression(LmkEmitter* this, LmkAst* context, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit an operation from a given content.
+ */
+LmkString* lmk_emitter_emitOperation(LmkEmitter* this, LmkAst* context, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to initialize a static variable like a variable in a namespace or something else like that after we compile the 
+ */
+void lmk_emitter_emitStaticInitialization(LmkEmitter* this, LmkAst* var, LmkAst* ast);
 
 #endif // !LandmarkCompiler_Emitter_Headers

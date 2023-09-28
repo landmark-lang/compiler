@@ -11,6 +11,7 @@ LmkEmitter* lmk_emitter_init() {
 	emitter->current = null;
 	emitter->emitted = lmk_table_init(1024 * 1024, TypePointer);
 	emitter->target = null;
+	emitter->staticInitialization = lmk_str_init(null, true);
 	return emitter;
 }
 
