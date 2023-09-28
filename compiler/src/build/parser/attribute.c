@@ -1,5 +1,6 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
+#include <lmc/build.h>
 
 LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization");
@@ -20,7 +21,7 @@ LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$annotationArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// Now... look ahead again
@@ -171,7 +172,7 @@ LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
 }
 
 Vec(LmkAst*)* lmk_parser_parseAttributes(LmkParser* this, LmkAst* context) {
-	Vec(LmkAst*)* attributes = lmk_vec_init(Pointer);
+	Vec(LmkAst*)* attributes = lmk_vec_init(TypePointer);
 	attributes->mutable = true;
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -207,7 +208,7 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$constructorParams");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// The fullname of the function that we use to keep track of overrides
@@ -246,6 +247,7 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 		param->column = token->column;
 		param->context = ast;
 		param->mutable = false;
+		param->symbolType = LmkSymbolType_Parameter;
 		param->scope = LmkAstScope_Local; // This is local to the function.
 
 		// Next, parse the identifier...
@@ -330,7 +332,7 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true; // This should be editable.
 
 		// This is mutable.
@@ -359,6 +361,9 @@ LmkAst* lmk_parser_parseAttributeConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this,  0);
 	}
 
+	// Fair enough.
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+
 	// Return this abstract syntax tree.
 	return ast;
 }
@@ -373,7 +378,7 @@ LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->context = context;
 	ast->mutable = false;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true;
 
 	// Fair enough... let's talk about it.
@@ -397,6 +402,7 @@ LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context) {
 
 	// A closing brace to start the body of this attribute declaration
 	lmk_parser_eat(this, TokenRBrace, "an closing brace '}' to start the body of this attribute declaration");
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return this attribute declaration. Easy, write?
 	return ast;

@@ -239,7 +239,7 @@ inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t col
 }
 
 LmkVector* lmk_lexer_tokenize(LmkString* raws) {
-	LmkVector* tokens = lmk_vec_init(Pointer);
+	LmkVector* tokens = lmk_vec_init(TypePointer);
 	tokens->mutable = true;
 	tokens->disposableItems = true;
 
@@ -398,11 +398,20 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			++column;
 
 			// First, we test this as an integer.
-			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)[lL]?$", lmk_str_toCString(value))) {
+			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)?$", lmk_str_toCString(value))) {
+				if(lmk_str_startsWith(value, str_clone("0b"))) {
+					lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeInt, (LmkMapValue){ .as_int = strtoll(value->raw, null, 2) });
+				}
+
+				else {
+					lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeInt, (LmkMapValue){ .as_int = strtoll(value->raw, null, 0) });
+				}
+
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value));
 			}
 
 			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", lmk_str_toCString(value))) {
+				lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeFloat, (LmkMapValue){ .as_double = strtold(value->raw, null) });
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value));
 			}
 
@@ -601,6 +610,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			}
 
 			++column;
+			lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeString, (LmkMapValue){ .as_ref = value});
 			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, value));
 		}
 

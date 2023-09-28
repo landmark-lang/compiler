@@ -25,11 +25,11 @@ LmkParser* lmk_parser_init(Vec(LmkToken*)* tokens, char* entry, char* root, LmkP
 	parser->importJobs.mutable = true;
 	parser->importJobs.single = sizeof(void*);
 	parser->importJobs.size = 4;
-	parser->importJobs.type = Pointer;
+	parser->importJobs.type = TypePointer;
 	parser->importJobs.raw = lmk_alloc_alloc(__arena, 4 * sizeof(void*));
 
 	// Set up the imports
-	parser->imports =  lmk_vec_init(Pointer);
+	parser->imports =  lmk_vec_init(TypePointer);
 	parser->imports->mutable = true;
 
 	// Set up the token vector
@@ -155,7 +155,7 @@ LmkAst* lmk_parser_parseTemplateUtilization(LmkParser* this, LmkAst* context) {
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 	templateGroup->unsatisfiedTemplates = 0;
@@ -371,6 +371,10 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 				typeClass->id = lmk_str_cloneString(ast->id);
 				lmk_setAliasFromContext(this, typeClass->context, typeClass);
 				typeClass->dataType = typeClass->alias;
+				typeClass->typeName = typeClass->dataType;
+
+				// After the final update, insert what was fixed into the symbol table.
+				lmk_table_insert(__compiler->symbolTable, typeClass->alias, TypeString, (LmkMapValue) {.as_ref = typeClass->alias});
 			}
 
 			else {
@@ -448,6 +452,7 @@ LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst
 	// This is fine
 	LmkToken* token = lmk_parser_eat(this, TokenAssignConstruct, "the assign construct operator ':=' to quietly call the corresponding constructor");
 	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+	ast->op = LmkAstOp_InlineAssign;
 
 	// First... we put the syntax sugar.
 	if(is_undefined(lhs->typeClass) || is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("InlinedInitialize")))) {
@@ -615,6 +620,7 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeName = typeName;
 	ast->typeClass = typeClass;
 	ast->rhs = rhs;
+	ast->index = context->variables++; // We do this... again.
 
 	if(is_not_undefined(rhs)) {
 		ast->flags |= rhs->flags;
@@ -623,6 +629,13 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	// Just make it general
 	if(typeClass->type == LmkAstType_FunctionalType) {
 		ast->raw = lmk_str_cloneString(ast->id);
+	}
+
+	// This is fair.
+	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
+
+	if(context->type == LmkAstType_Namespace) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 	}
 
 	// Now, you can return the abstract syntax tree.
@@ -910,6 +923,9 @@ void lmk_parser_parseIncludeStatement(LmkParser* this, LmkAst* context) {
 			__lmkPrintInternalWarning(lmk_str_toCString(identifier->value), "Skipping alias import because the requested alias has already been used in this scope.");
 			goto cleanup;
 		}
+
+
+		lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
 	}
 
 	else {
@@ -1194,8 +1210,11 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	ast->dataType = str_clone("$std::internal::__namespace_i");
 	ast->typeName = ast->dataType;
 
+	// Insert the alias, of this namespace bruh...
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+
 	// Set up the children vector.
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This needs to be mutable.
 
 	// For the next token.
@@ -1238,8 +1257,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	lmk_parser_eat(this, TokenEof, "end of the file");
 	ast->children->mutable = false; // This is no longer mutable.
 	ast->children->cursor = 0;
-
-	printf("%s\n", lmk_str_toCString(lmk_ast_toString(ast)));
 
 	// Return the abstract syntax tree.
 	return ast;	

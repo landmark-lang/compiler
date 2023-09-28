@@ -1,5 +1,6 @@
 #include <lmc/parser.h>
 #include <lmk/console.h>
+#include <lmc/build.h>
 
 LmkAst* lmk_parseStatementInBase(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -129,7 +130,7 @@ LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	
 	// If this has not yet been initialized.
 	if(is_undefined(class->typeClass->dependencies)) {
-		class->typeClass->dependencies = lmk_vec_init(Pointer);
+		class->typeClass->dependencies = lmk_vec_init(TypePointer);
 	}
 
 	// Make this mutable
@@ -213,7 +214,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	ast->line = token->line;
 	ast->column = token->column;
 	ast->context = context;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 	ast->id = token->value;
 	ast->mutable = false;
@@ -264,6 +265,11 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 
 		// After everything eat the closing curly brace
 		lmk_parser_eat(this, TokenRBrace, "a right curly brace '}' to mark the end of the body of this base declaration");
+	}
+
+	// If this is kind of good
+	if(is_undefined(ast->template)) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 	}
 
 	return ast;

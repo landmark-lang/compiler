@@ -70,7 +70,7 @@ static LmkAst* lmk_createTemplateForType(LmkToken* token, LmkAst* key, LmkAst* v
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
@@ -111,7 +111,7 @@ LmkAst* lmk_parseFunctionCallWithHint(LmkParser* this, LmkAst* context, LmkAst* 
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// If we have found a less than symbol...
@@ -889,7 +889,12 @@ LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
 	ast->typeName = typeName;
 	ast->symbolType = LmkSymbolType_ClassField;
 	ast->typeClass = typeClass;
+	ast->index = context->variables++;
 
+	// Add the ID of this field to the symbol table.
+	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
+
+	// Fair enough.
 	if(typeClass->type == LmkAstType_FunctionalType) {
 		ast->raw = lmk_str_cloneString(ast->id);
 	}
@@ -909,7 +914,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->context = context;
 	ast->symbolType = LmkSymbolType_ClassField;
 	ast->typeClass = context; // This is this one in and of itself.
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 
 	// For the parameters
@@ -919,7 +924,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$constructorParams");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// The fullname of the function that we use to keep track of overrides
@@ -954,6 +959,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	thisRef->scope = LmkAstScope_Local; // This is local to the function.
 	thisRef->flags |= LmkAstFlag_Mutable;
 	thisRef->id = str_clone("this");
+	thisRef->index = context->variables++; // Do not forget to set this up.
 	thisRef->dataType = lmk_str_cloneString(context->alias);
 	thisRef->typeName = str_clone(lmk_getTypeName(this, context->id));
 	thisRef->typeClass = context;
@@ -971,6 +977,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		param->column = token->column;
 		param->context = ast;
 		param->mutable = false;
+		param->symbolType = LmkSymbolType_Parameter;
 		param->scope = LmkAstScope_Local; // This is local to the function.
 
 		// Next, parse the identifier...
@@ -1037,7 +1044,13 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		lmk_str_replace(ast->raw, context->template->raw, str_clone(""));
 	}
 
+	// Set the alias
 	lmk_setAliasFromContext(this, context, ast); // Set the identifier of the Alias of this function.
+
+	// Now... push this alias to the symbol table.
+	if(is_undefined(context->template)) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+	}
 
 	// We set the alias for each parameter.
 	LmkAst* param = lmk_vec_next(ast->lhs->children);
@@ -1194,7 +1207,8 @@ static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, L
 	classField->scope = LmkAstScope_Exclusive | LmkAstScope_Internal; // This is local to the function.
 	classField->flags = LmkAstFlag_Native | LmkAstFlag_Final | LmkAstFlag_Locked; // This is fair too.
 	classField->id = str_clone(id);
-	
+	classField->index = context->variables++;
+
 	if(str_equals(typename, "Self")) {
 		classField->typeClass = context;
 	}
@@ -1264,7 +1278,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(LmkAstType_ClassDefinition);
 	ast->line = token->line;
 	ast->column = token->column;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true; // This should be editable.
 	ast->id = lmk_str_cloneString(token->value);
 	ast->mutable = false;
@@ -1292,6 +1306,10 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		ast->unsatisfiedTemplates = ast->template->children->length;
 	}
 
+	else {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+	}
+
 	// If this is the byte type
 	if(str_equals(ast->id, "any")) {
 		// Do this one too.
@@ -1313,6 +1331,12 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__id", str_clone("Self")));
 		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
+
+		lmk_table_insert(__compiler->symbolTable, str_clone("__name"), TypeString, (LmkMapValue) {.as_ref = null});
+		lmk_table_insert(__compiler->symbolTable, str_clone("__uid"), TypeString, (LmkMapValue) {.as_ref = null});
+		lmk_table_insert(__compiler->symbolTable, str_clone("__alias"), TypeString, (LmkMapValue) {.as_ref = null});
+		lmk_table_insert(__compiler->symbolTable, str_clone("__id"), TypeString, (LmkMapValue) {.as_ref = null});
+		lmk_table_insert(__compiler->symbolTable, str_clone("__type"), TypeString, (LmkMapValue) {.as_ref = null});
 	}
 
 	// If this is a string.

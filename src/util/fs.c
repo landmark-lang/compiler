@@ -80,7 +80,7 @@ char* getCurrentWorkingDirectory() {
 }
 
 LmkVector* getDirectoryEntries(char* path) {
-	LmkVector* vec = lmk_vec_init(Pointer);
+	LmkVector* vec = lmk_vec_init(TypePointer);
 	vec->mutable = true;
 	vec->disposableItems = true;
 

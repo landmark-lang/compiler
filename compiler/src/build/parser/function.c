@@ -7,7 +7,7 @@ static LmkAst* lmk_createTemplateForType(LmkToken* token, LmkAst* key, LmkAst* v
 	templateGroup->line = token->line;
 	templateGroup->column = token->column;
 	templateGroup->mutable = true;
-	templateGroup->children = lmk_vec_init(Pointer);
+	templateGroup->children = lmk_vec_init(TypePointer);
 	templateGroup->children->mutable = true;
 	templateGroup->id = str_clone("$templateGroup");
 
@@ -97,7 +97,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionArgs");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// Now... we eat the identifier.
@@ -389,7 +389,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionParams");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// After eating the type of function... what comes next logically is the identifier of the function.
@@ -445,6 +445,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			param->column = token->column;
 			param->context = ast;
 			param->mutable = false;
+			param->symbolType = LmkSymbolType_Parameter;
 			param->dataType = context->alias;
 			param->typeName = str_clone(lmk_getTypeName(this, context->id));
 			param->typeClass = context;
@@ -491,6 +492,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		param->column = token->column;
 		param->context = ast;
 		param->mutable = false;
+		param->symbolType = LmkSymbolType_Parameter;
 		param->scope = LmkAstScope_Local; // This is local to the function.
 
 		// Next, parse the identifier...
@@ -545,6 +547,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		index++; // Increase this by 1.
 	}
 
+	// If this is beyond the allowed number of parameters in a single function.
+	if(ast->lhs->children->length > 20) {
+		__lmkPrintError(this->file, "A single function is only allowed to have up to 20 parameters.", token->line, token->column, true);
+	}
+
 	// Now, we expect to
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
 
@@ -555,6 +562,11 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	if(lmk_isDeclaredInScope(context, ast->id)) {
 		lmk_terminateAlreadyDeclaredInScope(this, ast);
+	}
+
+	// If this is undefined...
+	if(is_undefined(ast->template)) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 	}
 
 	// We set the alias for each parameter.
@@ -609,7 +621,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// After the colon... we need to parse the function body.
 	if(token->type == TokenLBrace) { // If this is an opening brace...
 		// Initialize the children of this function because it now has relevance
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Eat the closing brace.
@@ -640,7 +652,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	else {
 		// Initialize the children of this function because it now has relevance
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Parse the statement in the function and then add it to the body of the function as a child.
@@ -700,7 +712,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		// If this is an opening brace...
 		if(token->type == TokenLBrace) { // If this is an opening brace...
 			// Initialize the children of this AST because it now matters.
-			ast->children = lmk_vec_init(Pointer);
+			ast->children = lmk_vec_init(TypePointer);
 			ast->children->mutable = true;
 
 			// Eat the opening brace...
@@ -728,7 +740,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 
 		else {
 			// Initialize the children of the AST because it also matters right now.			
-			ast->children = lmk_vec_init(Pointer);
+			ast->children = lmk_vec_init(TypePointer);
 			ast->children->mutable = true;
 
 			// Parse the statement in the function and then add it to the body of the function as a child.
@@ -746,7 +758,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 			otherwise->mutable = false;
 			otherwise->id = str_clone("$else");
 			otherwise->context = function;
-			otherwise->children = lmk_vec_init(Pointer);
+			otherwise->children = lmk_vec_init(TypePointer);
 			otherwise->children->mutable = true;
 
 			// Eat this token
@@ -810,7 +822,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->id = str_clone("$when");
 		ast->mutable = false;
 		ast->context = function;
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Look ahead
@@ -880,7 +892,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->id = str_clone("$while");
 		ast->mutable = false;
 		ast->context = function;
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Look ahead
@@ -949,7 +961,7 @@ LmkAst* lmk_parseStatementInFunction(LmkParser* this, LmkAst* function) {
 		ast->id = str_clone("$forever");
 		ast->mutable = false;
 		ast->context = function;
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// This is fair enough so it goes the way we wanted
@@ -1369,7 +1381,7 @@ LmkAst* lmk_parseFunctionAsType(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->id = str_clone("fn");
 	ast->typeClass = lmk_getClassDeclaration(this, context, token->value);
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true;
 	ast->children->disposableItems = true;
 
@@ -1441,7 +1453,7 @@ LmkAst* lmk_createFunctionalType(LmkParser* this, LmkAst* context) {
 	ast->column = token->column;
 	ast->id = str_clone("fn");
 	ast->typeClass = ast;
-	ast->children = lmk_vec_init(Pointer);
+	ast->children = lmk_vec_init(TypePointer);
 	ast->children->mutable = true;
 	ast->children->disposableItems = true;
 	return ast;
@@ -1464,7 +1476,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	ast->lhs->mutable = false;
 	ast->lhs->id = str_clone("$functionParams");
 	ast->lhs->context = ast;
-	ast->lhs->children = lmk_vec_init(Pointer);
+	ast->lhs->children = lmk_vec_init(TypePointer);
 	ast->lhs->children->mutable = true;
 
 	// If we made it this far...
@@ -1572,6 +1584,11 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	// The identifier is the value of the token in question.
 	lmk_str_push_char(uniqueID, ')'); // Push the closing parenthesis
 
+	// If this is beyond the allowed number of parameters in a single function.
+	if(ast->lhs->children->length > 20) {
+		__lmkPrintError(this->file, "A single function is only allowed to have up to 20 parameters.", token->line, token->column, true);
+	}
+
 	// We set the alias for each parameter.
 	LmkAst* param = lmk_vec_next(ast->lhs->children);
 
@@ -1607,7 +1624,7 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	// After the colon... we need to parse the function body.
 	if(token->type == TokenLBrace) { // If this is an opening brace...
 		// Initialize the children of this function because it now has relevance
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Eat the closing brace.
@@ -1666,12 +1683,15 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	else {
 		// Initialize the children of this function because it now has relevance
-		ast->children = lmk_vec_init(Pointer);
+		ast->children = lmk_vec_init(TypePointer);
 		ast->children->mutable = true;
 
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 	}
+
+	// If this is undefined...
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// This is fair enough
 	return ast;

@@ -248,8 +248,34 @@ void lmk_str_push(LmkString* this, char* str) {
 	}
 }
 
+void lmk_str_pushInt32(LmkString* this, int32_t value) {
+	lmk_str_push_char(this, (value >> 24) & 0xFF);
+	lmk_str_push_char(this, (value >> 16) & 0xFF);
+	lmk_str_push_char(this, (value >> 8) & 0xFFFF);
+	lmk_str_push_char(this, value & 0xFFFF);
+}
+
+void lmk_str_pushInt64(LmkString* this, int64_t value) {
+	char bytes[8];
+
+	// Fair enough.
+	for(int i = 7; i >= 0; i--) {
+		bytes[i] = (value >> (8 * i)) & 0xFF;
+	}
+
+	// Now then...
+	for(int i = 0; i < 8; i++) {
+		lmk_str_push_char(this, bytes[i]);
+	}
+}
+
+void lmk_str_pushInt16(LmkString* this, int16_t value) {
+	lmk_str_push_char(this, (value >> 8) & 0xFF);
+ 	lmk_str_push_char(this, value & 0xFF);
+}
+
 void lmk_str_pushString(LmkString* this, LmkString* str) {
-	if(is_undefined(str)) {
+	if(is_undefined(str) || is_undefined(str->raw)) {
 		return;
 	}
 
