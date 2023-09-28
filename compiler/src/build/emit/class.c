@@ -31,10 +31,6 @@ LmkString* lmk_emitter_emitClassDeclaration(LmkEmitter* this, LmkAst* ast) {
 		flags |= SymbolFlag_Internal;
 	}
 
-	if(ast->scope & LmkAstScope_Local) {
-		flags |= SymbolFlag_Local;
-	}
-
 	if(ast->flags & LmkAstFlag_Final) {
 		flags |= SymbolFlag_Final;
 	}
@@ -47,19 +43,8 @@ LmkString* lmk_emitter_emitClassDeclaration(LmkEmitter* this, LmkAst* ast) {
 		flags |= SymbolFlag_Native;
 	}
 
-	if(ast->flags & LmkAstFlag_Locked) {
-		flags |= SymbolFlag_Locked;
-	}
-
-	if(ast->flags & LmkAstFlag_Static) {
-		flags |= SymbolFlag_Static;
-	}
-
-	if(ast->flags & LmkAstFlag_Native) {
-		flags |= SymbolFlag_Native;
-	}
-
 	// Next... write all the flags we have managed to come up with.
+	flags |= SymbolFlag_Static; // This should be static BECAUSE it should logically always reside in a namespace.
 	lmk_str_pushInt32(result, flags);
 
 	// Next... push the symbol table index of your identifier.
@@ -115,10 +100,6 @@ LmkString* lmk_emitter_emitBaseDeclaration(LmkEmitter* this, LmkAst* ast) {
 		flags |= SymbolFlag_Internal;
 	}
 
-	if(ast->scope & LmkAstScope_Local) {
-		flags |= SymbolFlag_Local;
-	}
-
 	if(ast->flags & LmkAstFlag_Final) {
 		flags |= SymbolFlag_Final;
 	}
@@ -131,19 +112,8 @@ LmkString* lmk_emitter_emitBaseDeclaration(LmkEmitter* this, LmkAst* ast) {
 		flags |= SymbolFlag_Native;
 	}
 
-	if(ast->flags & LmkAstFlag_Locked) {
-		flags |= SymbolFlag_Locked;
-	}
-
-	if(ast->flags & LmkAstFlag_Static) {
-		flags |= SymbolFlag_Static;
-	}
-
-	if(ast->flags & LmkAstFlag_Native) {
-		flags |= SymbolFlag_Native;
-	}
-
 	// Next... write all the flags we have managed to come up with.
+	flags |= SymbolFlag_Static; // This should be static BECAUSE it should logically always reside in a namespace.
 	lmk_str_pushInt32(result, flags);
 
 	// Next... push the symbol table index of your identifier.

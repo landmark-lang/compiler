@@ -256,7 +256,20 @@ void lmk_compilePackage() {
 	// Next... we emit the imports in order.
 	for(LmkAst* namespace = lmk_vec_next(parser->imports); is_not_undefined(namespace); namespace = lmk_vec_next(parser->imports)) {
 		if(namespace->type == LmkAstType_Namespace) {
-			lmk_str_pushString(bytecode, lmk_emitter_emitNamespace(emitter, namespace));
+			LmkString* namespaceCode = lmk_emitter_emitNamespace(emitter, namespace);
+			lmk_str_pushString(bytecode, namespaceCode);
+
+			// After emitting the namespace... cache it.
+			LmkString* cacheFile = lmk_str_init(null, true);
+			LmkString* namespaceId = lmk_str_cloneString(namespace->alias);
+			lmk_str_replace(namespaceId, str_clone(":"), str_clone("_"));
+			lmk_str_pushString(cacheFile, cacheDir);
+			lmk_str_push_char(cacheFile, '/');
+			lmk_str_pushString(cacheFile, namespaceId);
+			lmk_str_push(cacheFile, ".0.lmia");
+
+			// Write it to the file.
+			writeFile(cacheFile, namespaceCode);
 		}
 
 		else {
@@ -272,13 +285,26 @@ void lmk_compilePackage() {
 	}
 
 	// After that...
-	lmk_str_pushString(bytecode, lmk_emitter_emitNamespace(emitter, ast)); // Then... you emit the main namespace.
+	LmkString* namespaceCode =  lmk_emitter_emitNamespace(emitter, ast);
+	LmkString* cacheFile = lmk_str_init(null, true);
+	LmkString* namespaceId = lmk_str_cloneString(ast->alias);
+	lmk_str_replace(namespaceId, str_clone(":"), str_clone("_"));
+	lmk_str_pushString(cacheFile, cacheDir);
+	lmk_str_push_char(cacheFile, '/');
+	lmk_str_pushString(cacheFile, namespaceId);
+	lmk_str_push(cacheFile, ".0.lmia");
+
+	// TODO: Next, emit the entry point instruction.
+
+	// Write it to the file.
+	writeFile(cacheFile, namespaceCode);
+	lmk_str_pushString(bytecode, namespaceCode); // Then... you emit the main namespace.
+
+
 	package.current++;
 	updateProgressBar(package);
 
-	// TODO: After that... emit the instruction that calls the main function which should be the OP_enter Instruction
-	
-	lmk_table_print(emitter->emitted);
+	// TODO: After that... emit the instruction that calls the main function which should be the OP_enter %mainFunctionName% Instruction
 
 	// Close the symbol table file.
 	writeFile(executableFile, bytecode);

@@ -634,6 +634,10 @@ LmkAst* lmk_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	// This is fair.
 	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
 
+	if(context->type == LmkAstType_Namespace) {
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+	}
+
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);
 	return ast;
