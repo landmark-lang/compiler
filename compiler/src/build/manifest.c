@@ -28,7 +28,7 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 	lmk_str_push(path, "/config.json"); // We push this to the top of the working directory.
 
 	// Now then, we need to do something about content.
-	char* contents = readTextFile(path->raw);
+	LmkString* contents = readTextFile(path->raw);
 
 	// If we could not get the contents...
 	if(is_undefined(contents)) {
@@ -37,8 +37,9 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 	}
 
 	// If we found the manifest file...// The raw manifest.
-	cJSON* rawManifest = cJSON_Parse(contents); // Parse the manifest.
+	cJSON* rawManifest = cJSON_Parse(contents->raw); // Parse the manifest.
 
+	// This is fair game.
 	if (rawManifest == NULL) {
         const char *error_ptr = cJSON_GetErrorPtr();
         if (error_ptr != NULL) {
@@ -48,7 +49,6 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 	// The manifest we return at the end.
 	LmkPackageManifest* manifest = lmk_alloc_alloc(__arena, sizeof(LmkPackageManifest));
-
 
 	// The name of the package
 	cJSON* name = cJSON_GetObjectItemCaseSensitive(rawManifest, "name");

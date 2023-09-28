@@ -245,12 +245,12 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 	// Read the contents of the file that we want to tokenize.
 	char* path = lmk_str_toCString(raws);
-	char* arr = readTextFile(path);
+	char* arr = readTextFile(path)->raw;
 
 	// If we could not find the file...
 	if(is_undefined(arr)) {
 		__lmkPrintError(path, "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
-	} 
+	}
 
 	// Okay, so... we found the file. Now, it is time to lex it.
 	int line = 1;
@@ -260,6 +260,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 	int state = 0;
 	int lesser = 0; // The number of lesser-than symbols we have found.
 
+	// This is the interesting bit.
 	size_t size = strlen(arr);
 
 	if(size < 1) {
