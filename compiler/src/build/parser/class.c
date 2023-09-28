@@ -977,6 +977,7 @@ LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		param->column = token->column;
 		param->context = ast;
 		param->mutable = false;
+		param->symbolType = LmkSymbolType_Parameter;
 		param->scope = LmkAstScope_Local; // This is local to the function.
 
 		// Next, parse the identifier...

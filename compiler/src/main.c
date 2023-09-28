@@ -3,6 +3,7 @@
 #include <lmc/version.h>
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
+#include <lmk/console.h>
 
 char* __executablePath;
 LmkVector* __commandLineArgs;
@@ -10,6 +11,10 @@ LmkCompiler* __compiler;
 LmkAllocationTracker* __arena;
 
 int main(int argc, char** args) {
+    if(argc < 2) {
+        __lmkPrintError(args[0], "Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.", 1, 1, true);
+    }
+
     // First, keep the path of this executable in memory.
     __executablePath = args[0];
     __arena = lmk_alloc_init();

@@ -108,13 +108,13 @@ static void updateProgressBar(LmkBuildTarget target) {
 	}
 
 	// Print more of this to the screen and increase the amount of progress by 1.
-	printf("  %u of %u objects built", target.current++, target.total);
+	printf("  %u of %u objects built", target.current, target.total);
 	fflush(stdout); // Flush this to the standard output stream.
 }
 
 static void writeFile(LmkString* target, LmkString* content) {
 	// This is the file we open
-	int file = open(target->raw, O_WRONLY | O_CREAT, 0777);
+	int file = open(target->raw, O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
 	// If we could not open the symbol table cache, shit on it.
 	if(file == -1) {
@@ -222,7 +222,7 @@ void lmk_compilePackage() {
 	// First... make the symbol table cache file.
 	LmkString* symbolTableCache = lmk_str_init(null, true);
 	lmk_str_pushString(symbolTableCache, cacheDir);
-	lmk_str_push(symbolTableCache, "/symbols.0.lmia");
+	lmk_str_push(symbolTableCache, "/___symbols.0.lmia");
 
 	// We have built it kind of...?
 	LmkString* executableFile = lmk_str_init(null, true);
@@ -234,6 +234,7 @@ void lmk_compilePackage() {
 
 	// Next, let us instantiate the emitter.
 	LmkEmitter* emitter = lmk_emitter_init();
+	emitter->target = lmk_str_cloneString(executableFile);
 
 	// First... we push the head section to the bytecode
 	lmk_str_pushInt32(bytecode, LMK_LMIA_SIGNATURE);
@@ -251,6 +252,70 @@ void lmk_compilePackage() {
 
 	// Now, update the progress bar because we have successfully parsed the symbol table.
 	updateProgressBar(package);
+
+	// Next... we emit the imports in order.
+	for(LmkAst* namespace = lmk_vec_next(parser->imports); is_not_undefined(namespace); namespace = lmk_vec_next(parser->imports)) {
+		if(namespace->type == LmkAstType_Namespace) {
+			LmkString* namespaceCode = lmk_emitter_emitNamespace(emitter, namespace);
+			lmk_str_pushString(bytecode, namespaceCode);
+
+			// After emitting the namespace... cache it.
+			LmkString* cacheFile = lmk_str_init(null, true);
+			LmkString* namespaceId = lmk_str_cloneString(namespace->alias);
+			lmk_str_replace(namespaceId, str_clone(":"), str_clone("_"));
+			lmk_str_pushString(cacheFile, cacheDir);
+			lmk_str_push_char(cacheFile, '/');
+			lmk_str_pushString(cacheFile, namespaceId);
+			lmk_str_push(cacheFile, ".0.lmia");
+
+			// Write it to the file.
+			writeFile(cacheFile, namespaceCode);
+		}
+
+		else {
+			lmk_str_pushString(bytecode, lmk_emitter_emitSyntaxTree(emitter, namespace));
+		}
+
+		// Tell the compiler that we have emitted it
+		lmk_table_insert(emitter->emitted, namespace->alias, TypeString, (LmkMapValue) {.as_ref = namespace->alias});
+
+		// This is fair enough.
+		package.current++;
+		updateProgressBar(package);
+	}
+
+	// After that...
+	LmkString* namespaceCode =  lmk_emitter_emitNamespace(emitter, ast);
+	LmkString* cacheFile = lmk_str_init(null, true);
+	LmkString* namespaceId = lmk_str_cloneString(ast->alias);
+	lmk_str_replace(namespaceId, str_clone(":"), str_clone("_"));
+	lmk_str_pushString(cacheFile, cacheDir);
+	lmk_str_push_char(cacheFile, '/');
+	lmk_str_pushString(cacheFile, namespaceId);
+	lmk_str_push(cacheFile, ".0.lmia");
+
+	// Write it to the file.
+	writeFile(cacheFile, namespaceCode);
+	lmk_str_pushString(bytecode, namespaceCode); // Then... you emit the main namespace.
+
+	package.current++;
+	updateProgressBar(package);
+
+	// Finally... emit the tail end of the executable.
+	lmk_str_pushString(bytecode, emitter->staticInitialization);
+
+	// Next, we find the main function inside the namespace we have there.
+	LmkAst* main = lmk_ast_getChildFrom(ast, str_clone("main(mut std::sys::env::Environment)"));
+
+	// If we could not find the main function.
+	if(is_undefined(main)) {
+		printf("🔒 \e[3mUnable to find the main function.");
+		exit(111);
+	}
+
+	// We enter with it.
+	lmk_str_push_char(bytecode, OP_enter);
+	lmk_str_pushString(bytecode, lmk_emitter_emitSymbolTableIndex(emitter, main));
 
 	// Close the symbol table file.
 	writeFile(executableFile, bytecode);

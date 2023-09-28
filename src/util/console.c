@@ -32,7 +32,9 @@ void __lmkPrintError(char *source, char *error, size_t line, size_t column, bool
 	fprintf(stderr, "❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source, line, column, error);
 
 	if(terminate) {
-		lmk_alloc_dealloc(__arena); // Deallocate this guy before closing to avoid leaving everything to the OS.
+		if(is_not_undefined(__arena))
+			lmk_alloc_dealloc(__arena); // Deallocate this guy before closing to avoid leaving everything to the OS.
+
 		exit(1);
 	}
 }

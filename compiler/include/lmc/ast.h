@@ -540,6 +540,9 @@
 #define	LmkSymbolType_ClassField	(11)
 
 /// ?--Parsed
+#define	LmkSymbolType_Parameter	(104)
+
+/// ?--Parsed
 /// This has nothing inside of it.
 #define	LmkSymbolType_None 		 	(999)
 

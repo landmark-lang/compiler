@@ -445,6 +445,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			param->column = token->column;
 			param->context = ast;
 			param->mutable = false;
+			param->symbolType = LmkSymbolType_Parameter;
 			param->dataType = context->alias;
 			param->typeName = str_clone(lmk_getTypeName(this, context->id));
 			param->typeClass = context;
@@ -491,6 +492,7 @@ LmkAst* lmk_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		param->column = token->column;
 		param->context = ast;
 		param->mutable = false;
+		param->symbolType = LmkSymbolType_Parameter;
 		param->scope = LmkAstScope_Local; // This is local to the function.
 
 		// Next, parse the identifier...
@@ -1687,6 +1689,9 @@ LmkAst* lmk_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parseStatementInFunction(this, ast));
 	}
+
+	// If this is undefined...
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// This is fair enough
 	return ast;

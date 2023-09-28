@@ -46,6 +46,7 @@ LmkAst* lmk_parseEnumVariant(LmkParser* this, LmkAst* context) {
 	ast->context = context;
 	ast->dataType = context->alias;
 	ast->typeName = context->alias;
+	ast->index = context->variables++;
 	ast->mutable = false;
 	ast->flags = LmkAstFlag_Static | LmkAstFlag_Final;
 	ast->scope |= LmkAstScope_Public; // Yeah, that does the trick.
