@@ -96,5 +96,5 @@ void lmk_compilePackage() {
 
 	// This is fair.
 	long double end = (long double)lmk_getCurrentTimestamp();
-    printf("\n✅ \e[32;3mBuilt %s successfully\e[0m in %.3Lf seconds\n", lmk_str_toCString(manifest->name), (end - start)/1000);
+    printf("✅ \e[32;3mBuilt %s successfully\e[0m in %.3Lf seconds\n", lmk_str_toCString(manifest->name), (end - start)/1000);
 }

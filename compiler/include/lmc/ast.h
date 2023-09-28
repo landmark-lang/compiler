@@ -1,9 +1,597 @@
-#ifndef LandmarkSDK_Compiler_Parser
-#define LandmarkSDK_Compiler_Parser 1
+#ifndef LandmarkSDK_Compiler_AST
+#define LandmarkSDK_Compiler_AST 1
 #pragma once
 
 // First, we do this.
 #include <lmk/types.h>
 #include <lmk/hashtable.h>
+#include <lmk/vector.h>
 
-#endif
+
+typedef struct __LMK_AST LmkAst;
+
+
+typedef enum {
+	/// ?--Parsed
+	/// @brief This is an AST that stands on its own and can form any part of an expression.
+	AST_Singleton,
+
+	/// @brief This is an expression. This might be unary or binary... any which way. 
+	AST_Expression,
+
+	/// @brief This is a 64-bit integer literal.
+	AST_IntLiteral,
+
+	/// @brief This is a 128-bit integer literal.
+	AST_LongLiteral,
+
+	/// @brief This is a string literal.
+	AST_StringLiteral,
+
+	/// @brief This is a null literal.
+	AST_NullLiteral,
+
+	/// @brief This is a boolean literal.
+	AST_BooleanLiteral,
+
+	/// @brief This is a floating point literal.
+	AST_FloatLiteral,
+
+	/// @brief This is an array literal. Technically, it is a List literal.
+	AST_ArrayLiteral,
+
+	/// @brief This is a map literal.
+	AST_MapLiteral,
+
+	/// @brief This is a tuple literal.
+	AST_TupleLiteral,
+
+	/// @brief This is an object literal. It kinda looks like JSON, but... weird.
+	AST_ObjectLiteral,
+
+	/// @brief This is a variable declaration. It can be at any scope so... it is usually a good idea to check
+	/// what scope it might reside.
+	AST_VariableDeclaration,
+
+	/// @brief This is the declaration of an attribute (those fancy `#thing` things).
+	AST_AttributeDeclaration,
+
+	/// @brief This is the declaration of a `base`. Technically, it is the declaration of a `basic` type. Which
+	/// is in fact a skeletal type that does not feature any fields and only functions.
+	AST_BaseDeclaration,
+
+	/// @brief This is the declaration of a `class` which in Landmark is basically a concrete type. Classes can 
+	/// have properties and methods.
+	AST_ClassDeclaration,
+
+	/// @brief This is the declaration of an `enum` which is basically an... enumeration of a list of objects 
+	/// that do not exactly have any tagged values. What I mean by tagged values is that unlike in probably every
+	/// other language, enum variants in Landmark cannot be assigned a concrete value. They are their own value.
+	AST_EnumDeclaration,
+
+	/// @brief This is the declaration of a function. It is worth noting that functions in Landmark are kind of
+	/// scary because their identifiers are not simply their names — no no no — but their entire signature. This
+	/// implies that if you wish to use a function somewhere and it is declared as follows:
+	/// ```lmk
+	/// fn myFun(value: mut string);
+	/// ```
+	/// When you decide to use this function somewhere else, you are not allowed to ever reference an identifier
+	/// that looks like myFun because it does not exist. Yeah, it does not. The thing you can reference is `myFun(mut string)`.
+	/// Weird, right?
+	AST_FunctionDeclaration,
+
+	/// @brief This is the declaration of a function... but as the value of a variable. In Landmark, these are the only
+	/// kinds of functions that can be assigned as the value of a variable.
+	AST_FunctionAsValue,
+
+	/// @brief This is an abstract syntax tree that represents a single enum variant.
+	AST_EnumVariant,
+
+	/// @brief This is an abstract syntax tree that represents a single parameter of a function. 
+	AST_FunctionParameter,
+
+	/// @brief An abstract syntax tree that represents a function call.
+	AST_FunctionCall, 
+
+	/// @brief An abstract syntax tree that represents a single namespace.
+	AST_Namespace,
+
+	/// @brief An abstract syntax tree that represents the identifier of a variable declared within a scope.
+	AST_Identifier,
+
+	/// @brief An AST that denotes the annotation of a simple
+	AST_Annotation,
+
+	/// @brief An AST that denotes an object reference. Basically some identifier and then a dot.
+	AST_ObjectReference,
+
+	/// @brief An AST that denotes a reference to some value at a static access level. Basically, some 
+	/// identifier and then a '::'
+	AST_StaticReference,
+
+	/// @brief An AST that denotes a range of values. S**t.
+	AST_Range,
+
+	/// This is an if block.
+	AST_If,
+	
+	/// This is an else block.
+	AST_Else,
+
+	/// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
+	/// You see, a when statement can abort the execution of a function at any point in time if a condition is met WITHOUT returning any value. Even if the the function
+	/// does not return a `null`. Interesting, right? If you mix that up with `jump` statements, and some `result_i<T is Type>` type, you have some hacky means of error
+	/// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
+	/// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
+	/// inside the closure. This closure should assert if the result is an error and then do something when it is.  
+	AST_When,
+
+	/// A `while` loop. This goes without saying.
+	AST_While,
+
+	/// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
+	/// of explicitly, it would go on forever (until the program is terminated).
+	AST_Forever,
+
+	/// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
+	/// is usually a shorthand for something else that would be cumbersome to write in its own regard.
+	AST_CompileTimeAlias,
+}	LmkAstType;
+
+
+typedef enum {
+	/// No directives have been used.
+	ASTDirective_None,
+
+	/// This is a statement that needs us to jump to some label and it is worth noting that this skips the execution of anything in-between them.
+	ASTDirective_Jump,
+
+	/// This is used to break out of a loop. It MIGHT also have a label so we know what loop you're trying to break.
+	ASTDirective_Break,
+
+	/// This is used to continue a loop. It just returns control straight to the top of a loop and it is worth noting that this skips the execution of anything after it.
+	ASTDirective_Continue,
+
+	/// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
+	ASTDirective_Return,
+
+	/// This is `test` as a directive that is used to check if the value of a given variable inherits from an error 
+	/// class or is an instance of an error class. 
+	ASTDirective_Test,
+
+	/// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
+	/// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
+	/// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the async function that it is blocking for.
+	ASTDirective_Block,
+
+	/// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
+	/// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
+	/// more heavily in Landmark.
+	ASTDirective_Defer,
+
+	/// This is a `delete` directive which is used to directly delete an in-place reference of a given variable. It also calls the destructor implementation if it has any. It
+	/// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
+	/// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
+	ASTDirective_Delete,
+
+	/// This is the `update` directive and it is used to change the memory location that a given identifier is associated with. This should NEVER be used on a variable that has
+	/// been initialized if the value it was initialized has not been destroyed using some other alias. The correct way to use this is to create an alias to hand out to other
+	/// threads or packages that want to use a public variable.
+	///
+	/// ```lmk
+	/// internal final
+	/// let _instance  LibraryModule();
+	///
+	/// internal
+	/// let instance  null;
+	///
+	/// class LibraryModule {	
+	/// 	internal default();
+	/// 
+	/// 	public static self getInstance() {
+	/// 		if ??instance {
+	/// 			update instance to _instance; // Make instance an alias of _instance.
+	///				lock instance; // Lock the alias so that it is final, and only readable.
+	/// 		}
+	/// 
+	/// 		/* Yeah, now return the locked reference */
+	///			return instance;
+	/// 	}
+	/// }
+	/// ```
+	ASTDirective_Update,
+
+	/// This is a `lock` directive. A lock permanently directive associates an identifier to its memory location, fixes the value of the memory location,
+	/// and makes it such that a variable cannot be cleaned up even when it goes out of scope. It is essentially `locked` in the state it was in.
+	ASTDirective_Lock,
+
+	/// This is an `unlock` directive. It is used to open up the state of a variable which was previously locked using the `lock` keyword. This wouldn't make
+	/// make a variable that was not declared as `mut`able _mutable_. That would be a sham and security risk. It only works on something that was explicitly locked
+	/// with the `lock` keyword. 
+	ASTDirective_Unlock,
+
+	/// This is an `take` directive. It is used to assume ownership of a variable at a given scope. If you wish to
+	/// automatically collect a variable to a given scope but use it afterwards... take is your best option because
+	/// it would kind of do that Rust thing and bind the lifetime of the object to your function you `took` it from.  
+	ASTDirective_Take,
+}	LmkDirective;
+
+
+typedef enum {
+	/// @brief This is something that names a type that is a function. Well... what I mean is that when you declare a 
+	/// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
+	/// through the pain of keeping your value as is.
+	ValueType_Functional,
+
+	/// @brief Landmark-y speak for this is an instance of a class so you can suck it.
+	ValueType_Concrete,
+
+	/// @brief This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
+	ValueType_Tuple,
+
+	/// @brief This denotes a type that is the identifier for some placeholder type that would probably come
+	/// around later.
+	ValueType_Template,
+}	LmkValueType;
+
+
+typedef enum {
+	ASTScope_Local = (1 << 1),
+
+	/// This is something that is exported to the outside of the namespace. Even without manual importation.
+	ASTScope_Declared = (1 << 2),
+
+	/// This is something that can only be used in the namespace itself. You are not allowed to touch it. 
+	ASTScope_Internal =	(1 << 3),
+
+	/// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	/// it. 
+	ASTScope_Exclusive = (1 << 4),
+
+	/// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	/// it and any other classes, bases, or attributes that inherit from it. 
+	ASTScope_Classified	= (1 << 5),
+
+	/// This is something that can be used and accessed by everyone. 
+	ASTScope_Public = (1 << 12),
+}	LmkAstScope;
+
+
+typedef enum {
+	ASTFlag_Unsafe = (1 << 29),
+
+	/// This is a mutable AST in some ways.
+	ASTFlag_Mutable = (1 << 28),
+
+	/// The pointer this AST represents cannot be assigned to any other variable.
+	ASTFlag_Final = (1 << 27),
+
+	/// This is a symbol in a class that exists in static context. Meaning, it is typically the same for all instances
+	/// and it is bound to the class.
+	ASTFlag_Static = (1 << 26),
+
+	/// This has been locked at this point in time.
+	ASTFlag_Locked = (1 << 25),
+
+	/// This means that this implementation, class, base, function, etc is native to the virtual machine.
+	ASTFlag_Native = (1 << 24),
+
+	/// This means that this is something declared in some library that is written in another — which is 
+	/// more than likely — a native language. 
+	ASTFlag_External = (1 << 23),
+
+	/// This is an asynchronous function that contains blocking code. This should return a Runnable<T> usually.
+	ASTFlag_Async = (1 << 22),
+
+	/// This is an asynchronous function that contains blocking code but handled using an event-driven approach.
+	/// This should usually result in a Stream<T>.
+	ASTFlag_AsyncStream = (1 << 21),
+
+	/// A computation bound asynchronous function.
+	ASTFlag_AsyncVoid = (1 << 20),
+}	LmkAstFlag;
+
+
+typedef enum {
+	/// This is an addition operation...
+	ASTOp_Addition = 1,
+
+	/// This is a subtraction operation.
+	ASTOp_Subtract,
+
+	/// This is a division operation.
+	ASTOp_Divide,
+
+	/// This is a divider and floor operation.
+	ASTOp_DivideFloor,
+
+	/// This is a multiplication operation
+	ASTOp_Multiply,
+
+	/// This is a modulus operation
+	ASTOp_Modulo,
+
+	/// This is a raise to power operation
+	ASTOp_RaiseToPower,
+
+	/// The unary negation operation
+	ASTOp_UnaryNegate,
+
+	/// Is the left hand side greater than the right hand side?
+	ASTOp_Lesser,
+
+	/// Is the left hand side less than or equal to the right hand side?
+	ASTOp_LesserOrEqual,
+
+	/// Is the left hand side greater than the right hand side?
+	ASTOp_Greater,
+
+	/// Is the left hand side greater than or equal to the right hand side?
+	ASTOp_GreaterOrEqual,
+
+	/// Do the two conditions at the left hand and right hand side need to be true?
+	ASTOp_ConditionalAnd,
+
+	/// Does either of the two conditions on the left or right hand side need to be true?
+	ASTOp_ConditionalOr,
+
+	/// Is the left hand side equivalent to the right hand side?
+	ASTOp_Equals,
+
+	/// Is the left hand not equal to the right hand side?
+	ASTOp_NotEquals,
+
+	/// The unary not operation
+	ASTOp_Not,
+
+	/// The bitwise and operation
+	ASTOp_And,
+
+	/// The bitwise exclusive or operation.
+	ASTOp_Xor,
+
+	/// The bitwise OR operation.
+	ASTOp_Or,
+
+	/// The bitwise left shift operation
+	ASTOp_LeftShift,
+
+	/// The bitwise right shift operation
+	ASTOp_RightShift,
+
+	/// This is the `::` operator and it usually means we want to fetch something from static context.
+	ASTOp_StaticReference,
+
+	/// This is the `.` operator and it usually means we want to retrieve an object field or method.
+	ASTOp_ObjectReference,
+
+	/// This is the operator used to check if a given field or function is defined in a given object. You see, this is
+	/// equivalent to the JS `!` expression and is denoted be a prefixed '??'
+	ASTOp_UnaryIsNull,
+
+	/// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
+	/// it would return the right hand side.
+	AstOp_TernaryWhenNull,
+
+	/// @brief An inline assignment
+	ASTOp_InlineAssign = (1 << 28),
+}	LmkOp;
+
+
+typedef struct {
+	LmkString* alias;
+	LmkValueType type;
+	LmkString* typename;
+	LmkAst* typeClass;
+	uint32_t flags;
+}	LmkVariable;
+
+
+typedef struct {
+	LmkAst* key;
+	LmkAst* value;
+}	MapKeyPair;
+
+
+typedef union {
+	LmkString* asString;
+	uint64_t asInt;
+	long double asFloat;
+	Vec((LmkAst|MapKeyPair)*)* asCollection;
+}	LmkLiteral;
+
+
+typedef struct {
+	/// @brief The list of entries inside this template.
+	Vec(LmkAst*)* list;
+
+	/// @brief The number of entries in this template that are not satisfied.
+	uint32_t unsatisfiedEntries;
+
+	/// @brief Is this a template declaration or utilization?
+	boolean isDeclaration;
+}	LmkTemplate;
+
+
+typedef struct {
+	/**
+	 * @brief This is the ID of the function when taken away from its signature.
+	 */
+	LmkString* tag;
+
+	/**
+	 * @brief This is the ID of the function when only the signature is left.
+	 */
+	LmkString* signature;
+
+	/**
+	 * @brief This is the alias of this function as declared in its parent.
+	 */
+	LmkString* alias;
+
+	/**
+	 * @brief This is the type of value that this function returns as.
+	 */
+	LmkValueType type;
+
+	/**
+	 * @brief This is the name of the type of this function.
+	 */
+	LmkString* typename;
+
+	/**
+	 * @brief This is the abstract syntax tree that denotes the return type of this function.
+	 */
+	LmkAst* returnType;
+
+	/**
+	 * @brief These are the flags of this function.
+	 */
+	uint32_t flags;
+
+	/**
+	 * @brief These is the template on this function.
+	 */
+	LmkTemplate* template;
+
+	/**
+	 * @brief These are the parameters on this Abstract syntax tree.
+	 */
+	Vec(LmkAst*)* params;
+
+	/**
+	 * @brief These are the attributes of this function.
+	 */
+	Vec(LmkAst*)* attributes;
+
+	/**
+	 * @brief The block of code that represents the children of this function.
+	 */
+	Vec(LmkAst*)* children;
+}	LmkFunction;
+
+
+typedef struct {
+	/**
+	 * @brief The particular function that this invokes.
+	 */
+	LmkAst* parent;
+
+	/**
+	 * @brief This is the name of the type of this function.
+	 */
+	LmkString* typename;
+
+	/**
+	 * @brief This is the abstract syntax tree that denotes the return type of this function.
+	 */
+	LmkAst* returnType;
+
+	/**
+	 * @brief These is the template on this function.
+	 */
+	LmkTemplate* template;
+
+	/**
+	 * @brief These are the parameters on this Abstract syntax tree.
+	 */
+	Vec(LmkAst*)* params;
+}	LmkFunctionCall;
+
+
+typedef struct {
+	LmkString* alias;
+	LmkTemplate* template;
+	uint32_t flags;
+	Vec(LmkAst*)* functions;
+}	LmkBase;
+
+
+typedef struct {
+	LmkString* alias;
+	LmkTemplate* template;
+	uint32_t flags;
+	Vec(LmkAst*)* fields;
+	Vec(LmkAst*)* functions;
+	Vec(LmkAst)* attributes;
+}	LmkClass;
+
+
+typedef struct {
+	LmkString* alias;
+	uint32_t flags;
+	Vec(LmkAst*)* functions;
+	Vec(LmkAst*)* variants;
+}	LmkEnum;
+
+
+typedef struct {
+	LmkString* alias;
+	uint32_t flags;
+	Vec(LmkAst*)* functions;
+}	LmkAttribute;
+
+
+typedef struct {
+	LmkAst* lhs;
+	LmkAst* rhs;
+	LmkOp op;
+}	LmkExpression;
+
+
+typedef struct {
+	LmkAst* arg1;
+	LmkAst* arg2;
+	LmkDirective dir;
+}	LmkStatement;
+
+
+typedef struct __LMK_AST {
+	/// @brief The exact line of code this AST starts taking shape.
+	uint32_t line;
+
+	/// @brief The exact column on line where this AST starts taking shape.
+	uint32_t column;
+
+	/// @brief The type of this AST.
+	LmkAstType type;
+
+	/// @brief The type of the dereferenced/unboxed value of this AST (kept here because of expressions, static accesses, and property accesses)
+	LmkAstType resolvedType;
+
+	/// @brief The full path to the file where this AST resides.
+	LmkString* source;
+
+	/// @brief The identifier of this AST. Only used when this is an AST that CAN be identified.
+	LmkString* id;
+
+	/// @brief The parent of this AST.
+	LmkAst* context;
+
+	/// @brief The value of this AST.
+	union __value {
+		LmkVariable* asVariable;
+		LmkFunction* asFunction;
+		LmkBase* asBase;
+		LmkClass* asClass;
+		LmkAttribute* asAttribute;
+		LmkExpression* asExpression;
+		LmkStatement* asStatement;
+		LmkEnum* asEnum;
+		LmkFunctionCall* asFunctionCall;
+
+		/// This is probably only useful in err... identifiers.
+		LmkAst* tagged;
+		Vec(LmkAst*)* children;
+		LmkLiteral asLiteral;
+	}	value;
+}	LmkAst;
+
+
+/**
+ * @since 0.0.1
+ * @brief This is a function used to initialize an abstract syntax tree.
+ */
+LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source);
+
+#endif 

@@ -17,7 +17,7 @@
 // Light Purple: \e[45m
 // Aquamarine: \e[46m
 // White: \e[47m
-#include <lmk/console.h>
+#include <lmc/console.h>
 #include <lmk/alloc_tracker.h>
 
 void __lmkPrintWarning(char *source, char *error, size_t line, size_t column) {

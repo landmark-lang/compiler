@@ -22,6 +22,7 @@ typedef struct __LMK_DirectoryEntry {
 
 typedef struct __LMK_SourceFile {
 	uint32_t checksum;
+	uint32_t lines;
 	LmkString* content;
 } 	LmkSourceFile;
 

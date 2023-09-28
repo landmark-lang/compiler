@@ -2,7 +2,7 @@
 #include <lmc/version.h>
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
-#include <lmk/console.h>
+#include <lmc/console.h>
 
 char* __executablePath;
 LmkVector* __commandLineArgs;

@@ -81,10 +81,6 @@ LmkVector *lmk_vec_init_sized(LmkType type, size_t size) {
 }
 
 inline void lmk_vec_push(LmkVector *this, void *item) {
-	if(!this->mutable) {
-		return;
-	}
-
 	// If this vector is filled up...
 	if(this->length + 1 >= this->size) {
 #ifdef LMK_DEBUG_ENVIRONMENT

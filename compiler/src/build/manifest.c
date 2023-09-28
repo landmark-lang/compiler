@@ -1,6 +1,6 @@
 #include <lmc/manifest.h>
 #include <cjson/cJSON.h>
-#include <lmk/console.h>
+#include <lmc/console.h>
 #include <lmk/fs.h>
 #include <lmk/alloc_tracker.h>
 

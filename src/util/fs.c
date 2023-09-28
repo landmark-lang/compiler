@@ -71,6 +71,7 @@ LmkSourceFile* lmk_readSourceFile(char* path) {
 	LmkSourceFile* source = lmk_alloc_alloc(__arena, sizeof(LmkSourceFile));
 	source->checksum = 0;
 	source->content = lmk_str_init(null, true);
+	source->lines = 0;
 
 	// open the file in write mode
 	FILE *fptr = fopen(path, "rb");
@@ -90,6 +91,10 @@ LmkSourceFile* lmk_readSourceFile(char* path) {
 		// If this is the end of the line...
 		if(ch == EOF) {
 			break;
+		}
+
+		if(ch == '\n') {
+			source->lines++;
 		}
 
 		// Push this character to the top of the content.

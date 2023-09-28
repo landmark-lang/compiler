@@ -1,12 +1,13 @@
+#include <ctype.h>
+
 #include <lmc/lexer.h>
+#include <lmc/console.h>
+#include <lmc/build.h>
+
 #include <lmk/string.h>
 #include <lmk/regex.h>
-
 #include <lmk/alloc_tracker.h>
 #include <lmk/fs.h>
-#include <lmk/console.h>
-#include <lmc/build.h>
-#include <ctype.h>
 
 #define STATE_TYPE_IDENTIFIER 		(11)
 #define handle_new_line		line += 1;\

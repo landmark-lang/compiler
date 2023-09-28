@@ -3,9 +3,9 @@
 * This is a block comment
 * to do this is not even funny.
 */
-include "self://help/stub2" as stub;
-include "server://main";
-from "self://help/stub2" include (
+include "self:help/stub2" as stub;
+include "server:main";
+from "self:help/stub2" include (
 	makeMe(string, int)
 );
 

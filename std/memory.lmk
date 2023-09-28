@@ -4,7 +4,7 @@
 
   Meaning if you have a Landmark object with a structure  based on its class
   ```lmk
-  include "std://memory";
+  include "std:memory";
 
     class SomeClass {
 	b: byte;
