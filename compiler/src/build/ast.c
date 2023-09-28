@@ -39,7 +39,8 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		}	break;
 
 		default: {
-
+			printf("Cause: %d\n", type);
+			__lmkPrintError(source->raw, "Unknown AST type.", line, column, true);
 		}	break;
 	}
 
