@@ -45,7 +45,7 @@ attr Get {
 		this.blank = 2;
 	}
 
-	default(str: array<string>) {
+	default(str: List<string>) {
 		this.blank.blue.dog = 3;
 	}
 }

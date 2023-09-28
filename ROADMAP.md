@@ -2,30 +2,30 @@
 ~~Can Lex all tokens~~
 
 # Parser
-1. ~~Parse Numbers~~
-2. ~~Parse String Literals~~
-3. ~~Parse Null Literals~~
-4. ~~Parse Boolean Literals~~
-5. ~~Parse Identifiers~~
-6. ~~Parse dictionary and map literals.~~
-7. ~~Parse array Literals~~
-8. ~~Parse Function Declarations~~
-9. ~~Parse Function Calls~~
-10. ~~Parse function bodies correctly~~
-11. ~~Parse class declarations.~~
+1. Parse Numbers
+2. Parse String Literals
+3. Parse Null Literals
+4. Parse Boolean Literals
+5. Parse Identifiers
+6. Parse dictionary and map literals.
+7. Parse array Literals
+8. Parse Function Declarations
+9. Parse Function Calls
+10. Parse function bodies correctly
+11. Parse class declarations.
 12. Parse attribute declarations.
-13. ~~Parse base declarations correctly.~~
-14. ~~Parse include statements correctly.~~
-15. ~~Parse function as value declarations correctly~~
-16. ~~Parse class properties references (.)~~
+13. Parse base declarations correctly.
+14. Parse include statements correctly.
+15. Parse function as value declarations correctly
+16. Parse class properties references (.)
 17. Parse static (class, namespaces, enum, or base) properties references (::) 
-18. ~~Parse selective conditional statements (if-else, when)~~
-19. ~~Parse iterative conditional statements (forever, while)~~
-20. ~~Parse references to objects by context~~
-	- ~~Parse References to objects local to a function.~~
-	- ~~Parse References to objects in another class.~~
-		- ~~I would need to be able to walk into the implementation list of a class for this to work.~~
-	- ~~Parse references to objects in another namespace.~~
+18. Parse selective conditional statements (if-else, when)
+19. Parse iterative conditional statements (forever, while)
+20. Parse references to objects by context
+	- Parse References to objects local to a function.
+	- Parse References to objects in another class.
+		- I would need to be able to walk into the implementation list of a class for this to work.~~
+	- Parse references to objects in another namespace.
 21. Parse references to a jump label correctly.
 22. Parse attribute references correctly.
 23. Parse enum references correctly.
@@ -34,6 +34,13 @@
 	- The `jump` directive
 	- The `lock` directive
 	- The `unlock` directive
+	- The `take` directive
+	- The `delete` directive
+	- The `test` directive
+	- The `block` directive
+	- The `update` directive
+	- The `break` directive
+	- The `continue` directive
 25. Parse an entire application correctly.
 26. Parse an entire library correctly.
 
@@ -58,7 +65,7 @@
 	- Support for Console I/O
 	- Support for File I/O
 	- Support for Network I/O
-4. Add Multi-Thread support for better parallelism and concurrency with async functions
+4. Add all the bells and whistles of Landmark concurrency.
 
 
 # Linter

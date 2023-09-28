@@ -19,7 +19,7 @@
   ```
  */
 __lmk_native
-unsafe fn getRawOf(value: any): array<byte>;
+unsafe fn getRawOf(value: any): List<byte>;
 
 internal
 base __LmkObjectLifecycle;

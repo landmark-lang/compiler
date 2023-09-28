@@ -217,7 +217,7 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	 the file that contains the
 
 	 ```lmk
-	 internal function main(args: array<string>) {
+	 internal function main(args: List<string>) {
 		// Do something.
 	 }
 	 ```

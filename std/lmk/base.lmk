@@ -48,7 +48,7 @@ __lmk_native
 class very_precise;
 
 __lmk_native
-class array<type T>;
+class List<type T>;
 
 __lmk_native
 class KeyPair<type K, type V> {

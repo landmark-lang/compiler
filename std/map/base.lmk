@@ -6,7 +6,7 @@ base __LmkMap;
  */ 
 use __LmkMap on Map {
 	public
-	raw: array<KeyPair<K, V>>;
+	raw: List<KeyPair<K, V>>;
 
 	public
 	length: int;
@@ -20,7 +20,7 @@ use __LmkMap on Map {
 	__lmk_native public
 	default(size: int) {
 		// Create the size we require...
-		this.raw = array<KeyPair<K, V>>(size);
+		this.raw = List<KeyPair<K, V>>(size);
 		this.size = size;
 	}
 

@@ -25,7 +25,7 @@ fn main(env: mut Environment) {
 	let mmm4: Map<string, string>;
 
 	// This is interesting
-	let mmm = array<string>();
+	let mmm = List<string>();
 	stub::genericFunction<int>(mut a);
 	stub::func("");
 

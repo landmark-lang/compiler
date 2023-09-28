@@ -17,14 +17,14 @@ use __LmkVariable on Variable {
 
 use __LmkFunction on Function {
 	name: string;
-	parameters: Nullable<array<Variable>>;
+	parameters: Nullable<List<Variable>>;
 	returnType: Nullable<Type>;
-	closures: Nullable<array<Self>>;
+	closures: Nullable<List<Self>>;
 }
 
 use __LmkClass on Type {
 	name: string;
-	fields: Nullable<array<string>>;
-	functions: Nullable<array<Function>>;
+	fields: Nullable<List<string>>;
+	functions: Nullable<List<Function>>;
 	isFunctionalType: boolean;
 }
