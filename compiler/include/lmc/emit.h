@@ -48,6 +48,11 @@ typedef struct {
 	 * jump offsets.
 	 */
 	uint32_t correction;
+
+	/**
+	 * @brief This is the file that kind of is the target executable.
+	 */
+	LmkString* target;
 }	LmkEmitter;
 
 
@@ -63,5 +68,66 @@ LmkEmitter* lmk_emitter_init();
  * useful is this concept? I wonder. I really do.
  */
 LmkString* lmk_emitter_emitSymbolTable(LmkEmitter* this);
+
+/**
+ * @since 0.0.1
+ * @brief A function used to emit a namespace's code. Honestly... wow.
+ */
+LmkString* lmk_emitter_emitNamespace(LmkEmitter* this, LmkAst* namespace);
+
+/**
+ * @since 0.0.1
+ * @brief The catch-all function that first takes in an AST and emits all the code in it. This function really
+ * just delegates the result to a function especially suited for the kind of AST. Nothing more, and nothing 
+ * less.
+ */
+LmkString* lmk_emitter_emitSyntaxTree(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of an attribute. This only exists because the compiler needs a
+ * place to reference whenever an attribute is added to some object by virtue of calling it OR... instantiating
+ * a class because in Landmark, attributes ONLY decorate the objects they return. Kind of.
+ */
+LmkString* lmk_emitter_emitAttributeDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of a base. BUT... this is only useful when we NEED it to be and
+ * this is because of the default implementation bru-ha-ha. It is worth noting that we only emit a base which 
+ * has a number of unsatisfiedTemplates to be 0.
+ */
+LmkString* lmk_emitter_emitBaseDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of a class. BUT... it is worth noting that we only emit a class 
+ * which has the number of templates to be 0.
+ */
+LmkString* lmk_emitter_emitClassDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of an enum. We awkwardly carry over enums to runtime but their
+ * values are reduced to numbers so there is less of an overhead when working with them and comparing for 
+ * equality.
+ */
+LmkString* lmk_emitter_emitEnumDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of a variable. This is kind of scope specific. Well... it is 
+ * scope specific in the sense that different levels of scope would probably require a different approach to
+ * emitting variable declarations but I would try to keep them to a minimal though.
+ */
+LmkString* lmk_emitter_emitVariableDeclaration(LmkEmitter* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to emit the declaration of a function. As interesting as interesting gets, we might just
+ * need to modify this function depending on the scope this function is declared at. It is worth noting that only 
+ * functions with no templates (with unsubstituted templates left) would be emitted.
+ */
+LmkString* lmk_emitter_emitFunctionDeclaration(LmkEmitter* this, LmkAst* ast);
 
 #endif // !LandmarkCompiler_Emitter_Headers

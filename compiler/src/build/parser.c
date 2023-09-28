@@ -371,6 +371,7 @@ LmkAst* lmk_parser_parseTypeForDeclaration(LmkParser* this, LmkAst* context) {
 				typeClass->id = lmk_str_cloneString(ast->id);
 				lmk_setAliasFromContext(this, typeClass->context, typeClass);
 				typeClass->dataType = typeClass->alias;
+				typeClass->typeName = typeClass->dataType;
 
 				// After the final update, insert what was fixed into the symbol table.
 				lmk_table_insert(__compiler->symbolTable, typeClass->alias, TypeString, (LmkMapValue) {.as_ref = typeClass->alias});
@@ -451,6 +452,7 @@ LmkAst* lmk_parser_parseInlineAllocator(LmkParser* this, LmkAst* context, LmkAst
 	// This is fine
 	LmkToken* token = lmk_parser_eat(this, TokenAssignConstruct, "the assign construct operator ':=' to quietly call the corresponding constructor");
 	LmkAst* ast = lmk_parserUtil_createOperatorCall(this, context);
+	ast->op = LmkAstOp_InlineAssign;
 
 	// First... we put the syntax sugar.
 	if(is_undefined(lhs->typeClass) || is_undefined(lmk_parser_classImplements(lhs->typeClass, str_clone("InlinedInitialize")))) {
@@ -917,6 +919,9 @@ void lmk_parser_parseIncludeStatement(LmkParser* this, LmkAst* context) {
 			__lmkPrintInternalWarning(lmk_str_toCString(identifier->value), "Skipping alias import because the requested alias has already been used in this scope.");
 			goto cleanup;
 		}
+
+
+		lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
 	}
 
 	else {
@@ -1200,6 +1205,9 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	ast->alias = lmk_str_cloneString(id);
 	ast->dataType = str_clone("$std::internal::__namespace_i");
 	ast->typeName = ast->dataType;
+
+	// Insert the alias, of this namespace bruh...
+	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Set up the children vector.
 	ast->children = lmk_vec_init(TypePointer);

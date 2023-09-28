@@ -465,20 +465,27 @@ static LmkAst* lmk_createTemplateForType(LmkAst* key, LmkAst* value) {
 static LmkAst* lmk_implementTemplateForPair(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* keyType, LmkAst* valueType, char* class) {
 	LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone(class));
 	LmkAst* template = lmk_createTemplateForType(keyType, valueType);
+	template->raw = lmk_str_init(null, true);
+	lmk_str_push_char(template->raw, '<');
+	lmk_str_pushString(template->raw, keyType->alias);
+	lmk_str_push(template->raw, ", ");
+	lmk_str_pushString(template->raw, valueType->alias);
+	lmk_str_push_char(template->raw, '>');
 
 	LmkString* id = str_clone(class);
-	lmk_str_push_char(id, '<');
-	lmk_str_pushString(id, keyType->alias);
-	lmk_str_push(id, ", ");
-	lmk_str_pushString(id, valueType->alias);
-	lmk_str_push_char(id, '>');
-	template->raw = id;
+	lmk_str_pushString(id, template->raw);
 
+	// This is fair enough
 	LmkAst* found = lmk_ast_getChildFrom(typeClass->context, id);
 
 	// Fair enough.
 	if(is_undefined(found)) {
 		typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
+		lmk_str_pushString(typeClass->id, template->raw);
+		lmk_str_pushString(typeClass->alias, template->raw);
+
+		// After the final update, insert what was fixed into the symbol table.
+		lmk_table_insert(__compiler->symbolTable, typeClass->alias, TypeString, (LmkMapValue) {.as_ref = typeClass->alias});
 	}
 
 	else {
@@ -825,7 +832,7 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// Save the state of the cursor then reset it.
 		LmkAst* typeClass = lmk_getClassDeclaration(this, context,  str_clone("array"));
 		LmkAst* template = lmk_createTemplateForType(type, null);
-		template->raw = arrayType;
+		template->raw = lmk_str_substring(arrayType, lmk_str_firstIndexOf(arrayType, str_clone("<")), -1);
 
 		// Check this out.
 		LmkAst* found = lmk_ast_getChildFrom(typeClass->context, arrayType);
@@ -833,6 +840,13 @@ LmkAst* lmk_parser_parseStatement(LmkParser* this, LmkAst* context, boolean stan
 		// Fair enough.
 		if(is_undefined(found)) {
 			typeClass = lmk_parser_substituteForTemplate(this, context, typeClass, template);
+			lmk_str_pushString(typeClass->id, template->raw);
+			lmk_str_pushString(typeClass->alias, template->raw);
+
+			// This is fair enough.
+			typeClass->context->children->mutable = true;
+			lmk_ast_addChild(typeClass->context, typeClass);
+			lmk_table_insert(__compiler->symbolTable, typeClass->alias, TypeString, (LmkMapValue) {.as_ref = typeClass->alias});
 		}
 
 		else {

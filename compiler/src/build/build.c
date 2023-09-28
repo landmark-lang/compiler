@@ -108,7 +108,7 @@ static void updateProgressBar(LmkBuildTarget target) {
 	}
 
 	// Print more of this to the screen and increase the amount of progress by 1.
-	printf("  %u of %u objects built", target.current++, target.total);
+	printf("  %u of %u objects built", target.current, target.total);
 	fflush(stdout); // Flush this to the standard output stream.
 }
 
@@ -234,6 +234,7 @@ void lmk_compilePackage() {
 
 	// Next, let us instantiate the emitter.
 	LmkEmitter* emitter = lmk_emitter_init();
+	emitter->target = lmk_str_cloneString(executableFile);
 
 	// First... we push the head section to the bytecode
 	lmk_str_pushInt32(bytecode, LMK_LMIA_SIGNATURE);
@@ -251,6 +252,33 @@ void lmk_compilePackage() {
 
 	// Now, update the progress bar because we have successfully parsed the symbol table.
 	updateProgressBar(package);
+
+	// Next... we emit the imports in order.
+	for(LmkAst* namespace = lmk_vec_next(parser->imports); is_not_undefined(namespace); namespace = lmk_vec_next(parser->imports)) {
+		if(namespace->type == LmkAstType_Namespace) {
+			lmk_str_pushString(bytecode, lmk_emitter_emitNamespace(emitter, namespace));
+		}
+
+		else {
+			lmk_str_pushString(bytecode, lmk_emitter_emitSyntaxTree(emitter, namespace));
+		}
+
+		// Tell the compiler that we have emitted it
+		lmk_table_insert(emitter->emitted, namespace->alias, TypeString, (LmkMapValue) {.as_ref = namespace->alias});
+
+		// This is fair enough.
+		package.current++;
+		updateProgressBar(package);
+	}
+
+	// After that...
+	lmk_str_pushString(bytecode, lmk_emitter_emitNamespace(emitter, ast)); // Then... you emit the main namespace.
+	package.current++;
+	updateProgressBar(package);
+
+	// TODO: After that... emit the instruction that calls the main function which should be the OP_enter Instruction
+	
+	lmk_table_print(emitter->emitted);
 
 	// Close the symbol table file.
 	writeFile(executableFile, bytecode);

@@ -23,3 +23,9 @@ After the head, we have the symbol table. The symbol table is weird because each
 For strings, we first emit the string type identifier as a byte, then we follow it up with the length of the string. After that, we push the string itself. For double and integer literals, we first push the type code and THEN we push the literals converted to a big-endian array of bytes.
 
 After the symbol table, we emit the namespaces that are depended upon in order starting from the standard library.
+
+## Emitting classes and bases
+When emitting classes and bases, first, we would emit the relevant start instruction (OP_startClass or OP_startBase). After that, we emit an unsigned big endian 32-bit number that represents the flags and scope of the class. We only do this for formality sake and if you choose to remove security features when running the program, this won't change anything. After that, we emit the symbol table reference to the name of the class.
+
+Then we emit a 16-bit number representing the number of attributes on the class. This... is not even funny.
+After that, we emit the symbol table indices of all the attributes of the class.

@@ -275,7 +275,7 @@ void lmk_str_pushInt16(LmkString* this, int16_t value) {
 }
 
 void lmk_str_pushString(LmkString* this, LmkString* str) {
-	if(is_undefined(str)) {
+	if(is_undefined(str) || is_undefined(str->raw)) {
 		return;
 	}
 
