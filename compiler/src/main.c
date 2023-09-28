@@ -30,7 +30,6 @@ int main(int argc, char** args) {
         __compiler->manifest = null;
         __compiler->optimisationLevel = 0;
         __compiler->threads = 1;
-        __compiler->canQuit = true;
         __compiler->warningLevel = LMK_LEVEL_WARNING_DEFAULT;
         __compiler->symbolTable = lmk_table_init(1024 * 1024, TypeAny);
 

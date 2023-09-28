@@ -20,13 +20,25 @@ typedef struct __LMK_DirectoryEntry {
 	uint8_t type;
 }	LmkDirectoryEntry;
 
+typedef struct __LMK_SourceFile {
+	uint32_t checksum;
+	LmkString* content;
+} 	LmkSourceFile;
+
 /**
  * @since 0.0.1
  * @brief Reads a text file and then returns the contents of the text file.
  * @param path The path of the file that is to be read.
  * @return char* The contents of the file represented by the path supplied.
  */
-char* readTextFile(char* path);
+LmkString* readTextFile(char* path);
+
+/**
+ * @since 0.0.1
+ * @brief This function is used to read through file that you probably want a checksum of while reading through
+ * it.
+ */
+LmkSourceFile* lmk_readSourceFile(char* path);
 
 /**
  * @since 0.0.1
@@ -61,4 +73,16 @@ boolean lmk_fileExists(char* path);
  * @brief Does the directory denoted by path exist?
  */
 boolean lmk_dirExists(char* path);
+
+/**
+ * @since 0.0.1
+ * @brief
+ */
+void lmk_makeDirectory(char* file_path, int mode);
+
+/**
+ * @since 0.0.1
+ * @brief 
+ */
+void lmk_makeFile(LmkString* target, LmkString* content);
 #endif // !LandmarkSDK_CompilerUtil_FileSystem

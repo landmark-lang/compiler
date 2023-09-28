@@ -5,6 +5,9 @@
 #include <limits.h>
 #include <sys/types.h>
 #include <dirent.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <lmk/fs.h>
 #include <lmk/types.h>
 #include <lmk/string.h>
@@ -16,50 +19,89 @@
 
 extern char *executableFile;
 
-char *readTextFile(char *path) {
-	// creating a character variable
-	char ch;
+void lmk_makeDirectory(char* file_path, int mode) {
+	char *path = strdup(file_path);
+    char  *save_path = path;
+    char *sep1;
+    char *sep2=0;
+    do {
+        int idx = (sep2-path)<0 ? 0 : sep2-path;
+        sep1 = strchr(path + idx , '/');    
+        sep2 = strchr(sep1+1, '/');
+        if (sep2) {
+            path[sep2-path]=0;
+        }
+        if(mkdir(path, mode) && errno != EEXIST)
+            break;
+        if (sep2) {
+            path[sep2-path]='/';
+        }
+    } while (sep2);
 
-	// Allocate the string we return
-	char *temp = lmk_alloc_alloc(__arena, 64 * 1024);
-	size_t index = 0;
+    free(save_path);
+}
+
+void lmk_makeFile(LmkString* target, LmkString* content) {
+	// This is the file we open
+	int file = open(target->raw, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+
+	// If we could not open the symbol table cache, shit on it.
+	if(file == -1) {
+		printf("Bail.\n");
+		exit(01);
+	}
+
+	// Write this into the file.
+	write(file, content->raw, content->length);
+
+	// Close the file.
+	close(file);
+}
+
+LmkString *readTextFile(char *path) {
+	LmkSourceFile* __ = lmk_readSourceFile(path);
+	LmkString* str = __->content;
+	lmk_alloc_free(__arena, __);
+	// Return the content only.
+	return str;
+}
+
+LmkSourceFile* lmk_readSourceFile(char* path) {
+	// This is fair enough.
+	LmkSourceFile* source = lmk_alloc_alloc(__arena, sizeof(LmkSourceFile));
+	source->checksum = 0;
+	source->content = lmk_str_init(null, true);
 
 	// open the file in write mode
 	FILE *fptr = fopen(path, "rb");
 
+	// This is acceptable.
 	if(fptr == NULL) {
 		return NULL;
 	}
 
-	// keep reading the user input from the terminal
-	// till Return (Enter) key is pressed
-	while(1) {
-		ch = fgetc(fptr);
+	// This is fair enough
+	uint32_t index = 0;
 
+	// Keep reading from the file.
+	while(1) {
+		char ch = fgetc(fptr);
+
+		// If this is the end of the line...
 		if(ch == EOF) {
-			index += 1;
 			break;
 		}
 
-		// Increase the size of index by 1 and add this character therein.
-		temp[index++] = ch;
+		// Push this character to the top of the content.
+		source->checksum += (ch * index) >> (index % 8); // Add this to where you are looking at.
+		lmk_str_push_char(source->content, ch);
 	}
-
-	// Checking this out.
-	char *c = lmk_alloc_alloc(__arena, index + 1);
-	
-	// Copy this to its new location.
-	memcpy(c, temp, index);
-
-	// Append the null character
-	c[index] = '\0';
-	lmk_alloc_free(__arena, temp);
 
 	// Now, for cleanup.
 	fclose(fptr);
 
-	// Return the contents.
-	return c;
+	// Return what we have built.
+	return source;
 }
 
 char* getCurrentWorkingDirectory() {
@@ -71,7 +113,6 @@ char* getCurrentWorkingDirectory() {
 		memcpy(value, cwd, len);
 		value[len] = 0;
 		free(cwd);
-
 		return value;
    	}
 
