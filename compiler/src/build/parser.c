@@ -13,7 +13,7 @@ inline static char* get_lmk_root(LmkParser* this) {
 
 	// This is our root.
 	LmkString* root = lmk_str_substring(path, 0, ending);
-	return lmk_str_toCString(root);
+	return root->raw;
 }
 
 inline static char* get_lib_path(LmkParser* this) {
@@ -130,6 +130,7 @@ LmkAst* lmk_parser_parseIncludeFromStd(LmkParser* this, LmkAst* context, LmkStri
 	LmkString* namespaceId = lmk_str_cloneString(given);
 	lmk_str_replace(namespaceId, str_clone(":"), str_clone("::"));
 	lmk_str_replace(namespaceId, str_clone("/"), str_clone("::"));
+	lmk_str_replace(namespaceId, str_clone(".lmk"), str_clone(""));
 
 	LmkAst* namespace = lmk_parser_getImport(this, namespaceId);
 
@@ -193,6 +194,7 @@ LmkAst* lmk_parser_parseIncludeFromSelf(LmkParser* this, LmkAst* context, LmkStr
 	LmkString* namespaceId = lmk_str_cloneString(given);
 	lmk_str_replace(namespaceId, str_clone(":"), str_clone("::"));
 	lmk_str_replace(namespaceId, str_clone("/"), str_clone("::"));
+	lmk_str_replace(namespaceId, str_clone(".lmk"), str_clone(""));
 
 	// Did we find the namespace?
 	LmkAst* namespace = lmk_parser_getImport(this, namespaceId);
@@ -285,6 +287,7 @@ LmkAst* lmk_parser_parseIncludeFromLibrary(LmkParser* this, LmkAst* context, Lmk
 	LmkString* namespaceId = lmk_str_cloneString(given);
 	lmk_str_replace(namespaceId, str_clone(":"), str_clone("::"));
 	lmk_str_replace(namespaceId, str_clone("/"), str_clone("::"));
+	lmk_str_replace(namespaceId, str_clone(".lmk"), str_clone(""));
 
 	// Did we find the namespace?
 	LmkAst* namespace = lmk_parser_getImport(this, namespaceId);
@@ -330,6 +333,13 @@ LmkAst* lmk_parser_parseRelativeImport(LmkParser* this, LmkAst* context, LmkStri
 	lmk_str_pushString(path, given);
 	lmk_str_push(path, ".lmk"); // Add the suffix path.
 
+	// First, save our path here
+	LmkString* __path = path;
+	path = lmk_getNormalizedPath(path->raw); // Get the normalized path.
+
+	//* Deallocate this
+	lmk_alloc_free(__arena, __path);
+
 	// Just to check.
 	if(!lmk_fileExists(path->raw)) {
 		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
@@ -343,10 +353,22 @@ LmkAst* lmk_parser_parseRelativeImport(LmkParser* this, LmkAst* context, LmkStri
 	LmkString* oldFile = this->file;
 	LmkString* oldCd = this->currentDirectory;
 
-	// TODO: Fix this implementation by looking retrieving the canonical path of the file, and then sub-stringing the working directory from it   
-	LmkString* namespaceId = lmk_str_cloneString(given);
+	LmkString* namespaceId = lmk_str_cloneString(path);
+
+	//* Build the absolute path up to the source root.
+	LmkString* changed = lmk_str_cloneString(this->root);
+	lmk_str_push(changed, "/src");
+
+	//* Swap out the absolute path + source root for the manifest name
+	lmk_str_replace(namespaceId, changed, this->manifest->name);
+
+	// Deallocate this one.
+	lmk_alloc_free(__arena, changed);
+
+	// Replace the others.
 	lmk_str_replace(namespaceId, str_clone(":"), str_clone("::"));
 	lmk_str_replace(namespaceId, str_clone("/"), str_clone("::"));
+	lmk_str_replace(namespaceId, str_clone(".lmk"), str_clone(""));
 
 	// Did we find the namespace?
 	LmkAst* namespace = lmk_parser_getImport(this, namespaceId);

@@ -57,6 +57,10 @@ void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 }
 
 void lmk_alloc_free(LmkAllocationTracker* this, void* ptr) {
+	if(is_undefined(ptr)) {
+		return;
+	}
+
 	// This is fair enough.
 	for(int i = 1; i < this->length; ++i) {
 		void* current = this->data[i];
@@ -64,7 +68,6 @@ void lmk_alloc_free(LmkAllocationTracker* this, void* ptr) {
 		if(ptr == current) {
 			free(this->data[i]);
 			this->data[i] = undefined;
-			ptr = undefined; // This is not undefined too.
 		}
 	}
 }

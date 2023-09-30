@@ -32,7 +32,7 @@ typedef struct __LMK_SourceFile {
  * @param path The path of the file that is to be read.
  * @return char* The contents of the file represented by the path supplied.
  */
-LmkString* readTextFile(char* path);
+LmkString* lmk_readTextFile(char* path);
 
 /**
  * @since 0.0.1
@@ -46,21 +46,21 @@ LmkSourceFile* lmk_readSourceFile(char* path);
  * @brief Gets the current directory of the running program. Might be the interpreter and it might be the native
  * runtime.
  */
-char* getCurrentWorkingDirectory();
+LmkString* lmk_getCurrentWorkingDirectory();
 
 /**
  * @since 0.0.1
  * @brief Retrieves the files and subdirectories present inside of the path specified. This returns a structure 
  * with enough useful information about the directory entry that we can keep at runtime.
  */
-Vec(LmkDirectoryEntry*)* getDirectoryEntries(char* path);
+Vec(LmkDirectoryEntry*)* lmk_getDirectoryEntries(char* path);
 
 /**
  * @since 0.0.1
  * @brief Canonicalizes the path passed to it therefore removing all the './' and '../' and just getting the absolute
  * path.
  */
-LmkString* getCanonicalPath(char* path);
+LmkString* lmk_getCanonicalPath(char* path);
 
 /**
  * @since 0.0.1
@@ -77,13 +77,19 @@ boolean lmk_dirExists(char* path);
 
 /**
  * @since 0.0.1
- * @brief
+ * @brief This is used to remove all the '../' and './' from a file path to make it more natural.
+ */
+LmkString* lmk_getNormalizedPath(char* path);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to create a directory and ALL of its parents/children.
  */
 void lmk_makeDirectory(char* file_path, int mode);
 
 /**
  * @since 0.0.1
- * @brief 
+ * @brief This is used to create a new file with content IF already specified.
  */
 void lmk_makeFile(LmkString* target, LmkString* content);
 #endif // !LandmarkSDK_CompilerUtil_FileSystem

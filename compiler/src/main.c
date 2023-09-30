@@ -107,7 +107,7 @@ int main(int argc, char** args) {
                 // We found the working directory.
                 foundWd = true;
                 size_t start = lmk_str_firstIndexOf(current, lmk_str_init("=", false));
-                __compiler->workingDirectory = lmk_str_substring(current, start + 1, current->length - start - 1);
+                __compiler->workingDirectory = lmk_getCanonicalPath(lmk_str_substring(current, start + 1, current->length - start - 1)->raw);
                 // Clean this out since I don't need it nomore.
             }
 
@@ -122,7 +122,7 @@ int main(int argc, char** args) {
 
         // If we still did not find the working directory....
         if(!foundWd) {
-            __compiler->workingDirectory = lmk_str_init(".", false);
+            __compiler->workingDirectory = lmk_getCurrentWorkingDirectory();
         }
 
         // Now, compile the package.

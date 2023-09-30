@@ -28,11 +28,11 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 	lmk_str_push(path, "/config.json"); // We push this to the top of the working directory.
 
 	// Now then, we need to do something about content.
-	LmkString* contents = readTextFile(path->raw);
+	LmkString* contents = lmk_readTextFile(path->raw);
 
 	// If we could not get the contents...
 	if(is_undefined(contents)) {
-		fprintf(stderr, "😥\e[31m  Could not find a valid 'config.json' manifest file inside the project's root directory.\n");
+		fprintf(stderr, "😥\e[31m  Could not find a valid 'config.json' manifest file inside the project's root directory (%s)\n\e[0m", path->raw);
 		exit(1);
 	}
 

@@ -12,6 +12,7 @@
 #include <lmk/types.h>
 #include <lmk/string.h>
 #include <lmk/alloc_tracker.h>
+#include <cwalk.h>
 
 #ifndef PATH_MAX
 #define PATH_MAX	(4096)
@@ -58,8 +59,13 @@ void lmk_makeFile(LmkString* target, LmkString* content) {
 	close(file);
 }
 
-LmkString *readTextFile(char *path) {
+LmkString *lmk_readTextFile(char *path) {
 	LmkSourceFile* __ = lmk_readSourceFile(path);
+	
+	if(is_undefined(__)) {
+		return null;
+	}
+	
 	LmkString* str = __->content;
 	lmk_alloc_free(__arena, __);
 	// Return the content only.
@@ -109,23 +115,21 @@ LmkSourceFile* lmk_readSourceFile(char* path) {
 	return source;
 }
 
-char* getCurrentWorkingDirectory() {
+LmkString* lmk_getCurrentWorkingDirectory() {
    char* cwd = calloc(PATH_MAX, sizeof(char));
 
-   	if(is_not_undefined(getcwd(cwd, sizeof(cwd)))) {
-    	size_t len = strlen(cwd);
-		char* value = lmk_alloc_alloc(__arena, (len+1) * sizeof(char));
-		memcpy(value, cwd, len);
-		value[len] = 0;
+	if(is_not_undefined(getcwd(cwd, PATH_MAX))) {
+		size_t len = strlen(cwd);
+		LmkString* value = lmk_str_init_sized(cwd, false, len);
 		free(cwd);
 		return value;
-   	}
+	}
 
 	free(cwd);
 	return null;
 }
 
-LmkVector* getDirectoryEntries(char* path) {
+LmkVector* lmk_getDirectoryEntries(char* path) {
 	LmkVector* vec = lmk_vec_init(TypePointer);
 	vec->mutable = true;
 	vec->disposableItems = true;
@@ -150,19 +154,66 @@ LmkVector* getDirectoryEntries(char* path) {
 	return vec;
 }
 
-LmkString* getCanonicalPath(char* path) {
-	LmkString* value = lmk_str_init(null, true);
+LmkString* lmk_getCanonicalPath(char* path) {
+	// Buffer to hold the absolute path.
+	char* abs = calloc(PATH_MAX, sizeof(char));
 
-	FILE *fptr = fopen(path, "r");
+	// Get the absolute path first.	
+	LmkString* value = lmk_getCurrentWorkingDirectory();
 
-	if(is_undefined(fptr)) {
+	if(is_undefined(value)) {
 		return null;
 	}
 
-	// This is something in here 
-	
-	fclose(fptr);
-	return value;
+	//* If this is the absolute path, retrieve it and shoot it.
+	if(cwk_path_get_absolute(value->raw, path, abs, PATH_MAX)) {
+		size_t len = strlen(abs);
+
+		// This seems fun
+		lmk_alloc_free(__arena, value);
+
+		// Allocate this much memory though.
+		value = lmk_str_init_sized(abs, false, len);
+
+		// Free abs.
+		free(abs);
+
+		// Just return what we got.
+		return value;
+	}
+
+	// Clear out what we saved before.
+	lmk_alloc_free(__arena, value);
+	free(abs);
+
+	// Return null.
+	return null;
+}
+
+LmkString* lmk_getNormalizedPath(char* path) {
+	// Buffer to hold the absolute path.
+	char* abs = calloc(PATH_MAX, sizeof(char));
+
+	//* If this is the absolute path, retrieve it and shoot it.
+	if(cwk_path_normalize(path, abs, PATH_MAX)) {
+		size_t len = strlen(abs);
+
+		// Allocate this much memory though.
+		LmkString* value = lmk_str_init_sized(abs, false, len);
+
+		// Free abs.
+		free(abs);
+
+		// Just return what we got.
+		return value;
+	}
+
+	// Clear out what we saved before.
+	free(abs);
+
+	// Return null.
+	return null;
+
 }
 
 boolean lmk_fileExists(char* path) {

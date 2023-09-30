@@ -3,8 +3,8 @@
 * This is a block comment
 * to do this is not even funny.
 */
-import "./help/stub2" as stub;
 import "server:main";
+import "./help/stub2" as stub;
 from "self:help/stub2" import (
 	makeMe(string, int)
 );
