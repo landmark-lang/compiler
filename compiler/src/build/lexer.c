@@ -12,7 +12,6 @@
 #define STATE_TYPE_IDENTIFIER 		(11)
 #define handle_new_line		line += 1;\
 							column = 1
-#define str_clone(v)		lmk_str_init(v, false)
 
 LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	TokenType token_type;
@@ -31,7 +30,7 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenLiteralNull;
 	}
 
-	else if(str_equals(value, "include")) {
+	else if(str_equals(value, "import")) {
 		token_type = TokenInclude;
 	}
 
@@ -236,7 +235,7 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, LmkString *
 }
 
 inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
-	__lmkPrintError(path, "Unexpected end of file", line, column, true);
+	__lmkPrintError(str_clone(path), "Unexpected end of file", line, column, true);
 }
 
 LmkVector* lmk_lexer_tokenize(LmkString* raws) {
@@ -246,11 +245,13 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 	// Read the contents of the file that we want to tokenize.
 	char* path = lmk_str_toCString(raws);
-	char* arr = readTextFile(path)->raw;
+	LmkSourceFile* sources = lmk_readSourceFile(path);
+	__compiler->lines += sources->lines;
+	char* arr = sources->content->raw;
 
 	// If we could not find the file...
 	if(is_undefined(arr)) {
-		__lmkPrintError(path, "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
+		__lmkPrintError(str_clone(path), "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
 	}
 
 	// Okay, so... we found the file. Now, it is time to lex it.
@@ -420,7 +421,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			else {
 				char str[1024];
 				sprintf(str, "Unexpected token '%s'. Expected an integer or floating point literal.", lmk_str_toCString(value));
-				__lmkPrintError(path, str, line, column - value->length, true);
+				__lmkPrintError(str_clone(path), str, line, column - value->length, true);
 			}
 		}
 
@@ -552,7 +553,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 								
 								// If this is outside the range of unicode codepoints...
 								if(foundValue > 0x10FFFF) {
-									__lmkPrintError(path, "Found a bad Unicode codepoint.", line, column, true);
+									__lmkPrintError(str_clone(path), "Found a bad Unicode codepoint.", line, column, true);
 								}
 			
 								lmk_str_push_utf8(value, foundValue);
@@ -953,7 +954,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		else {
 			char str[1024];
 			sprintf(str, "Unexpected character '%c'", c);
-			__lmkPrintError(path, str, line, column, true);
+			__lmkPrintError(str_clone(path), str, line, column, true);
 		}
 	}
 

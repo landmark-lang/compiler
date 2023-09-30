@@ -303,7 +303,7 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 		// If we didn't find the full distro...
 		if(!foundFull) {
-			__lmkPrintError(path->raw, "Could not find required distribution 'full' in manifest.", 0, 0, true);
+			__lmkPrintError(path, "Could not find required distribution 'full' in manifest.", 0, 0, true);
 		}
 	}
 

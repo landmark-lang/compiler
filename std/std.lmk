@@ -1,30 +1,30 @@
 // For the normal type system and its functionality
-include "std:lmk/base";
-include "std:lmk/any";
-include "std:lmk/integer";
-include "std:lmk/decimal";
-include "std:lmk/boolean";
-include "std:lmk/iterable";
-include "std:lmk/collection";
-include "std:lmk/array";
-include "std:lmk/char";
-include "std:lmk/strings";
-include "std:lmk/reflect";
-include "std:lmk/result";
+import "std:lmk/base";
+import "std:lmk/any";
+import "std:lmk/integer";
+import "std:lmk/decimal";
+import "std:lmk/boolean";
+import "std:lmk/iterable";
+import "std:lmk/collection";
+import "std:lmk/array";
+import "std:lmk/char";
+import "std:lmk/strings";
+import "std:lmk/reflect";
+import "std:lmk/result";
 
 // For memory related operations
-include "std:memory";
+import "std:memory";
 
 // For system level stuff
-include "std:sys/env";
+import "std:sys/env";
 
 // For collections that users might need to use for the most bit...
-include "std:map/base";
+import "std:map/base";
 
 // For concurrent programming
-include "std:task/event";
-include "std:task/runnable";
-include "std:task/stream";
+import "std:task/event";
+import "std:task/runnable";
+import "std:task/stream";
 
 // For console input and output
-include "std:io/console";
+import "std:io/console";

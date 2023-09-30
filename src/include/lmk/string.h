@@ -2,6 +2,7 @@
 #define LandmarkSDK_Util_Strings 1
 
 #include <lmk/types.h>
+#define str_clone(x) 		lmk_str_init(x, false)
 
 typedef struct __LandmarkString {
 	/// @brief  The raw contents of this string.

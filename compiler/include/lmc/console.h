@@ -2,6 +2,7 @@
 #define LandmarkSources_Util_Console 1
 
 #include <lmk/types.h>
+#include <lmk/string.h>
 
 
 /**
@@ -33,7 +34,7 @@ void __lmkPrintWarning(char* source, char* error, size_t line, size_t column);
  * @param column The column in the source file that propagated this error.
  * @param terminate Should the compiler/interpreter terminate the program as a result of this issue?
  */
-void __lmkPrintError(char* source, char* error, size_t line, size_t column, boolean terminate);
+void __lmkPrintError(LmkString* source, char* error, size_t line, size_t column, boolean terminate);
 
 /**
  * @since 0.0.1

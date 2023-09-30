@@ -92,9 +92,35 @@ void lmk_compilePackage() {
 	uint64_t start = lmk_getCurrentTimestamp();
 
 	// Next, it is time to build the main file.
+	LmkString* mainID = lmk_str_init(null, true);
+	lmk_str_pushString(mainID, manifest->name);
+	lmk_str_push(mainID, "::main");
+
+	// Let the parser do this.
+	LmkParser* parser = lmk_parser_init(lmk_str_cloneString(__compiler->workingDirectory), entryFile, manifest);
 	
+	// Import the standard utility files.
+	// lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
+	lmk_parser_parse(parser, mainID);
+
+	LmkBuildTarget target;
+	target.current = 1;
+
+	// Add the symbol table and the tail of the executable.
+	target.total = parser->namespaces->length + 2;
+
+	// While this still can go on...
+	for(LmkAst* namespace = lmk_vec_next(parser->namespaces);
+		is_not_undefined(namespace);
+		namespace = lmk_vec_next(parser->namespaces)
+	) {
+		updateProgressBar(&target);
+	}
+
+	// Emit the end result.
+	printf("\n");
 
 	// This is fair.
 	long double end = (long double)lmk_getCurrentTimestamp();
-    printf("✅ \e[32;3mBuilt %s successfully\e[0m in %.3Lf seconds\n", lmk_str_toCString(manifest->name), (end - start)/1000);
+    printf("✅ \e[32;3mBuilt %s successfully\e[0m (%u LOC in %.3Lf seconds)\n", lmk_str_toCString(manifest->name), __compiler->lines, (end - start)/1000);
 }

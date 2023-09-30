@@ -359,11 +359,12 @@ typedef enum {
 	/// The bitwise right shift operation
 	ASTOp_RightShift,
 
-	/// This is the `::` operator and it usually means we want to fetch something from static context.
-	ASTOp_StaticReference,
+	/// This is the `is` keyword which is used to check if the type of a given variable during runtime is what
+	/// is expected of an operation.
+	ASTOp_InstanceOf,
 
-	/// This is the `.` operator and it usually means we want to retrieve an object field or method.
-	ASTOp_ObjectReference,
+	/// This is the `as` keyword which is used to cast an object from a given type to another.
+	ASTOp_Typecast,
 
 	/// This is the operator used to check if a given field or function is defined in a given object. You see, this is
 	/// equivalent to the JS `!` expression and is denoted be a prefixed '??'
@@ -379,37 +380,35 @@ typedef enum {
 
 
 typedef struct {
-	LmkString* alias;
+	/**
+	 * @brief What is the alias of this variable? An Identifier unique to 
+	 */
 	LmkValueType type;
 	LmkString* typename;
 	LmkAst* typeClass;
-	uint32_t flags;
+
+	/**
+	 * @brief A number representing the location in memory this variable would be stored during runtime.
+	 */
+	uint32_t location;
 }	LmkVariable;
-
-
-typedef struct {
-	LmkAst* key;
-	LmkAst* value;
-}	MapKeyPair;
-
-
-typedef union {
-	LmkString* asString;
-	uint64_t asInt;
-	long double asFloat;
-	Vec((LmkAst|MapKeyPair)*)* asCollection;
-}	LmkLiteral;
 
 
 typedef struct {
 	/// @brief The list of entries inside this template.
 	Vec(LmkAst*)* list;
 
+	/// @brief The list of entires that can be considered filters for this Template. 
+	Vec(LmkAst*)* filters;
+
 	/// @brief The number of entries in this template that are not satisfied.
 	uint32_t unsatisfiedEntries;
 
 	/// @brief Is this a template declaration or utilization?
 	boolean isDeclaration;
+
+	/// @brief For the list of possibilities we kept as a value, should we allow, or disallow?
+	boolean disallow;
 }	LmkTemplate;
 
 
@@ -443,11 +442,6 @@ typedef struct {
 	 * @brief This is the abstract syntax tree that denotes the return type of this function.
 	 */
 	LmkAst* returnType;
-
-	/**
-	 * @brief These are the flags of this function.
-	 */
-	uint32_t flags;
 
 	/**
 	 * @brief These is the template on this function.
@@ -500,36 +494,25 @@ typedef struct {
 
 
 typedef struct {
-	LmkString* alias;
 	LmkTemplate* template;
-	uint32_t flags;
 	Vec(LmkAst*)* functions;
 }	LmkBase;
 
 
 typedef struct {
-	LmkString* alias;
 	LmkTemplate* template;
-	uint32_t flags;
 	Vec(LmkAst*)* fields;
 	Vec(LmkAst*)* functions;
 	Vec(LmkAst)* attributes;
+	Vec(LmkAst*)* dependencies;
 }	LmkClass;
 
 
 typedef struct {
 	LmkString* alias;
-	uint32_t flags;
 	Vec(LmkAst*)* functions;
 	Vec(LmkAst*)* variants;
 }	LmkEnum;
-
-
-typedef struct {
-	LmkString* alias;
-	uint32_t flags;
-	Vec(LmkAst*)* functions;
-}	LmkAttribute;
 
 
 typedef struct {
@@ -546,6 +529,12 @@ typedef struct {
 }	LmkStatement;
 
 
+typedef struct {
+	Vec(LmkAst*)* children;
+	Vec(LmkAst*)* globals;
+}	LmkNamespace;
+
+
 typedef struct __LMK_AST {
 	/// @brief The exact line of code this AST starts taking shape.
 	uint32_t line;
@@ -555,6 +544,21 @@ typedef struct __LMK_AST {
 
 	/// @brief The type of this AST.
 	LmkAstType type;
+
+	/**
+	 * @brief The flags associated with this AST.
+	 */
+	uint32_t flags;
+
+	/**
+	 * @brief The alias of this abstract syntax tree.
+	 */
+	LmkString* alias;
+
+	/**
+	 * @brief The scope of this AST.
+	 */
+	uint32_t scope;
 
 	/// @brief The type of the dereferenced/unboxed value of this AST (kept here because of expressions, static accesses, and property accesses)
 	LmkAstType resolvedType;
@@ -574,16 +578,17 @@ typedef struct __LMK_AST {
 		LmkFunction* asFunction;
 		LmkBase* asBase;
 		LmkClass* asClass;
-		LmkAttribute* asAttribute;
 		LmkExpression* asExpression;
 		LmkStatement* asStatement;
 		LmkEnum* asEnum;
 		LmkFunctionCall* asFunctionCall;
+		LmkNamespace* asNamespace;
 
-		/// This is probably only useful in err... identifiers.
+		/// This is probably only useful in err... identifiers. This is the variable declaration that this 
+		/// identifier tags.
 		LmkAst* tagged;
 		Vec(LmkAst*)* children;
-		LmkLiteral asLiteral;
+		LmkString* asLiteral;
 	}	value;
 }	LmkAst;
 
@@ -594,4 +599,6 @@ typedef struct __LMK_AST {
  */
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source);
 
+
+void lmk_ast_addChild(LmkAst* this, LmkAst* ast);
 #endif 
