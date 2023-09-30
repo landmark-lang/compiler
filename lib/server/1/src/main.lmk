@@ -1,4 +1,0 @@
-internal
-fn main(env: mut Environment) {
-	printLine("Hello World!");
-}

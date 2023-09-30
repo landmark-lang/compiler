@@ -100,7 +100,7 @@ void lmk_compilePackage() {
 	LmkParser* parser = lmk_parser_init(lmk_str_cloneString(__compiler->workingDirectory), entryFile, manifest);
 	
 	// Import the standard utility files.
-	// lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
+	lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
 	lmk_parser_parse(parser, mainID);
 
 	LmkBuildTarget target;

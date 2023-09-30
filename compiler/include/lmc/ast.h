@@ -40,9 +40,6 @@ typedef enum {
 	/// @brief This is an array literal. Technically, it is a List literal.
 	AST_ArrayLiteral,
 
-	/// @brief This is a map literal.
-	AST_MapLiteral,
-
 	/// @brief This is a tuple literal.
 	AST_TupleLiteral,
 
@@ -83,9 +80,6 @@ typedef enum {
 	/// @brief This is the declaration of a function... but as the value of a variable. In Landmark, these are the only
 	/// kinds of functions that can be assigned as the value of a variable.
 	AST_FunctionAsValue,
-
-	/// @brief This is an abstract syntax tree that represents a single enum variant.
-	AST_EnumVariant,
 
 	/// @brief This is an abstract syntax tree that represents a single parameter of a function. 
 	AST_FunctionParameter,
@@ -135,7 +129,13 @@ typedef enum {
 
 	/// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
 	/// is usually a shorthand for something else that would be cumbersome to write in its own regard.
-	AST_CompileTimeAlias,
+	AST_CompileTime,
+
+	/// @brief This is an AST that represents a function as a type.
+	AST_FunctionalType,
+
+	/// @brief This is an AST that represents a tuple as a type.
+	AST_TupleType,
 }	LmkAstType;
 
 
@@ -424,9 +424,9 @@ typedef struct {
 	LmkString* signature;
 
 	/**
-	 * @brief This is the alias of this function as declared in its parent.
+	 * @brief This keeps track of the number of variables local to this function.
 	 */
-	LmkString* alias;
+	uint32_t locals;
 
 	/**
 	 * @brief This is the type of value that this function returns as.
@@ -501,17 +501,16 @@ typedef struct {
 
 typedef struct {
 	LmkTemplate* template;
-	Vec(LmkAst*)* fields;
-	Vec(LmkAst*)* functions;
+	Vec(LmkAst*)* children;
 	Vec(LmkAst)* attributes;
+	uint32_t fields;
 	Vec(LmkAst*)* dependencies;
 }	LmkClass;
 
 
 typedef struct {
-	LmkString* alias;
-	Vec(LmkAst*)* functions;
-	Vec(LmkAst*)* variants;
+	uint32_t variants;
+	Vec(LmkAst*)* children;
 }	LmkEnum;
 
 
@@ -531,7 +530,7 @@ typedef struct {
 
 typedef struct {
 	Vec(LmkAst*)* children;
-	Vec(LmkAst*)* globals;
+	uint32_t globals;
 }	LmkNamespace;
 
 
@@ -593,12 +592,58 @@ typedef struct __LMK_AST {
 }	LmkAst;
 
 
+typedef struct {
+	/**
+	 * @brief The ID of a function without the signature.
+	 */
+	LmkString* tag;
+
+	/**
+	 * @brief The signature of a function which is the type information in its parenthesis prefixed by an fn
+	 * meaning it usually looks something like... fn(mut string, int, byte) and if you think that looks familiar
+	 * well you are right, it does. It basically looks like the declaration of a function as a value.
+	 */
+	LmkString* signature;
+
+	/**
+	 * @brief The template that might be bound with this function as its it.
+	 */
+	LmkTemplate* template;
+
+	/**
+	 * @brief The full identifier of a function. It usually looks something like function(mut string, int, byte).
+	 */
+	LmkString* full;
+}	LmkFunctionId;
+
+
 /**
  * @since 0.0.1
  * @brief This is a function used to initialize an abstract syntax tree.
  */
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source);
 
-
+/**
+ * @since 0.0.1
+ * @brief Add this child to this AST.
+ */
 void lmk_ast_addChild(LmkAst* this, LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief Get the parent function of this AST in its existential hierarchy.
+ */
+LmkAst* lmk_ast_getParentFunction(LmkAst* this);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to look up a function by its ID in a given context.
+ */
+LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recursive);
+
+/**
+ * @since 0.0.1
+ * @brief Look for a given child in an AST with this as a value.
+ */
+LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive);
 #endif 

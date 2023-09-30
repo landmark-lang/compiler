@@ -1,11 +1,40 @@
 #include <lmc/ast.h>
 #include <lmk/alloc_tracker.h>
 #include <lmc/console.h>
+#include <lmk/lmia.h>
 
 static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 	char buffer[1024];
 	snprintf(buffer, 1024, "Duplicate use of the identifier '%s' on a symbol in the same scope.", ast->id->raw);
 	__lmkPrintError(this->source, buffer, ast->line, ast->column, true);	
+}
+
+
+/// @since 0.0.1
+/// @brief Internal helper function used to check whther an AST qualifies as a valid and invocable function.
+/// FIXME: Introduce a patch that adds support for generics.
+/// TODO: In its current state this would completely fall apart when generics are even slightly introduced. Fix this.
+static boolean lmk_ast_functionEquals(LmkAst* this, LmkFunctionId* fnId) {	
+	//! We are considering two cases here: 
+	//! 1) When the function we are looking for was declared as a function
+	//! 2) When the function we are looking for was declared as a variable.
+
+	//! Case number 2	
+	if(
+		this->resolvedType == AST_VariableDeclaration 
+		&& this->value.asVariable->type == ValueType_Functional
+	) {
+		//* If the typeClass matches the signature, then we fly.
+		return lmk_str_equals(fnId->signature, this->value.asVariable->typeClass->alias);
+	}
+
+	//! Case number 1
+	if(this->resolvedType == AST_FunctionDeclaration && is_not_undefined(this->id)) {
+		return lmk_str_equals(fnId->full, this->id);
+	}
+
+	// Return false.
+	return false;
 }
 
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source) {
@@ -36,6 +65,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asVariable = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
 			ast->scope = type == AST_FunctionParameter ? ASTScope_Local : 0;
 			ast->value.asVariable->type = 0;
+			ast->value.asVariable->location = 0;
 			ast->value.asVariable->typeClass = null;
 			ast->value.asVariable->typename = null;
 		}	break;
@@ -43,10 +73,10 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		case AST_FunctionAsValue:
 		case AST_FunctionDeclaration: {
 			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
-			ast->value.asFunction->alias = null;
 			ast->value.asFunction->attributes = null;
 			ast->value.asFunction->children = lmk_vec_init(TypePointer);
 			ast->flags = 0;
+			ast->value.asFunction->locals = 0;
 			ast->value.asFunction->params = lmk_vec_init(TypePointer);
 			ast->value.asFunction->returnType = null;
 			ast->value.asFunction->signature = lmk_str_init(null, true);
@@ -56,10 +86,31 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asFunction->typename = null;
 		}	break;
 
+		case AST_BaseDeclaration: {
+			ast->value.asBase = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
+			ast->value.asBase->functions = lmk_vec_init(TypePointer);
+			ast->value.asBase->template = null;
+		}	break;
+
+		case AST_ClassDeclaration: {
+			ast->value.asClass = lmk_alloc_alloc(__arena, sizeof(LmkClass));
+			ast->value.asClass->attributes = lmk_vec_init(TypePointer);
+			ast->value.asClass->children = lmk_vec_init(TypePointer);
+			ast->value.asClass->dependencies = lmk_vec_init(TypePointer);
+			ast->value.asClass->fields = 0;
+			ast->value.asClass->template = null;
+		}	break;
+
+		case AST_EnumDeclaration: {
+			ast->value.asEnum = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
+			ast->value.asEnum->variants = 0;
+			ast->value.asEnum->children = lmk_vec_init(TypePointer);
+		}	break;
+
 		case AST_Namespace: {
 			ast->value.asNamespace = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
 			ast->value.asNamespace->children = lmk_vec_init(TypePointer);
-			ast->value.asNamespace->globals = lmk_vec_init(TypePointer);
+			ast->value.asNamespace->globals = 0;
 		}	break;
 
 		default: {
@@ -71,9 +122,229 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 	return ast;
 }
 
+LmkAst* lmk_ast_getParentFunction(LmkAst* this) {
+	LmkAst* ast = this;
+
+	while(is_not_undefined(ast) && ast->type != AST_FunctionDeclaration)
+		ast = ast->context; // Just move upward.
+
+	// Return whatever we have here.
+	return ast;
+}
+
+LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
+	if(this->type == AST_Namespace) {
+		LmkVector* children = this->value.asNamespace->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_BaseDeclaration) {
+		LmkVector* children = this->value.asBase->functions;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_ClassDeclaration) {
+		LmkVector* children = this->value.asClass->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_EnumDeclaration) {
+		LmkVector* children = this->value.asEnum->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_FunctionDeclaration) {
+		LmkVector* children = this->value.asFunction->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+
+		//* Move the children to the function parameters
+		children = this->value.asFunction->params;
+
+		//* Now, look through all function parameters.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	else {
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
+	// First, we find the source function.
+	LmkAst* function = lmk_ast_getParentFunction(this);
+
+	//* If somewhere in the hierarchy of this AST, there is a function and that function is not it...
+	if(is_not_undefined(function) && this->type != AST_FunctionDeclaration) {
+		return lmk_ast_getChild(this->context, id, recursive); //* Look upward in the hierarchy and then return the result.
+	}
+
+	//* If this is recursive
+	if(recursive) {
+		// Look at the parent again.
+		return lmk_ast_getChild(this->context, id, recursive);
+	}
+
+	// We did not find anything. Do not stress us.
+	return null;
+}
+
+LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recursive) {
+	if(this->type == AST_Namespace) {
+		LmkVector* children = this->value.asNamespace->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_BaseDeclaration) {
+		LmkVector* children = this->value.asBase->functions;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_ClassDeclaration) {
+		LmkVector* children = this->value.asClass->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_EnumDeclaration) {
+		LmkVector* children = this->value.asEnum->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	else if(this->type == AST_FunctionDeclaration) {
+		// First, we check if the functions are matching.
+		if(lmk_ast_functionEquals(this, fnId)) {
+			return this;
+		}
+
+		// Now, we can move forward.
+		LmkVector* children = this->value.asFunction->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+
+		//* Move the children to the function parameters
+		children = this->value.asFunction->params;
+
+		//* Now, look through all function parameters.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	else {
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
+			if(lmk_ast_functionEquals(child, fnId)) {
+				return child;
+			}
+		}
+	}
+
+	// First, we find the source function.
+	LmkAst* function = lmk_ast_getParentFunction(this);
+
+	//* If somewhere in the hierarchy of this AST, there is a function and that function is not it...
+	if(is_not_undefined(function) && this->type != AST_FunctionDeclaration) {
+		return lmk_ast_getFunctionById(this->context, fnId, recursive); //* Look upward in the hierarchy and then return the result.
+	}
+
+	//* If this is recursive
+	if(recursive) {
+		// Look at the parent again.
+		return lmk_ast_getFunctionById(this->context, fnId, recursive);
+	}
+
+	// We did not find anything.
+	return null;
+}
+
 void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 	if(this->type == AST_Namespace) {
-		LmkVector* children = ast->type == AST_VariableDeclaration ? this->value.asNamespace->globals : this->value.asNamespace->children;
+		LmkVector* children = this->value.asNamespace->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, ast->id)) {
+				lmk_terminateDuplicateUseInScope(this, ast);
+			}
+		}
+
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asVariable->location = this->value.asNamespace->globals++ | LmkRef_Global;
+		}
+
+		// Now, we can push.
+		lmk_vec_push(children, ast);
+	}
+
+	else if(this->type == AST_BaseDeclaration) {
+		LmkVector* children = this->value.asBase->functions;
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
@@ -86,8 +357,8 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 		lmk_vec_push(children, ast);
 	}
 
-	else if(this->type == AST_EnumDeclaration) {
-		LmkVector* children = ast->type == AST_EnumVariant ? this->value.asEnum->variants : this->value.asEnum->functions;
+	else if(this->type == AST_ClassDeclaration) {
+		LmkVector* children = this->value.asClass->children;
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
@@ -96,7 +367,80 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 			}
 		}
 
+		// Keep this up there.
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asVariable->location = this->value.asClass->fields++;
+		}
+
 		// Now, we can push.
 		lmk_vec_push(children, ast);
+	}
+
+	else if(this->type == AST_EnumDeclaration) {
+		LmkVector* children = this->value.asEnum->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, ast->id)) {
+				lmk_terminateDuplicateUseInScope(this, ast);
+			}
+		}
+
+		// Keep this up there.
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asVariable->location = this->value.asEnum->variants++;
+		}
+
+		// Now, we can push.
+		lmk_vec_push(children, ast);
+	}
+
+	else if(this->type == AST_FunctionDeclaration) {
+		LmkVector* children = this->value.asFunction->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, ast->id)) {
+				lmk_terminateDuplicateUseInScope(this, ast);
+			}
+		}
+
+		// Keep this up there.
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asVariable->location = this->value.asFunction->locals++;
+		}
+
+		// Now, we can push.
+		lmk_vec_push(children, ast);
+	}
+
+	else {
+		// First, we find the source function.
+		LmkAst* function = lmk_ast_getParentFunction(this);
+
+		// If this does not work out.
+		if(is_undefined(function)) {
+			__lmkPrintError(this->source, "Could not find the parent function of this AST.", this->line, this->column, true);
+		}
+
+		// Since we found the function...
+		for(
+			LmkAst* found = lmk_vec_next(this->value.children);
+			is_not_undefined(ast->id) && is_not_undefined(found);
+			found = lmk_vec_next(this->value.children)
+		) {
+			// Look forward again to find more stuff.
+			if(lmk_str_equals(this->id, ast->id)) {
+				lmk_terminateDuplicateUseInScope(this, ast);
+			}
+		}
+
+		// Since this was not found in scope...
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asVariable->location = function->value.asFunction->locals++; // Yeah, we keep calculating the index of this AST.
+		}
+
+		// Add this to the list of AST's.
+		lmk_vec_push(this->value.children, ast);
 	}
 }

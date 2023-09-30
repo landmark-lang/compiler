@@ -4,7 +4,7 @@
 * to do this is not even funny.
 */
 import "server:main";
-import "./help/stub2" as stub;
+// import "./help/stub2" as stub;
 from "self:help/stub2" import (
 	makeMe(string, int)
 );

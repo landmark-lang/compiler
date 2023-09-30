@@ -53,7 +53,11 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* file);
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage);
 LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead);
 LmkAst* lmk_parser_getImport(LmkParser* this, LmkString* id);
-
+void lmk_parser_parseEndOfStatement(LmkParser* this);
+LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id);
+LmkAst* lmk_parser_parserTypeIdentifier(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkFunctionId* fnId);
 
 uint32_t lmk_getMatchingOperator(TokenType token_type);
 boolean lmk_isModifierForSymbol(LmkToken* token);
