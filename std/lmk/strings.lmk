@@ -7,10 +7,10 @@ use __LmkString on string {
     public default() => "";
 
     internal __lmk_native
-    fn __elementAt(this, i: int): int;
+	fn __elementAt(this, i: int): int;
 
 	internal __lmk_native
-    fn __elementAt_set(this, i: int, value: int);
+	fn __elementAt_set(this, i: int, value: int);
 }
 
 

@@ -1,4 +1,3 @@
-__lmk_native
 fn print(s: string); 
 
 fn printLine(s: string) {

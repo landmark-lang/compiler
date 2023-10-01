@@ -3,7 +3,7 @@ base __LmkArray;
 
 // This gets funny
 use __LmkArray on List {
-	__lmk_native public
+	public __lmk_native
 	default(size: int);
 
 	public
@@ -11,11 +11,11 @@ use __LmkArray on List {
 		Self(32);
 	}
 
-	internal __lmk_native
-	fn __elementAt(this, i: int): T;
+	__lmk_native
+	internal 	fn __elementAt(this, i: int): T;
 
-	internal __lmk_native
-	fn __elementAt_set(mut this, index: int, value: T);
+	__lmk_native
+	internal 	fn __elementAt_set(mut this, index: int, value: T);
 }
 
 use Collection<type T, any> on List;

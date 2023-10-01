@@ -17,14 +17,14 @@ use __LmkMap on Map {
 	exclusive
 	size: int;
 
-	__lmk_native public
+	public
 	default(size: int) {
 		// Create the size we require...
 		this.raw = List<KeyPair<K, V>>(size);
 		this.size = size;
 	}
 
-	__lmk_native public
+	public
 	default() {
 		Self(32);
 	}

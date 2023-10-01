@@ -16,8 +16,8 @@
   let ssRaw = getRawOf(ss); // should return [90, 'H', 'e', 'l', 'l', 'o', 28];
   ```
  */
-__lmk_native
-unsafe fn getRawOf(value: any): List<byte>;
+__lmk_native unsafe
+fn getRawOf(value: any): List<byte>;
 
 internal
 base __LmkObjectLifecycle;
@@ -30,7 +30,6 @@ use __LmkPointer on Pointer {
 	 This is a function used to get the address of a pointer and return it to the user. It is really just there for
 	 the lower-level runtime in the future and to provide help when debugging.
 	*/
-	__lmk_native
 	address: int;
 }
 
