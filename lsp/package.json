@@ -9,6 +9,7 @@
   "categories": [
     "Programming Languages"
   ],
+  "repository": "https://github.com/nemesys-llc/landmark-vscode",
   "icon": "media/lmk.png",
   "contributes": {
     "languages": [{
