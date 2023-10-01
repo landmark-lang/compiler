@@ -19,10 +19,8 @@ internal
 fn main(env: mut Environment) {
 	let mut a = 1;
 	let mut pst = tuple(tuple(1, 1), tuple("You"), "PPP");
-	let s: stub:: Symbols = stub::Symbols::Reserved;
+	let s: stub::Symbols = stub::Symbols::Reserved;
 	let arr = [ "", "" ];
-	let m = {"Hello": "World", "Hello": 1};
-	let mmm4: Map<string, string>;
 
 	// This is interesting
 	let mmm = List<string>();

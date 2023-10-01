@@ -86,8 +86,12 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenExternal;
 	}
 
-	else if(str_equals(value, "define")) {
+	else if(str_equals(value, "comptime")) {
 		token_type = TokenDefine;
+	}
+
+	else if(str_equals(value, "bindings")) {
+		token_type = TokenBindings;
 	}
 
 	else if(str_equals(value, "unsafe")) {
