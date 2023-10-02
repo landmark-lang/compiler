@@ -248,10 +248,6 @@ typedef enum __LMK_TokenType {
 	/// This is a class declaration using the `class` keyword.
 	TokenClass,
 
-	/// This is a the method in a class that represents its default value. It is worth noting that this can also
-	/// be a single assignment.
-	TokenDefault,
-
 	/// This is a the keyword used when a class method or field should exist at the static scope.
 	TokenStatic,
 

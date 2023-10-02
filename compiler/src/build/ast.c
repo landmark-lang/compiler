@@ -22,15 +22,15 @@ static boolean lmk_ast_functionEquals(LmkAst* this, LmkFunctionId* fnId) {
 	//! Case number 2	
 	if(
 		this->resolvedType == AST_VariableDeclaration 
-		&& this->value.asVariable->type == ValueType_Functional
+		&& this->value.asValue->type == ValueType_Functional
 	) {
 		//* If the typeClass matches the signature, then we fly.
-		return lmk_str_equals(fnId->signature, this->value.asVariable->typeClass->alias);
+		return lmk_str_equals(fnId->signature, this->value.asValue->typeClass->alias);
 	}
 
 	//! Case number 1
 	if(this->resolvedType == AST_FunctionDeclaration && is_not_undefined(this->id)) {
-		return lmk_str_equals(fnId->full, this->id);
+		return lmk_str_equals(fnId->full, this->id) || lmk_str_equals(fnId->tag, this->value.asFunction->tag);
 	}
 
 	// Return false.
@@ -46,6 +46,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 	ast->source = source;
 	ast->context = context;
 	ast->id = null;
+	ast->attributes = null;
 	ast->flags = ast->scope = 0; // Chained assignments... yay!
 	ast->alias = null;
 
@@ -61,13 +62,19 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		}	break;
 
 		case AST_VariableDeclaration: {
-			ast->value.asVariable = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
+			ast->value.asValue = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
 			ast->scope = 0;
-			ast->value.asVariable->type = 0;
-			ast->value.asVariable->location = 0;
-			ast->value.asVariable->typeClass = null;
-			ast->value.asVariable->typename = null;
+			ast->value.asValue->type = 0;
+			ast->value.asValue->location = 0;
+			ast->value.asValue->typeClass = null;
+			ast->value.asValue->typename = null;
 		}	break;
+
+		case AST_GenericType: {
+			ast->value.asGenericType = lmk_alloc_alloc(__arena, sizeof(LmkGenericType));
+			ast->value.asGenericType->disallow = false;
+			ast->value.asGenericType->filters = null;
+		}
 
 		case AST_Identifier: {
 			ast->value.tagged = null;
@@ -75,13 +82,12 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 
 		case AST_FunctionDeclaration: {
 			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
-			ast->value.asFunction->attributes = null;
 			ast->value.asFunction->children = lmk_vec_init(TypePointer);
 			ast->flags = 0;
 			ast->value.asFunction->locals = 0;
 			ast->value.asFunction->params = lmk_vec_init(TypePointer);
 			ast->value.asFunction->returnType = null;
-			ast->value.asFunction->signature = lmk_str_init(null, true);
+			ast->value.asFunction->signature = lmk_str_init("fn", true);
 			ast->value.asFunction->tag = null;
 			ast->value.asFunction->template = null;
 			ast->value.asFunction->type = ValueType_Concrete;
@@ -96,7 +102,6 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 
 		case AST_ClassDeclaration: {
 			ast->value.asClass = lmk_alloc_alloc(__arena, sizeof(LmkClass));
-			ast->value.asClass->attributes = null;
 			ast->value.asClass->children = lmk_vec_init(TypePointer);
 			ast->value.asClass->dependencies = null;
 			ast->value.asClass->fields = 0;
@@ -359,7 +364,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 		}
 
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asVariable->location = this->value.asNamespace->globals++ | LmkRef_Global;
+			ast->value.asValue->location = this->value.asNamespace->globals++ | LmkRef_Global;
 		}
 
 		// Now, we can push.
@@ -392,7 +397,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// Keep this up there.
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asVariable->location = this->value.asClass->fields++;
+			ast->value.asValue->location = this->value.asClass->fields++;
 		}
 
 		// Now, we can push.
@@ -411,7 +416,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// Keep this up there.
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asVariable->location = this->value.asEnum->variants++;
+			ast->value.asValue->location = this->value.asEnum->variants++;
 		}
 
 		// Now, we can push.
@@ -430,7 +435,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// Keep this up there.
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asVariable->location = this->value.asFunction->locals++;
+			ast->value.asValue->location = this->value.asFunction->locals++;
 		}
 
 		// Now, we can push.
@@ -460,7 +465,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// Since this was not found in scope...
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asVariable->location = function->value.asFunction->locals++; // Yeah, we keep calculating the index of this AST.
+			ast->value.asValue->location = function->value.asFunction->locals++; // Yeah, we keep calculating the index of this AST.
 		}
 
 		// Add this to the list of AST's.

@@ -12,10 +12,6 @@ typedef struct __LMK_AST LmkAst;
 
 
 typedef enum {
-	/// ?--Parsed
-	/// @brief This is an AST that stands on its own and can form any part of an expression.
-	AST_Singleton,
-
 	/// @brief This is an expression. This might be unary or binary... any which way. 
 	AST_Expression,
 
@@ -46,6 +42,10 @@ typedef enum {
 	/// @brief This is an object literal. It kinda looks like JSON, but... weird.
 	AST_ObjectLiteral,
 
+	/// ?--Parsed
+	/// @brief This is a type which comes from a generic template.
+	AST_GenericType,
+
 	/// @brief This is a variable declaration. It can be at any scope so... it is usually a good idea to check
 	/// what scope it might reside.
 	AST_VariableDeclaration,
@@ -57,6 +57,7 @@ typedef enum {
 	/// is in fact a skeletal type that does not feature any fields and only functions.
 	AST_BaseDeclaration,
 
+	/// ?--Parsed
 	/// @brief This is the declaration of a `class` which in Landmark is basically a concrete type. Classes can 
 	/// have properties and methods.
 	AST_ClassDeclaration,
@@ -80,6 +81,7 @@ typedef enum {
 	/// @brief An abstract syntax tree that represents a function call.
 	AST_FunctionCall, 
 
+	/// ?--Parsed
 	/// @brief An abstract syntax tree that represents a single namespace.
 	AST_Namespace,
 
@@ -129,6 +131,9 @@ typedef enum {
 
 	/// @brief This is an AST that represents a tuple as a type.
 	AST_TupleType,
+
+	/// @brief This is an AST that represents a directive statement.
+	AST_Directive
 }	LmkAstType;
 
 
@@ -136,6 +141,7 @@ typedef enum {
 	ASTSymbol_Literal,
 	ASTSymbol_Identifier,
 	ASTSymbol_Constructor,
+	ASTSymbol_Field,
 	ASTSymbol_ClassFunction,
 	ASTSymbol_Function,
 	ASTSymbol_TypeIdentifier,
@@ -401,21 +407,24 @@ typedef struct {
 	/// @brief The list of entries inside this template.
 	Vec(LmkAst*)* list;
 
-	/// @brief The list of entires that can be considered filters for this Template. 
-	Vec(LmkAst*)* filters;
-
 	/// @brief The number of entries in this template that are not satisfied.
 	uint32_t unsatisfiedEntries;
 
 	/// @brief Is this a template declaration or utilization?
 	boolean isDeclaration;
 
-	/// @brief For the list of possibilities we kept as a value, should we allow, or disallow?
-	boolean disallow;
-
 	/// @brief The string representation of this template's raw form.
 	LmkString* value;
 }	LmkTemplate;
+
+
+typedef struct {
+	/// @brief For the list of possibilities we kept as a value, should we allow, or disallow?
+	boolean disallow;
+
+	/// @brief The list of entires that can be considered filters for this Template. 
+	Vec(LmkAst*)* filters;
+}	LmkGenericType;
 
 
 typedef struct {
@@ -458,11 +467,6 @@ typedef struct {
 	 * @brief These are the parameters on this Abstract syntax tree.
 	 */
 	Vec(LmkAst*)* params;
-
-	/**
-	 * @brief These are the attributes of this function.
-	 */
-	Vec(LmkAst*)* attributes;
 
 	/**
 	 * @brief The block of code that represents the children of this function.
@@ -511,7 +515,6 @@ typedef struct {
 	LmkAst* base;
 	LmkTemplate* template;
 	Vec(LmkAst*)* children;
-	Vec(LmkAst)* attributes;
 	uint32_t fields;
 	Vec(LmkAst*)* dependencies;
 
@@ -562,6 +565,11 @@ typedef struct __LMK_AST {
 	uint32_t flags;
 
 	/**
+	 * @brief The attributes of this parameter, class, enum, or whatever.
+	 */
+	Vec(LmkAst*)* attributes;
+
+	/**
 	 * @brief The alias of this abstract syntax tree.
 	 */
 	LmkString* alias;
@@ -588,15 +596,16 @@ typedef struct __LMK_AST {
 
 	/// @brief The value of this AST.
 	union __value {
-		LmkVariable* asVariable;
+		LmkVariable* asValue;
 		LmkFunction* asFunction;
 		LmkBase* asBase;
 		LmkClass* asClass;
 		LmkExpression* asExpression;
-		LmkStatement* asStatement;
+		LmkStatement* asDirective;
 		LmkEnum* asEnum;
 		LmkFunctionCall* asFunctionCall;
 		LmkNamespace* asNamespace;
+		LmkGenericType* asGenericType;
 
 		/// This is probably only useful in err... identifiers. This is the variable declaration that this 
 		/// identifier tags.

@@ -5,13 +5,50 @@
 
 inline static LmkTemplate* lmk_template_init() {
 	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
-	template->disallow = false;
-	template->filters = null;
 	template->isDeclaration = false;
 	template->list = lmk_vec_init(TypePointer);
 	template->unsatisfiedEntries = 0;
 	template->value = lmk_str_init(null, true);
 	return template;
+}
+
+LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* id) {
+	if(
+		(context->type != AST_BaseDeclaration && context->type != AST_ClassDeclaration && context->type != AST_FunctionDeclaration) ||
+		(context->type == AST_BaseDeclaration && is_undefined(context->value.asBase->template)) ||
+		(context->type == AST_ClassDeclaration && is_undefined(context->value.asClass->template)) ||
+		(context->type == AST_FunctionDeclaration && is_undefined(context->value.asFunction->template))
+	) {
+		printf("Why?");
+		return null;
+	}
+
+	// This is fair enough.
+	LmkTemplate* template;
+
+	//* We get the template.
+	if(context->type == AST_BaseDeclaration) {
+		template = context->value.asBase->template;
+	}
+
+	else if(context->type == AST_ClassDeclaration) {
+		template = context->value.asClass->template;
+	}
+
+	else {
+		template = context->value.asFunction->template;
+	}
+
+	// Check each child in the template.
+	for(LmkAst* child = lmk_vec_next(template->list); is_not_undefined(child); child = lmk_vec_next(template->list)) {
+		if(lmk_str_equals(child->id, id)) {
+			template->list->cursor = 0;
+			return child;
+		}
+	}
+
+	// This is fair enough.
+	return null;
 }
 
 LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* context) {
@@ -34,7 +71,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
 
 		// This is fair enough.
-		LmkAst* typeId = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+		LmkAst* typeId = lmk_ast_init(AST_GenericType, context, token->line, token->column, context->source);
 		typeId->id = token->value;
 		typeId->alias = lmk_str_init("$$", true);
 
@@ -45,20 +82,14 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 		lmk_str_pushString(typeId->alias, token->value);
 		lmk_str_pushString(template->value, typeId->alias);
 
-		// This is fair enough.
-		typeId->value.asVariable->typeClass = typeId;
-		typeId->value.asVariable->type = ValueType_Template;
-		typeId->value.asVariable->location = template->list->length;
-		typeId->value.asVariable->typename = typeId->alias;
-
 		// Look ahead one time.
 		token = lmk_parser_peek(this, 0);
 
 		// Next, we move forward.
 		if(token->type == TokenLogicalNot || token->type == TokenLogicalEquals) {
 			// Initialize the filters for this template type.
-			template->filters = lmk_vec_init(TypePointer);
-			template->disallow = token->type == TokenLogicalNot; // Is this a filter that does not allow for anything?
+			typeId->value.asGenericType->filters = lmk_vec_init(TypePointer);
+			typeId->value.asGenericType->disallow = token->type == TokenLogicalNot; // Is this a filter that does not allow for anything?
 
 			// This is fair enough.
 			lmk_parser_eat(this, token->type, __FILE__);
@@ -70,11 +101,11 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 			// While we are not yet at the end of this list...
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				LmkAst* result = lmk_parser_parserTypeIdentifier(this, context); // Find the base class that has that name
+				LmkAst* result = lmk_parser_parseTypeIdentifier(this, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {
-					lmk_vec_push(template->filters, result);
+					lmk_vec_push(typeId->value.asGenericType->filters, result);
 				}
 
 				// Look away at the end of this.
@@ -96,6 +127,9 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 			// Look ahead.
 			token = lmk_parser_peek(this, 0);
 		}
+
+		// Push this template to the template list.
+		lmk_vec_push(template->list, typeId);
 
 		// Next, we move forward.
 		if(token->type != TokenGreater) {

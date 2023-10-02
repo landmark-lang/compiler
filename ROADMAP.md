@@ -7,15 +7,15 @@
 3. Parse Null Literals
 4. Parse Boolean Literals
 5. Parse Identifiers
-6. Parse dictionary and map literals.
+6. Parse object literals.
 7. Parse array Literals
 8. Parse Function Declarations
 9. Parse Function Calls
 10. Parse function bodies correctly
-11. Parse class declarations.
+11. ~~Parse class declarations.~~
 12. Parse attribute declarations.
 13. Parse base declarations correctly.
-14. Parse include statements correctly.
+14. ~~Parse include statements correctly.~~
 15. Parse function as value declarations correctly
 16. Parse class properties references (.)
 17. Parse static (class, namespaces, enum, or base) properties references (::) 

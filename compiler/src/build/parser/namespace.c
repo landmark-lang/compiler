@@ -2,14 +2,9 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
-typedef struct {
-	uint32_t flags;
-	uint32_t scope;
-}	LmkNamespaceModifier;
-
 // Eat the modifiers here.
 static inline
-LmkNamespaceModifier lmk_parser_eatModifiers(LmkParser* this) {
+LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	uint32_t flags = 0;
 	uint32_t scope = 0;
@@ -65,10 +60,10 @@ LmkNamespaceModifier lmk_parser_eatModifiers(LmkParser* this) {
 	// Since this is something in a namespace, it has to be static.
 	flags |= ASTFlag_Static;
 
-	return (LmkNamespaceModifier) {
+	return (LmkModifiers) {
 		.flags = flags,
 		.scope = scope,
-	}; 
+	};
 }
 
 static inline
@@ -79,7 +74,7 @@ void lmk_parser_terminateUnexpectedTokenInNamespace(char* path, LmkToken* token)
 }
 
 LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
-	LmkNamespaceModifier modifiers = lmk_parser_eatModifiers(this);
+	LmkModifiers modifiers = lmk_parser_eatModifiers(this);
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* ast = null;
 

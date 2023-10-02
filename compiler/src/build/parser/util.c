@@ -6,7 +6,7 @@
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
 	fnId->full = lmk_str_init(null, true);
-	fnId->signature = lmk_str_init(null, true);
+	fnId->signature = lmk_str_init("fn", true);
 	fnId->template = null;
 
 	// Next, we should try doing something interesting.
@@ -62,7 +62,7 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 		param->flags = flags;
 
 		// We append this lad.
-		lmk_str_pushString(fnId->signature, param->value.asVariable->typename);
+		lmk_str_pushString(fnId->signature, param->value.asValue->typename);
 
 		// Look at what comes next.
 		token = lmk_parser_peek(this, 0);
@@ -84,7 +84,9 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	lmk_str_push_char(fnId->signature, ')'); // Push the closing parenthesis here.
 
 	// Next, append the signature to the full function.
-	lmk_str_pushString(fnId->full, fnId->signature); // Now you can leave.
+	LmkString* parametric = lmk_str_substring(fnId->signature, lmk_str_firstIndexOf(fnId->signature, str_clone("(")), -1);
+	printf("Parametric: %s\n (from %s on line %d)", parametric->raw, __FILE__, __LINE__);
+	lmk_str_pushString(fnId->full, parametric); // Now you can leave.
 
 	// Return this as is.
 	return fnId;
@@ -99,6 +101,10 @@ LmkAst* lmk_parserUtil_returnClassOrError(LmkParser* this, LmkAst* ast) {
 	}
 
 	return ast;
+}
+
+LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
+	return null;
 }
 
 LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id) {
@@ -129,7 +135,47 @@ LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkStri
 	return null;
 }
 
-LmkAst* lmk_parser_parserTypeIdentifier(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// If this is a tuple type identifier...
+	if(token->type == TokenTuple) {
+		return lmk_parser_parseTupleAsType(this, context);
+	}
+
+	else if(token->type == TokenFunction) {
+		return lmk_parser_parseFunctionalType(this, context);
+	}
+
+	else if(token->type == TokenIdentifier) {
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier while parsing a type identifier.");
+
+		// Get the parent class.
+		LmkAst* class = lmk_parser_getParentClass(this, context);
+
+		if(is_not_undefined(class) && is_not_undefined(class->value.asClass->template)) {
+			// Scan through it.
+			LmkAst* type = lmk_parser_getGenericType(this, class, token->value);
+
+			// If this is found.
+			if(is_not_undefined(type)) {
+				return type;
+			}
+		}
+
+		// Then get the declaration of the class.
+		class = lmk_parser_getClassDeclaration(this, context, token->value);
+
+		// Look 
+		return class;
+	}
+
+	else {
+		char buffer[1024];
+		snprintf(buffer, 1024, "Unexpected token %s", token->value->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
 	return null;
 }
 
@@ -194,6 +240,29 @@ LmkAst* lmk_parser_getParentNamespace(LmkParser* this, LmkAst* context) {
 	}
 
 	// Just return this anyhow.
+	return ast;
+}
+
+LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* value) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+
+	// Make the identifier.
+	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	ast->value.tagged = value;
+
+	// Return this identifier.
+	return ast;
+}
+
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2) {
+	LmkToken* token = lmk_parser_peek(this, -1);
+
+	LmkAst* ast = lmk_ast_init(AST_Directive, context, token->line, token->column, context->source);
+	ast->value.asDirective->dir = directive;
+	ast->value.asDirective->arg1 = value;
+	ast->value.asDirective->arg2 = value2;
+
+	// This is fine.
 	return ast;
 }
 

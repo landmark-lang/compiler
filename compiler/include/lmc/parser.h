@@ -48,6 +48,11 @@ typedef struct {
 	Vec(char*)* importJobs;
 }	LmkParser;
 
+typedef struct {
+	uint32_t flags;
+	uint32_t scope;
+}	LmkModifiers;
+
 LmkParser* lmk_parser_init(LmkString* path, LmkString* file, LmkPackageManifest* manifest);
 LmkAst* lmk_parser_parse(LmkParser* this, LmkString* file);
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage);
@@ -56,9 +61,12 @@ LmkAst* lmk_parser_getImport(LmkParser* this, LmkString* id);
 void lmk_parser_parseEndOfStatement(LmkParser* this);
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id);
-LmkAst* lmk_parser_parserTypeIdentifier(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkAst* context, LmkFunctionId* fnId);
 void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol);
+LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* value);
+LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2);
+LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context);
 
 uint32_t lmk_getMatchingOperator(TokenType token_type);
 boolean lmk_isModifierForSymbol(LmkToken* token);
@@ -73,6 +81,7 @@ LmkAst* lmk_parser_parseIncludeFromStd(LmkParser* this, LmkAst* context, LmkStri
 LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* context);
 LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context);
 LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkAst* original, LmkTemplate* template);
+LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context,LmkString* id);
 
 LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context);
 Vec(LmkAst*)* lmk_parser_parseAttributeReference(LmkParser* this, LmkAst* context);
@@ -87,7 +96,6 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseClassFunction(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context);
