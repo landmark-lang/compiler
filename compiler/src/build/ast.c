@@ -60,17 +60,19 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asFunctionCall->typename = null;
 		}	break;
 
-		case AST_FunctionParameter:
 		case AST_VariableDeclaration: {
 			ast->value.asVariable = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
-			ast->scope = type == AST_FunctionParameter ? ASTScope_Local : 0;
+			ast->scope = 0;
 			ast->value.asVariable->type = 0;
 			ast->value.asVariable->location = 0;
 			ast->value.asVariable->typeClass = null;
 			ast->value.asVariable->typename = null;
 		}	break;
 
-		case AST_FunctionAsValue:
+		case AST_Identifier: {
+			ast->value.tagged = null;
+		}	break;
+
 		case AST_FunctionDeclaration: {
 			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
 			ast->value.asFunction->attributes = null;
@@ -94,9 +96,9 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 
 		case AST_ClassDeclaration: {
 			ast->value.asClass = lmk_alloc_alloc(__arena, sizeof(LmkClass));
-			ast->value.asClass->attributes = lmk_vec_init(TypePointer);
+			ast->value.asClass->attributes = null;
 			ast->value.asClass->children = lmk_vec_init(TypePointer);
-			ast->value.asClass->dependencies = lmk_vec_init(TypePointer);
+			ast->value.asClass->dependencies = null;
 			ast->value.asClass->fields = 0;
 			ast->value.asClass->template = null;
 		}	break;
@@ -133,12 +135,17 @@ LmkAst* lmk_ast_getParentFunction(LmkAst* this) {
 }
 
 LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
+	if(is_undefined(this)) {
+		return null;
+	}
+
 	if(this->type == AST_Namespace) {
 		LmkVector* children = this->value.asNamespace->children;
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -150,6 +157,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -161,6 +169,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -172,6 +181,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -183,6 +193,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -202,6 +213,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
 			if(lmk_str_equals(child->id, id)) {
+				this->value.children->cursor = 0;
 				return child;
 			}
 		}
@@ -232,6 +244,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -243,6 +256,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -254,6 +268,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -265,6 +280,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -282,6 +298,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -292,6 +309,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		//* Now, look through all function parameters.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -301,6 +319,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
 			if(lmk_ast_functionEquals(child, fnId)) {
+				this->value.children->cursor = 0;
 				return child;
 			}
 		}
@@ -325,6 +344,10 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 }
 
 void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
+	if(is_undefined(ast)) {
+		__lmkPrintError(this->source, "Attempted to add undefined AST to a group.", this->line, this->column, true);
+	}
+
 	if(this->type == AST_Namespace) {
 		LmkVector* children = this->value.asNamespace->children;
 

@@ -5,21 +5,222 @@
 
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+	fnId->full = lmk_str_init(null, true);
+	fnId->signature = lmk_str_init(null, true);
+	fnId->template = null;
 
 	// Next, we should try doing something interesting.
-	
+	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of this function");
 
+	//* The tag of this function is the identifier of this function.
+	fnId->tag = token->value;
+	lmk_str_pushString(fnId->full, token->value);
+
+	//* Check out what comes next.
+	token = lmk_parser_peek(this, 0);
+
+	//? If this is a template...
+	if(token->type == TokenLesser) {
+		//* Parse the template and then drop it in there.
+		fnId->template = lmk_parser_parseTemplateUtilization(this, context);
+
+		// Push the template's raw value too.
+		lmk_str_pushString(fnId->full, fnId->template->value);
+
+		// Advance to the next token to keep things correct.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	//! Next, eat the left parenthesis.
+	lmk_parser_eat(this, TokenLParen, "the left parenthesis '(' that starts the list of arguments for this functional identifier");
+	lmk_str_push_char(fnId->signature, '('); // Push the left parenthesis there.
+
+	//* Look at the token that comes next.
+	token = lmk_parser_peek(this, 0);
+
+	//? While this is not the end of the argument list.
+	while(token->type != TokenRParen) {
+		int flags = 0;
+
+		// This is fine.
+		if(token->type == TokenMutable) {
+			// First, eat the mutable token.
+			lmk_parser_eat(this, TokenMutable, "Failed to eat `mut` keyword in '" __FILE__ "'. Fix this.");
+
+			// Next, is to add the mut keyword to the signature of the function.
+			lmk_str_push(fnId->signature, "mut ");
+
+			//* This is now mutable.
+			flags = ASTFlag_Mutable;
+
+			// Advance the token, in case there is a need to see what comes next in the future.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Initialize the AST of the function parameter.
+		LmkAst* param = lmk_parser_parseExpression(this, 0);
+		param->flags = flags;
+
+		// We append this lad.
+		lmk_str_pushString(fnId->signature, param->value.asVariable->typename);
+
+		// Look at what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// If what comes next is not the closing parenthesis.
+		if(token->type != TokenRParen) {
+			//! Eat what we expect to be a comma.
+			lmk_parser_eat(this, TokenComma, "a comma ',' to separate the list of arguments inside of this functional identifier");
+			
+			// Append the comma to our signature.
+			lmk_str_push(fnId->signature, ", ");
+
+			// Look forward once more.
+			token = lmk_parser_peek(this, 0);
+		}
+	}
+
+	// Push the closing parenthesis.
+	lmk_str_push_char(fnId->signature, ')'); // Push the closing parenthesis here.
+
+	// Next, append the signature to the full function.
+	lmk_str_pushString(fnId->full, fnId->signature); // Now you can leave.
+
+	// Return this as is.
 	return fnId;
 }
 
-LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id) {
+static inline 
+LmkAst* lmk_parserUtil_returnClassOrError(LmkParser* this, LmkAst* ast) {
+	if(ast->type != AST_ClassDeclaration && ast->type != AST_BaseDeclaration && ast->type != AST_EnumDeclaration) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The identifier '%s' does not denote the name of a type. A valid type identifier must be a class or enum and cannot be a base, or attribute. It might also be a functional identifier or a tuple identifier.", ast->id->raw);
+		__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
+	}
 
+	return ast;
+}
+
+LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id) {
+	if(is_undefined(context)) {
+		LmkToken* token = lmk_parser_peek(this, -1);
+		__lmkPrintError(this->file, "Attempted to find a class declaration from a null context.", token->line, token->column, true);
+	}
+
+	//* First, look inside the context of the calling AST.
+	LmkAst* ast = lmk_ast_getChild(context, id, true);
+
+	// Fair enough.
+	if(is_not_undefined(ast)) {
+		return lmk_parserUtil_returnClassOrError(this, ast);
+	}
+
+	// Return null because we have not found anything yet.
+	for(LmkAst* namespace = lmk_vec_next(this->namespaces); is_not_undefined(namespace); namespace = lmk_vec_next(this->namespaces)) {
+		// First, find the child.
+		ast = lmk_ast_getChild(namespace, id, true);
+
+		// If this child is found.
+		if(is_not_undefined(ast)) {
+			return lmk_parserUtil_returnClassOrError(this, ast);
+		}
+	}
+
+	return null;
 }
 
 LmkAst* lmk_parser_parserTypeIdentifier(LmkParser* this, LmkAst* context) {
-
+	return null;
 }
 
-LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkFunctionId* fnId) {
+LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkAst* context, LmkFunctionId* fnId) {
+	//* First, look inside the context of the calling AST.
+	LmkAst* ast = lmk_ast_getFunctionById(context, fnId, true);
 
+	if(is_not_undefined(ast) && ast->type == AST_FunctionDeclaration) {
+		return ast;
+	}
+
+	// Return null because we have not found anything yet.
+	for(LmkAst* namespace = lmk_vec_next(this->namespaces); is_not_undefined(namespace); namespace = lmk_vec_next(this->namespaces)) {
+		// First, find the child.
+		ast = lmk_ast_getFunctionById(namespace, fnId, true);
+
+		// If this child is found.
+		if(is_not_undefined(ast) && ast->type == AST_FunctionDeclaration) {
+			return ast;
+		}
+	}
+
+	return null;
+}
+
+LmkAst* lmk_parser_getParentFunction(LmkParser* this, LmkAst* context) {
+	LmkAst* ast = context;
+
+	// While this is not yet a namespace.
+	while(is_not_undefined(ast) && ast->type != AST_FunctionDeclaration) {
+		// Move upward.
+		ast = ast->context;
+	}
+
+	// Just return this anyhow.
+	return ast;
+}
+
+LmkAst* lmk_parser_getParentClass(LmkParser* this, LmkAst* context) {
+	LmkAst* ast = context;
+
+	// While this is not yet a namespace.
+	while(
+		is_not_undefined(ast) && ast->type != AST_ClassDeclaration && 
+		ast->type != AST_BaseDeclaration && ast->type != AST_AttributeDeclaration 
+		&& ast->type != AST_EnumDeclaration
+	) {
+		// Move upward.
+		ast = ast->context;
+	}
+
+	return ast;
+}
+
+LmkAst* lmk_parser_getParentNamespace(LmkParser* this, LmkAst* context) {
+	LmkAst* ast = context;
+
+	// While this is not yet a namespace.
+	while(is_not_undefined(ast) && ast->type != AST_Namespace) {
+		// Move upward.
+		ast = ast->context;
+	}
+
+	// Just return this anyhow.
+	return ast;
+}
+
+void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
+	// First, set up the value for this.
+	LmkString* value = lmk_str_init(null, true);
+
+	// Push the alias of the namespace first.
+	lmk_str_pushString(value, context->alias);
+
+	// If this comes from a class-like structure and the symbol is not static
+	if((context-> type == AST_ClassDeclaration || context->type == AST_AttributeDeclaration ||
+		context->type == AST_BaseDeclaration) && !(symbol->flags & ASTFlag_Static)) {
+		lmk_str_push_char(value, '.'); // Push the distance first.	
+	}
+
+	else if(context->type == AST_FunctionDeclaration) {
+		lmk_str_push_char(value, '@'); // Push the distance first.
+	}
+
+	else {
+		lmk_str_push(value, "::"); // Push the distance first.
+	}
+
+	// Push the string.
+	lmk_str_pushString(value, symbol->id); // Push the identifier next.
+
+	// This is now the alias for this symbol.
+	symbol->alias = value;
 }

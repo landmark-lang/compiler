@@ -24,6 +24,7 @@
 		"memory": "c",
 		"memory_resource": "c",
 		"cmath": "c",
-		"numeric": "c"
+		"numeric": "c",
+		"compare": "c"
 	}
 }

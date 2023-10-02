@@ -882,6 +882,11 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 			// Add this token to the namespace.
 			LmkAst* child = lmk_parse_statementInNamespace(this, ast);
 
+			// Now, if this is undefined, we shout.
+			if(is_undefined(child)) {
+				__lmkPrintError(this->file, "Error: unexpected null response while parsing an namespace " __FILE__, token->line, token->column, true);
+			}
+
 			// Now, we can go on.
 			lmk_ast_addChild(ast, child);
 		}

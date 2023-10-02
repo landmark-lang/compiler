@@ -77,13 +77,6 @@ typedef enum {
 	/// Weird, right?
 	AST_FunctionDeclaration,
 
-	/// @brief This is the declaration of a function... but as the value of a variable. In Landmark, these are the only
-	/// kinds of functions that can be assigned as the value of a variable.
-	AST_FunctionAsValue,
-
-	/// @brief This is an abstract syntax tree that represents a single parameter of a function. 
-	AST_FunctionParameter,
-
 	/// @brief An abstract syntax tree that represents a function call.
 	AST_FunctionCall, 
 
@@ -137,6 +130,16 @@ typedef enum {
 	/// @brief This is an AST that represents a tuple as a type.
 	AST_TupleType,
 }	LmkAstType;
+
+
+typedef enum {
+	ASTSymbol_Literal,
+	ASTSymbol_Identifier,
+	ASTSymbol_Constructor,
+	ASTSymbol_ClassFunction,
+	ASTSymbol_Function,
+	ASTSymbol_TypeIdentifier,
+}	LmkSymbolType;
 
 
 typedef enum {
@@ -409,6 +412,9 @@ typedef struct {
 
 	/// @brief For the list of possibilities we kept as a value, should we allow, or disallow?
 	boolean disallow;
+
+	/// @brief The string representation of this template's raw form.
+	LmkString* value;
 }	LmkTemplate;
 
 
@@ -500,11 +506,17 @@ typedef struct {
 
 
 typedef struct {
+	/// @brief This is where we store the base class that is being implemented inside of a base 
+	/// implementation body so we can reference it when need be.
+	LmkAst* base;
 	LmkTemplate* template;
 	Vec(LmkAst*)* children;
 	Vec(LmkAst)* attributes;
 	uint32_t fields;
 	Vec(LmkAst*)* dependencies;
+
+	/// @brief The unique identifier of this class, without any template bru-ha-ha.
+	LmkString* tag;
 }	LmkClass;
 
 
@@ -570,6 +582,9 @@ typedef struct __LMK_AST {
 
 	/// @brief The parent of this AST.
 	LmkAst* context;
+
+	/// @brief What kind of symbol is this?
+	LmkSymbolType symbolType;
 
 	/// @brief The value of this AST.
 	union __value {
