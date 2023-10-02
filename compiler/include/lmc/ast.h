@@ -504,6 +504,7 @@ typedef struct {
 
 
 typedef struct {
+	LmkString* tag;
 	LmkTemplate* template;
 	Vec(LmkAst*)* functions;
 }	LmkBase;

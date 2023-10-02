@@ -16,7 +16,7 @@
   let ssRaw = getRawOf(ss); // should return [90, 'H', 'e', 'l', 'l', 'o', 28];
   ```
  */
-__lmk_native unsafe
+unsafe __lmk_native
 fn getRawOf(value: any): List<byte>;
 
 internal

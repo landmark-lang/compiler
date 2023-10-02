@@ -98,6 +98,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asBase = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
 			ast->value.asBase->functions = lmk_vec_init(TypePointer);
 			ast->value.asBase->template = null;
+			ast->value.asBase->tag = null;
 		}	break;
 
 		case AST_ClassDeclaration: {

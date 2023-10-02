@@ -114,25 +114,14 @@ LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkStri
 	}
 
 	//* First, look inside the context of the calling AST.
-	LmkAst* ast = lmk_ast_getChild(context, id, true);
+	LmkAst* ast = lmk_parser_getSymbol(this, context, id);
 
-	// Fair enough.
+	// This is fair enough.
 	if(is_not_undefined(ast)) {
-		return lmk_parserUtil_returnClassOrError(this, ast);
+		return lmk_parserUtil_returnClassOrError(this, ast);		
 	}
 
-	// Return null because we have not found anything yet.
-	for(LmkAst* namespace = lmk_vec_next(this->namespaces); is_not_undefined(namespace); namespace = lmk_vec_next(this->namespaces)) {
-		// First, find the child.
-		ast = lmk_ast_getChild(namespace, id, true);
-
-		// If this child is found.
-		if(is_not_undefined(ast)) {
-			return lmk_parserUtil_returnClassOrError(this, ast);
-		}
-	}
-
-	return null;
+	return ast;
 }
 
 LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
@@ -264,6 +253,46 @@ LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkD
 
 	// This is fine.
 	return ast;
+}
+
+LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
+	LmkAst* result = lmk_ast_getChild(context, id, true);
+	LmkAst* namespace = lmk_parser_getParentNamespace(this, context);
+
+	if(is_not_undefined(result)) {
+		goto ending;
+	}
+
+	// Return null because we have not found anything yet.
+	for(LmkAst* namespace = lmk_vec_next(this->namespaces); is_not_undefined(namespace); namespace = lmk_vec_next(this->namespaces)) {
+		// First, find the child.
+		result = lmk_ast_getChild(namespace, id, true);
+
+		// If this child is found.
+		if(is_not_undefined(result)) {
+			goto ending;
+		}
+	}
+
+	ending:
+	if(is_not_undefined(result) && result->type != AST_Namespace && result->flags & ASTFlag_Static) {
+		if((result->scope & ASTScope_Internal) 
+			&& !lmk_str_equals(namespace->alias, result->context->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				result->scope & ASTScope_Internal ? 'i' : result->scope & ASTScope_Declared ? 'd' : '?',
+				result->scope & ASTScope_Public ? 'p' : result->scope & ASTScope_Classified ? 'c' : result->scope & ASTScope_Exclusive ? 'e' : '?',
+				lmk_str_toCString(result->context->alias), lmk_str_toCString(namespace->alias), lmk_str_toCString(result->alias)
+			);
+			LmkToken* token = lmk_parser_peek(this, 0);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
+	// This is beautiful.
+	this->namespaces->cursor = 0; // Reset the cursor.
+	return result;
 }
 
 void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {

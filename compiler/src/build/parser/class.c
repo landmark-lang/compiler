@@ -259,7 +259,14 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	lmk_parser_eat(this, TokenColon, "a colon before the type of this field");
 
 	// Parse the identifier of this type.
+	token = lmk_parser_peek(this, 0); // Look at what comes next.
 	LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
+
+	if(is_undefined(type)) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "There name '%s' does not denote any type declared at this scope.", token->value->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
 
 	// Move the token forward once more.
 	token = lmk_parser_peek(this, 0);
@@ -279,7 +286,6 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);
 	return ast;
-
 }
 
 static inline
