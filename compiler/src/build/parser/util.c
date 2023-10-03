@@ -299,21 +299,20 @@ void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* sy
 	// First, set up the value for this.
 	LmkString* value = lmk_str_init(null, true);
 
-	// Push the alias of the namespace first.
-	lmk_str_pushString(value, context->alias);
-
 	// If this comes from a class-like structure and the symbol is not static
 	if((context-> type == AST_ClassDeclaration || context->type == AST_AttributeDeclaration ||
-		context->type == AST_BaseDeclaration) && !(symbol->flags & ASTFlag_Static)) {
-		lmk_str_push_char(value, '.'); // Push the distance first.	
+		context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration) && !(symbol->flags & ASTFlag_Static)) {
+		lmk_str_pushString(value, context->alias);
+		lmk_str_push_char(value, '.'); // Push the dot operator.
 	}
 
-	else if(context->type == AST_FunctionDeclaration) {
-		lmk_str_push_char(value, '@'); // Push the distance first.
+	else if(context->flags & ASTFlag_Static) {
+		lmk_str_pushString(value, context->alias);
+		lmk_str_push(value, "::"); // Push the static operator. 
 	}
 
 	else {
-		lmk_str_push(value, "::"); // Push the distance first.
+		lmk_str_push_char(value, '@'); // Push the distance first.
 	}
 
 	// Push the string.

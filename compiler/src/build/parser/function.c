@@ -42,19 +42,188 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// Create the AST of this function.
 	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
 	ast->flags |= flags;
+	ast->id = lmk_str_cloneString(token->value);
 	ast->value.asFunction->tag = lmk_str_cloneString(token->value); // The ID of this function is its tag.
+
+	// The function inside of this object.
+	LmkFunction* function = ast->value.asFunction;
+	int index = 0; // The ith parameter which is probably where we really are right now.
+	boolean objectFound = false; // Have we found the object yet?
 
 	// Look ahead to check out what is next.
 	token = lmk_parser_peek(this, 0);
 
 	//? If this is a lesser than symbol (meaning this is a generic function.)
 	if(token->type == TokenLesser) {
-		ast->value.asFunction->template = lmk_parser_parseTemplateDeclaration(this, context);
+		// Parse the template declaration.
+		function->template = lmk_parser_parseTemplateDeclaration(this, context);
 		token = lmk_parser_peek(this, 0);
+
+		// Push this to the identifier of the function.
+		lmk_str_pushString(ast->id, function->template->value);
 	}
 
 	//? After this, move forward.
-	// TODO: Parse the parameters of the function.
+	// Now push this.
+	lmk_str_push_char(ast->id, '('); // Push the opening parenthesis to the ID of the function.
+	lmk_str_push_char(function->signature, '('); // Push the opening parenthesis to the signature of the function.
+
+	// Next, move forward by one token, again.
+	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
+	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+
+	// While this is not the end of the arguments list.
+	while(token->type != TokenRParen) {
+		// If we have found an instance reference...
+		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)) {
+			if(!(context->type == AST_BaseDeclaration || context->type == AST_ClassDeclaration)) {
+				__lmkPrintError(this->file, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", token->line, token->column, true);
+			}
+
+			// Declare the AST for this parameter.
+			LmkAst* param = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+			param->scope |= ASTScope_Local; // This is local to a function.
+			param->flags |= ASTFlag_Final; // This is final, meaning that you cannot
+			param->id = str_clone("this"); // The ID of this one, is `this`.
+			param->value.asValue->typeClass = context;
+			param->value.asValue->type = ValueType_Concrete;
+			param->value.asValue->typename = context->alias; // Set this up properly.
+			param->value.asValue->location = function->locals++; // Add this up.
+			objectFound = true;
+
+			// Set the alias of this parameter.
+			lmk_parser_setAliasFromContext(this, ast, param);
+
+			// If this all just happens to be fine...
+			if(token->type == TokenMutable) {
+				// Eat the mutable token
+				lmk_parser_eat(this, TokenMutable, "???");
+
+				// Make the parameter mutable.
+				param->flags |= ASTFlag_Mutable;
+
+				// Advance token to the next string.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This parameter's id is 'this'.
+			lmk_setAliasFromContext(this, ast, param); // Set the alias of this parameter at this context.
+
+			// Eat the this keyword
+			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
+			token = lmk_parser_peek(this,  0); // GO to the top now.
+
+			// Push the alias.
+			lmk_table_insert(__compiler->symbolTable, param->alias, TypeString, (LmkMapValue) {.as_ref = param->alias});
+
+			// Push this parameter to the list of function parameters.			
+			lmk_vec_push(function->params, param); // Push this up to it.
+
+			// If we find a comma...
+			if(token->type == TokenComma) {
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
+			}
+
+			// Increase this by 1
+			index++;
+			continue;
+		}
+
+		//? Since we did not find the `this` pointer.
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+		param->scope |= ASTScope_Local; // This is local to a function.
+		param->flags |= ASTFlag_Final; // Function parameters are always final in the sense that they cannot actually be reassigned.
+
+		//! Eat the identifier.
+		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of a function parameter");
+		param->id = token->value; // The name of this parameter is the ID of the token you found.
+		lmk_parser_setAliasFromContext(this, ast, param); // Set the alias.
+		lmk_table_insert(__compiler->symbolTable, param->alias, TypeString, (LmkMapValue) {.as_ref = param->alias});
+
+		//! After that, eat the colon that hints at a type declaration.
+		lmk_parser_eat(this, TokenColon, "a colon that would have been before the type of this parameter");
+
+		// Look forward.
+		token = lmk_parser_peek(this, 0);
+
+		//? If this is a mutable function parameter.
+		if(token->type == TokenMutable) {
+			// Eat the mutable symbol.
+			lmk_parser_eat(this, TokenMutable, "the `mut` keyword while parsing a function parameter");
+
+			// Push this string to the identifier and signatures of the function.
+			lmk_str_push(ast->id, "mut ");
+			lmk_str_push(function->signature, "mut ");
+
+			//* Remember that this is a mutable parameter.
+			param->flags |= ASTFlag_Mutable;
+
+			// Move to what is next. 
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Parse this type at the context of this AST. JUST in case this is a generic function.
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, ast);
+
+		// Fair enough.
+		if(is_undefined(type)) {
+			__lmkPrintError(this->file, "This symbol does not name a type.", token->line, token->column, true);
+		}
+
+		//* Update the type information on this variable.
+		param->value.asValue->typeClass = type;
+		param->value.asValue->type = ValueType_Concrete;
+		param->value.asValue->typename = type->alias; // Set this up properly.
+
+		//* Update the index of this parameter inside the
+		param->value.asValue->location = function->locals++;
+
+		//* Next, push the data type of this parameter to the function's identifier and signature.
+		lmk_str_pushString(ast->id, type->alias);
+		lmk_str_pushString(function->signature, type->alias);
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		//? If we find a comma...
+		if(token->type != TokenRParen) {
+			// Push the comma too.
+			lmk_str_push(ast->id, ", ");
+			lmk_str_push(function->signature, ", ");
+
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "a comma to separate the list of arguments in a function declaration\n");
+		}
+
+		// When we are done with anything we need to be doing... just do this.
+		token = lmk_parser_peek(this, 0);
+		lmk_vec_push(function->params, param); // Push this up to it.
+		index++; // Increase this by 1.	
+	}
+
+	// Parse the closing identifiers.
+	lmk_str_push_char(ast->id, ')');
+	lmk_str_push_char(function->signature, ')');
+	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this symbol here.
+
+	//! If this is beyond our breaking point...
+	if(function->params->length > 255) {
+		// A single function is allowed to have no more than 255 para
+		__lmkPrintError(this->file, "A single function is only allowed to have up to 255 parameters (which is a pretty high upper limit).", token->line, token->column, true);
+	}
+
+	// Eat the closing parenthesis.
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
+
+	//? If this has no template...
+	if(is_undefined(function->template)) {
+		// Then it can go into the symbol table directly.
+		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
+	}
+
+	// Hmm-kay, we can keep going on.
+	
 
 	// Return this.
 	return ast;

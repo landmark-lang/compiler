@@ -83,7 +83,6 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		case AST_FunctionDeclaration: {
 			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
 			ast->value.asFunction->children = lmk_vec_init(TypePointer);
-			ast->flags = 0;
 			ast->value.asFunction->locals = 0;
 			ast->value.asFunction->params = lmk_vec_init(TypePointer);
 			ast->value.asFunction->returnType = null;
