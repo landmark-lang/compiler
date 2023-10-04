@@ -53,7 +53,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	// The function inside of this object.
 	LmkFunction* function = ast->value.asFunction;
 	int index = 0; // The ith parameter which is probably where we really are right now.
-	boolean objectFound = false; // Have we found the object yet?
 
 	// Look ahead to check out what is next.
 	token = lmk_parser_peek(this, 0);
@@ -94,7 +93,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			param->value.asValue->type = ValueType_Concrete;
 			param->value.asValue->typename = context->alias; // Set this up properly.
 			param->value.asValue->location = function->locals++; // Add this up.
-			objectFound = true;
 
 			// Set the alias of this parameter.
 			lmk_parser_setAliasFromContext(this, ast, param);

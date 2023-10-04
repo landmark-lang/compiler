@@ -216,7 +216,7 @@ LmkKeyPair* lmk_table_delete(LmkHashTable* table, LmkString* name) {
 
 	// Find the hash that corresponds to this name.
 	uint32_t index = lmk_table_getHash(name) % table->size;
-	LmkKeyPair* child = table->entries[index], *previous;
+	LmkKeyPair* child = table->entries[index], *previous = null;
 
 	// While not at end... please return child.
 	while(is_not_undefined(child) && !lmk_str_equals(child->key, name)) {
