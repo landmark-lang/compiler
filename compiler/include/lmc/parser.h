@@ -69,7 +69,7 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2);
 LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context);
 
-uint32_t lmk_getMatchingOperator(TokenType token_type);
+LmkOp lmk_getMatchingOperator(TokenType token_type);
 boolean lmk_isModifierForSymbol(LmkToken* token);
 boolean lmk_isArithmeticOperator(LmkToken* token);
 boolean lmk_isBitwiseOperator(LmkToken* token);
@@ -90,7 +90,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context);
+void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context);

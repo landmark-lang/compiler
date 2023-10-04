@@ -108,11 +108,10 @@ int main(int argc, char** args) {
                 foundWd = true;
                 size_t start = lmk_str_firstIndexOf(current, lmk_str_init("=", false));
                 __compiler->workingDirectory = lmk_getCanonicalPath(lmk_str_substring(current, start + 1, current->length - start - 1)->raw);
-                // Clean this out since I don't need it nomore.
             }
 
             else {
-                printf("Ignoring unknown compiler argument '%s'\n", current->raw);
+                printf("Ignoring unknown build argument '%s'\n", current->raw);
             }
 
 
@@ -162,7 +161,7 @@ int main(int argc, char** args) {
     }
 
     else {
-        printf("❌  \e[31mUnknown __compiler verb '%s'. Please type 'help' if you are having trouble using the __compiler.\n", verb->raw);
+        printf("❌  \e[31mUnknown compiler verb '%s'. Please type 'help' if you are having trouble using the compiler.\n", verb->raw);
     }
 
     // Deallocate the entire arena.

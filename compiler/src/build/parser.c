@@ -13,7 +13,13 @@ inline static char* get_lmk_root(LmkParser* this) {
 
 	// This is our root.
 	LmkString* root = lmk_str_substring(path, 0, ending);
-	return root->raw;
+	char* value = lmk_str_toCString(root);
+
+	// Free this one.
+	lmk_alloc_free(__arena, root);
+
+	// Removed all memory errors related to this one.
+	return value;
 }
 
 inline static char* get_lib_path(LmkParser* this) {
@@ -875,7 +881,7 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 		}
 
 		else if(token->type == TokenUse) {
-
+			lmk_parser_parseBaseImplementation(this, ast);
 		}
 
 		else {

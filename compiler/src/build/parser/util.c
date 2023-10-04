@@ -298,15 +298,16 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
 	// First, set up the value for this.
 	LmkString* value = lmk_str_init(null, true);
+	boolean isClassType = context-> type == AST_ClassDeclaration || context->type == AST_AttributeDeclaration ||
+		context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration;
 
 	// If this comes from a class-like structure and the symbol is not static
-	if((context-> type == AST_ClassDeclaration || context->type == AST_AttributeDeclaration ||
-		context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration) && !(symbol->flags & ASTFlag_Static)) {
+	if(isClassType && !(symbol->flags & ASTFlag_Static)) {
 		lmk_str_pushString(value, context->alias);
 		lmk_str_push_char(value, '.'); // Push the dot operator.
 	}
 
-	else if(context->flags & ASTFlag_Static) {
+	else if(isClassType || context->type == AST_Namespace) {
 		lmk_str_pushString(value, context->alias);
 		lmk_str_push(value, "::"); // Push the static operator. 
 	}

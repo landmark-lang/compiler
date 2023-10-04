@@ -2,6 +2,11 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
+static inline LmkAst* lmk_parser_parseFunctionType(LmkParser* this, LmkAst* function, LmkAst* type) {
+	// TODO: Later on, actually return something different depending on if the function is an async, async*, or async**
+	return type;
+}
+
 LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	int flags = 0;
 	LmkToken* token = lmk_parser_peek(this, 0); //  Look ahead
@@ -105,9 +110,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 				// Advance token to the next string.
 				token = lmk_parser_peek(this, 0);
 			}
-
-			// This parameter's id is 'this'.
-			lmk_setAliasFromContext(this, ast, param); // Set the alias of this parameter at this context.
 
 			// Eat the this keyword
 			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
@@ -223,7 +225,80 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	// Hmm-kay, we can keep going on.
-	
+	token = lmk_parser_peek(this, 0); // Look at what comes next.
+
+	//? Is this a colon that signals for a type declaration?
+	if(token->type == TokenColon) {
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, ast);
+		function->returnType = type;
+		function->typename = type->alias;
+
+		// This is fair.
+		if(type->resolvedType == AST_TupleType) {
+			function->type = ValueType_Tuple;
+		}
+
+		else if(type->resolvedType == AST_FunctionalType) {
+			function->type = ValueType_Functional;
+		}
+
+		else if(type->resolvedType == AST_GenericType) {
+			function->type = ValueType_Template;
+		}
+
+		else {
+			function->type = ValueType_Concrete;
+		}
+
+		// Move forward.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	else {
+		function->returnType = null;
+		function->type = -1;
+		function->typename = null;
+	}
+
+	// After that, it is time to parse the body of the function declaration.
+	if(token->type == TokenLBrace) { // If this is an opening brace...
+		// Eat the closing brace.
+		lmk_parser_eat(this, TokenLBrace, "a left brace '{' to start the body of this function");
+
+		// After eating the left brace... shift the token to the next one.
+		token = lmk_parser_peek(this,  0);
+
+		// While this is not a closing brace...
+		while(token->type != TokenRBrace) {
+			// Parse the statement in the function and then add it to the body of the function as a child.
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
+
+			// There might be a need for this so move the token forward by 1 context.
+			token = lmk_parser_peek(this,  0);
+		}
+
+		// Eat the closing brace after we are done.
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function");
+
+		// There might be a need for this so move the token forward by 1 context.
+		token = lmk_parser_peek(this,  0);
+	}
+
+	else if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "a semicolon ';' that terminates a function declaration");
+	}
+
+	else {
+		// Parse the statement in the function and then add it to the body of the function as a child.
+		lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
+	}
+
+	// If this is still undefined...
+	if(is_undefined(function->returnType)) {
+		function->returnType = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
+		function->typename = function->returnType->alias;
+		function->type = ValueType_Concrete;
+	}
 
 	// Return this.
 	return ast;

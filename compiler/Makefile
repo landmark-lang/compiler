@@ -1,5 +1,5 @@
 # define the C compiler to use
-CC = zig cc
+CC = gcc
 
 # define any compile-time flags
 CFLAGS = -Wall -g
@@ -40,11 +40,11 @@ MAIN = ../bin/lmc
 # deleting dependencies appended to the file from 'make depend'
 ifeq ($(BUILD),debug)
 # Debug
-CFLAGS += -O0 -g
+CFLAGS += -O3 -g -fsanitize=address
 LDFLAGS +=
 else
 # Release mode
-CFLAGS += -O2 -DNDEBUG
+CFLAGS += -O3 -DNDEBUG -D_GLIBCXX_DEBUG
 LDFLAGS += -s
 endif
 
@@ -54,14 +54,14 @@ all:    $(MAIN)
 	@echo  Landmark compiler has been built
 
 $(MAIN): $(OBJS) 
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) -target x86_64-linux-musl
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS)
 
 # this is a suffix replacement rule for building .o's from .c's
 # it uses automatic variables $<: the name of the prerequisite of
 # the rule(a .c file) and $@: the name of the target of the rule (a .o file) 
 # (see the gnu make manual section about automatic variables)
 .c.o:
-	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ -target x86_64-linux-musl
+	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@
 
 clean:
 	$(RM) $(OBJS) **~ vgcore.* perf.data*

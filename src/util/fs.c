@@ -49,7 +49,7 @@ void lmk_makeFile(LmkString* target, LmkString* content) {
 	// If we could not open the symbol table cache, shit on it.
 	if(file == -1) {
 		printf("Bail.\n");
-		exit(01);
+		return;
 	}
 
 	// Write this into the file.

@@ -14,7 +14,7 @@ use __LmkByte on byte {
     unsigned: boolean;
 
     // The default value for a number is 0.
-    public default() => 0 as byte;
+    public Self() => 0 as byte;
 }
 
 use __LmkInt on int {
@@ -26,7 +26,7 @@ use __LmkInt on int {
     unsigned: boolean;
 
     // The default value for a number is 0.
-    public default() => 0;
+    public Self() => 0;
 }
 
 use Assignable<int> on int {

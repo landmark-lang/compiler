@@ -11,7 +11,7 @@ class Result<type T> {
 	public
 	value: T;
 
-	default(value: T) {
+	Self(value: T) {
 		this.value = value;
 	}
 }
@@ -26,7 +26,7 @@ class Error<type T> {
 	public
 	data: T;
 
-	default(code: int, report: string, data: T) {
+	Self(code: int, report: string, data: T) {
 		// First set the few of them.
 		this.code = code;
 		this.data = data;
@@ -38,12 +38,12 @@ class Error<type T> {
 		lock this.report;
 	}
 
-	default(report: string, data: T) {
+	Self(report: string, data: T) {
 		// Just invoke the other dude.
 		Self(E_UndefinedBehavior, report, data);
 	}
 
-	default(data: T) {
+	Self(data: T) {
 		Self("An unknown error has occurred", data);
 	}
 }

@@ -4,7 +4,7 @@ base __LmkString;
 // Just putting it out there like that.
 use __LmkString on string {
     // The default value for a string is an empty string literal.
-    public default() => "";
+    public Self() => "";
 
     internal __lmk_native
 	fn __elementAt(this, i: int): int;

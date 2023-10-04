@@ -3,8 +3,16 @@
 
 #include <lmk/types.h>
 
+// Use miscellaneous memory functions.
+#define __USE_MISC 1
+
+typedef struct {
+	void* value;
+	size_t size;
+}	LmkAllocMeta;
+
 typedef struct __LMK_ARENA {
-	void** data;
+	LmkAllocMeta** data;
 	size_t size;
 	size_t length; 
 	size_t total;

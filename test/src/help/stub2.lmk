@@ -41,11 +41,11 @@ fn genericFunction<type T>(i: mut int): T {
 }
 
 attr Get {
-	default(str: string) {
+	Self(str: string) {
 		this.blank = 2;
 	}
 
-	default(str: List<string>) {
+	Self(str: List<string>) {
 		this.blank.blue.dog = 3;
 	}
 }

@@ -94,7 +94,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		}	break;
 
 		case AST_BaseDeclaration: {
-			ast->value.asBase = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
+			ast->value.asBase = lmk_alloc_alloc(__arena, sizeof(LmkBase));
 			ast->value.asBase->functions = lmk_vec_init(TypePointer);
 			ast->value.asBase->template = null;
 			ast->value.asBase->tag = null;
@@ -109,7 +109,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 		}	break;
 
 		case AST_EnumDeclaration: {
-			ast->value.asEnum = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
+			ast->value.asEnum = lmk_alloc_alloc(__arena, sizeof(LmkEnum));
 			ast->value.asEnum->variants = 0;
 			ast->value.asEnum->children = lmk_vec_init(TypePointer);
 		}	break;
@@ -358,6 +358,11 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
 			if(lmk_str_equals(child->id, ast->id)) {
 				lmk_terminateDuplicateUseInScope(this, ast);
 			}
@@ -376,6 +381,11 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
 			if(lmk_str_equals(child->id, ast->id)) {
 				lmk_terminateDuplicateUseInScope(this, ast);
 			}
@@ -390,6 +400,11 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
 			if(lmk_str_equals(child->id, ast->id)) {
 				lmk_terminateDuplicateUseInScope(this, ast);
 			}
@@ -409,6 +424,11 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
 			if(lmk_str_equals(child->id, ast->id)) {
 				lmk_terminateDuplicateUseInScope(this, ast);
 			}
@@ -428,6 +448,11 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
 			if(lmk_str_equals(child->id, ast->id)) {
 				lmk_terminateDuplicateUseInScope(this, ast);
 			}

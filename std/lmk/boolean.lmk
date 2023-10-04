@@ -2,5 +2,5 @@ internal
 base __LmkBoolean;
 
 use __LmkBoolean on boolean {
-    default() => false;
+    Self() => false;
 }

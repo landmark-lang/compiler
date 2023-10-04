@@ -211,6 +211,6 @@ LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context) {
 	return ast;
 }
 
-LmkAst* lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
-	return null;
+void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
+
 }

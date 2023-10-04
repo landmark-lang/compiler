@@ -449,7 +449,6 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	//* If this is a template type...
 	if(token->type == TokenLesser) {
 		ast->value.asClass->template = lmk_parser_parseTemplateDeclaration(this, context);
-		lmk_str_pushString(ast->alias, ast->value.asClass->template->value);
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 

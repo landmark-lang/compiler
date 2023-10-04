@@ -4,10 +4,10 @@ base __LmkArray;
 // This gets funny
 use __LmkArray on List {
 	public __lmk_native
-	default(size: int);
+	Self(size: int);
 
 	public
-	default() {
+	Self() {
 		Self(32);
 	}
 

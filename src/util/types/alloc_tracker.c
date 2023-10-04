@@ -1,9 +1,32 @@
 #include <lmk/alloc_tracker.h>
+#include <unistd.h>
+#include <errno.h>
+
+static inline boolean alloc_isMapped(LmkAllocMeta* alloc) {
+	if(is_undefined(alloc)) {
+		return false;
+	}
+
+	// Return true;
+	return true;
+}
+
+static inline 
+void alloc_free(LmkAllocationTracker* this, LmkAllocMeta* alloc) {
+	free(alloc->value);
+
+	// Remove the memory it used second!
+	this->total -= alloc->size;
+	free(alloc); // Deallocate the current pointer.
+
+	// Make this a tombstone third!
+	alloc = null; // Now, make it null.
+}
 
 // Create a brand new memory arena.
 LmkAllocationTracker* lmk_alloc_init() {
 	LmkAllocationTracker* arena = calloc(1, sizeof(LmkAllocationTracker));
-	arena->data = calloc(1024, sizeof(void*));
+	arena->data = calloc(1024, sizeof(LmkAllocMeta*));
 	arena->size = 1024;
 	arena->length = 0;
 	arena->total = 0;
@@ -12,28 +35,24 @@ LmkAllocationTracker* lmk_alloc_init() {
 
 void lmk_alloc_dealloc(LmkAllocationTracker* this) {
 	for(int i = 0; i < this->length; ++i) {
-		if(is_not_undefined(this->data[i])) {
-			free(this->data[i]);
-			this->data[i] = undefined;
+		if(alloc_isMapped(this->data[i])) {
+			// We freed this.
+			alloc_free(this, this->data[i]);
 		}
 	}
 
 	// Yeah, this is no longer defined too.
 	free(this->data);
 	free(this);
+
+	// Something like this.
+	this = null;
 }
 
-/**
- * @brief This
- * 
- * @param this 
- * @param size 
- * @return void* 
- */
 void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 	if(this->length + 1 >= this->size) {
 		// Create the new array.
-		void** new = calloc(this->size + 32, sizeof(void*));
+		LmkAllocMeta** new = calloc(this->size + 32, sizeof(LmkAllocMeta*));
 
 		// Copy this much...
 		for(int i = 0; i < this->length; ++i) {
@@ -49,10 +68,15 @@ void* lmk_alloc_alloc(LmkAllocationTracker* this, size_t size) {
 	}
 
 	// Now, we return something interesting.
-	void* value = malloc(size);
-	memset(value, 0, size);
+	void* value = calloc(1, size);
 	this->total += size; // Yeah, keep track of how much more memory is being used.
-	this->data[this->length++] = value;
+
+	// Now.. to build this particular allocation.
+	this->data[this->length] = calloc(1, sizeof(LmkAllocMeta));
+	this->data[this->length]->size = size;
+	this->data[this->length++]->value = value; // This fine.
+
+	// Return the pointer at the end.
 	return value;
 }
 
@@ -63,11 +87,11 @@ void lmk_alloc_free(LmkAllocationTracker* this, void* ptr) {
 
 	// This is fair enough.
 	for(int i = 1; i < this->length; ++i) {
-		void* current = this->data[i];
-
-		if(ptr == current) {
-			free(this->data[i]);
-			this->data[i] = undefined;
+		if(is_not_undefined(this->data[i]) && ptr == this->data[i]->value) {
+			// Deallocate the memory it references first!
+			alloc_free(this, this->data[i]);
+			this->data[i] = null;
+			ptr = null;
 		}
 	}
 }

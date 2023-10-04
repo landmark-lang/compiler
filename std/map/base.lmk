@@ -18,14 +18,14 @@ use __LmkMap on Map {
 	size: int;
 
 	public
-	default(size: int) {
+	Self(size: int) {
 		// Create the size we require...
 		this.raw = List<KeyPair<K, V>>(size);
 		this.size = size;
 	}
 
 	public
-	default() {
+	Self() {
 		Self(32);
 	}
 }

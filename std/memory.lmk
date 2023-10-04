@@ -9,7 +9,7 @@
 	str: string;
 	i: int;
 
-	default(b, str, i);
+	Self(b, str, i);
   }
 
   let ss = SomeClass(90, 'Hello', 28);
