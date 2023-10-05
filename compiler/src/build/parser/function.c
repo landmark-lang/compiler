@@ -1,6 +1,7 @@
 #include <lmc/parser.h>
 #include <lmc/console.h>
 #include <lmc/build.h>
+#include <lmk/alloc_tracker.h>
 
 static inline LmkAst* lmk_parser_parseFunctionType(LmkParser* this, LmkAst* function, LmkAst* type) {
 	// TODO: Later on, actually return something different depending on if the function is an async, async*, or async**
@@ -303,7 +304,65 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context) {
-	return null;
+	// The first token is the function keyword.
+	LmkToken* token = lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to mark the start of this functional type.");
+
+	// Eat the AST.
+	LmkAst* ast = lmk_ast_init(AST_FunctionalType, context, token->line, token->column, context->source);
+	LmkFunctionalType* fnType = ast->value.asFunctionalType; // Keep the functional type saved away.
+
+	// At this point... it is time to begin parsing the functional type.
+	lmk_parser_eat(this, TokenLParen, "the left parenthesis '(' that starts the list of arguments for this functional type");
+	lmk_str_push_char(fnType->signature, '('); // Push the left parenthesis there.
+
+	//* Look at the token that comes next.
+	token = lmk_parser_peek(this, 0);
+
+	//? While this is not the end of the argument list.
+	while(token->type != TokenRParen) {
+		// This is fine.
+		if(token->type == TokenMutable) {
+			// First, eat the mutable token.
+			lmk_parser_eat(this, TokenMutable, "Failed to eat `mut` keyword in '" __FILE__ "'. Fix this.");
+
+			// Next, is to add the mut keyword to the signature of the function.
+			lmk_str_push(fnType->signature, "mut ");
+
+			// Advance the token, in case there is a need to see what comes next in the future.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Initialize the AST of the function parameter.
+		LmkAst* param = lmk_parser_parseTypeIdentifier(this, context);
+
+		// We append this lad.
+		lmk_str_pushString(fnType->signature, param->alias);
+
+		// Look at what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// If what comes next is not the closing parenthesis.
+		if(token->type != TokenRParen) {
+			//! Eat what we expect to be a comma.
+			lmk_parser_eat(this, TokenComma, "a comma ',' to separate the list of arguments inside of this functional type");
+			
+			// Append the comma to our signature.
+			lmk_str_push(fnType->signature, ", ");
+
+			// Look forward once more.
+			token = lmk_parser_peek(this, 0);
+		}
+	}
+
+	// Eat the closing parenthesis.
+	lmk_parser_eat(this, TokenRParen, "the right parenthesis ')' that ends the list of arguments for this functional type");
+
+	// Push the closing parenthesis.
+	lmk_str_push_char(fnType->signature, ')'); // Push the closing parenthesis here.
+	ast->alias = fnType->signature; // The alias of this functional type IS its signature.
+
+	// Return this AST
+	return ast;
 }
 
 LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {

@@ -3,6 +3,12 @@
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
 
+static inline void lmk_terminateDuplicateUseInScope(LmkTemplate* this, LmkAst* ast) {
+	char buffer[1024];
+	snprintf(buffer, 1024, "Duplicate use of the identifier '%s' for a generic type in the same template.", ast->id->raw);
+	__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);	
+}
+
 inline static LmkTemplate* lmk_template_init() {
 	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
 	template->isDeclaration = false;
@@ -12,6 +18,25 @@ inline static LmkTemplate* lmk_template_init() {
 	return template;
 }
 
+inline static void lmk_template_addChild(LmkTemplate* this, LmkAst* ast) {
+	LmkVector* children = this->list;
+
+	// For each child in this namespace.
+	for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		if(is_undefined(child->id)) {
+			// If this has no identifier, skip it.
+			continue;
+		}
+
+		if(lmk_str_equals(child->id, ast->id)) {
+			lmk_terminateDuplicateUseInScope(this, ast);
+		}
+	}
+
+	// Else, we just push it.
+	lmk_vec_push(children, ast);
+}
+
 LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* id) {
 	if(
 		(context->type != AST_BaseDeclaration && context->type != AST_ClassDeclaration && context->type != AST_FunctionDeclaration) ||
@@ -19,7 +44,6 @@ LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* i
 		(context->type == AST_ClassDeclaration && is_undefined(context->value.asClass->template)) ||
 		(context->type == AST_FunctionDeclaration && is_undefined(context->value.asFunction->template))
 	) {
-		printf("Why?");
 		return null;
 	}
 
@@ -129,7 +153,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 		}
 
 		// Push this template to the template list.
-		lmk_vec_push(template->list, typeId);
+		lmk_template_addChild(template, typeId);
 
 		// Next, we move forward.
 		if(token->type != TokenGreater) {
