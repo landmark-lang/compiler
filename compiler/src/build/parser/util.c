@@ -8,6 +8,7 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	fnId->full = lmk_str_init(null, true);
 	fnId->signature = lmk_str_init("fn", true);
 	fnId->template = null;
+	fnId->params = lmk_vec_init(TypePointer); 
 
 	// Next, we should try doing something interesting.
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of this function");
@@ -58,11 +59,33 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 		}
 
 		// Initialize the AST of the function parameter.
-		LmkAst* param = lmk_parser_parseExpression(this, 0);
+		LmkAst* param = lmk_parser_parseExpression(this, context);
 		param->flags = flags;
 
 		// We append this lad.
-		lmk_str_pushString(fnId->signature, param->value.asValue->typename);
+		if(param->resolvedType == AST_Expression) {
+			lmk_str_pushString(fnId->signature, param->value.asExpression->typename);
+		}
+
+		else if(param->resolvedType == AST_Identifier) {
+			lmk_str_pushString(fnId->signature, param->value.tagged->value.asValue->typename);
+		}
+
+		else if(param->resolvedType == AST_FunctionDeclaration) {
+			lmk_str_pushString(fnId->signature, param->value.asFunction->typename);
+		}
+
+		else if(param->resolvedType == AST_TupleLiteral) {
+			lmk_str_pushString(fnId->signature, param->alias);
+		}
+
+		else {
+			printf("Cause: %d\n", param->resolvedType);
+			__lmkPrintError(this->file, "You did not account for this type.", param->line, param->column, true);
+		}
+
+		// Put this parameter together with the rest.
+		lmk_vec_push(fnId->params, param);
 
 		// Look at what comes next.
 		token = lmk_parser_peek(this, 0);
@@ -79,6 +102,9 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 			token = lmk_parser_peek(this, 0);
 		}
 	}
+
+	// Eat the closing parenthesis.
+	lmk_parser_eat(this, TokenRParen, "the right parenthesis ')' that ends the list of arguments for this functional identifier");
 
 	// Push the closing parenthesis.
 	lmk_str_push_char(fnId->signature, ')'); // Push the closing parenthesis here.
@@ -104,7 +130,62 @@ LmkAst* lmk_parserUtil_returnClassOrError(LmkParser* this, LmkAst* ast) {
 }
 
 LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
-	return null;
+	LmkToken* token = lmk_parser_eat(this, TokenTuple, "the 'tuple' keyword to mark the start of this tuple type.");
+
+	// Eat the AST.
+	LmkAst* ast = lmk_ast_init(AST_TupleType, context, token->line, token->column, context->source);
+
+	// At this point... it is time to begin parsing the functional type.
+	lmk_parser_eat(this, TokenLParen, "the left parenthesis '(' that starts the list of arguments for this tuple type");
+	lmk_str_push_char(ast->alias, '('); // Push the left parenthesis there.
+
+	//* Look at the token that comes next.
+	token = lmk_parser_peek(this, 0);
+
+	//? While this is not the end of the argument list.
+	while(token->type != TokenRParen) {
+		// This is fine.
+		if(token->type == TokenMutable) {
+			// First, eat the mutable token.
+			lmk_parser_eat(this, TokenMutable, "Failed to eat `mut` keyword in '" __FILE__ "'. Fix this.");
+
+			// Next, is to add the mut keyword to the signature of the tuple type.
+			lmk_str_push(ast->alias, "mut ");
+
+			// Advance the token, in case there is a need to see what comes next in the future.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// Initialize the AST of the function parameter.
+		LmkAst* param = lmk_parser_parseTypeIdentifier(this, context);
+
+		// We append this lad.
+		lmk_str_pushString(ast->alias, param->alias);
+
+		// Look at what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		// If what comes next is not the closing parenthesis.
+		if(token->type != TokenRParen) {
+			//! Eat what we expect to be a comma.
+			lmk_parser_eat(this, TokenComma, "a comma ',' to separate the list of arguments inside of this tuple type");
+			
+			// Append the comma to our signature.
+			lmk_str_push(ast->alias, ", ");
+
+			// Look forward once more.
+			token = lmk_parser_peek(this, 0);
+		}
+	}
+
+	// Eat the closing parenthesis.
+	lmk_parser_eat(this, TokenRParen, "the right parenthesis ')' that ends the list of arguments for this tuple type");
+
+	// Push the closing parenthesis.
+	lmk_str_push_char(ast->alias, ')'); // Push the closing parenthesis here.
+
+	// Return this AST
+	return ast;
 }
 
 LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id) {
@@ -237,7 +318,14 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 
 	// Make the identifier.
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
-	ast->value.tagged = value;
+
+	if(ast->resolvedType == AST_Identifier) {
+		ast->value.tagged = value->value.tagged;
+	}
+
+	else {
+		ast->value.tagged = value;
+	}
 
 	// Return this identifier.
 	return ast;

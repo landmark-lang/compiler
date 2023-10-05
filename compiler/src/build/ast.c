@@ -108,6 +108,19 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asClass->template = null;
 		}	break;
 
+		case AST_FunctionalType: {
+			ast->value.asFunctionalType = lmk_alloc_alloc(__arena, sizeof(LmkFunctionalType));
+			ast->value.asFunctionalType->flags = 0;
+			ast->value.asFunctionalType->signature = lmk_str_init("fn", true);
+			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
+		}	break;
+
+		case AST_TupleLiteral:
+		case AST_TupleType: {
+			ast->alias = lmk_str_init(null, true);
+			ast->value.children = lmk_vec_init(TypePointer);
+		}	break;
+
 		case AST_EnumDeclaration: {
 			ast->value.asEnum = lmk_alloc_alloc(__arena, sizeof(LmkEnum));
 			ast->value.asEnum->variants = 0;
@@ -465,6 +478,10 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 		// Now, we can push.
 		lmk_vec_push(children, ast);
+	}
+
+	else if(this->type == AST_FunctionalType) {
+		lmk_vec_push(this->value.asFunctionalType->params, ast);
 	}
 
 	else {

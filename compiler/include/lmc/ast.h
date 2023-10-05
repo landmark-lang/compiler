@@ -405,7 +405,7 @@ typedef struct {
 
 typedef struct {
 	/// @brief The list of entries inside this template.
-	Vec(LmkAst*)* list;
+	Vec(LmkAst<LmkGenericType>*)* list;
 
 	/// @brief The number of entries in this template that are not satisfied.
 	uint32_t unsatisfiedEntries;
@@ -416,6 +416,43 @@ typedef struct {
 	/// @brief The string representation of this template's raw form.
 	LmkString* value;
 }	LmkTemplate;
+
+
+typedef struct {
+	/**
+	 * @brief The ID of a function without the signature.
+	 */
+	LmkString* tag;
+
+	/**
+	 * @brief The signature of a function which is the type information in its parenthesis prefixed by an fn
+	 * meaning it usually looks something like... fn(mut string, int, byte) and if you think that looks familiar
+	 * well you are right, it does. It basically looks like the declaration of a function as a value.
+	 */
+	LmkString* signature;
+
+	/**
+	 * @brief The template that might be bound with this function as its it.
+	 */
+	LmkTemplate* template;
+
+	/**
+	 * @brief The parameters of this function.
+	 */
+	Vec(LmkAst*<LmkType T>)* params;
+
+	/**
+	 * @brief The full identifier of a function. It usually looks something like function(mut string, int, byte).
+	 */
+	LmkString* full;
+}	LmkFunctionId;
+
+
+typedef struct {
+	LmkString* signature;
+	Vec(LmkAst<LmkType T>*)* params;
+	uint32_t flags;
+}	LmkFunctionalType;
 
 
 typedef struct {
@@ -482,6 +519,11 @@ typedef struct {
 	LmkAst* parent;
 
 	/**
+	 * @brief The function ID of this function call.
+	 */
+	LmkAst* id;
+
+	/**
 	 * @brief This is the name of the type of this function.
 	 */
 	LmkString* typename;
@@ -534,6 +576,9 @@ typedef struct {
 	LmkAst* lhs;
 	LmkAst* rhs;
 	LmkOp op;
+	LmkAst* typeClass;
+	LmkValueType type;
+	LmkString* typename;
 }	LmkExpression;
 
 
@@ -605,6 +650,7 @@ typedef struct __LMK_AST {
 		LmkStatement* asDirective;
 		LmkEnum* asEnum;
 		LmkFunctionCall* asFunctionCall;
+		LmkFunctionalType* asFunctionalType;
 		LmkNamespace* asNamespace;
 		LmkGenericType* asGenericType;
 
@@ -615,32 +661,6 @@ typedef struct __LMK_AST {
 		LmkString* asLiteral;
 	}	value;
 }	LmkAst;
-
-
-typedef struct {
-	/**
-	 * @brief The ID of a function without the signature.
-	 */
-	LmkString* tag;
-
-	/**
-	 * @brief The signature of a function which is the type information in its parenthesis prefixed by an fn
-	 * meaning it usually looks something like... fn(mut string, int, byte) and if you think that looks familiar
-	 * well you are right, it does. It basically looks like the declaration of a function as a value.
-	 */
-	LmkString* signature;
-
-	/**
-	 * @brief The template that might be bound with this function as its it.
-	 */
-	LmkTemplate* template;
-
-	/**
-	 * @brief The full identifier of a function. It usually looks something like function(mut string, int, byte).
-	 */
-	LmkString* full;
-}	LmkFunctionId;
-
 
 /**
  * @since 0.0.1
