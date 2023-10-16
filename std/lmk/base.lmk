@@ -123,14 +123,3 @@ base InlinedInitialize<type T, type R> {
     classified
     fn assignInline(mut this, other: T);
 }
-
-/**
- This is the base type that all things that can be null inherit from. It is worth noting that the value type `null`
- is not like the way it is in other languages in Landmark. The `Nullable` type is pretty much closer in meaning
- to the Rust `None` enum variant in its `Option<T>` type. It is baked into the language directly and is not defined
- in the standard library.
-*/
-class Nullable<type T> {
-    public
-    Self() => null;
-}

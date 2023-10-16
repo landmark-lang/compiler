@@ -699,10 +699,8 @@ void lmk_parser_parseInclude(LmkParser* this, LmkAst* context) {
 		lmk_table_insert(__compiler->symbolTable, namespace->id, TypeString, (LmkMapValue) {.as_ref = namespace->id});
 	}
 
-	else {
-		//* Push this AST to the list of namespaces we have come across.
-		lmk_parser_addImport(this, namespace);
-	}
+	//* Push this AST to the list of namespaces we have come across.
+	lmk_parser_addImport(this, namespace);
 
 	// When you are done, dispose of the import job.
 	lmk_parser_closeImportJob(this, jobId);

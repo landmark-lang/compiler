@@ -2,5 +2,6 @@ internal
 base __LmkBoolean;
 
 use __LmkBoolean on boolean {
+    public
     Self() => false;
 }

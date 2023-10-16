@@ -11,7 +11,7 @@ static inline void lmk_terminateDuplicateUseInScope(LmkTemplate* this, LmkAst* a
 
 inline static LmkTemplate* lmk_template_init() {
 	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
-	template->isDeclaration = false;
+	template->isDeclaration = true;
 	template->list = lmk_vec_init(TypePointer);
 	template->unsatisfiedEntries = 0;
 	template->value = lmk_str_init(null, true);
@@ -77,7 +77,7 @@ LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* i
 
 LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* context) {
 	// First, eat the '<' that opens up the token.
-	lmk_parser_eat(this, TokenLesser, "the '<' token sto start the argument list for this template declaration");
+	lmk_parser_eat(this, TokenLesser, "the '<' token to start the argument list for this template declaration");
 
 	// Next, it is time to start building the template.	
 	LmkTemplate* template = lmk_template_init();
@@ -177,7 +177,82 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 }
 
 LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context) {
+	// First, eat the '<' that opens up the token.
+	lmk_parser_eat(this, TokenLesser, "the '<' token to start the argument list for this template utilization");
+
+	// Next, it is time to start building the template.	
 	LmkTemplate* template = lmk_template_init();
+	template->isDeclaration = false;
+	lmk_str_push_char(template->value, '<'); // Append the angular start of this to this place template's value.
+
+	// This is fine.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// While this is not the end of this.
+	while(token->type != TokenGreater) {
+		// First, eat the type token.
+		if(token->type == TokenTypename) {
+			lmk_parser_eat(this, TokenTypename, "the `type` keyword to start the declaration of this current generic type");
+
+			// Next, eat the identifier.
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
+
+			// This is fair enough.
+			LmkAst* typeId = lmk_ast_init(AST_GenericType, context, token->line, token->column, context->source);
+			typeId->id = token->value;
+			typeId->alias = lmk_str_init("$$", true);
+
+			// Increase the number of unsatisfied entries by 1.
+			template->unsatisfiedEntries++;
+
+			// Add the identifier to the end of this typeId.
+			lmk_str_pushString(typeId->alias, token->value);
+			lmk_str_pushString(template->value, typeId->alias);
+
+			// Push this template to the template list.
+			lmk_template_addChild(template, typeId);
+		}
+
+		else {
+			// Next, parse the type identifier
+			LmkAst* typeId = lmk_parser_parseTypeIdentifier(this, context);
+
+			// If this is undefined...
+			if(is_undefined(typeId)) {
+				char buffer[1024];
+				snprintf(buffer, 1024, "The name '%s' does not denote the name of any type.", token->value->raw);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Add the identifier to the end of this typeId.
+			lmk_str_pushString(typeId->alias, token->value);
+			lmk_str_pushString(template->value, typeId->alias);
+
+			// Push this template to the template list.
+			lmk_template_addChild(template, typeId);
+		}
+
+		// Look ahead one time.
+		token = lmk_parser_peek(this, 0);
+
+		// Next, we move forward.
+		if(token->type != TokenGreater) {
+			// Then it should be a comma
+			lmk_parser_eat(this, TokenComma, "a comma ',' to separate the list of arguments for a generic substitution");
+
+			// Push a comma
+			lmk_str_push(template->value, ", "); // Append the angular start of this to this place template's value.
+
+			// Look forward then.
+			token = lmk_parser_peek(this, 0);
+		}
+	}
+
+	// Move forward
+	lmk_parser_eat(this, TokenGreater, "the '>' token to close this list of template arguments");
+	lmk_str_push_char(template->value, '>'); // Append the angular start of this to this place template's value.
+
+	// Return the template.
 	return template;
 }
 

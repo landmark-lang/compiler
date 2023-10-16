@@ -199,6 +199,11 @@ LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkStri
 
 	// This is fair enough.
 	if(is_not_undefined(ast)) {
+		// If this is a namespace, return this one as is.
+		if(ast->type == AST_Namespace) {
+			return ast;
+		}
+
 		return lmk_parserUtil_returnClassOrError(this, ast);		
 	}
 
@@ -236,8 +241,88 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 		// Then get the declaration of the class.
 		class = lmk_parser_getClassDeclaration(this, context, token->value);
 
-		// Look 
-		return class;
+		// This is not funny at all.
+		if(is_undefined(class)) {
+			char buffer[1024];
+			snprintf(buffer, 1024, "The identifier '%s' does not denote a type. This means that this identifier does not match any class or enum declared at this scope", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
+		// Look at what we have on top.
+		token = lmk_parser_peek(this, 0);
+
+		// If this is a static reference...
+		if(token->type == TokenStaticReference) {
+			// Eat the static reference token.
+			lmk_parser_eat(this, TokenStaticReference, "unable to eat '::' from " __FILE__);
+
+			// Point this to the namespace in question.
+			LmkAst* namespace = class;
+
+			// If this does not happen to be a namespace...
+			if(namespace->type  != AST_Namespace) {	
+				char buffer[1024];
+				snprintf(buffer, 1024, "The identifier '%s' does not denote a namespace alias at this scope. Please check again to see if this did happen or not.", token->value->raw);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Look forward again.
+			token = lmk_parser_eat(this, TokenIdentifier, "an identifier to denote the name of the type to extract from the namespace in question");
+
+			// Then class becomes what we try to find within the corresponding namespace.
+			class = lmk_ast_getChild(namespace, token->value, false);
+
+			// Next, we do this if we fail to even find something.
+			if(is_undefined(class)) {
+				char buffer[1024];
+				snprintf(buffer, 1024, "Unexpected identifier '%s'. There is no symbol defined in the context '%s' with that identifier that denotes a type.", lmk_str_toCString(token->value), namespace->alias->raw);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Look forward again to synchronize the state of this parser.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// If this suggests a template type...
+		if(token->type == TokenLesser) {
+			// First, parse the template we use for this generic type.
+			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context);
+
+			//? Next, after parsing the substitute template, we check to see if this is a generic type.
+			if(is_undefined(class->value.asClass->template)) {
+				char buffer[1024];
+				sprintf(buffer, "The type '%s' is not a generic type and we found a template utilization here. If a class was not explicitly declared to have templates of its own, it cannot be used like as if it had any.", lmk_str_toCString(class->alias));
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			//? Now that we know this is a generic type, we confirm the number of arguments
+			if(substitute->list->length != class->value.asClass->template->list->length) {
+				char buffer[1024];
+				sprintf(buffer, "Unexpected number of type templates. Expected '%ld' but got '%ld'", class->value.asClass->template->list->length, substitute->list->length);
+				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			}
+
+			// Let's build a possible identifier for this type so we can look for it to check if it already exists.
+			LmkString* lookingFor = lmk_str_init(null, true);
+			lmk_str_pushString(lookingFor, class->id);
+			lmk_str_pushString(lookingFor, substitute->value);
+
+			// Look up this generic type.
+			LmkAst* found = lmk_ast_getChild(class->context, lookingFor, false);
+
+			//? If we found this guy
+			if(is_not_undefined(found)) {
+				return found;
+			}
+
+			//* Since we did not find any existing declaration, how about we create a new type after substituting all the generics?
+			else {
+				
+			}
+		}
+
+		else 
+			return class;
 	}
 
 	else {

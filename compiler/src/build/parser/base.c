@@ -212,5 +212,112 @@ LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context) {
 }
 
 void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
+	lmk_parser_eat(this, TokenUse, "expected `use` from " __FILE__ " and we did not find it to eat");
 
+	// First name we would eat would be the base name.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is fun.
+	LmkAst* base = lmk_parser_parseTypeIdentifier(this, context);
+
+	// If this is undefined or it is not a base.
+	if(is_undefined(base) || base->resolvedType != AST_BaseDeclaration) {
+		char buffer[1024];
+		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block.", token->value->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// This is fair enough.
+	lmk_parser_eat(this, TokenOn, "the 'on' token to separate ");
+
+	// Look ahead, again.
+	token = lmk_parser_peek(this, 0);
+
+	// So, next, we eat the class.
+	LmkAst* class = lmk_parser_parseTypeIdentifier(this, context);
+
+	// This is interesting.
+	if(is_undefined(class) || class->resolvedType != AST_ClassDeclaration) {
+		char buffer[1024];
+		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block.", token->value->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// If this has a generic template and the generic templates do not have the same number of unsatisfied entries.
+	if(is_not_undefined(class->value.asClass->template) 
+		 && class->value.asClass->template->unsatisfiedEntries != class->value.asBase->template->unsatisfiedEntries
+		 && class->value.asClass->template->unsatisfiedEntries != 0) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %u but expected %u). When handling generic types,  not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", base->alias->raw, class->alias->raw, base->value.asBase->template->unsatisfiedEntries, class->value.asClass->template->unsatisfiedEntries);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);		
+	}
+
+	//! Next, we check if the base is the 'Box' type.
+	if(str_equals(base->alias, "std::lmk::base::Box") 
+		&& (is_undefined(class->value.asClass->template) || class->value.asClass->template->list->length != 1)) {
+		__lmkPrintError(this->file, "No class is allowed to inherit from the 'std::lmk::base::Box' type if it is not a generic class that has just 1 overridable type.", token->line, token->column, true);
+	}
+
+	//* We bind the base so that everything just proceeds to make sense if any functions try to access members of the base.
+	LmkAst* previousBase = class->value.asClass->base;
+	class->value.asClass->base = base;
+
+	// Look at what we have on top.
+	token = lmk_parser_peek(this, 0);
+
+	if(token->type == TokenSemicolon) {
+		lmk_parser_eat(this, TokenSemicolon, "a ';' to denote the end of this import statement. This is an internal error from " __FILE__ ". Report this immediately.");
+	}
+
+	else {
+		lmk_parser_eat(this, TokenLBrace, "a left curly brace '{' to mark the start of the body of this base implementation.");
+		token = lmk_parser_peek(this, 0); // Advance like this.
+
+		// While this is not at the end
+		while(token->type != TokenRBrace) {
+			LmkAst* statement = lmk_parser_parseClassBody(this, class); // First, parse this statement
+			
+			// Add this statement to this guy.
+			lmk_ast_addChild(class, statement);
+
+			// Then... look ahead.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// After everything... we iterate on each child inside the base to confirm if it was implemented.
+		LmkAst* basic = lmk_vec_next(base->value.asBase->functions);
+
+		// While there is still something left to eat...
+		while(is_not_undefined(basic)) {
+			// If the class did not implement this particular one...
+			if(is_undefined(lmk_ast_getChild(class, basic->id, false))) {
+				// If no body was made for this base
+				if(is_undefined(basic->value.asFunction->children)) {
+					char buffer[2048];
+					sprintf(buffer, "The function '%s' does not have a default implementation in the base '%s'. Therefore, it MUST be overriden.", lmk_str_toCString(basic->id), lmk_str_toCString(base->alias));
+					__lmkPrintError(this->file, buffer, basic->line, basic->column, true);
+				}
+
+				// TODO: We might need to promote this one.
+				lmk_ast_addChild(class, basic);
+			}
+
+			// Advance...
+			basic = lmk_vec_next(base->value.asBase->functions);
+		}
+
+		// This is fair enough.
+		lmk_parser_eat(this, TokenRBrace, "a right curly brace '{' to mark the end of the body of this base implementation.");
+	}
+
+	//! Unbind the base so that we do not make a very strange bug possible.
+	class->value.asClass->base = previousBase; 
+
+	//? If this is not yet defined...
+	if(is_undefined(class->value.asClass->dependencies)) {
+		class->value.asClass->dependencies = lmk_vec_init(TypePointer); // Initialize it.
+	}
+
+	// Push this to the list of dependencies for this class.
+	lmk_vec_push(class->value.asClass->dependencies, base);
 }
