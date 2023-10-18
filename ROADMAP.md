@@ -2,19 +2,19 @@
 ~~Can Lex all tokens~~
 
 # Parser
-1. Parse Numbers
-2. Parse String Literals
-3. Parse Null Literals
-4. Parse Boolean Literals
-5. Parse Identifiers
+1. Parse numbers
+2. Parse string literals
+3. Parse null literals
+4. Parse boolean literals
+5. Parse identifiers
 6. Parse object literals.
-7. Parse array Literals
-8. Parse Function Declarations
-9. Parse Function Calls
-10. Parse function bodies correctly
+7. Parse array literals
+8. Parse function declarations
+9. Parse function calls
+10. ~~Parse function bodies correctly~~
 11. ~~Parse class declarations.~~
 12. Parse attribute declarations.
-13. Parse base declarations correctly.
+13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
 15. Parse function as value declarations correctly
 16. Parse class properties references (.)
@@ -46,26 +46,17 @@
 
 
 # Emitter
-1. Render a perfect symbol table.
-2. Render a perfect jump table.
-3. Render a class perfectly.
-4. Render a function perfectly.
-5. Render a namespace perfectly
-6. Add support for rendering a compile in debug mode
-7. Render a whole application correctly.
-8. Build a whole project correctly.
-	- Build a whole app correctly.
-	- Build a whole library correctly.
-9. Print the correct error every time.
+1. Emit valid C frontend for an app.
+2. Emit valid C frontend for a library.
 
-# Interpreter
-1. Parse a namespace correctly.
-2. Add support for Landmark based dynamic libraries.
-3. Add I/O support for implementing the native functions in the VM.
+# Runtime
+1. Add the necessary intrinsic support for arrays and pointers.
+2. Add the necessary intrinsic support for strings, and other primitive types.
+3. Add I/O support for implementing the native functions in the runtime
 	- Support for Console I/O
 	- Support for File I/O
 	- Support for Network I/O
-4. Add all the bells and whistles of Landmark concurrency.
+4. Add all the bells and whistles of Landmark concurrency (which is an unequivocal pain, might I add).
 
 
 # Linter
@@ -133,9 +124,3 @@
 	- Build boilerplate code for modern transformers, and stuff like that and then make it a community project. I ain't writing none of that stuff. I don't understand it.
 3. For app development
 	- Punish myself by extending ***Onyx ⓒ*** such that it would be able to create cross-platform native apps too by compiling the Views and Controllers to native code.🫠
-
-# For better efficiency
-It is worth noting that these come right after all the standard library issues have been sorted out (save for the mathematical expression compiler) and the web development framework road map has been executed all the way to email client. This is because ***Onyx*** and the other things WOULD take time to make because they need to be good and are difficult to implement and abstract properly.
-
-1. Build a static library in C for the Landmark native runtime and then ship it in the debug build just for those performance hogs (like me) that crave increased speed.
-2. Build a compiler that transforms LMIA to assembly code and then links it up with the Landmark Native Runtime that we built in the previous section so we would be able to use all those fancy Landmark concepts at the lowest level too.

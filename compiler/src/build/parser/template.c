@@ -225,7 +225,7 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 
 	// If we have already generated this substitution...
 	if(is_undefined(found)) {
-		return lmk_parser_substituteTypeTemplate(this, type->context, type, values);
+		return lmk_parser_substituteTypeTemplate(this, context, type, values);
 	}
 
 	else 
@@ -250,7 +250,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		}
 
 		//? Next, we check if this is a template type.
-		else if(is_not_undefined(var->typeClass->value.asClass->template) && var->typeClass != context && !lmk_str_equals(var->typeClass->alias, context->alias)) {
+		else if(is_not_undefined(var->typeClass->value.asClass->template) && !(var->typeClass == context || lmk_str_equals(var->typeClass->alias, context->alias))) {
 			var->typeClass = lmk_genericType_substitute(this, context, var->typeClass, generic, substitute);
 			var->typename = var->typeClass->alias;
 		}
@@ -281,7 +281,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		}
 
 		//? Next, we check if this is a template type.
-		else if(is_not_undefined(fn->returnType->value.asClass->template) && fn->returnType != context && !lmk_str_equals(fn->returnType->alias, context->alias)) {
+		else if(is_not_undefined(fn->returnType->value.asClass->template) && !(fn->returnType == context || lmk_str_equals(fn->returnType->alias, context->alias))) {
 			fn->returnType = lmk_genericType_substitute(this, context, fn->returnType, generic, substitute);
 			fn->typename = fn->returnType->alias;
 		}
@@ -313,7 +313,61 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	// TODO: Handle conditional bodies of code like if, else, when, and so on.
+	else if(original->resolvedType == AST_BaseDeclaration) {
+		// First, copy it out.
+		LmkAst* ast = lmk_ast_copy(original);
+
+		// Something like this.
+		LmkAst* child = lmk_vec_next(original->value.asBase->functions);
+
+		// This is fair enough.
+		while(is_not_undefined(child)) {
+			// This is fine.
+			lmk_vec_push(ast->value.asBase->functions, lmk_template_substitute(this, original, child, generic, substitute));
+
+			// Move forward.
+			child = lmk_vec_next(original->value.asBase->functions);
+		}
+
+		// Return this updated AST.
+		return ast;
+	}
+
+	else if(original->resolvedType == AST_ClassDeclaration) {
+		// First, make a copy of this class.
+		LmkAst* ast = lmk_ast_copy(original);
+
+		// First, the dependencies.
+		LmkAst* child = lmk_vec_next(original->value.asClass->dependencies);
+
+		// This is fair enough.
+		while(is_not_undefined(child)) {
+			// Fix all generic dependencies we MIGHT have. For instance Iterable<T> and so on.
+			// The reason we do this is that there is a requirement that everything lines up properly.
+			lmk_vec_push(ast->value.asClass->dependencies, lmk_genericType_substitute(this, context, child, generic, substitute));
+
+			// Move forward.
+			child = lmk_vec_next(original->value.asClass->dependencies);
+		}
+
+		// Next, handle the children.
+		child = lmk_vec_next(original->value.asClass->children);
+
+		// This is fair enough.
+		while(is_not_undefined(child)) {
+			// This is fine.
+			lmk_vec_push(ast->value.asClass->children, lmk_template_substitute(this, original, child, generic, substitute));
+
+			// Move forward.
+			child = lmk_vec_next(original->value.asClass->children);
+		}
+
+		// Return this AST as we have it.
+		return ast;
+	}
+
+	// TODO) Handle conditional bodies of code like if, else, when, and so on so we go deeper into function
+	// TODO) bodies when shtick requires us to.
 
 	else {
 		return original;
@@ -673,9 +727,8 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 
 	else if(modified->resolvedType == AST_ClassDeclaration) {
 		modified->value.asClass->template = template;
-		modified->value.asClass->tag = modified->id;
 
-		// Now... we need to fix up the constructor.
+		// Now... we need to fix up any references to this type.
 		LmkAst* child = lmk_vec_next(modified->value.asClass->children);
 
 		// While there is still more to eat.
@@ -690,7 +743,18 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 
 	else {
 		modified->value.asBase->template = template;
-		modified->value.asBase->tag = modified->id;
+
+		// Now... we need to fix up any references to this type.
+		LmkAst* child = lmk_vec_next(modified->value.asBase->functions);
+
+		// While there is still more to eat.
+		while(is_not_undefined(child)) {
+			// Fix this one when applicable.
+			lmk_template_fixBroken(originalSymbol, child, modified);
+
+			// Move forward.
+			child = lmk_vec_next(modified->value.asBase->functions);
+		}
 	}
 
 	// Put this in the symbol table so everything synchronizes small.
