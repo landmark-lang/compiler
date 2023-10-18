@@ -186,10 +186,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenFunction;
 	}
 
-	else if(str_equals(value, "static")) {
-		token_type = TokenStatic;
-	}
-
 	else if(str_equals(value, "attr")) {
 		token_type = TokenAttribute;
 	}

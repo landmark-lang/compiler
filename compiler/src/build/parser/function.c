@@ -47,13 +47,14 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Create the AST of this function.
 	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
-	ast->flags |= flags;
+	ast->symbolType = ASTSymbol_Function;
 	ast->id = lmk_str_cloneString(token->value);
 	ast->value.asFunction->tag = lmk_str_cloneString(token->value); // The ID of this function is its tag.
 
 	// The function inside of this object.
 	LmkFunction* function = ast->value.asFunction;
 	int index = 0; // The ith parameter which is probably where we really are right now.
+	boolean foundObject = false;
 
 	// Look ahead to check out what is next.
 	token = lmk_parser_peek(this, 0);
@@ -84,6 +85,9 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			if(!(context->type == AST_BaseDeclaration || context->type == AST_ClassDeclaration)) {
 				__lmkPrintError(this->file, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", token->line, token->column, true);
 			}
+
+			// You found an object.
+			foundObject = true;
 
 			// Declare the AST for this parameter.
 			LmkAst* param = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
@@ -258,6 +262,13 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		function->type = -1;
 		function->typename = null;
 	}
+
+	if(!foundObject && (context->type == AST_BaseDeclaration || context->type == AST_ClassDeclaration)) {
+		flags |= ASTFlag_Static;
+	}
+
+	// Set the flags to the right thing.
+	ast->flags |= flags;
 
 	// After that, it is time to parse the body of the function declaration.
 	if(token->type == TokenLBrace) { // If this is an opening brace...

@@ -47,7 +47,7 @@ static inline void terminate_unexpected_end_of_file(LmkString* path, size_t line
 boolean lmk_isModifierForSymbol(LmkToken* token) {
 	return token->type == TokenScopeClass || token->type == TokenScopeNamespace 
 		|| token->type == TokenUnsafe || token->type == TokenExternal 
-		|| token->type == TokenNative || token->type == TokenStatic || token->type == TokenAsync;
+		|| token->type == TokenNative || token->type == TokenAsync;
 }
 
 boolean lmk_isArithmeticOperator(LmkToken* token) {

@@ -222,6 +222,10 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 		return lmk_parser_parseFunctionalType(this, context);
 	}
 
+	else if(token->type == TokenSelf) {
+		return lmk_parser_getParentClass(this, context);
+	}
+
 	else if(token->type == TokenIdentifier) {
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier while parsing a type identifier.");
 
@@ -317,7 +321,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 			//* Since we did not find any existing declaration, how about we create a new type after substituting all the generics?
 			else {
-				
+				return lmk_parser_substituteTypeTemplate(this, context, class, substitute);
 			}
 		}
 

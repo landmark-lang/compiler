@@ -63,14 +63,6 @@ LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 			}
 		}
 
-		else if(token->type == TokenStatic) {
-			if(flags & ASTFlag_Static) {
-				__lmkPrintError(this->file, "As... okay, a static static symbol probably would never be nice at any context. I don't know.", token->line, token->column, true);
-			}
-
-			flags |= ASTFlag_Static;
-		}
-
 		// Destroy the loop
 		else {
 			// End the loop.
@@ -252,6 +244,13 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);		
 	}
 
+	//! If this has already been imported.
+	if(lmk_parser_classImplements(class, base->alias)) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "Found duplicate implementation of a base. The class '%s' has already implemented the base '%s'.", class->alias->raw, base->alias->raw);
+		__lmkPrintError(this->file, buffer, token->line,  token->column, true);
+	}
+
 	//! Next, we check if the base is the 'Box' type.
 	if(str_equals(base->alias, "std::lmk::base::Box") 
 		&& (is_undefined(class->value.asClass->template) || class->value.asClass->template->list->length != 1)) {
@@ -313,11 +312,6 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	//! Unbind the base so that we do not make a very strange bug possible.
 	class->value.asClass->base = previousBase; 
 
-	//? If this is not yet defined...
-	if(is_undefined(class->value.asClass->dependencies)) {
-		class->value.asClass->dependencies = lmk_vec_init(TypePointer); // Initialize it.
-	}
-
-	// Push this to the list of dependencies for this class.
-	lmk_vec_push(class->value.asClass->dependencies, base);
+	// This is perfect.
+	lmk_parser_addDependencyToClass(this, class, base);
 }

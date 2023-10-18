@@ -9,6 +9,7 @@ static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, L
 	classField->flags = ASTFlag_Final | ASTFlag_Locked; // This is fair too.
 	classField->id = str_clone(id);
 	classField->value.asValue->location = context->value.asClass->fields++;
+	classField->symbolType = ASTSymbol_Field;
 
 	// If this is a call to self...
 	if(str_equals(typename, "Self")) {
@@ -43,13 +44,15 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	//* The ID of this AST is the same one as that of its context.
 	function->tag = lmk_str_cloneString(context->value.asClass->tag);
 	ast->id = lmk_str_cloneString(function->tag);
+	ast->flags |= ASTFlag_Static;
+	ast->symbolType = ASTSymbol_Constructor; // This is a constructor.
 
 	//? If the context has a generic template.
 	if(is_not_undefined(context->value.asClass->template)) {
 		//* The template of the constructor function is the same one of its class. 
 		function->template = context->value.asClass->template;
 
-		//* Push this information to
+		//* Push this information to the ID of this function.
 		lmk_str_pushString(ast->id, context->value.asClass->template->value);
 	}
 
@@ -288,6 +291,37 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	return ast;
 }
 
+boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias) {
+	// If this is even a class at all...
+	if(class->resolvedType == AST_ClassDeclaration) {
+		LmkAst* base = lmk_vec_next(class->value.asClass->dependencies);
+
+		while(is_not_undefined(base)) {
+			//? If we find this base in our repo of dependencies...
+			if(lmk_str_equals(base->alias, alias)) {
+				return true; // Scream for joy.
+			}
+
+			// Move forward.
+			base = lmk_vec_next(class->value.asClass->dependencies);
+		}
+	}
+
+
+
+	return false;
+}
+
+void lmk_parser_addDependencyToClass(LmkParser* this, LmkAst* class, LmkAst* base) {
+	//? If this is not yet defined...
+	if(is_undefined(class->value.asClass->dependencies)) {
+		class->value.asClass->dependencies = lmk_vec_init(TypePointer); // Initialize it.
+	}
+
+	// Push this to the list of dependencies for this class.
+	lmk_vec_push(class->value.asClass->dependencies, base);
+}
+
 static inline
 LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -347,14 +381,6 @@ LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 			else {
 				scope |= ASTScope_Classified;
 			}
-		}
-
-		else if(token->type == TokenStatic) {
-			if(flags & ASTFlag_Static) {
-				__lmkPrintError(this->file, "As... okay, a static static symbol probably would never be nice at any context. I don't know.", token->line, token->column, true);
-			}
-
-			flags |= ASTFlag_Static;
 		}
 
 		// Destroy the loop
@@ -557,6 +583,7 @@ LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context) {
 
 	else {
 		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast->symbolType = ASTSymbol_ClassFunction;
 	}
 
 	// Now, add the necessary information.

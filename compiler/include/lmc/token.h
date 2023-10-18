@@ -248,9 +248,6 @@ typedef enum __LMK_TokenType {
 	/// This is a class declaration using the `class` keyword.
 	TokenClass,
 
-	/// This is a the keyword used when a class method or field should exist at the static scope.
-	TokenStatic,
-
 	/// This is an attribute declaration using the `attr` keyword. Attributes in Landmark
 	/// are like annotations in any other language that features them.  
 	TokenAttribute,
