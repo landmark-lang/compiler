@@ -94,15 +94,15 @@ typedef enum __LMK_TokenType {
 	/// as well.
 	TokenIdentifier, // Implementation declared
 
-	/// This is the `use` keyword and it is pretty much identical to the `impl` keyword in rust. This is the source
+	/// This is the `impl` keyword and it is pretty much identical to the `impl` keyword in rust. This is the source
 	///  of all our inheritance in Landmark.
-	TokenUse, // Implementation declared
+	TokenImplement, // Implementation declared
 
 	/// This is the `jump` keyword.
 	TokenJump, //
 
-	/// This is the `on` keyword. Only useful when paired with the `use` expression.
-	TokenOn, //
+	/// This is the `for` keyword. Only useful when paired with the `impl` expression.
+	TokenFor, //
 
 	/// This is the `let` keyword which is used to initialize variables.
 	TokenLet, // Implementation declared

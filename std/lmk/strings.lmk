@@ -2,7 +2,7 @@ internal
 base __LmkString;
 
 // Just putting it out there like that.
-use __LmkString on string {
+impl __LmkString for string {
     // The default value for a string is an empty string literal.
     public Self() => "";
 
@@ -15,10 +15,10 @@ use __LmkString on string {
 
 
 // This is fair enough
-use Collection<type T, any> on string;
+impl Collection<type T, any> for string;
 
 // This is fair enough too.
-use IndexedCollection<int, int> on string {
+impl IndexedCollection<int, int> for string {
     exclusive
 	length: int;
 

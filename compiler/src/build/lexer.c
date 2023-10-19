@@ -58,8 +58,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenLet;
 	}
 	
-	else if(str_equals(value, "use")) {
-		token_type = TokenUse;
+	else if(str_equals(value, "impl")) {
+		token_type = TokenImplement;
 	}
 
 	else if(str_equals(value, "from")) {
@@ -74,8 +74,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenJump;
 	}
 
-	else if(str_equals(value, "on")) {
-		token_type = TokenOn;
+	else if(str_equals(value, "for")) {
+		token_type = TokenFor;
 	}
 
 	else if(str_equals(value, "__lmk_native")) {
@@ -248,6 +248,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 	// If we could not find the file...
 	if(is_undefined(arr)) {
 		__lmkPrintError(str_clone(path), "Unable to read the contents of the specified Landmark source file. It more than likely does not exist or has been deleted.", 0, 0, true);
+		return null;
 	}
 
 	// Okay, so... we found the file. Now, it is time to lex it.
@@ -279,7 +280,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			if(next == '/') {
 				i += 2; // Increment to go straight out of the comment head.
 				column += 2;
-				next = arr[i];
 
 				// while this iteration is still in bounds...
 				while(i < size) {
@@ -307,7 +307,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			else if(next == '*') {
 				i += 2; // Increment to go straight out of the comment head.
 				column += 2;
-				next = arr[i];
 
 				// while this iteration is still in bounds...
 				while(i < size) {

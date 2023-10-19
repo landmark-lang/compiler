@@ -61,6 +61,18 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asFunctionCall->typename = null;
 		}	break;
 
+		case AST_Expression:
+		case AST_StaticReference:
+		case AST_ObjectReference: {
+			ast->value.asExpression = lmk_alloc_alloc(__arena, sizeof(LmkExpression));
+			ast->value.asExpression->lhs = null;
+			ast->value.asExpression->rhs = null;
+			ast->value.asExpression->op = 0;
+			ast->value.asExpression->type = ValueType_Concrete;
+			ast->value.asExpression->typeClass = null;
+			ast->value.asExpression->typename = null;
+		}
+
 		case AST_VariableDeclaration: {
 			ast->value.asValue = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
 			ast->scope = 0;
@@ -115,6 +127,17 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
 		}	break;
 
+		case AST_If:
+		case AST_While:
+		case AST_When: {
+			ast->value.asIf = lmk_alloc_alloc(__arena, sizeof(LmkIf));
+			ast->value.asIf->children = lmk_vec_init(TypePointer);
+			ast->value.asIf->elseBranch = null;
+			ast->value.asIf->condition = null;
+		}	break;
+
+		case AST_Else:
+		case AST_Forever: 
 		case AST_TupleLiteral:
 		case AST_TupleType: {
 			ast->alias = lmk_str_init(null, true);
@@ -364,6 +387,7 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 	if(is_undefined(ast)) {
 		__lmkPrintError(this->source, "Attempted to add undefined AST to a group.", this->line, this->column, true);
+		return;
 	}
 
 	if(this->type == AST_Namespace) {
@@ -491,6 +515,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 		// If this does not work out.
 		if(is_undefined(function)) {
 			__lmkPrintError(this->source, "Could not find the parent function of this AST.", this->line, this->column, true);
+			return;
 		}
 
 		// Since we found the function...

@@ -4,7 +4,7 @@ base __LmkByte;
 internal
 base __LmkInt;
 
-use __LmkByte on byte {
+impl __LmkByte for byte {
     /**
     * Is this byte unsigned? If true, this means that the value of this byte can always only be greater
     * than or equal to 0. UNsigned bytes are better when trying to process streams since those are typically
@@ -17,7 +17,7 @@ use __LmkByte on byte {
     public Self() => 0 as byte;
 }
 
-use __LmkInt on int {
+impl __LmkInt for int {
     /**
     * Is this integer unsigned? If true, this means that the value of this integer can always only be greater
     * than or equal to 0.
@@ -29,7 +29,7 @@ use __LmkInt on int {
     public Self() => 0;
 }
 
-use Assignable<int> on int {
+impl Assignable<int> for int {
     classified
     fn assignAdd(mut this, other: int) {
         this = this + other;
@@ -56,7 +56,7 @@ use Assignable<int> on int {
     }
 }
 
-use InlinedInitialize<byte, int> on int {
+impl InlinedInitialize<byte, int> for int {
     classified
     fn assignInline(mut this, other: byte): int {
         this = other as int;
@@ -70,7 +70,7 @@ use InlinedInitialize<byte, int> on int {
     }
 }
 
-use InlinedInitialize<int, int> on byte {
+impl InlinedInitialize<int, int> for byte {
     classified
     fn assignInline(mut this, other: int) {
         this = other as byte;
@@ -84,7 +84,7 @@ use InlinedInitialize<int, int> on byte {
     }
 }
 
-use Assignable<int> on byte {
+impl Assignable<int> for byte {
     classified
     fn assignAdd(mut this, other: int) {
         this = (this + other) as byte;

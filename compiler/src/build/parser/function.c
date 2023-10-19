@@ -63,7 +63,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	if(token->type == TokenLesser) {
 		// Parse the template declaration.
 		function->template = lmk_parser_parseTemplateDeclaration(this, context);
-		token = lmk_parser_peek(this, 0);
 
 		// Push this to the identifier of the function.
 		lmk_str_pushString(ast->id, function->template->value);
@@ -109,9 +108,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 				// Make the parameter mutable.
 				param->flags |= ASTFlag_Mutable;
-
-				// Advance token to the next string.
-				token = lmk_parser_peek(this, 0);
 			}
 
 			// Eat the this keyword
@@ -174,6 +170,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		// Fair enough.
 		if(is_undefined(type)) {
 			__lmkPrintError(this->file, "This symbol does not name a type.", token->line, token->column, true);
+			return null;
 		}
 
 		//* Update the type information on this variable.
@@ -289,9 +286,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		// Eat the closing brace after we are done.
 		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this function");
-
-		// There might be a need for this so move the token forward by 1 context.
-		token = lmk_parser_peek(this,  0);
 	}
 
 	else if(token->type == TokenSemicolon) {
@@ -338,9 +332,6 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context) {
 
 			// Next, is to add the mut keyword to the signature of the function.
 			lmk_str_push(fnType->signature, "mut ");
-
-			// Advance the token, in case there is a need to see what comes next in the future.
-			token = lmk_parser_peek(this, 0);
 		}
 
 		// Initialize the AST of the function parameter.

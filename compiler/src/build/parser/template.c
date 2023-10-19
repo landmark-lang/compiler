@@ -71,6 +71,17 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
 		}	break;
 
+		case AST_If:
+		case AST_While:
+		case AST_When: {
+			ast->value.asIf = lmk_alloc_alloc(__arena, sizeof(LmkIf));
+			ast->value.asIf->children = lmk_vec_init(TypePointer);
+			ast->value.asIf->elseBranch = null;
+			ast->value.asIf->condition = this->value.asIf->condition;
+		}	break;
+
+		case AST_Else:
+		case AST_Forever:
 		case AST_TupleLiteral:
 		case AST_TupleType: {
 			ast->value.children = lmk_vec_init(TypePointer);
@@ -366,8 +377,59 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	// TODO) Handle conditional bodies of code like if, else, when, and so on so we go deeper into function
-	// TODO) bodies when shtick requires us to.
+	else if(
+		original->resolvedType == AST_If || original->resolvedType == AST_When || 
+		original->resolvedType == AST_While
+	) {
+		// We do this.
+		LmkAst* ast = lmk_ast_copy(original);
+		ast->value.asIf->condition = lmk_template_substitute(this, context, original->value.asIf->condition, generic, substitute);
+
+		// Fetch the conditional statement.
+		LmkIf* ifStmt = original->value.asIf;
+
+		// This is fair enough.
+		LmkAst* child = lmk_vec_next(ifStmt->children);
+
+		// This is fair.
+		while(is_not_undefined(child)) {
+			// Push this to the top.
+			lmk_vec_push(ast->value.asIf->children, lmk_template_substitute(this, context, child, generic, substitute));
+
+			// Move forward.
+			child = lmk_vec_next(ifStmt->children);
+		}
+
+		// If this has an else branch.
+		if(is_not_undefined(ifStmt->elseBranch)) {
+			ast->value.asIf->elseBranch = lmk_template_substitute(this, context, ifStmt->elseBranch, generic, substitute);
+		}
+
+		// Return this modified ast.
+		return ast;
+	}
+
+	else if(
+		original->resolvedType == AST_Else || original->resolvedType == AST_When ||
+		original->resolvedType == AST_Forever || original->resolvedType == AST_While
+	) {
+		LmkAst* ast = lmk_ast_copy(original);
+
+		// This is fair enough.
+		LmkAst* child = lmk_vec_next(original->value.children);
+
+		// This is fair.
+		while(is_not_undefined(child)) {
+			// Push this to the top.
+			lmk_vec_push(ast->value.children, lmk_template_substitute(this, context, child, generic, substitute));
+
+			// Move forward.
+			child = lmk_vec_next(original->value.children);
+		}
+
+		// Return this modified AST.
+		return ast;
+	}
 
 	else {
 		return original;
@@ -600,6 +662,7 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 				char buffer[1024];
 				snprintf(buffer, 1024, "The name '%s' does not denote the name of any type.", token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return null;
 			}
 
 			// Add the identifier to the end of this typeId.

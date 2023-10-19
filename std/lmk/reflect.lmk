@@ -7,7 +7,7 @@ base __LmkClass;
 internal
 base __LmkFunction;
 
-use __LmkVariable on Variable {
+impl __LmkVariable for Variable {
 	objectType: Type;
 	isMutable: boolean;
 	isLocked: boolean;
@@ -15,14 +15,14 @@ use __LmkVariable on Variable {
 	parentThread: int;
 }
 
-use __LmkFunction on Function {
+impl __LmkFunction for Function {
 	name: string;
 	parameters: Nullable<List<Variable>>;
 	returnType: Nullable<Type>;
 	closures: Nullable<List<Self>>;
 }
 
-use __LmkClass on Type {
+impl __LmkClass for Type {
 	name: string;
 	fields: Nullable<List<string>>;
 	functions: Nullable<List<Function>>;

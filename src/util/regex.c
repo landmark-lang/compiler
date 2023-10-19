@@ -11,7 +11,8 @@ boolean lmk_regex_match(char* pattern, char* source) {
 
 	if(regex->n_subm > 0) {
 	    matches = calloc(sizeof *matches, regex->n_subm);
-	    if(is_undefined(matches)) {
+
+		if(is_undefined(matches)) {
 	        wrx_free(regex);
 			return failed;
 	    }

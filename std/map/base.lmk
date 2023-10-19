@@ -4,7 +4,7 @@ base __LmkMap;
 /**
  *
  */ 
-use __LmkMap on Map {
+impl __LmkMap for Map {
 	public
 	raw: List<KeyPair<K, V>>;
 
@@ -31,7 +31,7 @@ use __LmkMap on Map {
 }
 
 // This is a collection too
-use Collection on Map;
+impl Collection for Map;
 
 // This is an indexed collection
-use IndexedCollection on Map;
+impl IndexedCollection for Map;

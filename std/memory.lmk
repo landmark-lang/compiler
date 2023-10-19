@@ -25,7 +25,7 @@ base __LmkObjectLifecycle;
 internal
 base __LmkPointer;
 
-use __LmkPointer on Pointer {
+impl __LmkPointer for Pointer {
 	/**
 	 This is a function used to get the address of a pointer and return it to the user. It is really just there for
 	 the lower-level runtime in the future and to provide help when debugging.
@@ -37,9 +37,9 @@ use __LmkPointer on Pointer {
  A Pointer should be a Box type so there would be no concept of "dereferencing" on pointers. The compiler would make
  sure there is no difference between them.
 */
-use Box on Pointer;
+impl Box for Pointer;
 
-use __LmkObjectLifecycle on ObjectLifecycle {
+impl __LmkObjectLifecycle for ObjectLifecycle {
 	exclusive 
 	size: int;
 

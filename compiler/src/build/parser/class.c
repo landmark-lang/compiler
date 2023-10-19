@@ -3,6 +3,11 @@
 #include <lmc/build.h>
 
 static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, LmkString* typename) {
+	// If this is undefined leave.
+	if(is_undefined(context)) {
+		return null;
+	}
+
 	// The field to create.
 	LmkAst* classField = lmk_ast_init(AST_VariableDeclaration, context, 1, 1, context->source);
 	classField->scope = ASTScope_Exclusive | ASTScope_Internal; // This is local to the function.
@@ -99,9 +104,6 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 			// Make the parameter mutable.
 			param->flags |= ASTFlag_Mutable;
-
-			// Advance token to the next string.
-			token = lmk_parser_peek(this, 0);
 		}
 
 		// If the next token is a primitive type.
@@ -219,9 +221,6 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 		// Eat the closing brace after we are done.
 		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
-
-		// There might be a need for this so move the token forward by 1 context.
-		token = lmk_parser_peek(this,  0);
 	}
 
 	// This is fair enough.
@@ -246,7 +245,6 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	if(token->type == TokenFinal) {
 		lmk_parser_eat(this, TokenFinal, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `final` token.");
 		ast->flags |= ASTFlag_Final; // This is now final.
-		token = lmk_parser_peek(this, 0); // Look ahead again.
 	}
 
 	// Yeah, locate and assign this.
@@ -254,9 +252,6 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	
 	// Fair enough.
 	ast->id = token->value; // Yeah, this is fair enough as our identifier.
-
-	// Move to the next token.
-	token = lmk_parser_peek(this, 0); // Look ahead by this much.
 
 	// First, eat the colon token.
 	lmk_parser_eat(this, TokenColon, "a colon before the type of this field");
@@ -269,10 +264,8 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 		char buffer[1024];
 		snprintf(buffer, 1024, "There name '%s' does not denote any type declared at this scope.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		return null;
 	}
-
-	// Move the token forward once more.
-	token = lmk_parser_peek(this, 0);
 
 	// Set the alias of this field.
 	lmk_parser_setAliasFromContext(this, context, ast);
@@ -458,6 +451,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		char buffer[1024];
 		snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		return null;
 	}
 
 	// Initialize the AST.

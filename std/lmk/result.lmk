@@ -48,4 +48,4 @@ class Error<type T> {
 	}
 }
 
-use Box on Result;
+impl Box for Result;

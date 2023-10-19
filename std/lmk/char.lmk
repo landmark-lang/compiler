@@ -1,7 +1,7 @@
 internal
 base __LmkCharacter;
 
-use __LmkCharacter on char {
+impl __LmkCharacter for char {
 	exclusive
 	value: int;
 

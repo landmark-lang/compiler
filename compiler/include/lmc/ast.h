@@ -8,7 +8,7 @@
 #include <lmk/vector.h>
 
 
-typedef struct __LMK_AST LmkAst;
+struct __LMK_AST;
 
 
 typedef enum {
@@ -144,6 +144,7 @@ typedef enum {
 	ASTSymbol_Field,
 	ASTSymbol_ClassFunction,
 	ASTSymbol_Function,
+	ASTSymbol_Parameter,
 	ASTSymbol_TypeIdentifier,
 }	LmkSymbolType;
 
@@ -394,7 +395,7 @@ typedef struct {
 	 */
 	LmkValueType type;
 	LmkString* typename;
-	LmkAst* typeClass;
+	struct __LMK_AST* typeClass;
 
 	/**
 	 * @brief A number representing the location in memory this variable would be stored during runtime.
@@ -493,7 +494,7 @@ typedef struct {
 	/**
 	 * @brief This is the abstract syntax tree that denotes the return type of this function.
 	 */
-	LmkAst* returnType;
+	struct __LMK_AST* returnType;
 
 	/**
 	 * @brief These is the template on this function.
@@ -511,17 +512,35 @@ typedef struct {
 	Vec(LmkAst*)* children;
 }	LmkFunction;
 
+typedef struct {
+	/**
+	 * @brief The else branch of this thing.
+	 */
+	struct __LMK_AST* elseBranch;
+
+	/**
+	 * @brief The condition of this control structure.
+	 * 
+	 */
+	struct __LMK_AST* condition;
+
+	/**
+	 * @brief The block of code that represents the children of this function.
+	 */
+	Vec(LmkAst*)* children;
+}	LmkIf;
+
 
 typedef struct {
 	/**
 	 * @brief The particular function that this invokes.
 	 */
-	LmkAst* parent;
+	struct __LMK_AST* parent;
 
 	/**
 	 * @brief The function ID of this function call.
 	 */
-	LmkAst* id;
+	LmkFunctionId* id;
 
 	/**
 	 * @brief This is the name of the type of this function.
@@ -531,7 +550,7 @@ typedef struct {
 	/**
 	 * @brief This is the abstract syntax tree that denotes the return type of this function.
 	 */
-	LmkAst* returnType;
+	struct __LMK_AST* returnType;
 
 	/**
 	 * @brief These is the template on this function.
@@ -555,7 +574,7 @@ typedef struct {
 typedef struct {
 	/// @brief This is where we store the base class that is being implemented inside of a base 
 	/// implementation body so we can reference it when need be.
-	LmkAst* base;
+	struct __LMK_AST* base;
 	LmkTemplate* template;
 	Vec(LmkAst*)* children;
 	uint32_t fields;
@@ -573,18 +592,18 @@ typedef struct {
 
 
 typedef struct {
-	LmkAst* lhs;
-	LmkAst* rhs;
+	struct __LMK_AST* lhs;
+	struct __LMK_AST* rhs;
 	LmkOp op;
-	LmkAst* typeClass;
+	struct __LMK_AST* typeClass;
 	LmkValueType type;
 	LmkString* typename;
 }	LmkExpression;
 
 
 typedef struct {
-	LmkAst* arg1;
-	LmkAst* arg2;
+	struct __LMK_AST* arg1;
+	struct __LMK_AST* arg2;
 	LmkDirective dir;
 }	LmkStatement;
 
@@ -635,7 +654,7 @@ typedef struct __LMK_AST {
 	LmkString* id;
 
 	/// @brief The parent of this AST.
-	LmkAst* context;
+	struct __LMK_AST* context;
 
 	/// @brief What kind of symbol is this?
 	LmkSymbolType symbolType;
@@ -653,10 +672,11 @@ typedef struct __LMK_AST {
 		LmkFunctionalType* asFunctionalType;
 		LmkNamespace* asNamespace;
 		LmkGenericType* asGenericType;
+		LmkIf* asIf;
 
 		/// This is probably only useful in err... identifiers. This is the variable declaration that this 
 		/// identifier tags.
-		LmkAst* tagged;
+		struct __LMK_AST* tagged;
 		Vec(LmkAst*)* children;
 		LmkString* asLiteral;
 	}	value;

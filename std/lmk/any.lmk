@@ -1,6 +1,6 @@
 internal
 base __LmkAny;
 
-use __LmkAny on any {
+impl __LmkAny for any {
 	
 }

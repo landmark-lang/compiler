@@ -278,7 +278,6 @@ void lmk_parser_closeImportJob(LmkParser* this, int id) {
 	}
 
 	// Deallocate the memory associated with this guy.
-	item = undefined;
 	this->importJobs->raw[id] = undefined;
 }
 
@@ -472,6 +471,7 @@ LmkAst* lmk_parser_parseIncludeFromLibrary(LmkParser* this, LmkAst* context, Lmk
 		char buffer[1024];
 		snprintf(buffer, 1024, "The application '%s' has no such dependency '%s'. You are not allowed to import from a library which was not explicitly described as a dependency.", this->manifest->name->raw, dependency->raw);
 		__lmkPrintError(context->source, buffer, token->line, token->column, true);
+		return null;
 	}
 
 	//* Since, we found the dependency, its time to build the path to this namespace.
@@ -781,6 +781,7 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 				char buffer[1024];
 				snprintf(buffer, 1024, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->full->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return;
 			}
 
 			//! Assert that this function can be imported.
@@ -810,6 +811,7 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 				char buffer[1024];
 				snprintf(buffer, 1024, "The namespace '%s' has no member class, enum, attribute, or global with the UID '%s'.", namespace->alias->raw, token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return;
 			}
 
 			//! Assert that this symbol can be imported.
@@ -878,7 +880,7 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 			lmk_parser_parseSpecificImport(this, ast);
 		}
 
-		else if(token->type == TokenUse) {
+		else if(token->type == TokenImplement) {
 			lmk_parser_parseBaseImplementation(this, ast);
 		}
 

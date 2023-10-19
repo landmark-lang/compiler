@@ -204,7 +204,7 @@ LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context) {
 }
 
 void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
-	lmk_parser_eat(this, TokenUse, "expected `use` from " __FILE__ " and we did not find it to eat");
+	lmk_parser_eat(this, TokenImplement, "expected `impl` from " __FILE__ " and we did not find it to eat");
 
 	// First name we would eat would be the base name.
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -215,12 +215,12 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// If this is undefined or it is not a base.
 	if(is_undefined(base) || base->resolvedType != AST_BaseDeclaration) {
 		char buffer[1024];
-		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block.", token->value->raw);
+		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a impl-for block.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
 	// This is fair enough.
-	lmk_parser_eat(this, TokenOn, "the 'on' token to separate ");
+	lmk_parser_eat(this, TokenFor, "the 'on' token to separate ");
 
 	// Look ahead, again.
 	token = lmk_parser_peek(this, 0);
@@ -231,7 +231,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	// This is interesting.
 	if(is_undefined(class) || class->resolvedType != AST_ClassDeclaration) {
 		char buffer[1024];
-		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a use-on block.", token->value->raw);
+		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a impl-for block.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 

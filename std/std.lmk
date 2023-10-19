@@ -18,7 +18,7 @@ import "std:memory";
 // For system level stuff
 import "std:sys/env";
 
-// For collections that users might need to use for the most bit...
+// For collections that users might need to impl for the most bit...
 import "std:map/base";
 
 // For concurrent programming

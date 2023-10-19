@@ -2,7 +2,7 @@ internal
 base __LmkArray;
 
 // This gets funny
-use __LmkArray on List {
+impl __LmkArray for List {
 	public __lmk_native
 	Self(size: int);
 
@@ -18,9 +18,9 @@ use __LmkArray on List {
 	internal 	fn __elementAt_set(mut this, index: int, value: T);
 }
 
-use Collection<type T, any> on List;
+impl Collection<type T, any> for List;
 
-use IndexedCollection<int, type T> on List {	
+impl IndexedCollection<int, type T> for List {	
 	exclusive
 	length: int;
 
@@ -40,7 +40,7 @@ use IndexedCollection<int, type T> on List {
 	}
 }
 
-use Iterable on List {
+impl Iterable for List {
 	exclusive
 	cursor: int;
 

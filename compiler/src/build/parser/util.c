@@ -27,9 +27,6 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 		// Push the template's raw value too.
 		lmk_str_pushString(fnId->full, fnId->template->value);
-
-		// Advance to the next token to keep things correct.
-		token = lmk_parser_peek(this, 0);
 	}
 
 	//! Next, eat the left parenthesis.
@@ -53,9 +50,6 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 			//* This is now mutable.
 			flags = ASTFlag_Mutable;
-
-			// Advance the token, in case there is a need to see what comes next in the future.
-			token = lmk_parser_peek(this, 0);
 		}
 
 		// Initialize the AST of the function parameter.
@@ -151,9 +145,6 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
 
 			// Next, is to add the mut keyword to the signature of the tuple type.
 			lmk_str_push(ast->alias, "mut ");
-
-			// Advance the token, in case there is a need to see what comes next in the future.
-			token = lmk_parser_peek(this, 0);
 		}
 
 		// Initialize the AST of the function parameter.
@@ -250,6 +241,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 			char buffer[1024];
 			snprintf(buffer, 1024, "The identifier '%s' does not denote a type. This means that this identifier does not match any class or enum declared at this scope", token->value->raw);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
 		}
 
 		// Look at what we have on top.
@@ -281,6 +273,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 				char buffer[1024];
 				snprintf(buffer, 1024, "Unexpected identifier '%s'. There is no symbol defined in the context '%s' with that identifier that denotes a type.", lmk_str_toCString(token->value), namespace->alias->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return null;
 			}
 
 			// Look forward again to synchronize the state of this parser.
@@ -297,6 +290,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 				char buffer[1024];
 				sprintf(buffer, "The type '%s' is not a generic type and we found a template utilization here. If a class was not explicitly declared to have templates of its own, it cannot be used like as if it had any.", lmk_str_toCString(class->alias));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
+				return null;
 			}
 
 			//? Now that we know this is a generic type, we confirm the number of arguments
