@@ -40,6 +40,17 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	while(token->type != TokenRParen) {
 		int flags = 0;
 
+		//? If this was declared nullable...
+		if(token->type == TokenQuestionMark) {
+			flags |= ASTFlag_Nullable;
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenQuestionMark, "???");
+
+			// Advance.
+			token = lmk_parser_peek(this, 0);
+		}
+
 		// This is fine.
 		if(token->type == TokenMutable) {
 			// First, eat the mutable token.
@@ -138,15 +149,6 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
 
 	//? While this is not the end of the argument list.
 	while(token->type != TokenRParen) {
-		// This is fine.
-		if(token->type == TokenMutable) {
-			// First, eat the mutable token.
-			lmk_parser_eat(this, TokenMutable, "Failed to eat `mut` keyword in '" __FILE__ "'. Fix this.");
-
-			// Next, is to add the mut keyword to the signature of the tuple type.
-			lmk_str_push(ast->alias, "mut ");
-		}
-
 		// Initialize the AST of the function parameter.
 		LmkAst* param = lmk_parser_parseTypeIdentifier(this, context);
 
@@ -464,6 +466,19 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 	// This is beautiful.
 	this->namespaces->cursor = 0; // Reset the cursor.
 	return result;
+}
+
+LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs) {
+	LmkAst* ast = lmk_ast_init(AST_Expression, context, rhs->line, rhs->column, context->source);
+	LmkExpression* expr = ast->value.asExpression;
+
+	// Set the expression parameters.
+	expr->lhs = lhs;
+	expr->rhs = rhs;
+	expr->op  = op;
+
+	// Return this expression.
+	return ast;
 }
 
 void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {

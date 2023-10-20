@@ -37,7 +37,7 @@
 
 			{
 				"name": "keyword.other.lmk",
-				"match": "\\b(import|from|use|on|update|as|to|this|Self|Base)\\b"
+				"match": "\\b(import|from|impl|for|update|as|to|this|Self|Base)\\b"
 			},
 
 			{

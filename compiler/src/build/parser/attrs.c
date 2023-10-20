@@ -69,6 +69,16 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 	while(token->type != TokenRParen) {
 		uint32_t flags = 0;
 
+		if(token->type == TokenQuestionMark) {
+			flags |= ASTFlag_Nullable;
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenQuestionMark, "???");
+
+			// Advance.
+			token = lmk_parser_peek(this, 0);
+		}
+
 		// if this token is the mut keyword.
 		if(token->type == TokenMutable) {
 			// Push the mutable keyword and one space to the identifier.
@@ -279,6 +289,17 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 
 		// Now, it is time to enter the round of types.
 		token = lmk_parser_peek(this, 0);
+
+		// If this was declared nullable.
+		if(token->type == TokenQuestionMark) {
+			param->flags |= ASTFlag_Nullable;
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenQuestionMark, "???");
+
+			// Advance.
+			token = lmk_parser_peek(this, 0);
+		}
 
 		// if this token is the mut keyword.
 		if(token->type == TokenMutable) {

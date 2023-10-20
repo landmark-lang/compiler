@@ -12,12 +12,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	int flags = 0;
 	LmkToken* token = lmk_parser_peek(this, 0); //  Look ahead
 
-	// If this is the native keyword
-	if(token->type == TokenNative) {
-		lmk_parser_eat(this, TokenNative, "the '__lmk_native' token while parsing a function declaration.");
-		token = lmk_parser_peek(this, 0);
-	}
-
 	// This is the first one.
 	if(token->type == TokenAsync) {
 		lmk_parser_eat(this, TokenAsync, "the 'async' keyword while parsing a function declaration");
@@ -81,7 +75,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	while(token->type != TokenRParen) {
 		// If we have found an instance reference...
 		if(index == 0 && (token->type == TokenMutable || token->type == TokenThis)) {
-			if(!(context->type == AST_BaseDeclaration || context->type == AST_ClassDeclaration)) {
+			if(!(context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration || context->type == AST_ClassDeclaration)) {
 				__lmkPrintError(this->file, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", token->line, token->column, true);
 			}
 
@@ -100,6 +94,17 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 			// Set the alias of this parameter.
 			lmk_parser_setAliasFromContext(this, ast, param);
+
+			//? If this was declared nullable...
+			if(token->type == TokenQuestionMark) {
+				param->flags |= ASTFlag_Nullable;
+
+				// Eat the mutable token
+				lmk_parser_eat(this, TokenQuestionMark, "???");
+
+				// Advance.
+				token = lmk_parser_peek(this, 0);
+			}
 
 			// If this all just happens to be fine...
 			if(token->type == TokenMutable) {
@@ -147,6 +152,28 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		// Look forward.
 		token = lmk_parser_peek(this, 0);
+
+		//? If this is the move token something else.
+		if(token->type == TokenMove) {
+			param->flags |= ASTFlag_Moved; // This moves you inward. Take note.
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenMove, "???");
+
+			// Advance.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		//? If this was declared nullable...
+		if(token->type == TokenQuestionMark) {
+			param->flags |= ASTFlag_Nullable;
+
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenQuestionMark, "???");
+
+			// Advance.
+			token = lmk_parser_peek(this, 0);
+		}
 
 		//? If this is a mutable function parameter.
 		if(token->type == TokenMutable) {

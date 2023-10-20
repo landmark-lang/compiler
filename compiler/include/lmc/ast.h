@@ -46,13 +46,16 @@ typedef enum {
 	/// @brief This is a type which comes from a generic template.
 	AST_GenericType,
 
+	/// ?--Parsed
 	/// @brief This is a variable declaration. It can be at any scope so... it is usually a good idea to check
 	/// what scope it might reside.
 	AST_VariableDeclaration,
 
+	/// ?--Parsed
 	/// @brief This is the declaration of an attribute (those fancy `#thing` things).
 	AST_AttributeDeclaration,
 
+	/// ?--Parsed
 	/// @brief This is the declaration of a `base`. Technically, it is the declaration of a `basic` type. Which
 	/// is in fact a skeletal type that does not feature any fields and only functions.
 	AST_BaseDeclaration,
@@ -62,11 +65,13 @@ typedef enum {
 	/// have properties and methods.
 	AST_ClassDeclaration,
 
+	/// ?--Parsed
 	/// @brief This is the declaration of an `enum` which is basically an... enumeration of a list of objects 
 	/// that do not exactly have any tagged values. What I mean by tagged values is that unlike in probably every
 	/// other language, enum variants in Landmark cannot be assigned a concrete value. They are their own value.
 	AST_EnumDeclaration,
 
+	/// ?--Parsed
 	/// @brief This is the declaration of a function. It is worth noting that functions in Landmark are kind of
 	/// scary because their identifiers are not simply their names — no no no — but their entire signature. This
 	/// implies that if you wish to use a function somewhere and it is declared as follows:
@@ -88,6 +93,7 @@ typedef enum {
 	/// @brief An abstract syntax tree that represents the identifier of a variable declared within a scope.
 	AST_Identifier,
 
+	/// ?--Parsed
 	/// @brief An AST that denotes the annotation of a simple
 	AST_Annotation,
 
@@ -126,9 +132,11 @@ typedef enum {
 	/// is usually a shorthand for something else that would be cumbersome to write in its own regard.
 	AST_CompileTime,
 
+	/// ?--Parsed
 	/// @brief This is an AST that represents a function as a type.
 	AST_FunctionalType,
 
+	/// ?--Parsed
 	/// @brief This is an AST that represents a tuple as a type.
 	AST_TupleType,
 
@@ -268,6 +276,10 @@ typedef enum {
 
 
 typedef enum {
+	/// This represents an object that can have a null value.
+	ASTFlag_Nullable = (1 << 30),
+
+	/// This represents an unsafe operation.
 	ASTFlag_Unsafe = (1 << 29),
 
 	/// This is a mutable AST in some ways.
@@ -283,8 +295,10 @@ typedef enum {
 	/// This has been locked at this point in time.
 	ASTFlag_Locked = (1 << 25),
 
-	/// This means that this implementation, class, base, function, etc is native to the virtual machine.
-	ASTFlag_Native = (1 << 24),
+	/// This is a way of moving a variable into a given scope. This is kind of like the borrow checker semantics
+	/// except you specify WHEN you actually want a value to be moved and not when you don't. I feel like this
+	/// is more convenient.
+	ASTFlag_Moved = (1 << 24),
 
 	/// This means that this is something declared in some library that is written in another — which is 
 	/// more than likely — a native language. 

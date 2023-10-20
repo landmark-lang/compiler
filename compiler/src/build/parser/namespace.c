@@ -103,6 +103,12 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 		ast = lmk_parser_parseVariableDeclaration(this, context);
 	}
 
+	else if(token->type == TokenAnnotation) {
+		Vec(LmkAst*)* attributes = lmk_parser_parseAttributeReference(this, context);
+		ast = lmk_parse_statementInNamespace(this, context);
+		ast->attributes = attributes;
+	}
+
 	else {
 		lmk_parser_terminateUnexpectedTokenInNamespace(this->file->raw, token);
 	}

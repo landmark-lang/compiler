@@ -70,16 +70,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenReturn;
 	}
 
-	else if(str_equals(value, "jump")) {
-		token_type = TokenJump;
-	}
-
 	else if(str_equals(value, "for")) {
 		token_type = TokenFor;
-	}
-
-	else if(str_equals(value, "__lmk_native")) {
-		token_type = TokenNative;
 	}
 
 	else if(str_equals(value, "foreign")) {
@@ -126,20 +118,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenElse;
 	}
 
-	else if(str_equals(value, "test")) {
-		token_type = TokenTest;
-	}
-
 	else if(str_equals(value, "match")) {
 		token_type = TokenMatch;
-	}
-
-	else if(str_equals(value, "in")) {
-		token_type = TokenIn;
-	}
-
-	else if(str_equals(value, "take")) {
-		token_type = TokenTake;
 	}
 
 	else if(str_equals(value, "when")) {
@@ -655,6 +635,37 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			}
 		}
 
+		// After that, tuple members.
+		else if(c == '$') {
+			LmkString* value = lmk_str_init(null, true);
+			lmk_str_push_char(value, '$');
+
+			// This is fair enough.
+			c = arr[++i];
+
+			// While this is a valid identifier in Landmark.
+			while(isdigit(c)) {
+				lmk_str_push_char(value, c);
+				
+				++i;
+				++column;
+
+				if(i >= size) {
+					terminate_unexpected_end_of_file(path, line, column);
+				}
+
+				c = arr[i];
+			}
+
+			// Backtrack by 1 step so that this keeps up with the automatic increment inside the for loop
+			--i;
+
+			// Find out what exactly this is, then push it.
+			lmk_vec_push(tokens, lmk_token_init(TokenIdentifier, line, column, value));
+
+			// we are currently finding type identifiers.
+			state = STATE_TYPE_IDENTIFIER;
+		}
 
 		
 		// First, miscellaneous operators
@@ -712,8 +723,8 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			}
 		}
 
-		else if(c == '$') {
-			lmk_vec_push(tokens, lmk_token_init(TokenLabel, line, column++, str_clone("$")));
+		else if(c == '@') {
+			lmk_vec_push(tokens, lmk_token_init(TokenMove, line, column++, str_clone("$")));
 		}
 
 		else if(c == ',') {

@@ -250,6 +250,17 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		}
 	}
 
+	else if(this->type == AST_If || this->type == AST_When || this->type == AST_While) {
+		// This is fair.
+		LmkVector* children = this->value.asIf->children;
+
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(lmk_str_equals(child->id, id)) {
+				return child;
+			}
+		}
+	}
+
 	else {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
@@ -506,6 +517,40 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 
 	else if(this->type == AST_FunctionalType) {
 		lmk_vec_push(this->value.asFunctionalType->params, ast);
+	}
+
+	else if(this->type == AST_If || this->type == AST_When || this->type == AST_While) {
+		// First, we find the source function.
+		LmkAst* function = lmk_ast_getParentFunction(this);
+
+		// If this does not work out.
+		if(is_undefined(function)) {
+			__lmkPrintError(this->source, "Could not find the parent function of this AST.", this->line, this->column, true);
+			return;
+		}
+
+		// This is fair.
+		LmkVector* children = this->value.asIf->children;
+
+		// For each child in this namespace.
+		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+			if(is_undefined(child->id)) {
+				// If this has no identifier, skip it.
+				continue;
+			}
+
+			if(lmk_str_equals(child->id, ast->id)) {
+				lmk_terminateDuplicateUseInScope(this, ast);
+			}
+		}
+
+		// Since this was not found in scope...
+		if(ast->type == AST_VariableDeclaration) {
+			ast->value.asValue->location = function->value.asFunction->locals++; // Yeah, we keep calculating the index of this AST.
+		}
+
+		// Then just push it.
+		lmk_vec_push(children, ast);
 	}
 
 	else {

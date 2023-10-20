@@ -9,11 +9,11 @@
 5. Parse identifiers
 6. Parse object literals.
 7. Parse array literals
-8. Parse function declarations
+8. ~~Parse function declarations~~
 9. Parse function calls
 10. ~~Parse function bodies correctly~~
 11. ~~Parse class declarations.~~
-12. Parse attribute declarations.
+12. ~~Parse attribute declarations.~~
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
 15. Parse function as value declarations correctly
@@ -27,16 +27,13 @@
 		- I would need to be able to walk into the implementation list of a class for this to work.~~
 	- Parse references to objects in another namespace.
 21. Parse references to a jump label correctly.
-22. Parse attribute references correctly.
+22. ~~Parse attribute references correctly.~~
 23. Parse enum references correctly.
 24. Parse all directives 
 	- The `return` directive
-	- The `jump` directive
 	- The `lock` directive
 	- The `unlock` directive
-	- The `take` directive
 	- The `delete` directive
-	- The `test` directive
 	- The `block` directive
 	- The `update` directive
 	- The `break` directive
@@ -46,8 +43,8 @@
 
 
 # Emitter
-1. Emit valid C frontend for an app.
-2. Emit valid C frontend for a library.
+1. Emit valid C target code for an app.
+2. Emit valid C target code for a library.
 
 # Runtime
 1. Add the necessary intrinsic support for arrays and pointers.

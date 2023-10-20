@@ -38,7 +38,7 @@ fn main(env: mut Environment) {
 
 	// Set up the generic fn.
 	if str == "Hello \u1F5FA" {
-		str = pst.1$.0$;
+		str = pst.$1.$0;
 		print(str);
 	}
 

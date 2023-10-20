@@ -74,8 +74,8 @@ typedef enum __LMK_TokenType {
 	/// Looks like `::`
 	TokenStaticReference,
 
-	/// Looks like `$`
-	TokenLabel,
+	/// Looks like `@`
+	TokenMove,
 
 	/// Looks like `.`	
 	TokenDotClass,
@@ -97,9 +97,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `impl` keyword and it is pretty much identical to the `impl` keyword in rust. This is the source
 	///  of all our inheritance in Landmark.
 	TokenImplement, // Implementation declared
-
-	/// This is the `jump` keyword.
-	TokenJump, //
 
 	/// This is the `for` keyword. Only useful when paired with the `impl` expression.
 	TokenFor, //
@@ -136,11 +133,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `as` keyword used for typecasting and modular imports.
 	TokenAs,
 
-	/// This is the `__lmk_native` keyword which makes the compiler understand that the entity that is behind described
-	/// is something native to the virtual meaning. Meaning, it is not defined in the standard library and the standard
-	/// library only provides an abstraction of sorts.
-	TokenNative,
-
 	/// This is the `foreign` keyword which is used to tell the compiler that this object, or function is declared in
 	/// some script written in another language which is typically a native one.
 	TokenExternal,
@@ -158,13 +150,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `match` keyword which is used ot construct pattern matching blocks.
 	TokenMatch,
 
-	// This is the take keyword that is used to assume ownership of a variable at a given scope.
-	TokenTake,
-
-	/// This is the `in` keyword which is used in pattern matching blocks to test if a numeric value is in the
-	/// range `in(min, max)`
-	TokenIn,
-
 	/// This is the `forever` keyword
 	TokenContinue,
 
@@ -179,10 +164,6 @@ typedef enum __LMK_TokenType {
 
 	/// This is the `else` keyword
 	TokenElse,
-
-	/// This is the `test` keyword which is used to terminate the entire program if the value of a variable is either
-	/// an extension of the 'Error' class, is undefined, or it is false.
-	TokenTest,
 
 	/// This is the `when` keyword which is used to do something little and end a function when a condition is met.
 	/// Of course, without returning any values.

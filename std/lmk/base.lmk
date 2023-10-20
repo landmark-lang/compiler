@@ -123,3 +123,7 @@ base InlinedInitialize<type T, type R> {
     classified
     fn assignInline(mut this, other: T);
 }
+
+base From<type T> {
+    fn cast(value: T);
+}
