@@ -143,10 +143,6 @@ void lmk_table_print(LmkHashTable* table) {
 					printf("\"%s\"(%lu) -> ", child->key->raw, child->value.as_int);
 				}
 
-				else if(child->type == TypeFloat) {
-					printf("\"%s\"(%Lf) -> ", child->key->raw, child->value.as_double);
-				}
-
 				else {
 					printf("\"%s\"(%p) -> ", child->key->raw, child->value.as_ref);
 				}

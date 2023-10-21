@@ -177,6 +177,9 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	// Push the closing parenthesis.
 	lmk_str_push_char(ast->alias, ')'); // Push the closing parenthesis here.
 
+	//* Insert this type to the type table
+	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
+
 	// Return this AST
 	return ast;
 }

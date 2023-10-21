@@ -146,11 +146,6 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 
-	else {
-		//* If this has no templates, go ahead and put this in the symbol table.
-		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
-	}
-
 	// Next, parse the body of this base.
 	if(token->type == TokenSemicolon) {
 		lmk_parser_eat(this, TokenSemicolon, "Huh... could not eat the semicolon when declaring a base. How strange.");

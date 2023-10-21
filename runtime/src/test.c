@@ -1,6 +1,5 @@
-#include <wregex.h>
-#include <stdio.h>
-#include <stdlib.h>
+#include <lmk/const.h>
+#include <lmk/console.h>
 
 int main(int argc, char** args) {
     printf("%s", args[0]);

@@ -442,9 +442,6 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 		child->value.asFunction->returnType = modified; // Update the return type.
 		LmkFunction* fn = child->value.asFunction;
 
-		// Push this to the symbol table.
-		lmk_table_insert(__compiler->symbolTable, child->alias, TypeString, (LmkMapValue) {.as_ref = child->alias});
-
 		// This is fair
 		LmkAst* single = lmk_vec_next(fn->params);
 
@@ -802,6 +799,11 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 			// Move forward.
 			child = lmk_vec_next(modified->value.asClass->children);
 		}
+
+		// If this has more unsatisfied entries than are practical...
+		if(template->unsatisfiedEntries == 0) {
+			lmk_table_insert(__compiler->typeData, modified->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
+		}
 	}
 
 	else {
@@ -821,7 +823,6 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	}
 
 	// Put this in the symbol table so everything synchronizes small.
-	lmk_table_insert(__compiler->symbolTable, modified->alias, TypeString, (LmkMapValue) { .as_ref = modified->alias });
 	lmk_ast_addChild(modified->context, modified); // Add this to the namespace it needs to be.
 
 	// Return this after we are done tweaking it.

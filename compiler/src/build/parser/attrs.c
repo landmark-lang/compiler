@@ -214,7 +214,6 @@ LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context) {
 
 	// A closing brace to start the body of this attribute declaration
 	lmk_parser_eat(this, TokenRBrace, "an closing brace '}' to start the body of this attribute declaration");
-	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return this attribute declaration. Easy, write?
 	return ast;
@@ -373,9 +372,6 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 		// Eat the closing brace after we are done.
 		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
 	}
-
-	// Fair enough.
-	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Return this abstract syntax tree.
 	return ast;

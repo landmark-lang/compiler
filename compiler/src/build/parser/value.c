@@ -360,14 +360,6 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	var->typeClass = typeClass;
 	var->type = valueType;
 
-	//? Into the symbol table you go
-	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
-
-	//? If this is a global variable, insert it into the symbol table.
-	if(context->type == AST_Namespace) {
-		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
-	}
-
 	//! Eat the trailing semi-colon. right here and now. 
 	lmk_parser_parseEndOfStatement(this);
 

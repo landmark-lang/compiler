@@ -119,9 +119,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			lmk_parser_eat(this, TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in");
 			token = lmk_parser_peek(this,  0); // GO to the top now.
 
-			// Push the alias.
-			lmk_table_insert(__compiler->symbolTable, param->alias, TypeString, (LmkMapValue) {.as_ref = param->alias});
-
 			// Push this parameter to the list of function parameters.			
 			lmk_vec_push(function->params, param); // Push this up to it.
 
@@ -145,7 +142,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of a function parameter");
 		param->id = token->value; // The name of this parameter is the ID of the token you found.
 		lmk_parser_setAliasFromContext(this, ast, param); // Set the alias.
-		lmk_table_insert(__compiler->symbolTable, param->alias, TypeString, (LmkMapValue) {.as_ref = param->alias});
 
 		//! After that, eat the colon that hints at a type declaration.
 		lmk_parser_eat(this, TokenColon, "a colon that would have been before the type of this parameter");
@@ -244,12 +240,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Eat the closing parenthesis.
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function");
-
-	//? If this has no template...
-	if(is_undefined(function->template)) {
-		// Then it can go into the symbol table directly.
-		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
-	}
 
 	// Hmm-kay, we can keep going on.
 	token = lmk_parser_peek(this, 0); // Look at what comes next.
@@ -389,6 +379,9 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context) {
 	// Push the closing parenthesis.
 	lmk_str_push_char(fnType->signature, ')'); // Push the closing parenthesis here.
 	ast->alias = fnType->signature; // The alias of this functional type IS its signature.
+
+	//* Insert this type to the type table
+	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
 
 	// Return this AST
 	return ast;

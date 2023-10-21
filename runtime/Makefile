@@ -15,7 +15,6 @@ LIBS = -lwregex
 
 # define the C source files
 SRCS = $(shell find src/ -maxdepth 4 -type f -regex ".*\.c")
-SRCS += $(shell find ../src/util/ -maxdepth 4 -type f -regex ".*\.c")
 
 # define the C object files 
 OBJS = $(SRCS:.c=.o)

@@ -693,9 +693,6 @@ void lmk_parser_parseInclude(LmkParser* this, LmkAst* context) {
 
 		//* This is fair enough, add it to the namespace as an import.
 		lmk_ast_addChild(context, namespace);
-
-		//* Now add this import to the symbol table.
-		lmk_table_insert(__compiler->symbolTable, namespace->id, TypeString, (LmkMapValue) {.as_ref = namespace->id});
 	}
 
 	//* Push this AST to the list of namespaces we have come across.
@@ -862,9 +859,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 
 	// Now... to parse the code that resides inside of the namespace.
 	ast->alias = lmk_str_cloneString(id);
-
-	// Put this in the symbol table.
-	lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
 
 	// Now... let us see.
 	LmkToken* token = lmk_parser_peek(this, 0);

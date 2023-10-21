@@ -2,37 +2,6 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
-static LmkAst* lmk_class_makeField(LmkParser* this, LmkAst* context, char* id, LmkString* typename) {
-	// If this is undefined leave.
-	if(is_undefined(context)) {
-		return null;
-	}
-
-	// The field to create.
-	LmkAst* classField = lmk_ast_init(AST_VariableDeclaration, context, 1, 1, context->source);
-	classField->scope = ASTScope_Exclusive | ASTScope_Internal; // This is local to the function.
-	classField->flags = ASTFlag_Final | ASTFlag_Locked; // This is fair too.
-	classField->id = str_clone(id);
-	classField->value.asValue->location = context->value.asClass->fields++;
-	classField->symbolType = ASTSymbol_Field;
-
-	// If this is a call to self...
-	if(str_equals(typename, "Self")) {
-		classField->value.asValue->typeClass = context;
-	}
-
-	// Then we good.
-	else {
-		classField->value.asValue->typeClass = lmk_parser_getClassDeclaration(this, context, typename);
-	}
-
-	classField->value.asValue->typename = lmk_str_cloneString(classField->value.asValue->typeClass->alias);
-	lmk_parser_setAliasFromContext(this, context, classField);
-
-	// Return the field.
-	return classField;
-}
-
 static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	// First, eat the `Self` token.
 	LmkToken* token = lmk_parser_eat(this, TokenSelf, "the `Self` token to start the declaration of a constructor");
@@ -306,9 +275,6 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	ast->value.asValue->typeClass = type;
 	ast->symbolType = ASTSymbol_Field;
 
-	// Add the ID of this field to the symbol table.
-	lmk_table_insert(__compiler->symbolTable, ast->id, TypeString, (LmkMapValue) {.as_ref = ast->id});
-
 	// Now, you can return the abstract syntax tree.
 	lmk_parser_parseEndOfStatement(this);
 	return ast;
@@ -449,8 +415,13 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of this class that is being declared");
 	}
 
+	// Initialize the AST.
+	LmkAst* ast = lmk_ast_init(AST_ClassDeclaration, context, token->line, token->column, context->source);
+	ast->id = lmk_str_cloneString(token->value);
+	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
+
 	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
-	if(!str_equals(context->alias, "std::lmk::base") && str_equals_any(token->value, (char*[]) {
+	if(str_equals_any(token->value, (char*[]) {
 		"Nullable",
 		"InlinedInitialize",
 		"Assignable",
@@ -478,16 +449,16 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		"tuple",
 		"fn",
 	}, 25)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		return null;
-	}
+		if(!str_equals(context->alias, "std::lmk::base")) {
+			char buffer[1024];
+			snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
 
-	// Initialize the AST.
-	LmkAst* ast = lmk_ast_init(AST_ClassDeclaration, context, token->line, token->column, context->source);
-	ast->id = lmk_str_cloneString(token->value);
-	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
 
 	//* The tag of this class is the value we see next.
 	ast->value.asClass->tag = token->value;
@@ -502,60 +473,8 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 
-	else {
-		//* If this has no templates, go ahead and put this in the symbol table.
-		lmk_table_insert(__compiler->symbolTable, ast->alias, TypeString, (LmkMapValue) {.as_ref = ast->alias});
-	}
-
-	//? If this is the any type
-	if(str_equals(ast->id, "any")) {
-		//* Find the string class.
-		LmkAst* string = lmk_ast_getChild(context, str_clone("string"), false);
-
-		//! IF we did not find it.
-		if(is_undefined(string)) {
-			__lmkPrintError(this->file, "The 'string' type must be declared before the 'int' type and after the 'byte' type", ast->line, ast->column, true);
-		}
-
-		//* Bind the ID field of the string class here because by now it should have been declared.
-		lmk_ast_addChild(string, lmk_class_makeField(this, string, "__id", str_clone("int")));
-	}
-
-	//? If this is the integer class...
-	if(str_equals(ast->id, "int")) {
-		//* Add the runtime reflection information.
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__id", str_clone("Self")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
-
-		//* Put all these inside of the symbol table once.
-		lmk_table_insert(__compiler->symbolTable, str_clone("__name"), TypeString, (LmkMapValue) {.as_ref = null});
-		lmk_table_insert(__compiler->symbolTable, str_clone("__uid"), TypeString, (LmkMapValue) {.as_ref = null});
-		lmk_table_insert(__compiler->symbolTable, str_clone("__alias"), TypeString, (LmkMapValue) {.as_ref = null});
-		lmk_table_insert(__compiler->symbolTable, str_clone("__id"), TypeString, (LmkMapValue) {.as_ref = null});
-		lmk_table_insert(__compiler->symbolTable, str_clone("__type"), TypeString, (LmkMapValue) {.as_ref = null});
-	}
-
-	// If this is a string.
-	else if(str_equals(ast->id, "string")) {
-		//* If this is the string type...
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("Self")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("Self")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("Self")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
-	}
-
-	// If this is not a reflection type.
-	else if(!str_equals_any(ast->id, (char*[]){ "Function", "Type", "Variable" }, 3)) {
-		//* You can add the reflection API variables.
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__name", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__uid", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__alias", str_clone("string")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__id", str_clone("int")));
-		lmk_ast_addChild(ast, lmk_class_makeField(this, ast, "__type", str_clone("Type")));
-	}
+	//* Insert this type to the type table.
+	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
 
 	// If this lacks its own body...
 	if(token->type == TokenSemicolon) {

@@ -5,7 +5,7 @@
             "includePath": [
                 "${workspaceFolder}/src/include",
                 "${workspaceFolder}/compiler/include",
-                "${workspaceFolder}/interpreter/include"
+                "${workspaceFolder}/runtime/include"
             ],
             "defines": [],
             "compilerPath": "/usr/bin/clang",

@@ -377,19 +377,10 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 			// First, we test this as an integer.
 			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)?$", lmk_str_toCString(value))) {
-				if(lmk_str_startsWith(value, str_clone("0b"))) {
-					lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeInt, (LmkMapValue){ .as_int = strtoll(value->raw, null, 2) });
-				}
-
-				else {
-					lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeInt, (LmkMapValue){ .as_int = strtoll(value->raw, null, 0) });
-				}
-
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value));
 			}
 
 			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", lmk_str_toCString(value))) {
-				lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeFloat, (LmkMapValue){ .as_double = strtold(value->raw, null) });
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value));
 			}
 
@@ -427,31 +418,31 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 					switch(next) {
 						case 'n': {
-							lmk_str_push_char(value, '\n');
+							lmk_str_push(value, "\\n");
 							i += 2;
 							column += 2;
 						}	break;
 
 						case 'r': {
-							lmk_str_push_char(value, '\r');
+							lmk_str_push(value, "\\r");
 							i += 2;
 							column += 2;
 						}	break;
 
 						case 't': {
-							lmk_str_push_char(value, '\t');
+							lmk_str_push(value, "\\t");
 							i += 2;
 							column += 2;
 						}	break;
 
 						case '\'': {
-							lmk_str_push_char(value, '\'');
+							lmk_str_push(value, "\\'");
 							i += 2;
 							column += 2;
 						}	break;
 
 						case '\"': {
-							lmk_str_push_char(value, '\"');
+							lmk_str_push(value, "\\\"");
 							i += 2;
 							column += 2;
 						}	break;
@@ -559,8 +550,33 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 						// This gets done anyways.
 						++i;
 
-						// Push this to the string literal.
-						lmk_str_push_char(value, c);
+						if(c == '\n') {
+							// Push this to the string literal.
+							lmk_str_push(value, "\\n");
+						}
+
+						else if(c == '\r') {
+							// Push this to the string literal.
+							lmk_str_push(value, "\\r");
+						}
+
+						else if(c == '\t') {
+							// Push this to the string literal.
+							lmk_str_push(value, "\\t");
+						}
+
+						else if(c == '\f') {
+							// Push this to the string literal.
+							lmk_str_push(value, "\\f");
+						}
+
+						else if(c == '\b') {
+							lmk_str_push(value, "\\b");
+						}
+
+						else {
+							lmk_str_push_char(value, c);
+						}
 
 						// Continue with the loop
 						continue;
@@ -588,7 +604,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			}
 
 			++column;
-			lmk_table_insert(__compiler->symbolTable, lmk_str_cloneString(value), TypeString, (LmkMapValue){ .as_ref = value});
 			lmk_vec_push(tokens, lmk_token_init(TokenLiteralString, line, column, value));
 		}
 

@@ -26,7 +26,6 @@ extern "C" {
 
 typedef union {
 	int64_t as_int;
-	long double as_double;
 	void* as_ref;
 }	LmkMapValue;
 

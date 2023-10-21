@@ -313,6 +313,9 @@ typedef enum {
 
 	/// A computation bound asynchronous function.
 	ASTFlag_AsyncVoid = (1 << 20),
+
+	/// A native class. This is used to understand how to emit the C code for a given class.
+	ASTFlag_Native = (1 << 19),
 }	LmkAstFlag;
 
 
