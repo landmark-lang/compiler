@@ -146,6 +146,7 @@ typedef enum {
 
 
 typedef enum {
+	ASTSymbol_Expression = 1,
 	ASTSymbol_Literal,
 	ASTSymbol_Identifier,
 	ASTSymbol_Constructor,
@@ -161,9 +162,6 @@ typedef enum {
 	/// No directives have been used.
 	ASTDirective_None,
 
-	/// This is a statement that needs us to jump to some label and it is worth noting that this skips the execution of anything in-between them.
-	ASTDirective_Jump,
-
 	/// This is used to break out of a loop. It MIGHT also have a label so we know what loop you're trying to break.
 	ASTDirective_Break,
 
@@ -172,10 +170,6 @@ typedef enum {
 
 	/// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
 	ASTDirective_Return,
-
-	/// This is `test` as a directive that is used to check if the value of a given variable inherits from an error 
-	/// class or is an instance of an error class. 
-	ASTDirective_Test,
 
 	/// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
 	/// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
@@ -227,11 +221,6 @@ typedef enum {
 	/// make a variable that was not declared as `mut`able _mutable_. That would be a sham and security risk. It only works on something that was explicitly locked
 	/// with the `lock` keyword. 
 	ASTDirective_Unlock,
-
-	/// This is an `take` directive. It is used to assume ownership of a variable at a given scope. If you wish to
-	/// automatically collect a variable to a given scope but use it afterwards... take is your best option because
-	/// it would kind of do that Rust thing and bind the lifetime of the object to your function you `took` it from.  
-	ASTDirective_Take,
 }	LmkDirective;
 
 

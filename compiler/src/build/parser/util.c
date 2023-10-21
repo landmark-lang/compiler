@@ -472,7 +472,8 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 }
 
 LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs) {
-	LmkAst* ast = lmk_ast_init(AST_Expression, context, rhs->line, rhs->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Expression, context, lhs->line, lhs->column, context->source);
+	ast->symbolType = ASTSymbol_Expression;
 	LmkExpression* expr = ast->value.asExpression;
 
 	// Set the expression parameters.

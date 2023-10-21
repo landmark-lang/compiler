@@ -102,7 +102,7 @@
 9. Add the handlebars template engine the standard library.
 10. Create a UUID function and add it to the standard library.
 11. Implement the:
-	- ~~`box_i<type T>` native type so that boxed types which just add their own behavior on top of the already existing behavior of the class can be made.~~
+	- ~~`Box` native type so that boxed types which just add their own behavior on top of the already existing behavior of the class can be made.~~
 	- ~~`Pointer<type T>` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside of it.~~
 	- ~~`arena_i` native type hence adding arena allocation to the standard library for easier management of lifetimes. It is worth noting that the behavior of the `arena_i` is of higher priority than that of `lock`, `unlock`, and `Pointer`. Meaning, that if you have any pointers to an object that was allocated from an arena or any aliases created and managed with `lock` and `unlock`, they would still get cleaned up. Every time. There is no way or precedent to override this behavior because it is what is most logical and efficient.~~
 	- memory related functions like copying, moving, and stuff like that.
@@ -112,7 +112,7 @@
 
 # Frameworks and Libraries
 1. For web development
-	- Build a backend framework exactly like Nest.js probably named ***SoftRock ⓒ*** with a `dist` that is minimal that would feel exactly like ExpressJS. This distribution would probably be called `base` or `min`.
+	- Build a backend framework exactly like Nest.js probably named ***DeepEnd ⓒ*** with a `dist` that is minimal that would feel exactly like ExpressJS. This distribution would probably be called `base` or `min`.
 	- Create a BaaS framework that works exactly like Firebase with the BSON parser native to Landmark with query practices that feel like that of MongoDB and utilization that feels like that of Firebase. The name of this would be ***FoundationDB ⓒ***. Meaning, you do not need to run a database server separately and can get the performance from your own backend. The scalability of this is a mystery that depends strongly on the underlying hardware. However, enough functions would be asynchronous or event driven where most logical to make it as efficient as we can design.
 	- Build an email client that works like PHPMailer or Nodemailer. I'd probably call it... ***Landmark Mailer***? We do not really need any fancy names for that one.
 	- Build a frontend framework that would feel like Astro and probably call it ***Onyx ⓒ*** just because of something inconsequential and funny. It would be XML however instead of HTML and then it would be separated into views an controllers completely. The views are written in XML and the controllers in Landmark. You see, then the compilation of this would be slightly less painful but painful nonetheless since you include the path to controllers of each view inside the view. It would need to be VERY properly architected so it doesn't feel like a sick joke to use. This takes away the freedom of being able to create custom widgets from scratch (which is basically a 2D or 3D canvas) and forces us to create as much widgets out of the box as is possible.

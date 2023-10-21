@@ -11,7 +11,7 @@ INCLUDES = -I/usr/local/include -I./include -I../src/include
 LFLAGS = -L/usr/lib  -L./lib
 
 # define any libraries to link into executable:
-LIBS = -lwregex
+LIBS = 
 
 # define the C source files
 SRCS = $(shell find src/ -maxdepth 4 -type f -regex ".*\.c")

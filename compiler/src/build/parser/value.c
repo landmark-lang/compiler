@@ -2,6 +2,28 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
+static inline boolean lmk_isBoolean(LmkAst* ast) {
+	if(ast->type == AST_FunctionCall) {
+		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::boolean");
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return false;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_isBoolean(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return str_equals(ast->value.asExpression->typename, "std::lmk::base::boolean");
+	}
+
+	else {
+		return str_equals(ast->value.asValue->typename, "std::lmk::base::boolean");
+	}
+}
+
 static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 	switch(token->type) {
 		// For the product type operators.
@@ -72,6 +94,10 @@ static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 	if(type->type == AST_FunctionalType)
 		return false;
 
+	// You are not allowed to cast.
+	if(str_equals_any(ast->value.asValue->typename, (char*[]){ "null", "undefined" }, 2))
+		return false;
+
 	//? First, we check for integer types.
 	//? Second, the strange condition with 'any' type.
 	//? Third, check for generic up-casting (from the base generic model to a substituted type).
@@ -92,7 +118,34 @@ static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 	// Return this fair
 	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
 		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || ASTOp_GreaterOrEqual ||
-		op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf;
+		op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
+}
+
+static inline boolean lmk_ast_isBitwiseOperation(LmkAst* ast) {
+	if(ast->type != AST_Expression) {
+		return false;
+	}
+
+	// Fetch the operation directly
+	LmkExpression* op = ast->value.asExpression;
+
+	// Return this fair
+	return op->op == ASTOp_Not || op->op == ASTOp_And || op->op == ASTOp_Or || op->op == ASTOp_Xor ||
+	op->op == ASTOp_LeftShift || op->op == ASTOp_RightShift;
+}
+
+static inline boolean lmk_ast_isArithmeticOperation(LmkAst* ast) {
+	if(ast->type != AST_Expression) {
+		return false;
+	}
+
+	// Fetch the operation directly
+	LmkExpression* op = ast->value.asExpression;
+
+	// Return this fair
+	return op->op == ASTOp_Addition || op->op == ASTOp_Divide || op->op == ASTOp_DivideFloor|| 
+	op->op == ASTOp_Modulo || op->op == ASTOp_Multiply || op->op == ASTOp_RaiseToPower ||
+	op->op == ASTOp_Subtract || op->op == ASTOp_UnaryNegate;
 }
 
 static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
@@ -103,15 +156,8 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 	// Extract the operand
 	LmkExpression* op = ast->value.asExpression;
 
-	// If this is a logical operation
-	if(lmk_ast_isLogicalOperation(ast)) {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("boolean"));
-		op->typename = op->typeClass->alias;
-		op->type = ValueType_Concrete;
-	}
-
 	// if this is a typecast...
-	else if(op->op == ASTOp_Typecast) {
+	if(op->op == ASTOp_Typecast) {
 		LmkAst* ast = op->lhs;
 		LmkAst* type = op->rhs;
 
@@ -152,6 +198,13 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 		}		
 	}
 
+	// If this is a logical operation.
+	else if(lmk_ast_isLogicalOperation(ast)) {
+		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("boolean"));
+		op->typename = op->typeClass->alias;
+		op->type = ValueType_Concrete;
+	}
+
 	else {
 		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int"));
 		op->typename = op->typeClass->alias;
@@ -159,12 +212,289 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 	}
 }
 
-LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
-	return null;
+static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
+	if(lmk_ast_isLogicalOperation(lhs) && !lmk_isLogicalOperator(token)) {
+		printf("Logical OP: %s\nisTruthyOp: %s\n", lmk_ast_isLogicalOperation(lhs) ? "true" : "false", !lmk_isLogicalOperator(token) ? "true" : "false");
+		__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a logical operation. Therefore, the operation and the right hand side must be logical.", token->line, token->column, true);
+	}
+
+	if((lmk_ast_isBitwiseOperation(lhs) || lmk_ast_isArithmeticOperation(lhs)) && lmk_isLogicalOperator(token)) {
+		__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a mathematical operation. Therefore, the operation and the right hand side must be mathematical.", token->line, token->column, true);
+	}
+
+	// First, build the expression
+	LmkAst* ast = lmk_parser_buildExpression(this, context, lmk_getMatchingOperator(token->type), lhs, null);
+	LmkExpression* expr = ast->value.asExpression;
+
+	// Something like this.
+	if(expr->op == ASTOp_Typecast) {
+		expr->rhs = lmk_parser_parseTypeIdentifier(this, context); // Parse the expression from this context.
+	}
+
+	else {
+		expr->rhs = lmk_parser_parseExpression(this, context); // Parse the expression from this context.
+	}
+
+	// Adjust the type information of the expression
+	lmk_adjustExpressionType(this, ast);
+
+	// Return this abstract syntax tree.
+	return ast;
 }
 
-LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
-	return null;
+static LmkAst* lmk_parser_parseExpression_L0(LmkParser* this, LmkAst* context) {
+	// First, parse the fundamental unit of this expression.
+	LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context);
+
+	// If this is an operator..
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is interesting.
+	if(lmk_getOperatorPrecedence(token) == 0) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+static LmkAst* lmk_parser_parseExpression_L1(LmkParser* this, LmkAst* context) {
+	// First, parse the fundamental unit of this expression.
+	LmkAst* lhs = lmk_parser_parseExpression_L0(this, context);
+
+	// If this is an operator..
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is interesting.
+	if(lmk_getOperatorPrecedence(token) == 1) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+static LmkAst* lmk_parser_parseExpression_L2(LmkParser* this, LmkAst* context) {
+	// First, parse the fundamental unit of this expression.
+	LmkAst* lhs = lmk_parser_parseExpression_L1(this, context);
+
+	// If this is an operator..
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is interesting.
+	if(lmk_getOperatorPrecedence(token) == 2) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+static LmkAst* lmk_parser_parseExpression_L3(LmkParser* this, LmkAst* context) {
+	// First, parse the fundamental unit of this expression.
+	LmkAst* lhs = lmk_parser_parseExpression_L2(this, context);
+
+	// If this is an operator..
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is interesting.
+	if(lmk_getOperatorPrecedence(token) == 3) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+static LmkAst* lmk_parser_parseExpression_L4(LmkParser* this, LmkAst* context) {
+	// First, parse the fundamental unit of this expression.
+	LmkAst* lhs = lmk_parser_parseExpression_L3(this, context);
+
+	// If this is an operator..
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// This is interesting.
+	if(lmk_getOperatorPrecedence(token) == 4) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+	}
+
+	return lhs;
+}
+
+LmkOp lmk_getMatchingOperator(TokenType token_type) {
+	switch(token_type) {
+		case TokenPlus: {
+			return ASTOp_Addition;
+		}
+		
+		case TokenMinus: {
+			return ASTOp_Subtract;
+		}
+
+		case TokenDivide: {
+			return ASTOp_Divide;
+		}
+		
+		case TokenDivideFloor: {
+			return ASTOp_DivideFloor;
+		}
+
+		case TokenMultiply: {
+			return ASTOp_Multiply;
+		}
+		
+		case TokenPow: {
+			return ASTOp_RaiseToPower;
+		}
+
+		case TokenModulus: {
+			return ASTOp_Modulo;
+		}
+
+
+		// Now... for logical operators.
+		case TokenLogicalAnd: {
+			return ASTOp_ConditionalAnd;
+		}
+
+		case TokenLogicalOr: {
+			return ASTOp_ConditionalOr;
+		}
+
+		case TokenLogicalEquals: {
+			return ASTOp_Equals;
+		}
+
+		case TokenLogicalNot: {
+			return ASTOp_NotEquals;
+		}
+
+		case TokenGreater: {
+			return ASTOp_Greater;
+		}
+
+		case TokenGreaterOrEqual: {
+			return ASTOp_GreaterOrEqual;
+		}
+
+		case TokenLesser: {
+			return ASTOp_Lesser;
+		}
+
+		case TokenLesserOrEqual: {
+			return ASTOp_LesserOrEqual;
+		}
+
+		case TokenInstanceOf: {
+			return ASTOp_InstanceOf;
+		}
+
+
+
+		// Now, onto bitwise operation.
+		case TokenBitwiseAnd: {
+			return ASTOp_And;
+		}
+
+		case TokenBitwiseLShift: {
+			return ASTOp_LeftShift;
+		}
+
+		case TokenBitwiseOr: {
+			return ASTOp_Or;
+		}
+
+		case TokenBitwiseRShift: {
+			return ASTOp_RightShift;
+		}
+
+		case TokenBitwiseXor: {
+			return ASTOp_Xor;
+		}
+
+		case TokenNot: {
+			return ASTOp_Not;
+		}
+
+
+		// The lone operator and the one which performs a type cast.
+		case TokenAs: {
+			return ASTOp_Typecast;
+		}
+
+		default: {
+			return 0;
+		}
+	}
+}
+
+LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* lhs = null;
+
+	// If this is already grouped
+	if(token->type == TokenLParen) {
+		// Eat the left parenthesis.
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to mark the start of this grouped expression.");
+		lhs = lmk_parser_parseExpression(this, context); // The left hand side should typically be an expression parse away.
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of this grouped expression.");
+	}
+
+	//? If this is a unary NOT expression
+	else if(token->type == TokenNot) {
+		lmk_parser_eat(this, TokenNot, "the '!' token. From " __FILE__);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context), null);
+	}
+
+	//? The unary negation operation.
+	else if(token->type == TokenMinus) {
+		lmk_parser_eat(this, TokenMinus, "the '-' token. From " __FILE__);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context), null);
+	}
+
+	//? If this is a unary not expression.
+	else if(token->type == TokenQuestionMark) {
+		lmk_parser_eat(this, TokenQuestionMark, "the '?' token. From " __FILE__);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context), null);
+	}
+
+	else {
+		// The left hand side here would be some expression that might be at the lowest level of precedence.
+		lhs = lmk_parser_parseExpression_L4(this, context);
+	}
+
+	//! Adjust the type of this one now
+	lmk_adjustExpressionType(this, lhs);
+
+	// Look forward.
+	token = lmk_parser_peek(this, 0);
+
+	if(lmk_isOperator(token)) {
+		// This is fair enough.
+		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
+
+		// Return this instead.
+		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);	
+	}
+
+	// This is fair enough.
+	return lhs;
 }
 
 LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context) {

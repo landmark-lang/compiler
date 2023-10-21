@@ -286,12 +286,12 @@ void lmk_str_pushString(LmkString* this, LmkString* str) {
 }
 
 char* lmk_str_toCString(LmkString* this) {
-	if(is_undefined(this)) {
+	if(is_undefined(this) || is_undefined(this->raw)) {
 		char* value = (char*)lmk_alloc_alloc(__arena, 8 * sizeof(char));
 		memcpy(value, "<null>", 7);
 		return value;
 	}
-	
+
 	char* value = (char*)lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
 	for(int i = 0; i < this->length; ++i) {
 		value[i] = this->raw[i];

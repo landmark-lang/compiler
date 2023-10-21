@@ -133,7 +133,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
 
 		// Create a return expression since it is just syntactic sugar for a return statement.
-		LmkAst* result = lmk_parser_parseExpressionUnit(this, context);
+		LmkAst* result = lmk_parser_parseExpression(this, context);
 		LmkString* resultType = null;
 
 		// What we tie into it.
@@ -146,8 +146,12 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 			}
 
 			// If this is a literal.
-			else if(result->symbolType == ASTSymbol_Literal) {
+			else if(result->symbolType == ASTSymbol_Literal || result->type == AST_VariableDeclaration) {
 				resultType = result->value.asValue->typename;
+			}
+
+			else if(result->type == AST_Expression) {
+				resultType = result->value.asExpression->typename;
 			}
 
 			else if(result->type == AST_FunctionCall) {
@@ -171,12 +175,18 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// If the value you find there somehow is not what we expected...
 		if(!lmk_str_equals(resultType, context->alias)) {
 			char buffer[2048];
-			sprintf(buffer, "Unexpected type '%s' for the right hand side of a lambda constructor. Expected '%s'.", lmk_str_toCString(resultType), lmk_str_toCString(context->alias));
+			sprintf(buffer, "Unexpected type '%s' for the right hand side of a lambda constructor. Expected '%s'.", 
+				lmk_str_toCString(resultType), 
+				lmk_str_toCString(context->alias)
+			);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
 		// This is fair enough.
 		lmk_ast_addChild(ast, returnExpr);
+
+		// Eat this one out.
+		lmk_parser_eat(this, TokenSemicolon, "????");
 	}
 
 	else if(token->type == TokenSemicolon) {

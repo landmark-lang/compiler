@@ -27,6 +27,11 @@
 #define ObjectOf(T)	std_lmk_Object
 
 /**
+ * @brief A helper macro used to define a list for convenience.
+ */
+#define List(T)		std_lmk_List
+
+/**
  * @brief The positive boolean literal.
  */
 #define true		(1)
@@ -195,43 +200,6 @@ typedef struct _lmk_Object {
 		std_lmk_List* asList;
 	}	value;
 }	std_lmk_Object;
-
-typedef union {
-	int64_t as_int;
-	void* as_ref;
-}	LmkMapValue;
-
-typedef struct __LmkHTEntry {
-	/**
-	 * @brief The key of this keypair.
-	 */
-	std_lmk_String* key;
-
-	/**
-	 * @brief What type is the value of this key-value pair?
-	 */
-	byte type;
-
-	/**
-	 * @brief The hash code of this specific pair's key. Just kept here for keeping sake.
-	 */
-	uint32_t hash;
-
-	/**
-	 * @brief The position of this element in the symbol table.
-	 */
-	uint32_t index;
-
-	/**
-	 * @brief The reference to the next entry in this hashtable since we use external chaining.
-	 */
-	struct __LmkHTEntry* next;
-
-	/**
-	 * @brief The value of this keypair.
-	 */
-	LmkMapValue value;
-}	LmkKeyPair;
 
 typedef struct __lmk_TypeTable {
 	uint64_t length;

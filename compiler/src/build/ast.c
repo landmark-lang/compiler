@@ -49,6 +49,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 	ast->attributes = null;
 	ast->flags = ast->scope = 0; // Chained assignments... yay!
 	ast->alias = null;
+	ast->symbolType = 0;
 
 	switch(type) {
 		case AST_Annotation:
@@ -73,6 +74,15 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asExpression->typename = null;
 		}
 
+		case AST_BooleanLiteral:
+		case AST_FloatLiteral:
+		case AST_NullLiteral:
+		case AST_StringLiteral:
+		case AST_IntLiteral:
+		case AST_LongLiteral: {
+			ast->symbolType = ASTSymbol_Literal;
+		}
+
 		case AST_VariableDeclaration: {
 			ast->value.asValue = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
 			ast->scope = 0;
@@ -86,7 +96,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asGenericType = lmk_alloc_alloc(__arena, sizeof(LmkGenericType));
 			ast->value.asGenericType->disallow = false;
 			ast->value.asGenericType->filters = null;
-		}
+		}	break;
 
 		case AST_Identifier: {
 			ast->value.tagged = null;
@@ -154,6 +164,13 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asNamespace = lmk_alloc_alloc(__arena, sizeof(LmkNamespace));
 			ast->value.asNamespace->children = lmk_vec_init(TypePointer);
 			ast->value.asNamespace->globals = 0;
+		}	break;
+
+		case AST_Directive: {
+			ast->value.asDirective = lmk_alloc_alloc(__arena, sizeof(LmkDirective));
+			ast->value.asDirective->arg1 = null;
+			ast->value.asDirective->arg2 = null;
+			ast->value.asDirective->dir = ASTDirective_None;
 		}	break;
 
 		default: {

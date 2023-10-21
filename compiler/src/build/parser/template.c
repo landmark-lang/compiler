@@ -121,7 +121,7 @@ inline static void lmk_template_addChild(LmkTemplate* this, LmkAst* ast) {
 			continue;
 		}
 
-		if(lmk_str_equals(child->id, ast->id)) {
+		if(child->type == AST_GenericType && lmk_str_equals(child->id, ast->id)) {
 			lmk_terminateDuplicateUseInScope(this, ast);
 		}
 	}
@@ -660,6 +660,11 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 				snprintf(buffer, 1024, "The name '%s' does not denote the name of any type.", token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return null;
+			}
+
+			// If this is a class declaration...
+			if(typeId->type == AST_ClassDeclaration && is_not_undefined(typeId->value.asClass->template) && typeId->value.asClass->template->unsatisfiedEntries > 0) {
+				template->unsatisfiedEntries++;
 			}
 
 			// Add the identifier to the end of this typeId.

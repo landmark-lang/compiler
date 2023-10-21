@@ -108,111 +108,6 @@ void lmk_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol) {
 	symbol->alias = value;
 }
 
-LmkOp lmk_getMatchingOperator(TokenType token_type) {
-	switch(token_type) {
-		case TokenPlus: {
-			return ASTOp_Addition;
-		}
-		
-		case TokenMinus: {
-			return ASTOp_Subtract;
-		}
-
-		case TokenDivide: {
-			return ASTOp_Divide;
-		}
-		
-		case TokenDivideFloor: {
-			return ASTOp_DivideFloor;
-		}
-
-		case TokenMultiply: {
-			return ASTOp_Multiply;
-		}
-		
-		case TokenPow: {
-			return ASTOp_RaiseToPower;
-		}
-
-		case TokenModulus: {
-			return ASTOp_Modulo;
-		}
-
-
-		// Now... for logical operators.
-		case TokenLogicalAnd: {
-			return ASTOp_ConditionalAnd;
-		}
-
-		case TokenLogicalOr: {
-			return ASTOp_ConditionalOr;
-		}
-
-		case TokenLogicalEquals: {
-			return ASTOp_Equals;
-		}
-
-		case TokenLogicalNot: {
-			return ASTOp_NotEquals;
-		}
-
-		case TokenGreater: {
-			return ASTOp_Greater;
-		}
-
-		case TokenGreaterOrEqual: {
-			return ASTOp_GreaterOrEqual;
-		}
-
-		case TokenLesser: {
-			return ASTOp_Lesser;
-		}
-
-		case TokenLesserOrEqual: {
-			return ASTOp_LesserOrEqual;
-		}
-
-		case TokenInstanceOf: {
-			return ASTOp_InstanceOf;
-		}
-
-
-
-		// Now, onto bitwise operation.
-		case TokenBitwiseAnd: {
-			return ASTOp_And;
-		}
-
-		case TokenBitwiseLShift: {
-			return ASTOp_LeftShift;
-		}
-
-		case TokenBitwiseOr: {
-			return ASTOp_Or;
-		}
-
-		case TokenBitwiseRShift: {
-			return ASTOp_RightShift;
-		}
-
-		case TokenBitwiseXor: {
-			return ASTOp_Xor;
-		}
-
-		case TokenNot: {
-			return ASTOp_Not;
-		}
-
-		case TokenAs: {
-			return ASTOp_Typecast;
-		}
-
-		default: {
-			return 0;
-		}
-	}
-}
-
 LmkToken* lmk_parser_eat(LmkParser* this, TokenType expected, const char* errorMessage) {
 	LmkToken* token = lmk_vec_next(this->tokens);
 
@@ -892,6 +787,8 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 
 		token = lmk_parser_peek(this, 0);
 	}
+
+	printf("Parsed '%s'.\n", id->raw);
 
 	// At the end of it... we can return the ast;
 	return ast;

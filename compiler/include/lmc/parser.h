@@ -97,6 +97,7 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
 boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias);
 void lmk_parser_addDependencyToClass(LmkParser* this, LmkAst* class, LmkAst* dependency);
 
