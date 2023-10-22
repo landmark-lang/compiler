@@ -118,7 +118,7 @@
 					"name": "support.class.lmk"
 				},
 				{
-					"match": "\\b(mut|final|__lmk_native|foreign|comptime)\\b",
+					"match": "\\b(mut|final|foreign|comptime)\\b",
 					"name": "storage.modifier"
 				},
 				{

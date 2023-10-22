@@ -228,17 +228,17 @@ typedef enum {
 	/// @brief This is something that names a type that is a function. Well... what I mean is that when you declare a 
 	/// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
 	/// through the pain of keeping your value as is.
-	ValueType_Functional,
+	ValueType_Functional = 20,
 
 	/// @brief Landmark-y speak for this is an instance of a class so you can suck it.
-	ValueType_Concrete,
+	ValueType_Concrete = 40,
 
 	/// @brief This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
-	ValueType_Tuple,
+	ValueType_Tuple = 60,
 
 	/// @brief This denotes a type that is the identifier for some placeholder type that would probably come
 	/// around later.
-	ValueType_Template,
+	ValueType_Template = 80,
 }	LmkValueType;
 
 

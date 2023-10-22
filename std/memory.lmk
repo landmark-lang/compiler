@@ -16,7 +16,7 @@
   let ssRaw = getRawOf(ss); // should return [90, 'H', 'e', 'l', 'l', 'o', 28];
   ```
  */
-unsafe __lmk_native
+unsafe 
 fn getRawOf(value: any): List<byte>;
 
 internal
@@ -46,6 +46,6 @@ impl __LmkObjectLifecycle for ObjectLifecycle {
 	public
 	onFree: fn();
 
-	__lmk_native
+	
 	public fn add(obj: any);
 }

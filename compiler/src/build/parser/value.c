@@ -2,6 +2,28 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
+static LmkString* lmk_getTypename(LmkAst* ast) {
+	if(ast->type == AST_FunctionCall) {
+		return ast->value.asFunctionCall->typename;
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->typename;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return ast->value.tagged->value.asValue->typename;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->typename;
+	}
+
+	else {
+		return ast->value.asValue->typename;
+	}
+}
+
 static inline boolean lmk_isBoolean(LmkAst* ast) {
 	if(ast->type == AST_FunctionCall) {
 		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::boolean");
@@ -86,6 +108,54 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 	}
 }
 
+static inline boolean lmk_isNumber(LmkAst* ast) {
+	if(ast->type == AST_FunctionCall) {
+		return str_equals_any(ast->value.asFunctionCall->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return false;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_isNumber(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return str_equals_any(ast->value.asExpression->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+	}
+
+	else {
+		return str_equals_any(ast->value.asValue->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+	}
+}
+
+static inline boolean lmk_isAny(LmkAst* ast) {
+	if(ast->type == AST_FunctionCall) {
+		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::any");
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return false;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_isBoolean(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return str_equals(ast->value.asExpression->typename, "std::lmk::base::any");
+	}
+
+	else {
+		return str_equals(ast->value.asValue->typename, "std::lmk::base::any");
+	}
+}
+
+static inline boolean lmk_isNumberType(LmkAst* ast) {
+	return str_equals_any(ast->alias, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+}
+
 static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 	LmkAst* ast  = expr->lhs;
 	LmkAst* type = expr->rhs;
@@ -98,13 +168,21 @@ static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 	if(str_equals_any(ast->value.asValue->typename, (char*[]){ "null", "undefined" }, 2))
 		return false;
 
-	//? First, we check for integer types.
+	//? First, we check for number types.
+	if(lmk_isNumber(ast) && lmk_isNumberType(type)) {
+		return true;
+	}
+
 	//? Second, the strange condition with 'any' type.
+	if(lmk_isAny(ast) || str_equals(type->alias, "std::lmk::base::any")) {
+		return true;
+	}
+
 	//? Third, check for generic up-casting (from the base generic model to a substituted type).
 	//? Fourth, check for the implementation of the From<?> base.
 
 	//! For now just default to true.
-	return true;
+	return false;
 }
 
 static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
@@ -151,6 +229,7 @@ static inline boolean lmk_ast_isArithmeticOperation(LmkAst* ast) {
 static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 	if(is_undefined(ast) || ast->value.asExpression->op & ASTOp_InlineAssign || is_not_undefined(ast->value.asExpression->typename)) {
 		// We do nothing.
+		return;
 	}
 
 	// Extract the operand
@@ -168,12 +247,12 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 				buffer,
 				1024, 
 				"Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `From<%s>` for the type '%s'.",
-				ast->value.asValue->typename->raw,
+				lmk_getTypename(ast)->raw,
 				type->alias->raw,
-				type->alias->raw,
-				ast->value.asValue->typename->raw
+				lmk_getTypename(ast)->raw,
+				type->alias->raw
 			);
-			__lmkPrintError(this->file, "", ast->line, ast->column, true);
+			__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
 		}
 
 		// Since this is a compatible typecast...
@@ -198,23 +277,23 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 		}		
 	}
 
-	// If this is a logical operation.
-	else if(lmk_ast_isLogicalOperation(ast)) {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("boolean"));
+	// If this is a numeric operation.
+	else if(lmk_ast_isBitwiseOperation(ast) || lmk_ast_isArithmeticOperation(ast)) {
+		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int"));
 		op->typename = op->typeClass->alias;
 		op->type = ValueType_Concrete;
 	}
 
+	// If this is a logical operation.
 	else {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int"));
+		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("boolean"));
 		op->typename = op->typeClass->alias;
 		op->type = ValueType_Concrete;
 	}
 }
 
 static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
-	if(lmk_ast_isLogicalOperation(lhs) && !lmk_isLogicalOperator(token)) {
-		printf("Logical OP: %s\nisTruthyOp: %s\n", lmk_ast_isLogicalOperation(lhs) ? "true" : "false", !lmk_isLogicalOperator(token) ? "true" : "false");
+	if(lmk_isBoolean(lhs) && !lmk_isLogicalOperator(token)) {
 		__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a logical operation. Therefore, the operation and the right hand side must be logical.", token->line, token->column, true);
 	}
 
@@ -223,7 +302,8 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 	}
 
 	// First, build the expression
-	LmkAst* ast = lmk_parser_buildExpression(this, context, lmk_getMatchingOperator(token->type), lhs, null);
+	LmkOp opCode = lmk_getMatchingOperator(token->type);
+	LmkAst* ast = lmk_parser_buildExpression(this, context, opCode, lhs, null);
 	LmkExpression* expr = ast->value.asExpression;
 
 	// Something like this.
@@ -460,18 +540,44 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	else if(token->type == TokenNot) {
 		lmk_parser_eat(this, TokenNot, "the '!' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context), null);
+
+		// Set this up
+		LmkExpression* expr = lhs->value.asExpression;
+		expr->type = ValueType_Concrete;
+
+		// If this is boolean...		
+		if(lmk_isBoolean(expr->lhs)) {
+			expr->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("boolean"));
+		}
+
+		// If it is an integer
+		else {
+			expr->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("int"));
+		}
+
+		expr->typename = expr->typeClass->alias;  
 	}
 
 	//? The unary negation operation.
 	else if(token->type == TokenMinus) {
 		lmk_parser_eat(this, TokenMinus, "the '-' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context), null);
+
+		LmkExpression* expr = lhs->value.asExpression;
+		expr->type = ValueType_Concrete;
+		expr->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("int"));
+		expr->typename = expr->typeClass->alias;  
 	}
 
 	//? If this is a unary not expression.
 	else if(token->type == TokenQuestionMark) {
 		lmk_parser_eat(this, TokenQuestionMark, "the '?' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context), null);
+
+		LmkExpression* expr = lhs->value.asExpression;
+		expr->type = ValueType_Concrete;
+		expr->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("boolean"));
+		expr->typename = expr->typeClass->alias;  	
 	}
 
 	else {
@@ -479,12 +585,10 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 		lhs = lmk_parser_parseExpression_L4(this, context);
 	}
 
-	//! Adjust the type of this one now
-	lmk_adjustExpressionType(this, lhs);
-
 	// Look forward.
 	token = lmk_parser_peek(this, 0);
 
+	// This is fair enough.
 	if(lmk_isOperator(token)) {
 		// This is fair enough.
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);

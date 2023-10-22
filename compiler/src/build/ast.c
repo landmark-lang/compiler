@@ -72,7 +72,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asExpression->type = ValueType_Concrete;
 			ast->value.asExpression->typeClass = null;
 			ast->value.asExpression->typename = null;
-		}
+		}	break;
 
 		case AST_BooleanLiteral:
 		case AST_FloatLiteral:

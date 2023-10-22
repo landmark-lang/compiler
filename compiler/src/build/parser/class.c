@@ -54,6 +54,10 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 	// While this is not at end.
 	while(token->type != TokenRParen) {
+		// Eat the parameter identifier.
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of this parameter");
+
+		// Make the parameter.
 		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, context->source);
 		param->id = token->value;
 

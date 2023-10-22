@@ -246,6 +246,8 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	//? Is this a colon that signals for a type declaration?
 	if(token->type == TokenColon) {
+		lmk_parser_eat(this, TokenColon, "a colon to start the type declaration of a function.");
+
 		LmkAst* type = lmk_parser_parseTypeIdentifier(this, ast);
 		function->returnType = type;
 		function->typename = type->alias;
@@ -273,11 +275,11 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 	else {
 		function->returnType = null;
-		function->type = -1;
+		function->type = 500;
 		function->typename = null;
 	}
 
-	if(!foundObject && (context->type == AST_BaseDeclaration || context->type == AST_ClassDeclaration)) {
+	if(!foundObject && (context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration || context->type == AST_ClassDeclaration)) {
 		flags |= ASTFlag_Static;
 	}
 
@@ -297,6 +299,9 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			// Parse the statement in the function and then add it to the body of the function as a child.
 			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
 
+			// The end of a statement is gone.
+			lmk_parser_parseEndOfStatement(this);
+
 			// There might be a need for this so move the token forward by 1 context.
 			token = lmk_parser_peek(this,  0);
 		}
@@ -306,12 +311,15 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else if(token->type == TokenSemicolon) {
-		lmk_parser_eat(this, TokenSemicolon, "a semicolon ';' that terminates a function declaration");
+		lmk_parser_parseEndOfStatement(this);
 	}
 
 	else {
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
+
+		// The end of a statement is gone.
+		lmk_parser_parseEndOfStatement(this);
 	}
 
 	// If this is still undefined...

@@ -27,7 +27,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asValue->type = this->value.asValue->type;
 			ast->value.asValue->location = this->value.asValue->location;
 			ast->value.asValue->typeClass = this->value.asValue->typeClass;
-			ast->value.asValue->typename = lmk_str_cloneString(this->value.asFunction->typename);
+			ast->value.asValue->typename = lmk_str_cloneString(this->value.asValue->typename);
 		}	break;
 
 		case AST_Identifier: {
@@ -266,6 +266,14 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 			var->typename = var->typeClass->alias;
 		}
 
+		//? If this is a concrete value type... do nothing.
+		else if(var->type == ValueType_Concrete) {}
+
+		//! Log this peculiar case so we handle it later.
+		else {
+			printf("Fn Type: %d\nReturn Type: %s\n", var->type, lmk_str_toCString(var->typename));
+		}
+
 		// Return this edited version
 		return ast;
 	}
@@ -297,6 +305,29 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 			fn->typename = fn->returnType->alias;
 		}
 
+		//? If this is a void return type, we do nothing.
+		else if(str_equals(fn->typename, "std::lmk::base::fn")) {}
+
+		//? If this is a concrete value type... do nothing.
+		else if(fn->type == ValueType_Concrete) {}
+
+		//! Log this peculiar case so we handle it later.
+		else {
+			printf("Fn Type: %d\nReturn Type: %s\n", fn->type, lmk_str_toCString(fn->typename));
+		}
+
+		// First, handle the parameters.	
+		LmkAst* param = lmk_vec_next(original->value.asFunction->params);
+
+		// While there is still more to work with...
+		while(is_not_undefined(param)) {
+			// This works pretty well.
+			lmk_vec_push(fn->params, lmk_template_substitute(this, context, param, generic, substitute));
+
+			// Move forward.
+			param = lmk_vec_next(original->value.asFunction->params);
+		}
+
 		// Now... we handle the children.
 		LmkAst* child = lmk_vec_next(original->value.asFunction->children);
 
@@ -307,17 +338,6 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 
 			// Move forward.
 			child = lmk_vec_next(original->value.asFunction->children);
-		}
-
-		LmkAst* param = lmk_vec_next(original->value.asFunction->params);
-
-		// While there is still more to work with...
-		while(is_not_undefined(param)) {
-			// This works pretty well.
-			lmk_vec_push(fn->params, lmk_template_substitute(this, context, param, generic, substitute));
-
-			// Move forward.
-			param = lmk_vec_next(original->value.asFunction->params);
 		}
 
 		// Return the end result.
@@ -429,6 +449,10 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 
 		// Return this modified AST.
 		return ast;
+	}
+
+	else if(original->resolvedType == AST_GenericType && lmk_str_equals(original->alias, generic->alias)) {
+		return substitute;
 	}
 
 	else {
@@ -668,7 +692,6 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 			}
 
 			// Add the identifier to the end of this typeId.
-			lmk_str_pushString(typeId->alias, token->value);
 			lmk_str_pushString(template->value, typeId->alias);
 
 			// Push this template to the template list.
@@ -725,45 +748,48 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	LmkAst* generic = lmk_vec_next(original->list);
 
 	while(is_not_undefined(substitute) && is_not_undefined(generic)) {
-		//? If this particular substitution is a generic type AND we have filters for it...
-		if(generic->type == AST_GenericType && is_not_undefined(generic->value.asGenericType->filters)) {
-			// The next item we compare our substitution against
-			LmkAst* match = lmk_vec_next(generic->value.asGenericType->filters);
+		//* We only have business with generic types.
+		if(generic->type == AST_GenericType) {
+			//? If this particular substitution is a generic type AND we have filters for it...	
+			if(is_not_undefined(generic->value.asGenericType->filters)) {
+				// The next item we compare our substitution against
+				LmkAst* match = lmk_vec_next(generic->value.asGenericType->filters);
 
-			// Is this filter additive or subtractive?
-			boolean isSubtractive = generic->value.asGenericType->disallow;
+				// Is this filter additive or subtractive?
+				boolean isSubtractive = generic->value.asGenericType->disallow;
 
-			//? Only while there are still more filters to compare it against...
-			while(is_not_undefined(match)) {
-				// Does it match?
-				boolean isMatch = false;
-				
-				//? If this filter is a base declaration...
-				if(match->resolvedType == AST_BaseDeclaration) {
-					// Does this class implement the type in question?
-					isMatch = lmk_parser_classImplements(substitute, match->alias);
+				//? Only while there are still more filters to compare it against...
+				while(is_not_undefined(match)) {
+					// Does it match?
+					boolean isMatch = false;
+					
+					//? If this filter is a base declaration...
+					if(match->resolvedType == AST_BaseDeclaration) {
+						// Does this class implement the type in question?
+						isMatch = lmk_parser_classImplements(substitute, match->alias);
+					}
+
+					else {
+						isMatch = lmk_str_equals(match->alias, substitute->alias);
+					}
+
+					//! If we are NOT supposed to allow this to happen.
+					if(isMatch && isSubtractive) {
+						char buffer[1024];
+						snprintf(buffer, 1024, "The filtered generic type '%s' for the generic type/function '%s' does not permit substitutions of the type '%s'. This is one of the types that were filtered out. Consider using a type that provides similar functionality and is supported by this filtered generic type.", match->id->raw, originalSymbol->alias->raw, substitute->alias->raw);
+						__lmkPrintError(this->file, buffer, token->line, token->column, true);
+					}
+
+					//! If this is not a match and this is a generic sum type...
+					if(!isMatch && !isSubtractive) {
+						char buffer[1024];
+						snprintf(buffer, 1024, "The generic sum type '%s' for the generic type/function '%s' does not permit substitutions of the type '%s'. This is not one of the required types. Consider using a type that provides similar functionality and is supported by this generic sum type.", match->id->raw, originalSymbol->alias->raw, substitute->alias->raw);
+						__lmkPrintError(this->file, buffer, token->line, token->column, true);
+					}
+
+					// Move forward!!
+					match = lmk_vec_next(generic->value.asGenericType->filters);
 				}
-
-				else {
-					isMatch = lmk_str_equals(match->alias, substitute->alias);
-				}
-
-				//! If we are NOT supposed to allow this to happen.
-				if(isMatch && isSubtractive) {
-					char buffer[1024];
-					snprintf(buffer, 1024, "The filtered generic type '%s' for the generic type/function '%s' does not permit substitutions of the type '%s'. This is one of the types that were filtered out. Consider using a type that provides similar functionality and is supported by this filtered generic type.", match->id->raw, originalSymbol->alias->raw, substitute->alias->raw);
-					__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				}
-
-				//! If this is not a match and this is a generic sum type...
-				if(!isMatch && !isSubtractive) {
-					char buffer[1024];
-					snprintf(buffer, 1024, "The generic sum type '%s' for the generic type/function '%s' does not permit substitutions of the type '%s'. This is not one of the required types. Consider using a type that provides similar functionality and is supported by this generic sum type.", match->id->raw, originalSymbol->alias->raw, substitute->alias->raw);
-					__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				}
-
-				// Move forward!!
-				match = lmk_vec_next(generic->value.asGenericType->filters);
 			}
 
 			// After doing that, we move forward.

@@ -13,7 +13,7 @@ impl __LmkInt for int {
     unsigned: boolean;
 
     // The default value for a number is 0.
-    public Self() => (0 + 0) - 0;
+    public Self() => 0;
 }
 
 impl __LmkByte for byte {

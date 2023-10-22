@@ -142,7 +142,6 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	//* If this is a template type...
 	if(token->type == TokenLesser) {
 		ast->value.asBase->template = lmk_parser_parseTemplateDeclaration(this, context);
-		lmk_str_pushString(ast->alias, ast->value.asBase->template->value);
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 
@@ -286,7 +285,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 			// If the class did not implement this particular one...
 			if(is_undefined(lmk_ast_getChild(class, basic->id, false))) {
 				// If no body was made for this base
-				if(is_undefined(basic->value.asFunction->children)) {
+				if(is_undefined(basic->value.asFunction->children) || basic->value.asFunction->children->length == 0) {
 					char buffer[2048];
 					sprintf(buffer, "The function '%s' does not have a default implementation in the base '%s'. Therefore, it MUST be overriden.", lmk_str_toCString(basic->id), lmk_str_toCString(base->alias));
 					__lmkPrintError(this->file, buffer, basic->line, basic->column, true);

@@ -221,6 +221,10 @@ LmkString* lmk_str_init_sized(char* str, boolean mutable, size_t size) {
 }
 
 LmkString* lmk_str_cloneString(LmkString* this) {
+	if(is_undefined(this)) {
+		return null;
+	}
+
 	LmkString* value = lmk_alloc_alloc(__arena, sizeof(LmkString));
 	value->length = this->length;
 	value->cursor = this->cursor;

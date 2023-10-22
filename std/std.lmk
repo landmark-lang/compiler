@@ -6,7 +6,7 @@ import "std:lmk/decimal";
 import "std:lmk/boolean";
 import "std:lmk/iterable";
 import "std:lmk/collection";
-import "std:lmk/array";
+import "std:lmk/list";
 import "std:lmk/char";
 import "std:lmk/strings";
 import "std:lmk/reflect";

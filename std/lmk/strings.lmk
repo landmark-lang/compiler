@@ -6,10 +6,10 @@ impl __LmkString for string {
     // The default value for a string is an empty string literal.
     public Self() => "";
 
-    internal __lmk_native
+    internal 
 	fn __elementAt(this, i: int): int;
 
-	internal __lmk_native
+	internal 
 	fn __elementAt_set(this, i: int, value: int);
 }
 
