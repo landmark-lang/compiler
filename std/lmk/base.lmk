@@ -127,3 +127,5 @@ base InlinedInitialize<type T, type R> {
 base From<type T> {
     fn cast(value: T);
 }
+
+class Nullable;

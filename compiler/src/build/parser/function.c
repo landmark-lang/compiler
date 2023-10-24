@@ -123,7 +123,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			lmk_vec_push(function->params, param); // Push this up to it.
 
 			// If we find a comma...
-			if(token->type == TokenComma) {
+			if(token->type != TokenRParen) {
 				// Eat the comma
 				lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
 			}
@@ -396,7 +396,27 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
-	return null;
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkAst* ast = null;
+
+	if(token->type == TokenIf) {
+
+	}
+
+	else {
+		// Now, parse this expression and its unit.
+		ast = lmk_parser_parseExpressionUnit(this, context);
+
+		// Then we move forward
+		token = lmk_parser_peek(this, 0);
+
+		//? If this is an arithmetic operator
+		if(lmk_isArithmeticOperator(token)) {
+			ast = lmk_parser_parseAssignmentOperator(this, context, ast);
+		}
+	}
+
+	return ast;
 }
 
 LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {

@@ -601,7 +601,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	return lhs;
 }
 
-LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
 	return null;
 }
 

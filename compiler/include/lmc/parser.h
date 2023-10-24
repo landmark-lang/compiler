@@ -109,7 +109,7 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs);
 LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
 LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getParentFunction(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getParentClass(LmkParser* this, LmkAst* context);

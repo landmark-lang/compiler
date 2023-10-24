@@ -739,7 +739,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		}
 
 		else if(c == '@') {
-			lmk_vec_push(tokens, lmk_token_init(TokenMove, line, column++, str_clone("$")));
+			lmk_vec_push(tokens, lmk_token_init(TokenMove, line, column++, str_clone("@")));
 		}
 
 		else if(c == ',') {
