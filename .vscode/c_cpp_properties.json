@@ -3,9 +3,7 @@
         {
             "name": "Linux",
             "includePath": [
-                "${workspaceFolder}/src/include",
                 "${workspaceFolder}/compiler/include",
-                "${workspaceFolder}/runtime/include"
             ],
             "defines": [],
             "compilerPath": "/usr/bin/clang",
