@@ -262,6 +262,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		//* Now, look through all function parameters.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -273,6 +274,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
 			if(lmk_str_equals(child->id, id)) {
+				children->cursor = 0;
 				return child;
 			}
 		}
@@ -286,14 +288,6 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 				return child;
 			}
 		}
-	}
-
-	// First, we find the source function.
-	LmkAst* function = lmk_ast_getParentFunction(this);
-
-	//* If somewhere in the hierarchy of this AST, there is a function and that function is not it...
-	if(is_not_undefined(function) && this->type != AST_FunctionDeclaration) {
-		return lmk_ast_getChild(this->context, id, recursive); //* Look upward in the hierarchy and then return the result.
 	}
 
 	//* If this is recursive

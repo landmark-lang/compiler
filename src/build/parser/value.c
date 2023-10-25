@@ -518,6 +518,37 @@ LmkOp lmk_getMatchingOperator(TokenType token_type) {
 			return ASTOp_Typecast;
 		}
 
+
+
+		// For the assignment operators...
+		case TokenAssignPlus: {
+			return ASTOp_AssignAdd;
+		}
+
+		case TokenAssignConstruct: {
+			return ASTOp_AssignConstruct;
+		}
+
+		case TokenAssignDivide: {
+			return ASTOp_AssignDivide;
+		}
+
+		case TokenAssignEqual: {
+			return ASTOp_InlineAssign;
+		}
+
+		case TokenAssignMinus: {
+			return ASTOp_AssignSubtract;
+		}
+
+		case TokenAssignModulus: {
+			return ASTOp_AssignRemainder;
+		}
+
+		case TokenAssignWhenNull: {
+			return ASTOp_TernaryWhenNull;
+		}
+
 		default: {
 			return 0;
 		}
@@ -602,7 +633,32 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
-	return null;
+	// Get the token at the top.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	//! If this is not mutable...
+	if((lhs->flags & ASTFlag_Mutable) != ASTFlag_Mutable) {
+		__lmkPrintError(this->file, "The left hand side of this expression is not a mutable expression. This means that its value cannot be reassigned, changed, or anything like that.", token->line, token->column, true);
+	}
+
+	// Eat the next token.
+	token = lmk_parser_eat(this, token->type, "the '=', ':=', '+=', '-=', '*=', '/=', or '%=' operator");
+
+	// Since this is mutable...
+	LmkOp op = lmk_getMatchingOperator(token->type);
+
+	// Parse the right hand side.
+	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+
+	// If the left and right hand sides are not equivalent..
+	if(lmk_str_equals(lmk_getTypename(lhs), lmk_getTypename(rhs))) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(rhs)->raw, lmk_getTypename(rhs)->raw);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Return the built expression.
+	return lmk_parser_buildExpression(this, context, op, lhs, rhs);
 }
 
 LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
@@ -780,13 +836,14 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		// Now, if this already has an assigned data type...
-		if(is_not_undefined(typeClass)) {
-			goto bailout;
+		if(is_not_undefined(typeClass) && !lmk_str_equals(lmk_getTypename(rhs), typeClass->alias)) {
+			char buffer[1024];
+			snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(rhs)->raw, typeClass->alias->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 	}
 
 	// Now, before returning...
-	bailout:
 	lmk_parser_setAliasFromContext(this, context, ast);
 
 	// Assign the data type, typename, operator, and type class to the abstract syntax tree.

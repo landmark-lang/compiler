@@ -406,8 +406,12 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 
 	// Make the identifier.
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	ast->flags = value->flags;
+	ast->scope = value->scope;
+	ast->attributes = value->attributes;
 
-	if(ast->resolvedType == AST_Identifier) {
+	// Now move forward.
+	if(value->resolvedType == AST_Identifier) {
 		ast->value.tagged = value->value.tagged;
 	}
 

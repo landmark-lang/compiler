@@ -388,10 +388,28 @@ typedef enum {
 
 	/// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
 	/// it would return the right hand side.
-	AstOp_TernaryWhenNull,
+	ASTOp_TernaryWhenNull,
 
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
+
+	/// This is the operator that is used for a constructive assignment.
+	ASTOp_AssignConstruct = ASTOp_InlineAssign | ASTOp_Equals,
+
+	/// This is the operator that is used for additive assignment.
+	ASTOp_AssignAdd = ASTOp_Addition | ASTOp_InlineAssign,
+
+	/// This is the operator that is used for subtractive assignment.
+	ASTOp_AssignSubtract = ASTOp_Subtract | ASTOp_InlineAssign,
+
+	/// This is the operator that is used for a multiplicative assignment.
+	ASTOp_AssignMultiply = ASTOp_Multiply | ASTOp_InlineAssign,
+
+	/// This is the operator that is used for a remainder assignment.
+	ASTOp_AssignRemainder = ASTOp_Modulo | ASTOp_InlineAssign,
+
+	/// This is the operator that is used for a divisive assignment.
+	ASTOp_AssignDivide = ASTOp_Divide | ASTOp_InlineAssign,
 }	LmkOp;
 
 

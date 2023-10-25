@@ -411,7 +411,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this, 0);
 
 		//? If this is an arithmetic operator
-		if(lmk_isArithmeticOperator(token)) {
+		if(lmk_isAssignmentOperator(token)) {
 			ast = lmk_parser_parseAssignmentOperator(this, context, ast);
 		}
 	}

@@ -11,7 +11,7 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 	}
 
 	// For now just return null
-	return null;
+	return lhs;
 }
 
 LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {

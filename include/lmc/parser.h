@@ -71,6 +71,7 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context);
 
 LmkOp lmk_getMatchingOperator(TokenType token_type);
 boolean lmk_isModifierForSymbol(LmkToken* token);
+boolean lmk_isAssignmentOperator(LmkToken* token);
 boolean lmk_isArithmeticOperator(LmkToken* token);
 boolean lmk_isBitwiseOperator(LmkToken* token);
 boolean lmk_isLogicalOperator(LmkToken* token);
