@@ -1,1 +1,0 @@
-This is where the downloaded third-party libraries go.
