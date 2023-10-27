@@ -425,6 +425,11 @@ typedef struct {
 	 * @brief A number representing the location in memory this variable would be stored during runtime.
 	 */
 	uint32_t location;
+
+	/**
+	 * @brief The namespace that locked this variable.
+	 */
+	struct __LMK_AST* locker;
 }	LmkVariable;
 
 
@@ -602,7 +607,17 @@ typedef struct {
 	LmkTemplate* template;
 	Vec(LmkAst*)* children;
 	uint32_t fields;
+
+	/**
+	 * @brief The bases that this class implements.
+	 */
 	Vec(LmkAst*)* dependencies;
+
+	/**
+	 * @brief The original class of this class. This is typically only useful after generic substitutions as a
+	 * method to check for generic downcasting.
+	 */
+	struct __LMK_AST* original;
 
 	/// @brief The unique identifier of this class, without any template bru-ha-ha.
 	LmkString* tag;

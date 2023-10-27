@@ -2,6 +2,8 @@
 #include <lmk/alloc_tracker.h>
 #include <lmc/console.h>
 #include <lmk/lmia.h>
+#include <lmc/build.h>
+#include <lmc/parser.h>
 
 static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 	char buffer[1024];
@@ -14,7 +16,7 @@ static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 /// @brief Internal helper function used to check whther an AST qualifies as a valid and invocable function.
 /// FIXME: Introduce a patch that adds support for generics.
 /// TODO: In its current state this would completely fall apart when generics are even slightly introduced. Fix this.
-static boolean lmk_ast_functionEquals(LmkAst* this, LmkFunctionId* fnId) {	
+static LmkAst* lmk_ast_functionEquals(LmkAst* this, LmkFunctionId* fnId) {	
 	//! We are considering two cases here: 
 	//! 1) When the function we are looking for was declared as a function
 	//! 2) When the function we are looking for was declared as a variable.
@@ -25,12 +27,26 @@ static boolean lmk_ast_functionEquals(LmkAst* this, LmkFunctionId* fnId) {
 		&& this->value.asValue->type == ValueType_Functional
 	) {
 		//* If the typeClass matches the signature, then we fly.
-		return lmk_str_equals(fnId->signature, this->value.asValue->typeClass->alias);
+		if(
+			lmk_str_equals(fnId->signature, this->value.asValue->typeClass->alias) && 
+			lmk_str_equals(fnId->tag, this->id)
+		) {
+			return this;
+		}
 	}
 
 	//! Case number 1
 	if(this->resolvedType == AST_FunctionDeclaration && is_not_undefined(this->id)) {
-		return lmk_str_equals(fnId->full, this->id) || lmk_str_equals(fnId->tag, this->value.asFunction->tag);
+		//? If this is a match.
+		if(lmk_str_equals(fnId->full, this->id)) {
+			return this;
+		}
+
+		//? If the tags match, then this is probably the same function BUT... they didn't match...
+		//? the logical assertion would be that this is a function call that makes a generic substitution.
+		if(lmk_str_equals(fnId->tag, this->value.asFunction->tag)) {
+			return lmk_parser_substituteTypeTemplate(__compiler->parser, this->context, this, fnId->template);
+		}
 	}
 
 	// Return false.
@@ -89,6 +105,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asValue->type = 0;
 			ast->value.asValue->location = 0;
 			ast->value.asValue->typeClass = null;
+			ast->value.asValue->locker = null;
 			ast->value.asValue->typename = null;
 		}	break;
 
@@ -128,6 +145,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asClass->dependencies = null;
 			ast->value.asClass->fields = 0;
 			ast->value.asClass->template = null;
+			ast->value.asClass->original = ast;
 		}	break;
 
 		case AST_FunctionalType: {
@@ -306,9 +324,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 	}
@@ -318,9 +338,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 	}
@@ -330,9 +352,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 	}
@@ -342,9 +366,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 	}
@@ -360,9 +386,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 
@@ -371,9 +399,11 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 
 		//* Now, look through all function parameters.
 		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
 	}
@@ -381,19 +411,13 @@ LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recur
 	else {
 		// For each child in this namespace.
 		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
-			if(lmk_ast_functionEquals(child, fnId)) {
+			LmkAst* ast = lmk_ast_functionEquals(child, fnId);
+			
+			if(is_not_undefined(ast)) {
 				this->value.children->cursor = 0;
-				return child;
+				return ast;
 			}
 		}
-	}
-
-	// First, we find the source function.
-	LmkAst* function = lmk_ast_getParentFunction(this);
-
-	//* If somewhere in the hierarchy of this AST, there is a function and that function is not it...
-	if(is_not_undefined(function) && this->type != AST_FunctionDeclaration) {
-		return lmk_ast_getFunctionById(this->context, fnId, recursive); //* Look upward in the hierarchy and then return the result.
 	}
 
 	//* If this is recursive

@@ -5,6 +5,7 @@
 #include <lmc/manifest.h>
 #include <lmk/args.h>
 #include <lmk/hashtable.h>
+#include <lmc/parser.h>
 
 
 /// No warnings at all.
@@ -30,6 +31,9 @@ typedef struct __LMK_COMPILER_RUNTIME {
 
 	/// @brief The path the compiler is currently working inside of.
 	LmkString* workingDirectory;
+
+	/// @brief The parser the compiler is currently focusing on.
+	LmkParser* parser;
 
 	/// @brief The manifest file of the package we are currently compiling.
 	LmkPackageManifest* manifest;

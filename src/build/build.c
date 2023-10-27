@@ -98,7 +98,8 @@ void lmk_compilePackage() {
 
 	// Let the parser do this.
 	LmkParser* parser = lmk_parser_init(lmk_str_cloneString(__compiler->workingDirectory), entryFile, manifest);
-	
+	__compiler->parser = parser;
+
 	// Import the standard utility files.
 	lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
 	lmk_parser_parse(parser, mainID);

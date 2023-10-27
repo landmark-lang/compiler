@@ -37,15 +37,6 @@ LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 			flags |= ASTFlag_Unsafe;
 		}
 
-		// If this is the foreign token.
-		else if(token->type == TokenExternal) {
-			if(flags & ASTFlag_External) {
-				__lmkPrintError(this->file, "As convenient as an foreign foreign symbol would sound, well, it does not exist... yet. 👀", token->line, token->column, true);
-			}
-
-			flags |= ASTFlag_External;
-		}
-
 		// Destroy the loop
 		else {
 			// End the loop.
@@ -95,7 +86,7 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 		ast = lmk_parser_parseEnumDeclaration(this, context);
 	}
 
-	else if(token->type == TokenFunction) {
+	else if(token->type == TokenFunction || token->type == TokenAsync || token->type == TokenExternal) {
 		ast = lmk_parser_parseFunctionDeclaration(this, context);
 	}
 

@@ -50,7 +50,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	lmk_parser_setAliasFromContext(this, ast, thisRef);
 
 	// This is fine too.
-	lmk_ast_addChild(ast, thisRef); // Push this up to it.
+	lmk_vec_push(function->params, thisRef);
 
 	// While this is not at end.
 	while(token->type != TokenRParen) {
@@ -216,10 +216,6 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// Eat the closing brace after we are done.
 		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
 	}
-
-	// This is fair enough.
-	LmkAst* returnThis = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, lmk_parser_buildIdentifierFor(this, context, thisRef), null);
-	lmk_ast_addChild(ast, returnThis);
 
 	// Return the constructor.
 	return ast;
@@ -436,6 +432,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
 	if(str_equals_any(token->value, (char*[]) {
+		"From",
 		"Nullable",
 		"InlinedInitialize",
 		"Assignable",

@@ -2,44 +2,43 @@
 ~~Can Lex all tokens~~
 
 # Parser
-1. Parse numbers
-2. Parse string literals
-3. Parse null literals
-4. Parse boolean literals
-5. Parse identifiers
-6. Parse object literals.
+1. ~~Parse numbers~~
+2. ~~Parse string literals~~
+3. ~~Parse null literals~~
+4. ~~Parse boolean literals~~
+5. ~~Parse identifiers~~
+6. Parse object literals. _(carrying this over as a voted entity)_
 7. Parse array literals
 8. ~~Parse function declarations~~
-9. Parse function calls
+9. ~~Parse function calls~~
 10. ~~Parse function bodies correctly~~
 11. ~~Parse class declarations.~~
 12. ~~Parse attribute declarations.~~
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
-15. Parse function as value declarations correctly
+15. ~~Parse function as value declarations correctly~~
 16. Parse class properties references (.)
 17. Parse static (class, namespaces, enum, or base) properties references (::) 
-18. Parse selective conditional statements (if-else, when)
-19. Parse iterative conditional statements (forever, while)
+18. ~~Parse selective conditional statements (if-else, when)~~
+19. ~~Parse iterative conditional statements (forever, while)~~
 20. Parse references to objects by context
-	- Parse References to objects local to a function.
+	- ~~Parse References to objects local to a function.~~
 	- Parse References to objects in another class.
 		- I would need to be able to walk into the implementation list of a class for this to work.~~
-	- Parse references to objects in another namespace.
-21. Parse references to a jump label correctly.
-22. ~~Parse attribute references correctly.~~
-23. Parse enum references correctly.
-24. Parse all directives 
-	- The `return` directive
-	- The `lock` directive
-	- The `unlock` directive
-	- The `delete` directive
-	- The `block` directive
-	- The `update` directive
-	- The `break` directive
-	- The `continue` directive
-25. Parse an entire application correctly.
-26. Parse an entire library correctly.
+	- ~~Parse references to objects in another namespace.~~
+21. ~~Parse attribute references correctly.~~
+22. Parse enum references correctly.
+23. ~~Parse all directives~~
+	- ~~The `return` directive~~
+	- ~~The `lock` directive~~
+	- ~~The `unlock` directive~~
+	- ~~The `delete` directive~~
+	- ~~The `block` directive~~
+	- ~~The `update` directive~~
+	- ~~The `break` directive~~
+	- ~~The `continue` directive~~
+24. Parse an entire application correctly.
+25. Parse an entire library correctly.
 
 
 # Emitter
@@ -47,8 +46,8 @@
 2. Emit valid C target code for a library.
 
 # Runtime
-1. Add the necessary intrinsic support for arrays and pointers.
-2. Add the necessary intrinsic support for strings, and other primitive types.
+1. ~~Add the necessary intrinsic support for arrays and pointers.~~
+2. ~~Add the necessary intrinsic support for strings, and other primitive types.~~
 3. Add I/O support for implementing the native functions in the runtime
 	- Support for Console I/O
 	- Support for File I/O

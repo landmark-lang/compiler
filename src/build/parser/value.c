@@ -2,7 +2,7 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
-static LmkString* lmk_getTypename(LmkAst* ast) {
+LmkString* lmk_getTypename(LmkAst* ast) {
 	if(ast->type == AST_FunctionCall) {
 		return ast->value.asFunctionCall->typename;
 	}
@@ -24,7 +24,55 @@ static LmkString* lmk_getTypename(LmkAst* ast) {
 	}
 }
 
-static inline boolean lmk_isBoolean(LmkAst* ast) {
+LmkAst* lmk_getDataType(LmkAst* ast) {
+	if(ast->type == AST_FunctionCall) {
+		return ast->value.asFunctionCall->returnType;
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->returnType;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return ast->value.tagged->value.asValue->typeClass;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->typeClass;
+	}
+
+	else {
+		return ast->value.asValue->typeClass;
+	}
+}
+
+LmkValueType lmk_getValueType(LmkAst* ast) {
+	if(is_undefined(ast)) {
+		return ValueType_Concrete;
+	}
+
+	if(ast->type == AST_FunctionCall) {
+		return lmk_getValueType(ast->value.asFunctionCall->parent);
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->type;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return ast->value.tagged->value.asValue->type;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->type;
+	}
+
+	else {
+		return ast->value.asValue->type;
+	}
+}
+
+boolean lmk_isBoolean(LmkAst* ast) {
 	if(ast->type == AST_FunctionCall) {
 		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::boolean");
 	}
@@ -159,13 +207,14 @@ static inline boolean lmk_isNumberType(LmkAst* ast) {
 static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 	LmkAst* ast  = expr->lhs;
 	LmkAst* type = expr->rhs;
+	LmkAst* astDataType = lmk_getDataType(ast);
 
 	//! If this is a functional type...
 	if(type->type == AST_FunctionalType)
 		return false;
 
 	// You are not allowed to cast.
-	if(str_equals_any(ast->value.asValue->typename, (char*[]){ "null", "undefined" }, 2))
+	if(str_equals_any(lmk_getTypename(ast), (char*[]){ "null", "undefined" }, 2))
 		return false;
 
 	//? First, we check for number types.
@@ -178,10 +227,29 @@ static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 		return true;
 	}
 
-	//? Third, check for generic up-casting (from the base generic model to a substituted type).
-	//? Fourth, check for the implementation of the From<?> base.
+	//! If this is not a class declaration... it's impossible to move forward.
+	if(astDataType->type != AST_ClassDeclaration || type->type != AST_ClassDeclaration) {
+		return false;
+	}
 
-	//! For now just default to true.
+	//? Third, check for generic downcasting (from the base generic model to a substituted type).		
+	if(astDataType == type->value.asClass->original) {
+		//* Generic down-casting is detected when the type of the expression is discovered to be the generic base
+		//* of the type on the right hand side.
+		return true;
+	}
+
+	//? Fourth, check for the implementation of the From<?> base.
+	LmkString* alias = lmk_str_init(null, true);
+	lmk_str_push(alias, "std::lmk::base::From<");
+	lmk_str_pushString(alias, astDataType->alias);
+	lmk_str_push_char(alias, '>');
+
+	// This is fair.	
+	if(lmk_parser_classImplements(type, alias))
+		return true;
+
+	//! Then it is not a compatible typecast.
 	return false;
 }
 
@@ -559,16 +627,8 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* lhs = null;
 
-	// If this is already grouped
-	if(token->type == TokenLParen) {
-		// Eat the left parenthesis.
-		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to mark the start of this grouped expression.");
-		lhs = lmk_parser_parseExpression(this, context); // The left hand side should typically be an expression parse away.
-		lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of this grouped expression.");
-	}
-
 	//? If this is a unary NOT expression
-	else if(token->type == TokenNot) {
+	if(token->type == TokenNot) {
 		lmk_parser_eat(this, TokenNot, "the '!' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context), null);
 
@@ -650,10 +710,15 @@ LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, Lmk
 	// Parse the right hand side.
 	LmkAst* rhs = lmk_parser_parseExpression(this, context);
 
+	// If you want to assign a null value to a non null type...
+	if(rhs->type == AST_NullLiteral && (lhs->flags & ASTFlag_Nullable) != ASTFlag_Nullable) {
+		__lmkPrintError(this->file, "The left hand side cannot be assigned the value on the right hand side. Attempted to assign a null value to a non-nullable variable.", token->line, token->column, true);
+	}
+
 	// If the left and right hand sides are not equivalent..
-	if(lmk_str_equals(lmk_getTypename(lhs), lmk_getTypename(rhs))) {
+	else if(!lmk_str_equals(lmk_getTypename(lhs), lmk_getTypename(rhs))) {
 		char buffer[1024];
-		snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(rhs)->raw, lmk_getTypename(rhs)->raw);
+		snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(lhs)->raw, lmk_getTypename(rhs)->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 

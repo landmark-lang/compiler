@@ -27,6 +27,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asValue->type = this->value.asValue->type;
 			ast->value.asValue->location = this->value.asValue->location;
 			ast->value.asValue->typeClass = this->value.asValue->typeClass;
+			ast->value.asValue->locker = null; // No value is assigned to the locker yet.
 			ast->value.asValue->typename = lmk_str_cloneString(this->value.asValue->typename);
 		}	break;
 
@@ -62,6 +63,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asClass->base = this->value.asClass->base;
 			ast->value.asClass->tag = lmk_str_cloneString(this->value.asClass->tag);
 			ast->value.asClass->template = this->value.asClass->template;
+			ast->value.asClass->original = this->value.asClass->original;
 		}	break;
 
 		case AST_FunctionalType: {
