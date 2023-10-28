@@ -122,5 +122,6 @@ LmkString* lmk_getTypename(LmkAst* ast);
 LmkAst* lmk_getDataType(LmkAst* ast);
 LmkValueType lmk_getValueType(LmkAst* ast);
 boolean lmk_isBoolean(LmkAst* ast);
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
 
 #endif

@@ -1,28 +1,121 @@
 #include <lmc/parser.h>
 #include <lmc/console.h>
 #include <lmc/build.h>
+#include <lmk/alloc_tracker.h>
+
+static inline LmkFunctionId* lmk_parser_createFunctionId(LmkParser* this, LmkAst* context) {
+	LmkFunctionId* id = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+	id->params = lmk_vec_init(TypePointer);
+	return id;
+}
 
 static inline LmkAst* lmk_parser_parseTupleItem(LmkParser* this, LmkAst* context, LmkAst* tuple) {
-	LmkAst* type = lmk_getDataType(tuple);
-	LmkToken* token = lmk_parser_eat(this, TokenTupleItem, "a tuple item that indicates the index of the element you wish to take from the tuple.");
+	// Eat the identifier.
+	LmkToken* token = lmk_parser_eat(this, TokenTupleItem, "an identifier that denotes the name of a tuple item");
+	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	ast->alias = token->value;
 
-	// This is a problem.
-	if(tuple->type != AST_TupleType) {
-		__lmkPrintError(tuple->source, "Cannot dereference as tuple item. The left hand side of this expression is not a tuple.", tuple->line, tuple->column, true);
+	// This is fair enough.
+	return ast;
+}
+
+static inline LmkTemplate* lmk_getTemplate(LmkAst* this) {
+	if(this->type == AST_ClassDeclaration) {
+		return this->value.asClass->template;
 	}
 
-	// Next, get the index of this item
-	int index = atoi(token->value->raw);
-
-	// Let's check if this is out of bounds.
-	if(index > type->value.children->length) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The index '%d' is out of bounds in this tuple. Expecting at most '%ld' but found '%d'.", index, type->value.children->length - 1, index);
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	else if(this->type == AST_BaseDeclaration) {
+		return this->value.asBase->template;
 	}
 
-	// Let's move along.
-	return (LmkAst*)lmk_vec_itemAt(type->value.children, index);
+	else {
+		return null;
+	}
+}
+
+static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a function");
+	LmkAst* ast = lmk_ast_init(AST_FunctionCall, context, token->line, token->column, context->source);
+	
+	// Handle the function call specifics.
+	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+	LmkFunctionId* fnId = lmk_parser_createFunctionId(this, context);
+	fnCall->id = fnId;
+	fnId->tag = lmk_str_cloneString(token->value);
+
+	// If this is is a template next.
+	token = lmk_parser_peek(this, 0);
+
+	//? If this is valid generic parametric
+	if(token->type == TokenLesser) {
+		fnId->template = lmk_parser_parseTemplateUtilization(this, context);
+	}
+
+	// This is fair.
+	lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to start the list of arguments.");
+	token = lmk_parser_peek(this, 0);
+
+	// Push the left hand side to where you need it.
+	lmk_vec_push(fnCall->params, lhs);
+	lmk_vec_push(fnId->params, lhs);
+
+	//? While this is not the end of the argument list.
+	while(token->type != TokenRParen) {
+		//* The flags of this abstract syntax tree.
+		uint32_t flags = 0;
+
+		// if this token is the mut keyword.
+		if(token->type == TokenMutable) {
+			// Eat the mutable token
+			lmk_parser_eat(this, TokenMutable, "???");
+
+			// Make the parameter mutable.
+			flags |= ASTFlag_Mutable;
+
+			// Advance token to the next string.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		// If this even happens...
+		LmkAst* param = lmk_parser_parseExpression(this, context);
+
+		// If this is not a variable declaration
+		if(param->resolvedType != AST_VariableDeclaration 
+			&& param->resolvedType != AST_Identifier
+			&& param->resolvedType != AST_FunctionCall 
+			&& param->resolvedType != AST_FunctionDeclaration 
+			&& param->symbolType != ASTSymbol_Literal
+			&& param->resolvedType != AST_Expression) {
+			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
+		}
+
+		// If this is mutable
+		if((flags & TokenMutable) && !(param->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
+		}
+
+		// This is fair enough.
+		lmk_vec_push(fnCall->params, param);
+		lmk_vec_push(fnId->params, param);
+
+		// Look to see what comes next.
+		token = lmk_parser_peek(this, 0);
+
+		//? If this is a closing parenthesis.
+		if(token->type != TokenRParen) {
+			// Eat the comma
+			lmk_parser_eat(this, TokenComma, "a comma ',' while parsing the list of arguments in a function call\n");
+
+			// Move forward and push this to the list of parameters.
+			token = lmk_parser_peek(this, 0);
+		}
+	}
+
+	// This is fine.
+	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+
+	// Return this AST.
+	return ast;
 }
 
 static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* context, LmkAst* lhs) {
@@ -32,16 +125,83 @@ static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* con
 
 	// Do this one on the right.
 	if(ahead->type == TokenLParen) {
-		return lmk_parser_parseFunctionCall(this, context);
+		return lmk_parser_parseObjectMethodCall(this, context, lhs);
 	}
 
 	// This is fine.
 	lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a class property or a method");
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
-	ast->value.tagged = lmk_ast_getChild(lmk_getDataType(lhs), token->value, false);
+	ast->alias = token->value;
 
 	// This is fair enough.
 	return ast;
+}
+
+static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	// Look at the current token.
+	LmkToken* token = lmk_parser_peek(this, 0);
+
+	// Get this out of the way then.
+	LmkAst* result = lmk_ast_getChild(lhs, token->value, false);
+
+	//? If there is nothing to show
+	if(is_undefined(result)) {
+		return null; // Return null.
+	}
+
+	//? If the guy is a function declaration...
+	if(result->type == AST_FunctionDeclaration) {
+		LmkAst* old = result;
+		result = lmk_parser_parseFunctionCall(this, context);
+		result->flags |= old->flags;
+	}
+
+	//? If this is a variable declaration...
+	else if(result->type == AST_VariableDeclaration) {
+		token = lmk_parser_peek(this, 1);
+
+		// We need to check if this is a function call.
+		if(token->type == TokenLParen) {
+			LmkAst* old = result;
+			result = lmk_parser_parseFunctionCall(this, context);
+			result->flags |= old->flags;
+		}
+
+		else {
+			result = lmk_parser_buildIdentifierFor(this, context, result);
+		}
+	}
+
+	//? If this is a type declaration.
+	else {
+		// First, eat the identifier.
+		lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a valid type declared at this scope.");
+
+		// Next, eat something else.
+		token = lmk_parser_peek(this, 0);
+
+		// If this is a lesser than symbol...
+		if(token->type == TokenLesser && is_not_undefined(lmk_getTemplate(result))) {
+			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context);
+
+			// Build the new identifier.
+			LmkString* uid = lmk_str_init(null, true);
+			lmk_str_pushString(uid, result->id);
+			lmk_str_pushString(uid, substitute->value);
+
+			//? Check if we have this already.
+			LmkAst* old = result;
+			result = lmk_ast_getChild(result->context, uid, false);
+
+			//? If we do not have it
+			if(is_undefined(result)) {
+				// Create it!
+				result = lmk_parser_substituteTypeTemplate(this, context, old, substitute);
+			} 
+		}
+	}
+
+	return result;
 }
 
 LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {
@@ -69,16 +229,10 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 	if(token->type == TokenTupleItem) {
 		expr->op = ASTOp_TupleDereference;
 		expr->rhs = lmk_parser_parseTupleItem(this, context, lhs);
-		expr->type = lmk_getValueType(expr->rhs);
-		expr->typeClass = lmk_getDataType(expr->rhs);
-		expr->typename = lmk_getTypename(expr->rhs);
 	}
 
 	else {
 		expr->rhs = lmk_parser_parseObjectInScope(this, context, lhs);
-		expr->type = lmk_getValueType(expr->rhs);
-		expr->typeClass = lmk_getDataType(expr->rhs);
-		expr->typename = lmk_getTypename(expr->rhs);
 	}
 
 	// Append the flags.
@@ -98,8 +252,106 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 		return lhs;
 	}
 
+	// This is fair enough.
+	token = lmk_parser_eat(this, TokenStaticReference, "the '::' token for dereferencing a member of a static context");
+
+	// Next, we check what comes next.
+	LmkAst* ast = lmk_ast_init(AST_StaticReference, context, token->line, token->column, context->source);
+	LmkExpression* ref = ast->value.asExpression;
+
+	// This is fair.
+	ref->op = ASTOp_StaticReference;
+
+	// Merge with the flags on the left hand side.
+	ast->flags |= lhs->flags;
+
+	// This is fair enough.
+	LmkAst* rhs = null;
+
+	//* Let's consider the token ahead of us.
+	LmkToken* ahead = lmk_parser_peek(this, 1);
+
+	//? If what lies ahead is a parenthesis or left caret
+	if(ahead->type == TokenLParen || ahead->type == TokenLesser) {
+		// Get this up to speed with the identifiers.
+		token = lmk_parser_peek(this, 0);
+
+		//? Parse this probably complex static reference.
+		rhs = lmk_parser_parseStaticInScope(this, context, lhs);
+	}
+
+	else {
+		// Eat the identifier, first.
+		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that represents the name of this member of a static context");
+
+		// Next, eat the something else.
+		rhs = lmk_ast_getChild(lhs, token->value, false); 
+	}
+
+	//? If there is no such member.
+	if(is_undefined(rhs)) {
+		char buffer[1024];
+		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This might be because the class or namespace either contains no such definitions or this member is private.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	//? If this was not declared as static.
+	if((rhs->flags & ASTFlag_Static) != ASTFlag_Static) {
+		char buffer[1024];
+		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This member was not declared as static.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Time to inspect this.
+	LmkAst* correctNamespace = lmk_parser_getParentNamespace(this, lhs);
+	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(this, context);
+
+	if(lhs->type == AST_Namespace) {
+		if((rhs->scope & ASTScope_Internal) == ASTScope_Internal 
+			&& !lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
+			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
+				(rhs->scope & ASTScope_Internal) == ASTScope_Internal ? 'i' : (rhs->scope & ASTScope_Declared) == ASTScope_Declared ? 'd' : '?',
+				(rhs->scope & ASTScope_Public) == ASTScope_Public ? 'p' : (rhs->scope & ASTScope_Classified) == ASTScope_Classified ? 'c' : 
+				(rhs->scope & ASTScope_Exclusive) == ASTScope_Exclusive ? 'e' : '?',
+				lmk_str_toCString(correctNamespace->alias), lmk_str_toCString(argumentNamespace->alias), lmk_str_toCString(rhs->alias)
+			);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
+	else {
+		// First, we test to see if this object is classified and they do NOT come from the same class.
+		if(((rhs->scope & ASTScope_Classified) == ASTScope_Classified || (rhs->scope  & ASTScope_Exclusive) == ASTScope_Exclusive)
+			&& !lmk_str_equals(lhs->alias, rhs->context->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
+			printf("Failed: '%c%c' && ('%s' === '%s')\n",
+				rhs->scope & ASTScope_Declared ? 'd' : rhs->scope & ASTScope_Internal ? 'i' : '?',
+				rhs->scope & ASTScope_Public ? 'p' : rhs->scope & ASTScope_Classified ? 'c' : rhs->scope & ASTScope_Exclusive? 'e' : '?',
+				lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->context->alias)
+			);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
+		if((rhs->scope & ASTScope_Internal) &&
+			!lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
+			char buffer[1024];
+			sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. Are you a Pervert 👀?", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
+			printf("Failed: '%s' && ('%s' === '%s') from '%s'\n",
+				rhs->scope & ASTScope_Internal ? "true" : "false",
+				lmk_str_toCString(correctNamespace->alias), lmk_str_toCString(argumentNamespace->alias), lmk_str_toCString(rhs->alias)
+			);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+	}
+
+	ast->flags |= rhs->flags;
+	ref->rhs = lmk_parser_parseStaticReference(this, context, rhs);
+
 	// For now just return null
-	return lhs;
+	return ast;
 }
 
 LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
@@ -268,12 +520,115 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of this grouped expression.");
 	}
 
+	else if(token->type == TokenTuple) {
+		lmk_parser_eat(this, TokenTuple, "the 'tuple' token when parsing a tuple as value");
+
+		// Next, we eat the opening parenthesis
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to define the body of this tuple");
+
+		// Now, to declare a tuple.
+		ast = lmk_ast_init(AST_TupleLiteral, context, token->line, token->column, context->source);
+
+		// Move the token forward once more.
+		token = lmk_parser_peek(this, 0);
+
+		// Make this string so we can keep some kind of unique ID for this tuple.
+		LmkString* str = lmk_str_init("tuple", true);
+		lmk_str_push_char(str, '(');
+
+		// While this is not the end.
+		while(token->type != TokenRParen) {
+			// Just add this into the tuple, whatever it is.
+			// If this even happens...
+			LmkAst* tupleItem = lmk_parser_parseExpression(this, context);
+
+			// Move the token forward once more.
+			token = lmk_parser_peek(this, 0);
+
+			// If we find a comma...
+			if(token->type != TokenRParen) {
+				// Now to push something to this tuple's value.
+				lmk_str_push(str, ", ");
+
+				// Eat the comma
+				lmk_parser_eat(this, TokenComma, "a comma to separate the list of arguments in a tuple value.\n");
+
+				// Move forward and push this to the list of parameters.
+				token = lmk_parser_peek(this, 0);
+			}
+
+			// This is what we to the top.
+			lmk_vec_push(ast->value.children, tupleItem);
+		}
+
+		// Push the closing parenthesis
+		lmk_str_push_char(str, ')');
+
+		if(ast->value.children->length < 1) {
+			__lmkPrintError(this->file, "A tuple must have a length that is greater than or equal to 1.", token->line, token->column, true);
+		}
+
+		// After pushing the closing parenthesis... do not forget that this is the raw form of the tuple.
+		ast->alias = str;
+
+		// Eat the closing parenthesis
+		lmk_parser_eat(this, TokenRParen, "a right parenthesis ')' to close the body of this tuple literal");
+	}
+
+	else if(token->type == TokenLBracket) {
+		// Eat the opening square bracket.
+		lmk_parser_eat(this, TokenLBracket, "an opening bracket '[' to define the start of this array literal");
+
+		// Create the array literal first.
+		ast = lmk_ast_init(AST_ArrayLiteral, context, token->line, token->column, context->source);
+
+		// Look ahead.
+		token = lmk_parser_peek(this, 0);
+
+		//? While we are still IN the array literal.
+		while(token->type != TokenRBracket) {
+			// Well... you can move forward.
+			lmk_vec_push(ast->value.children, lmk_parser_parseExpression(this, context));
+
+			// Well... this is fair.
+			token = lmk_parser_peek(this, 0);
+
+			//? If this is not a square bracket
+			if(token->type != TokenRBracket) {
+				// This is fair enough.
+				lmk_parser_eat(this, TokenComma, "the ',' token to separate the elements inside of this List literal");
+
+				// This is fair enough.
+				token = lmk_parser_peek(this, 0);
+			}
+		}
+
+		// Eat the closing square bracket.
+		lmk_parser_eat(this, TokenRBracket, "an closing bracket ']' to define the end of this array literal");
+	}
+
 	else if(token->type == TokenIdentifier) {
 		// Look ahead to find this one.
 		LmkToken* ahead = lmk_parser_peek(this, 1);
 
+		//? If this is a function call...
+		if(ahead->type == TokenLParen) {
+			return lmk_parser_parseFunctionCall(this, context);
+		}
+
+		//* First, look for this.
+		LmkAst* var = lmk_parser_getSymbol(this, context, token->value);
+
+		// If this has not been declared at this scope. 
+		if(is_undefined(var)) {
+			char buffer[1024];
+			snprintf(buffer, 1024, "The identifier '%s' does not denote any variable, class property, or function declared at this scope. Every symbol must be declared before their usage. We do not have variable... hoisting.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+		}
+
 		//? If this is a generic function or a constructor for a generic type....
-		if(ahead->type == TokenLesser || ahead->type == TokenLParen) {
+		if((ahead->type == TokenLesser && (var->type == AST_FunctionDeclaration 
+			|| var->type == AST_ClassDeclaration)) || ahead->type == TokenLParen) {
 			return lmk_parser_parseFunctionCall(this, context);
 		}
 
@@ -299,9 +654,6 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 			// Eat this identifier.
 			lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a variable");
 
-			// This is fair enough too.
-			LmkAst* var = lmk_parser_getSymbol(this, context, token->value);
-
 			// If this has not been declared at this scope. 
 			if(is_undefined(var)) {
 				char buffer[1024];
@@ -321,5 +673,5 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 	}
 
 	// Return this but parse all the object references associated with it.
-	return lmk_parser_parseObjectReference(this, context, ast);
+	return lmk_parser_parseSubscriptOperator(this, context, lmk_parser_parseObjectReference(this, context, ast));
 }

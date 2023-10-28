@@ -27,12 +27,9 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asValue->type = this->value.asValue->type;
 			ast->value.asValue->location = this->value.asValue->location;
 			ast->value.asValue->typeClass = this->value.asValue->typeClass;
+			ast->value.asValue->initialValue = this->value.asValue->initialValue;
 			ast->value.asValue->locker = null; // No value is assigned to the locker yet.
 			ast->value.asValue->typename = lmk_str_cloneString(this->value.asValue->typename);
-		}	break;
-
-		case AST_Identifier: {
-			ast->value.tagged = this->value.tagged;
 		}	break;
 
 		case AST_FunctionDeclaration: {
@@ -192,7 +189,21 @@ inline static LmkAst* lmk_groupType_substitute(LmkParser* this, LmkAst* context,
 }
 
 inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* context, LmkAst* type, LmkAst* generic, LmkAst* substitute) {
-	LmkTemplate* template = type->value.asClass->template;
+	LmkTemplate* template = null;
+
+	if(type->type == AST_ClassDeclaration) {
+		template = type->value.asClass->template;
+	}
+
+	else if(type->type == AST_BaseDeclaration) {
+		template = type->value.asBase->template;
+	}
+
+	// If this was an accident...
+	if(is_undefined(template)) {
+		return type;
+	}
+
 	LmkTemplate* values = lmk_template_init();
 	lmk_str_pushString(values->value, template->value);
 
@@ -247,6 +258,10 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 
 inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
 	if(original->resolvedType == AST_VariableDeclaration) {
+		if(is_undefined(original->value.asValue->typeClass)) {
+			return original;
+		}
+
 		LmkAst* ast = lmk_ast_copy(original);
 		LmkVariable* var = ast->value.asValue;
 
@@ -257,9 +272,25 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		}
 
 		//? If the type of our copy is this generic type...
-		else if(var->typeClass == generic || lmk_str_equals(var->typeClass->alias, generic->alias)) {
+		else if(var->typeClass == generic && lmk_str_equals(var->typeClass->alias, generic->alias)) {
 			var->typeClass = substitute;
 			var->typename = substitute->alias;
+
+			if(substitute->type == AST_GenericType) {
+				var->type = ValueType_Template;
+			}
+
+			else if(substitute->type == AST_TupleType) {
+				var->type = ValueType_Tuple;
+			}
+
+			else if(substitute->type == AST_FunctionalType) {
+				var->type = ValueType_Functional;
+			}
+
+			else {
+				var->type = ValueType_Concrete;
+			}
 		}
 
 		//? Next, we check if this is a template type.
@@ -269,18 +300,26 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		}
 
 		//? If this is a concrete value type... do nothing.
-		else if(var->type == ValueType_Concrete) {}
+		else if(var->type == ValueType_Concrete || var->type == ValueType_Template) {}
+
+		//? If there ain't nothing here.
+		else if(is_undefined(var->typeClass)) {}
 
 		//! Log this peculiar case so we handle it later.
 		else {
-			printf("Fn Type: %d\nReturn Type: %s\n", var->type, lmk_str_toCString(var->typename));
+			LmkToken* token = lmk_parser_peek(this, 0); 
+			printf("\nCurrently At: '%s'::[%ld, %ld]\nVariable Type: %d of %d for '%s'\nReturn Type: %s\n", this->file->raw, token->line, token->column, var->type, original->type, lmk_str_toCString(original->alias), lmk_str_toCString(var->typename));
 		}
 
 		// Return this edited version
 		return ast;
 	}
 
-	else if(original->resolvedType == AST_FunctionDeclaration) {
+	else if(original->resolvedType == AST_FunctionDeclaration) {		
+		if(is_undefined(original->value.asFunction->returnType)) {
+			return original;
+		}
+
 		LmkAst* ast = lmk_ast_copy(original);
 		LmkFunction* fn = ast->value.asFunction;
 
@@ -311,11 +350,12 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		else if(str_equals(fn->typename, "std::lmk::base::fn")) {}
 
 		//? If this is a concrete value type... do nothing.
-		else if(fn->type == ValueType_Concrete) {}
+		else if(fn->type == ValueType_Concrete || fn->type == ValueType_Template) {}
 
 		//! Log this peculiar case so we handle it later.
 		else {
-			printf("Fn Type: %d\nReturn Type: %s\n", fn->type, lmk_str_toCString(fn->typename));
+			LmkToken* token = lmk_parser_peek(this, 0); 
+			printf("\nCurrently At: '%s'::[%ld, %ld]\nVariable Type: %d of %d for '%s'\nReturn Type: %s\n", this->file->raw, token->line, token->column, fn->type, original->type, lmk_str_toCString(original->alias), lmk_str_toCString(fn->typename));
 		}
 
 		// First, handle the parameters.	

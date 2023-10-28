@@ -95,6 +95,23 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		param->value.asValue->typename = typeData->alias;
 		param->value.asValue->typeClass = typeData;
 
+		if(typeData->type == AST_GenericType) {
+			param->value.asValue->type = ValueType_Template;
+		}
+
+		else if(typeData->type == AST_TupleType) {
+			param->value.asValue->type = ValueType_Tuple;
+		}
+
+		else if(typeData->type == AST_FunctionalType) {
+			param->value.asValue->type = ValueType_Functional;
+		}
+
+		else {
+			param->value.asValue->type = ValueType_Concrete;
+		}
+
+
 		// Append the right type to the uniqueID.
 		lmk_str_pushString(ast->id, typeData->alias);
 
@@ -138,35 +155,12 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 
 		// Create a return expression since it is just syntactic sugar for a return statement.
 		LmkAst* result = lmk_parser_parseExpression(this, context);
-		LmkString* resultType = null;
 
 		// What we tie into it.
 		LmkAst* returnExpr;
 
 		//! If this is not undefined and the expression is a function...
 		if(is_not_undefined(result)) {
-			if(result->type == AST_Identifier) {
-				resultType = result->value.tagged->value.asValue->typename;
-			}
-
-			// If this is a literal.
-			else if(result->symbolType == ASTSymbol_Literal || result->type == AST_VariableDeclaration) {
-				resultType = result->value.asValue->typename;
-			}
-
-			else if(result->type == AST_Expression) {
-				resultType = result->value.asExpression->typename;
-			}
-
-			else if(result->type == AST_FunctionCall) {
-				resultType = result->value.asFunctionCall->typename;
-			}
-
-			else {
-				printf("Cause: %d\n", result->type);
-				__lmkPrintError(this->file, "Unexpected result type for an inline constructor.", result->line, result->column, true);
-			}
-
 			// This is fair enough.
 			returnExpr = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, result, null);
 		}
@@ -174,16 +168,6 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// This if fair.
 		else {
 			returnExpr = result;
-		}
-
-		// If the value you find there somehow is not what we expected...
-		if(!lmk_str_equals(resultType, context->alias)) {
-			char buffer[2048];
-			sprintf(buffer, "Unexpected type '%s' for the right hand side of a lambda constructor. Expected '%s'.", 
-				lmk_str_toCString(resultType), 
-				lmk_str_toCString(context->alias)
-			);
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
 		// This is fair enough.
@@ -227,21 +211,6 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 
 	// This is a variable declaration.
 	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
-
-	// Just to catch whatever comes next.
-	token = lmk_parser_peek(this, 0);
-
-	// If the next token is a final modifier...
-	if(token->type == TokenFinal) {
-		lmk_parser_eat(this, TokenFinal, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `final` token.");
-		ast->flags |= ASTFlag_Final; // This is now final.
-		token = lmk_parser_peek(this, 0); // Fair enough.
-	}
-
-	if(token->type == TokenMutable) {
-		lmk_parser_eat(this, TokenMutable, "ERROR in lmk_parser_parseFieldDeclaration(LmkParser *, LmkAst *). Failed to eat the `mut` token.");
-		ast->flags |= ASTFlag_Mutable; // This is now final.
-	}
 
 	// Yeah, locate and assign this.
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier to accompany this field declaration");

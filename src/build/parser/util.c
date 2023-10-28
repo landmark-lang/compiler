@@ -5,7 +5,6 @@
 
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
-	fnId->full = lmk_str_init(null, true);
 	fnId->signature = lmk_str_init("fn", true);
 	fnId->template = null;
 	fnId->params = lmk_vec_init(TypePointer); 
@@ -15,7 +14,6 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 	//* The tag of this function is the identifier of this function.
 	fnId->tag = token->value;
-	lmk_str_pushString(fnId->full, token->value);
 
 	//* Check out what comes next.
 	token = lmk_parser_peek(this, 0);
@@ -24,9 +22,6 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	if(token->type == TokenLesser) {
 		//* Parse the template and then drop it in there.
 		fnId->template = lmk_parser_parseTemplateUtilization(this, context);
-
-		// Push the template's raw value too.
-		lmk_str_pushString(fnId->full, fnId->template->value);
 	}
 
 	//! Next, eat the left parenthesis.
@@ -64,33 +59,13 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 		}
 
 		// Initialize the AST of the function parameter.
-		LmkAst* param = lmk_parser_parseExpression(this, context);
-		param->flags = flags;
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
 
-		// We append this lad.
-		if(param->resolvedType == AST_Expression) {
-			lmk_str_pushString(fnId->signature, param->value.asExpression->typename);
-		}
-
-		else if(param->resolvedType == AST_Identifier) {
-			lmk_str_pushString(fnId->signature, param->value.tagged->value.asValue->typename);
-		}
-
-		else if(param->resolvedType == AST_FunctionDeclaration) {
-			lmk_str_pushString(fnId->signature, param->value.asFunction->typename);
-		}
-
-		else if(param->resolvedType == AST_TupleLiteral) {
-			lmk_str_pushString(fnId->signature, param->alias);
-		}
-
-		else {
-			printf("Cause: %d\n", param->resolvedType);
-			__lmkPrintError(this->file, "You did not account for this type.", param->line, param->column, true);
-		}
+		// The alias.
+		lmk_str_pushString(fnId->signature, type->alias);
 
 		// Put this parameter together with the rest.
-		lmk_vec_push(fnId->params, param);
+		lmk_vec_push(fnId->params, type);
 
 		// Look at what comes next.
 		token = lmk_parser_peek(this, 0);
@@ -99,7 +74,7 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 		if(token->type != TokenRParen) {
 			//! Eat what we expect to be a comma.
 			lmk_parser_eat(this, TokenComma, "a comma ',' to separate the list of arguments inside of this functional identifier");
-			
+
 			// Append the comma to our signature.
 			lmk_str_push(fnId->signature, ", ");
 
@@ -113,11 +88,6 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 	// Push the closing parenthesis.
 	lmk_str_push_char(fnId->signature, ')'); // Push the closing parenthesis here.
-
-	// Next, append the signature to the full function.
-	LmkString* parametric = lmk_str_substring(fnId->signature, lmk_str_firstIndexOf(fnId->signature, str_clone("(")), -1);
-	printf("Parametric: %s\n (from %s on line %d)", parametric->raw, __FILE__, __LINE__);
-	lmk_str_pushString(fnId->full, parametric); // Now you can leave.
 
 	// Return this as is.
 	return fnId;
@@ -219,6 +189,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 	}
 
 	else if(token->type == TokenSelf) {
+		lmk_parser_eat(this, TokenSelf, "the 'Self' token since this type is to be extracted from self.");
 		return lmk_parser_getParentClass(this, context);
 	}
 
@@ -226,7 +197,19 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier while parsing a type identifier.");
 
 		// Get the parent class.
+		LmkAst* fn = lmk_parser_getParentFunction(this, context);
 		LmkAst* class = lmk_parser_getParentClass(this, context);
+
+		// Check for the functional substitution first.
+		if(is_not_undefined(fn) && is_not_undefined(fn->value.asFunction->template)) {
+			// Scan through it.
+			LmkAst* type = lmk_parser_getGenericType(this, fn, token->value);
+
+			// If this is found.
+			if(is_not_undefined(type)) {
+				return type;
+			}
+		}
 
 		if(is_not_undefined(class) && is_not_undefined(class->value.asClass->template)) {
 			// Scan through it.
@@ -330,30 +313,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 	else {
 		char buffer[1024];
-		snprintf(buffer, 1024, "Unexpected token %s", token->value->raw);
+		snprintf(buffer, 1024, "Unexpected token %s. This token does not name a type.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-	}
-
-	return null;
-}
-
-LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkAst* context, LmkFunctionId* fnId) {
-	//* First, look inside the context of the calling AST.
-	LmkAst* ast = lmk_ast_getFunctionById(context, fnId, true);
-
-	if(is_not_undefined(ast) && ast->type == AST_FunctionDeclaration) {
-		return ast;
-	}
-
-	// Return null because we have not found anything yet.
-	for(LmkAst* namespace = lmk_vec_next(this->namespaces); is_not_undefined(namespace); namespace = lmk_vec_next(this->namespaces)) {
-		// First, find the child.
-		ast = lmk_ast_getFunctionById(namespace, fnId, true);
-
-		// If this child is found.
-		if(is_not_undefined(ast) && ast->type == AST_FunctionDeclaration) {
-			return ast;
-		}
 	}
 
 	return null;
@@ -406,17 +367,17 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 
 	// Make the identifier.
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
-	ast->flags = value->flags;
-	ast->scope = value->scope;
+	ast->flags |= value->flags;
+	ast->scope |= value->scope;
 	ast->attributes = value->attributes;
 
 	// Now move forward.
 	if(value->resolvedType == AST_Identifier) {
-		ast->value.tagged = value->value.tagged;
+		ast->alias = value->alias;
 	}
 
 	else {
-		ast->value.tagged = value;
+		ast->alias = value->id;
 	}
 
 	// Return this identifier.

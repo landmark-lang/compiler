@@ -399,6 +399,9 @@ typedef enum {
 	/// This operation represents a static reference.
 	ASTOp_StaticReference,
 
+	/// This is a subscript operation. This might be something uncomplicated an not complex.
+	ASTOp_Subscript,
+
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
 
@@ -439,6 +442,11 @@ typedef struct {
 	 * @brief The namespace that locked this variable.
 	 */
 	struct __LMK_AST* locker;
+
+	/**
+	 * @brief The initial value of this AST.
+	 */
+	struct __LMK_AST* initialValue;
 }	LmkVariable;
 
 
@@ -479,11 +487,6 @@ typedef struct {
 	 * @brief The parameters of this function.
 	 */
 	Vec(LmkAst*<LmkType T>)* params;
-
-	/**
-	 * @brief The full identifier of a function. It usually looks something like function(mut string, int, byte).
-	 */
-	LmkString* full;
 }	LmkFunctionId;
 
 
@@ -721,10 +724,6 @@ typedef struct __LMK_AST {
 		LmkNamespace* asNamespace;
 		LmkGenericType* asGenericType;
 		LmkIf* asIf;
-
-		/// This is probably only useful in err... identifiers. This is the variable declaration that this 
-		/// identifier tags.
-		struct __LMK_AST* tagged;
 		Vec(LmkAst*)* children;
 	}	value;
 }	LmkAst;
@@ -746,12 +745,6 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast);
  * @brief Get the parent function of this AST in its existential hierarchy.
  */
 LmkAst* lmk_ast_getParentFunction(LmkAst* this);
-
-/**
- * @since 0.0.1
- * @brief This is used to look up a function by its ID in a given context.
- */
-LmkAst* lmk_ast_getFunctionById(LmkAst* this, LmkFunctionId* fnId, boolean recursive);
 
 /**
  * @since 0.0.1

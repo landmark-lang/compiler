@@ -110,7 +110,7 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 	//? If this is not undefined... move along.
 	if(is_not_undefined(ast)) {
 		ast->scope |= modifiers.scope;
-		ast->flags |= modifiers.flags;
+		ast->flags |= modifiers.flags | ASTFlag_Static;
 	}
 
 	// Return this AST.

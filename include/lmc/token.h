@@ -245,7 +245,7 @@ typedef enum __LMK_TokenType {
 	TokenDefine,
 
 	/// This is used to define external bindings to foreign functions
-	TokenBindings,
+	TokenBinding,
 
 	/// This is a reference to the current instance of a class.
 	TokenThis,

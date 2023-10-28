@@ -30,9 +30,7 @@ static inline LmkAst* lmk_parser_createFunctionType(LmkParser* this, LmkAst* con
 
 static inline LmkFunctionId* lmk_parser_createFunctionId(LmkParser* this, LmkAst* context) {
 	LmkFunctionId* id = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
-	id->full = lmk_str_init(null, true);
 	id->params = lmk_vec_init(TypePointer);
-	id->signature = lmk_str_init("fn", true);
 	return id;
 }
 
@@ -96,19 +94,14 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	if(token->type == TokenLesser) {
 		// Parse the template declaration.
 		function->template = lmk_parser_parseTemplateDeclaration(this, context);
-
-		// Push this to the identifier of the function.
-		lmk_str_pushString(ast->id, function->template->value);
 	}
-
-	//? After this, move forward.
-	// Now push this.
-	lmk_str_push_char(ast->id, '('); // Push the opening parenthesis to the ID of the function.
-	lmk_str_push_char(function->signature, '('); // Push the opening parenthesis to the signature of the function.
 
 	// Next, move forward by one token, again.
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this function.");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
+
+	// Push this to the signature
+	lmk_str_push_char(function->signature, '(');
 
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
@@ -215,8 +208,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 			// Eat the mutable symbol.
 			lmk_parser_eat(this, TokenMutable, "the `mut` keyword while parsing a function parameter");
 
-			// Push this string to the identifier and signatures of the function.
-			lmk_str_push(ast->id, "mut ");
+			// Push this one.
 			lmk_str_push(function->signature, "mut ");
 
 			//* Remember that this is a mutable parameter.
@@ -237,14 +229,29 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		//* Update the type information on this variable.
 		param->value.asValue->typeClass = type;
-		param->value.asValue->type = ValueType_Concrete;
 		param->value.asValue->typename = type->alias; // Set this up properly.
 
 		//* Update the index of this parameter inside the
 		param->value.asValue->location = function->locals++;
 
-		//* Next, push the data type of this parameter to the function's identifier and signature.
-		lmk_str_pushString(ast->id, type->alias);
+		//* We do am like this ooo
+		if(type->type == AST_GenericType) {
+			param->value.asValue->type = ValueType_Template;
+		}
+
+		else if(type->type == AST_TupleType) {
+			param->value.asValue->type = ValueType_Tuple;
+		}
+
+		else if(type->type == AST_FunctionalType) {
+			param->value.asValue->type = ValueType_Functional;
+		}
+
+		else {
+			param->value.asValue->type = ValueType_Concrete;
+		}
+
+		// Push this to the signature.
 		lmk_str_pushString(function->signature, type->alias);
 
 		// Move the token forward once more.
@@ -252,23 +259,24 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		//? If we find a comma...
 		if(token->type != TokenRParen) {
-			// Push the comma too.
-			lmk_str_push(ast->id, ", ");
+			// Push this to the signature
 			lmk_str_push(function->signature, ", ");
 
 			// Eat the comma
 			lmk_parser_eat(this, TokenComma, "a comma to separate the list of arguments in a function declaration\n");
+
+			// When we are done with anything we need to be doing... just do this.
+			token = lmk_parser_peek(this, 0);
 		}
 
-		// When we are done with anything we need to be doing... just do this.
-		token = lmk_parser_peek(this, 0);
 		lmk_vec_push(function->params, param); // Push this up to it.
 		index++; // Increase this by 1.	
 	}
 
-	// Parse the closing identifiers.
-	lmk_str_push_char(ast->id, ')');
+	// Push this to the signature
 	lmk_str_push_char(function->signature, ')');
+
+	// Set the alias.
 	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this symbol here.
 
 	//! If this is beyond our breaking point...
@@ -313,9 +321,10 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		function->returnType = null;
-		function->type = 500;
-		function->typename = null;
+		// If this is still undefined...
+		function->returnType = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
+		function->typename = function->returnType->alias;
+		function->type = ValueType_Concrete;
 	}
 
 	if(!foundObject && (context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration || context->type == AST_ClassDeclaration)) {
@@ -361,13 +370,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context) {
 
 		// The end of a statement is gone.
 		lmk_parser_parseEndOfStatement(this);
-	}
-
-	// If this is still undefined...
-	if(is_undefined(function->returnType)) {
-		function->returnType = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
-		function->typename = function->returnType->alias;
-		function->type = ValueType_Concrete;
 	}
 
 	// Return this.
@@ -439,8 +441,6 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context) {
 LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* ast = null;
-	LmkAst* fun = lmk_parser_getParentFunction(this, context);
-	LmkFunction* function = fun->value.asFunction;
 
 	if(token->type == TokenIf) {
 		// First, eat the if token.
@@ -462,13 +462,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context);
-
-		//! If this is not a boolean expression...
-		if(!lmk_isBoolean(control->condition)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "Expected a boolean expression because the validating expression of any if control structure must be a boolean. Instead of '%s', we found a '%s'.", "std::lmk::base::boolean", lmk_getTypename(control->condition)->raw);
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
 
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
@@ -570,13 +563,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context);
 
-		//! If this is not a boolean expression...
-		if(!lmk_isBoolean(control->condition)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "Expected a boolean expression because the validating expression of any when control structure must be a boolean. Instead of '%s', we found a '%s'.", "std::lmk::base::boolean", lmk_getTypename(control->condition)->raw);
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
-
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
 
@@ -631,13 +617,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context);
-
-		//! If this is not a boolean expression...
-		if(!lmk_isBoolean(control->condition)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "Expected a boolean expression because the validating expression of any while control structure must be a boolean. Instead of '%s', we found a '%s'.", "std::lmk::base::boolean", lmk_getTypename(control->condition)->raw);
-			__lmkPrintError(this->file, buffer, token->line, token->column, true);
-		}
 
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
@@ -726,31 +705,9 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 
 		// Parse the value to return.
 		LmkAst* value = lmk_parser_parseExpression(this, context);
-		LmkAst* dataType = lmk_getDataType(value);
 
 		//* Our AST is a directive statement built like this.
 		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Return, value, null);
-
-		//* If this function's type is not undefined.
-		if(is_not_undefined(function->returnType)) {
-			//! If this type is not coherent with what we expect...
-			if(!lmk_str_equals(function->typename, dataType->alias)) {
-				char buffer[512];
-				snprintf(
-					buffer, 512, 
-					"The function '%s' cannot return a '%s' because the return type has already been bound as '%s'",
-					is_undefined(fun->alias) ? "<?>" : fun->alias->raw, 
-					is_undefined(dataType->alias) ? "<?>" : dataType->alias->raw,
-					is_undefined(function->typename) ? "<?>" : function->typename->raw);
-				__lmkPrintError(this->file, buffer, value->line, value->column, true);
-			}
-		}
-
-		else {
-			function->returnType = dataType;
-			function->type = lmk_getValueType(value);
-			function->typename = function->returnType->alias;
-		}
 
 		// The end of a statement is gone.
 		lmk_parser_parseEndOfStatement(this);
@@ -765,7 +722,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		LmkAst* namespace = lmk_parser_getParentNamespace(this, context);
 
 		//? If this AST is not an identifier...
-		if(lhs->type != AST_Identifier) {
+		if(lhs->resolvedType != AST_Identifier) {
 			__lmkPrintError(this->file, "The right hand side of a lock expression must be a variable or field identifier", token->line, token->column, true);
 		}
 
@@ -774,7 +731,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 
 		//? Now we can modify the variable.
 		lhs->flags |= ASTFlag_Locked;
-		lhs->value.tagged->value.asValue->locker = namespace;
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -789,24 +745,12 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		LmkAst* namespace = lmk_parser_getParentNamespace(this, context);
 
 		//? If this AST is not an identifier...
-		if(lhs->type != AST_Identifier) {
+		if(lhs->resolvedType != AST_Identifier) {
 			__lmkPrintError(this->file, "The right hand side of an unlock expression must be a variable or field identifier", token->line, token->column, true);
-		}
-
-		// Get the locked variable.
-		LmkVariable* lockedVar = lhs->value.tagged->value.asValue;
-
-		//? If the namespace that this was locked in is not the same one you want to unlock it in.
-		if(lockedVar->locker != namespace) {
-			__lmkPrintError(this->file, "Attempted to unlock a variable outside of the namespace it was locked in", token->line, token->column, true);
 		} 
 
 		// After that, we put the lock statement in there.
 		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Unlock, lhs, namespace);
-
-		//? Now we can modify the variable.
-		lhs->flags |= ASTFlag_Locked; // TODO: remove this flag eventually.
-		lockedVar->locker = null;
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -861,7 +805,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context);
 
 		//? If this AST is not an identifier...
-		if(lhs->type != AST_Identifier) {
+		if(lhs->resolvedType != AST_Identifier) {
 			__lmkPrintError(this->file, "The left hand side of an update-to expression must be a variable or field identifier", token->line, token->column, true);
 		}
 
@@ -872,7 +816,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		LmkAst* rhs = lmk_parser_parseExpressionUnit(this, context);
 
 		//? If this AST is not an identifier...
-		if(rhs->type != AST_Identifier) {
+		if(rhs->resolvedType != AST_Identifier) {
 			__lmkPrintError(this->file, "The right hand side of an update-to expression must be a variable or field identifier", token->line, token->column, true);
 		}
 
@@ -888,7 +832,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenBreak, "break statement while parsing function body.");
 
 		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* loop = lmk_parser_parseExpressionUnit(this, context);
+		LmkAst* loop = lmk_parser_getParentLoop(context);
 
 		//? If there is no loop.
 		if(is_undefined(loop)) {
@@ -907,7 +851,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenContinue, "continue statement while parsing function body.");
 
 		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* loop = lmk_parser_parseExpressionUnit(this, context);
+		LmkAst* loop = lmk_parser_getParentLoop(context);
 
 		//? If there is no loop.
 		if(is_undefined(loop)) {
@@ -987,7 +931,6 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	lmk_str_push(ast->id, tempest);
 
 	// This is fine.
-	lmk_str_push_char(ast->id, '('); // Push the opening parenthesis to the ID of the function.
 	lmk_str_push_char(function->signature, '('); // Push the opening parenthesis to the signature of the function.
 	lmk_str_push_char(fnType->signature, '(');
 
@@ -1039,8 +982,7 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 			// Eat the mutable symbol.
 			lmk_parser_eat(this, TokenMutable, "the `mut` keyword while parsing a function parameter");
 
-			// Push this string to the identifier and signatures of the function.
-			lmk_str_push(ast->id, "mut ");
+			// Push to the signatures of the function.
 			lmk_str_push(function->signature, "mut ");
 			lmk_str_push(fnType->signature, "mut ");
 
@@ -1069,7 +1011,6 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 		param->value.asValue->location = function->locals++;
 
 		//* Next, push the data type of this parameter to the function's identifier and signature.
-		lmk_str_pushString(ast->id, type->alias);
 		lmk_str_pushString(function->signature, type->alias);
 		lmk_str_pushString(fnType->signature, type->alias);
 
@@ -1079,16 +1020,16 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 		//? If we find a comma...
 		if(token->type != TokenRParen) {
 			// Push the comma too.
-			lmk_str_push(ast->id, ", ");
 			lmk_str_push(function->signature, ", ");
 			lmk_str_push(fnType->signature, ", ");
 
 			// Eat the comma
 			lmk_parser_eat(this, TokenComma, "a comma to separate the list of arguments in a function declaration\n");
+
+			// When we are done with anything we need to be doing... just do this.
+			token = lmk_parser_peek(this, 0);
 		}
 
-		// When we are done with anything we need to be doing... just do this.
-		token = lmk_parser_peek(this, 0);
 		lmk_vec_push(function->params, param); // Push this up to it.
 		lmk_vec_push(fnType->params, type);
 	}
@@ -1097,7 +1038,6 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenRParen, "a closing parenthesis to start the parameter list of this function.");
 
 	// Append the closing parenthesis to the ID's
-	lmk_str_push_char(ast->id, ')'); // Push the opening parenthesis to the ID of the function.
 	lmk_str_push_char(function->signature, ')'); // Push the opening parenthesis to the signature of the function.
 	lmk_str_push_char(fnType->signature, ')');
 
@@ -1149,7 +1089,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 	// Let's look at the token on top for a bit.
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkFunctionId* fnId = lmk_parser_createFunctionId(this, context);
-	LmkAst* foundClass = null;
 	LmkAst* ast = lmk_ast_init(AST_FunctionCall, context, token->line, token->column, context->source);
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 	fnCall->id = fnId;
@@ -1160,7 +1099,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenSelf, "the 'Self' token that symbolizes a constructor call.");
 
 		// See what comes after self.
-		foundClass = lmk_parser_getParentClass(this, context);
+		LmkAst* foundClass = lmk_parser_getParentClass(this, context);
 
 		// We did not find this.
 		if(is_undefined(foundClass)) {
@@ -1175,14 +1114,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		if(is_not_undefined(class->template)) {
 			// Assign the right function template.
 			fnId->template = class->template;
-
-			// Set the full function ID.
-			lmk_str_pushString(fnId->full, foundClass->id);
-			lmk_str_pushString(fnId->full, class->template->value);
-		}
-
-		else {
-			lmk_str_pushString(fnId->full, foundClass->id);
 		}
 	}
 
@@ -1192,10 +1123,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 		// Assign this as the tag of the function.
 		fnId->tag = lmk_str_cloneString(token->value);
-		lmk_str_pushString(fnId->full, fnId->tag);
-
-		// First, try to find the class.
-		foundClass = lmk_parser_getClassDeclaration(this, context, fnId->tag);
 
 		// If this is is a template next.
 		token = lmk_parser_peek(this, 0);
@@ -1203,27 +1130,9 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		//? If this is valid generic parametric
 		if(token->type == TokenLesser) {
 			fnId->template = lmk_parser_parseTemplateUtilization(this, context);
-			lmk_str_pushString(fnId->full, fnId->template->value);
-		}
-
-		// This is the class in question.
-		LmkAst* old = foundClass;
-
-		//? If we found a class in the first instance.
-		if(is_not_undefined(old)) {
-			foundClass = lmk_ast_getChild(foundClass->context, fnId->tag, false);
-		}
-
-		//? If we could not find the substituted class but there was a class in the first place.
-		if(is_undefined(foundClass) && is_not_undefined(old)) {
-			foundClass = lmk_parser_substituteTypeTemplate(this, context, old, fnId->template);
 		}
 	}
 
-	// Push the opening parenthesis to the... string.// Concatenate this to this one.
-	lmk_str_push_char(fnId->full, '(');
-	lmk_str_push_char(fnId->signature, '(');
-	
 	// This is fair.
 	lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to start the list of arguments.");
 	token = lmk_parser_peek(this, 0);
@@ -1235,9 +1144,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 		// if this token is the mut keyword.
 		if(token->type == TokenMutable) {
-			// Push the mutable keyword and one space to the identifier.
-			lmk_str_push(fnId->full, "mut ");
-
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenMutable, "???");
 
@@ -1266,23 +1172,15 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
 		}
 
-		// Push this to the expression as it is.
-		lmk_str_pushString(fnId->full, lmk_getTypename(param));
-		lmk_str_pushString(fnId->signature, lmk_getTypename(param));
-
 		// This is fair enough.
 		lmk_vec_push(fnCall->params, param);
-		lmk_vec_push(fnId->params, lmk_getDataType(param));
+		lmk_vec_push(fnId->params, param);
 
 		// Look to see what comes next.
 		token = lmk_parser_peek(this, 0);
 
 		//? If this is a closing parenthesis.
 		if(token->type != TokenRParen) {
-			// Push the comma too.
-			lmk_str_push(fnId->full, ", ");
-			lmk_str_push(fnId->signature, ", ");
-
 			// Eat the comma
 			lmk_parser_eat(this, TokenComma, "a comma ',' while parsing the list of arguments in a function call\n");
 
@@ -1293,51 +1191,6 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 
 	// This is fine.
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
-	lmk_str_push_char(fnId->full, ')');
-	lmk_str_push_char(fnId->signature, ')');
-
-	// First try to look for the function.
-	LmkAst* function = lmk_parser_getSymbol(this, context, fnId->full);
-
-	// If we found a class but no function...
-	if(is_not_undefined(foundClass) && is_undefined(function)) {
-		function = lmk_ast_getChild(foundClass, fnId->full, false);
-	}
-
-	// If this function is not defined.
-	if(is_undefined(function)) {
-		// Find the parent function.
-		LmkAst* fParen = lmk_ast_getParentFunction(context);
-
-		//? If this is undefined.
-		if(is_not_undefined(fParen) && lmk_str_equals(fnId->full, fParen->id)) {
-			function = fParen;
-		}
-
-		//? If this is probably a constructor...
-		if(is_undefined(function) && is_not_undefined(foundClass) && foundClass->type == AST_ClassDeclaration) {
-			// This should be the function.
-			function = lmk_ast_getChild(foundClass, fnId->full, false);
-		}
-
-		//? If this is still undefined, then this is probably a variable that is a functional one.
-		if(is_undefined(function)) {
-			// Look for this.
-			function = lmk_parser_getFunctionById(this, context, fnId);
-		}
-	}
-
-	// If this function is undefined...
-	if(is_undefined(function)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "We could not locate any function or constructor defined at this scope with the matching identifier '%s'", fnId->full->raw);
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-	}
-
-	// Set the type information.
-	fnCall->parent = function;
-	fnCall->returnType = lmk_getDataType(function);
-	fnCall->typename = lmk_getTypename(function);
 
 	// Return null.
 	return ast;

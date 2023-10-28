@@ -5,7 +5,7 @@
 #include <lmk/alloc_tracker.h>
 
 void printUnfoundNecessityError(char* value) {
-	fprintf(stderr, "🚫  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\n\e[0m", value);
+	fprintf(stderr, "🚫  \e[31mCould not find the necessary manifest parameter '%s'. For more information, check the Landmark manifest documentation at https://lmk.thenemesys.com/docs/config_json\n\e[0m", value);
 	exit(1);
 }
 
@@ -20,8 +20,216 @@ void printManifestParseError(char* error) {
 }
 
 void printIncorrectTypeError(char* field, char* expected) {
-	fprintf(stderr, "🚫  \e[31mIncorrect type for the '%s' field in the configuration manifest. Expected a '%s'.\n For more information, check the Landmark manifest documentation at https://lmk.nemesysng.com/docs/config_json\e[0m", field, expected);
+	fprintf(stderr, "🚫  \e[31mIncorrect type for the '%s' field in the configuration manifest. Expected a '%s'.\n For more information, check the Landmark manifest documentation at https://lmk.thenemesys.com/docs/config_json\e[0m", field, expected);
 	exit(1);
+}
+
+void printInvalidName(char* name) {
+	fprintf(stderr, "🚫  \e[31m The package name '%s' is not valid. A valid Landmark package name can only contain alphanumeric characters, underscores, and dots. For more information, check the Landmark manifest documentation at https://lmk.thenemesys.com/docs/config_json\e[0m\n", name);
+	exit(1);
+}
+
+static inline boolean isReservedIdentifier(LmkString* value) {
+	if(str_equals(value, "tuple")) {
+		return true;
+	}
+	
+	// We first check if it is a boolean literal.
+	else if(str_equals_any(value, (char*[]){"true", "false"}, 2)) {
+		return true;
+	}
+
+	// Next, we check if it is a null literal.
+	else if(str_equals_any(value, (char*[]){"null", "undefined"}, 2)) {
+		return true;
+	}
+
+	else if(str_equals(value, "import")) {
+		return true;
+	}
+
+	else if(str_equals(value, "update")) {
+		return true;
+	}
+
+	else if(str_equals(value, "to")) {
+		return true;
+	}
+
+	else if(str_equals(value, "as")) {
+		return true;
+	}
+
+	else if(str_equals(value, "type")) {
+		return true;
+	}
+
+	else if(str_equals(value, "is")) {
+		return true;
+	}
+
+	else if(str_equals(value, "let")) {
+		return true;
+	}
+	
+	else if(str_equals(value, "impl")) {
+		return true;
+	}
+
+	else if(str_equals(value, "from")) {
+		return true;
+	}
+
+	else if(str_equals(value, "return")) {
+		return true;
+	}
+
+	else if(str_equals(value, "for")) {
+		return true;
+	}
+
+	else if(str_equals(value, "foreign")) {
+		return true;
+	}
+
+	else if(str_equals(value, "comptime")) {
+		return true;
+	}
+
+	else if(str_equals(value, "binding")) {
+		return true;
+	}
+
+	else if(str_equals(value, "unsafe")) {
+		return true;
+	}
+
+	else if(str_equals(value, "enum")) {
+		return true;
+	}
+
+	else if(str_equals(value, "break")) {
+		return true;
+	}
+
+	else if(str_equals(value, "continue")) {
+		return true;
+	}
+
+	else if(str_equals(value, "forever")) {
+		return true;
+	}
+
+	else if(str_equals(value, "while")) {
+		return true;
+	}
+
+	else if(str_equals(value, "if")) {
+		return true;
+	}
+
+	else if(str_equals(value, "else")) {
+		return true;
+	}
+
+	else if(str_equals(value, "match")) {
+		return true;
+	}
+
+	else if(str_equals(value, "when")) {
+		return true;
+	}
+
+	else if(str_equals(value, "block")) {
+		return true;
+	}
+
+	else if(str_equals(value, "defer")) {
+		return true;
+	}
+
+	else if(str_equals(value, "async")) {
+		return true;
+	}
+
+	else if(str_equals(value, "mut")) {
+		return true;
+	}
+
+	else if(str_equals(value, "final")) {
+		return true;
+	}
+
+	else if(str_equals(value, "delete")) {
+		return true;
+	}
+
+	else if(str_equals(value, "lock")) {
+		return true;
+	}
+
+	else if(str_equals(value, "unlock")) {
+		return true;
+	}
+
+	else if(str_equals(value, "class")) {
+		return true;
+	}
+
+	else if(str_equals(value, "fn")) {
+		return true;
+	}
+
+	else if(str_equals(value, "attr")) {
+		return true;
+	}
+
+	else if(str_equals(value, "base")) {
+		return true;
+	}
+
+	else if(str_equals(value, "this")) {
+		return true;
+	}
+
+	else if(str_equals(value, "Self")) {
+		return true;
+	}
+
+	else if(str_equals(value, "Base")) {
+		return true;
+	}
+
+	else if(str_equals_any(value, (char*[]){"__declared", "internal"}, 2)) {
+		return true;
+	}
+
+	else if(str_equals_any(value, (char*[]){"public", "exclusive" , "classified"}, 3)) {
+		return true;
+	}
+
+	else if(str_equals_any(value, (char*[]){ "std", "lmk", "lib", "libs", "stdlib"}, 5)) {
+		return true;
+	}
+
+	else {
+		return false;
+	}
+}
+
+static inline boolean isInvalidName(LmkString* name) {
+	if(isReservedIdentifier(name)) {
+		return true;
+	}
+
+	for(int i = 0; i < name->length; i++) {
+		char c = name->raw[i] ;
+		if(!isalnum(c) && c != '.' && c != '_') {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
@@ -59,6 +267,11 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 
 	else {
 		printUnfoundNecessityError("name");
+	}
+
+	// If this is an invalid name, shout!
+	if(isInvalidName(manifest->name)) {
+		printInvalidName(manifest->name->raw);
 	}
 
 
@@ -335,8 +548,8 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 		}
 
 		manifest->native = native->type == cJSON_True;
-		if(manifest->native) {
-			printf("⚠️  \e[33;3mNative compilation is unsupported by this version of the Landmark compiler. This would be ignored.\e[0m\n");
+		if(!manifest->native) {
+			printf("⚠️  \e[33;3mCross-platform compilation is unsupported by this version of the Landmark compiler. This would be ignored.\e[0m\n");
 		}
 	}
 

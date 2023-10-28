@@ -102,13 +102,16 @@ void lmk_compilePackage() {
 
 	// Import the standard utility files.
 	lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
-	lmk_parser_parse(parser, mainID);
+
+	// Parse the main namespace.
+	LmkAst* main = lmk_parser_parse(parser, mainID);
+	lmk_vec_push(parser->namespaces, main);
 
 	LmkBuildTarget target;
 	target.current = 1;
 
 	// Add the symbol table and the tail of the executable.
-	target.total = parser->namespaces->length + 2;
+	target.total = parser->namespaces->length;
 
 	// While this still can go on...
 	for(LmkAst* namespace = lmk_vec_next(parser->namespaces);

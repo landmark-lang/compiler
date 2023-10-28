@@ -8,7 +8,7 @@
 4. ~~Parse boolean literals~~
 5. ~~Parse identifiers~~
 6. Parse object literals. _(carrying this over as a voted entity)_
-7. Parse array literals
+7. ~~Parse array literals~~
 8. ~~Parse function declarations~~
 9. ~~Parse function calls~~
 10. ~~Parse function bodies correctly~~
@@ -17,17 +17,17 @@
 13. ~~Parse base declarations correctly.~~
 14. ~~Parse include statements correctly.~~
 15. ~~Parse function as value declarations correctly~~
-16. Parse class properties references (.)
-17. Parse static (class, namespaces, enum, or base) properties references (::) 
+16. ~~Parse class properties references (.)~~
+17. ~~Parse static (class, namespaces, enum, or base) properties references (::)~~
 18. ~~Parse selective conditional statements (if-else, when)~~
 19. ~~Parse iterative conditional statements (forever, while)~~
-20. Parse references to objects by context
+20. ~~Parse references to objects by context~~
 	- ~~Parse References to objects local to a function.~~
 	- ~~Parse References to objects in another class.~~
 		~~- I would need to be able to walk into the implementation list of a class for this to work.~~
 	- ~~Parse references to objects in another namespace.~~
 21. ~~Parse attribute references correctly.~~
-22. Parse enum references correctly.
+22. ~~Parse enum references correctly.~~
 23. ~~Parse all directives~~
 	- ~~The `return` directive~~
 	- ~~The `lock` directive~~

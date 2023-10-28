@@ -44,6 +44,24 @@ static inline void terminate_unexpected_end_of_file(LmkString* path, size_t line
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
 }
 
+static inline LmkAst* lmk_getFunctionById(LmkAst* this, LmkFunctionId* id) {
+	LmkNamespace* namespace = this->value.asNamespace;
+
+	//
+	for(int i = 0; i < namespace->children->length; i++) {
+		// Get the current child.
+		LmkAst* child = lmk_vec_itemAt(namespace->children, i);
+
+		// Let's check something then.
+		if(child->type == AST_FunctionDeclaration && lmk_str_equals(id->tag, child->id) && lmk_str_equals(id->signature, child->value.asFunction->signature)) {
+			return child;
+		}
+	}
+
+	// Sha just return null.
+	return null;
+} 
+
 boolean lmk_isModifierForSymbol(LmkToken* token) {
 	return token->type == TokenScopeClass || token->type == TokenScopeNamespace 
 		|| token->type == TokenUnsafe || token->type == TokenExternal;
@@ -649,7 +667,10 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 		namespace = lmk_parser_parseRelativeImport(this, context, path);
 	}
 
-	//* Next, consume the left parenthesis token.
+	//! Eat the import token.
+	lmk_parser_eat(this, TokenInclude, "the 'import' token to start the import");
+
+	//! Next, consume the left parenthesis token.
 	lmk_parser_eat(this, TokenLParen, "a left parenthesis '(' to indicate the start of the import lists for this from ... import (...) expression.");
 
 	// Look ahead of the curve.
@@ -665,12 +686,12 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 			LmkFunctionId* fnId = lmk_parser_parseFunctionId(this, context);
 
 			//* Next... use this to look for a function with the ID given in the specified namespace.
-			LmkAst* ast = lmk_ast_getFunctionById(namespace, fnId, false);
+			LmkAst* ast = lmk_getFunctionById(namespace, fnId);
 
 			//! If this was not found...
 			if(is_undefined(ast)) {
 				char buffer[1024];
-				snprintf(buffer, 1024, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->full->raw);
+				snprintf(buffer, 1024, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->tag->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return;
 			}
@@ -787,8 +808,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 
 		token = lmk_parser_peek(this, 0);
 	}
-
-	printf("Parsed '%s'.\n", id->raw);
 
 	// At the end of it... we can return the ast;
 	return ast;

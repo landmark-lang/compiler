@@ -10,12 +10,10 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 	LmkAst* ast = lmk_ast_init(AST_Annotation, context, token->line, token->column, context->source);
 	LmkFunctionCall* annotation = ast->value.asFunctionCall;
 	annotation->id->tag = token->value;
+	ast->id = token->value;
 
 	// Now... look ahead again
 	token = lmk_parser_peek(this, 0);
-
-	// Now... we try to look for an attribute declaration that features this.
-	LmkString* uniqueID = lmk_str_init(null, true);
 
 	// Mark the parent attribute.
 	LmkAst* attribute;
@@ -47,9 +45,6 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 		attribute = lmk_parser_getClassDeclaration(this, context, annotation->id->tag);
 	}
 
-	// Now push this name...
-	lmk_str_pushString(uniqueID, annotation->id->tag);
-
 	// If this is not undefined.
 	if(is_undefined(attribute) || attribute->type != AST_AttributeDeclaration) {
 		char buffer[1024];
@@ -58,7 +53,6 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 	}
 
 	// Moving forward, let's try to think about something for a minute.
-	lmk_str_push_char(uniqueID, '(');
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to signify the start of the argument list for this attribute constructor");
 
 	// Look ahead one time.
@@ -81,9 +75,6 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 
 		// if this token is the mut keyword.
 		if(token->type == TokenMutable) {
-			// Push the mutable keyword and one space to the identifier.
-			lmk_str_push(uniqueID, "mut ");
-
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenMutable, "???");
 
@@ -113,36 +104,11 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
 		}
 
-
-		// Now, we get the data type of this lad and push it to the uniqueID
-		if(param->resolvedType == AST_Identifier) {
-			lmk_str_pushString(uniqueID, param->value.tagged->value.asValue->typename);
-		}
-
-		else if(param->resolvedType == AST_FunctionCall) {
-			lmk_str_pushString(uniqueID, param->value.asFunctionCall->typename);
-		}
-
-		else if(param->resolvedType == AST_FunctionDeclaration) {
-			lmk_str_pushString(uniqueID, param->value.asFunction->typename);
-		}
-
-		else if(param->type == AST_Expression || param->type == AST_ObjectReference || param->type == AST_StaticReference) {
-			lmk_str_pushString(uniqueID, param->value.asExpression->typename);
-		}
-
-		else {
-			lmk_str_pushString(uniqueID, param->value.asValue->typename);
-		}
-
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
 
 		// If we find a comma...
 		if(token->type == TokenComma) {
-			// Push the comma too.
-			lmk_str_push(uniqueID, ", ");
-
 			// Eat the comma
 			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
 
@@ -156,31 +122,6 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 
 	// This is fine.
 	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
-	lmk_str_push_char(uniqueID, ')');
-
-	// This is your ID
-	ast->id = uniqueID;
-
-	// This is moving forward from this
-	token = lmk_parser_peek(this,  0);
-
-	// This is fair.
-	LmkAst* _function = lmk_ast_getChild(attribute, uniqueID, false);
-
-	// Looking for this one.
-	if(is_undefined(_function) || _function->resolvedType != AST_FunctionDeclaration) {
-		__lmkPrintError(this->file, "We could not locate any function or constructor defined at this scope with the matching identifier.", token->line, token->column, true);
-	}
-
-	// This is fair enough.
-	else {
-		LmkFunction* function = _function->value.asFunction;
-		annotation->returnType = function->returnType;
-		annotation->template = function->template;
-		annotation->typename = function->typename;
-		annotation->parent = _function;
-		ast->alias = _function->alias;
-	}
 
 	// Return this abstract syntax tree.
 	return ast;

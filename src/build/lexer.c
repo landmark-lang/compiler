@@ -82,8 +82,8 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenDefine;
 	}
 
-	else if(str_equals(value, "bindings")) {
-		token_type = TokenBindings;
+	else if(str_equals(value, "binding")) {
+		token_type = TokenBinding;
 	}
 
 	else if(str_equals(value, "unsafe")) {
