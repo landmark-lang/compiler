@@ -1,6 +1,7 @@
 #include <lmc/build.h>
 #include <lmc/parser.h>
 #include <lmk/system.h>
+#include <lmc/optimize.h>
 
 typedef struct {
 	/**
@@ -49,6 +50,21 @@ static void updateProgressBar(LmkBuildTarget* target) {
 	// Print more of this to the screen and increase the amount of progress by 1.
 	printf("  %u of %u objects built", target->current++, target->total);
 	fflush(stdout); // Flush this to the standard output stream.
+}
+
+static void updateOptimizationProgress(int current, int total) {
+	printf("\r%s  ", "⚙️");
+
+	// If this is done...
+	if(current == total) {
+		printf("Optimized %.4u of %.4u objects     \n", current, total);
+	}
+
+	// Optimize the others.
+	else {
+		printf("Optimizing %.4u of %.4u objects", current, total);
+		fflush(stdout); // Flush this to the standard output stream.
+	}
 }
 
 void lmk_compilePackage() {
@@ -106,6 +122,20 @@ void lmk_compilePackage() {
 	// Parse the main namespace.
 	LmkAst* main = lmk_parser_parse(parser, mainID);
 	lmk_vec_push(parser->namespaces, main);
+
+	// Next, it is time to optimize all the AST's inside of this project.
+	LmkASTOptimizer* optimizer = lmk_opt_init();
+
+	//? Keep iterating onward.
+	for(int i = 0; i < parser->namespaces->length; i++) {
+		LmkAst* namespace = lmk_vec_itemAt(parser->namespaces, i);
+
+		//* Optimize this and add it to our list of optimized namespaces.
+		lmk_vec_push(optimizer->contexts, lmk_opt_optimizeNamespace(optimizer, parser, namespace));
+
+		//* Update the optimization progress.
+		updateOptimizationProgress(i + 1, parser->namespaces->length);
+	}
 
 	LmkBuildTarget target;
 	target.current = 1;

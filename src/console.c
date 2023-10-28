@@ -29,7 +29,7 @@ void __lmkPrintInternalWarning(char* source, char* error) {
 }
 
 void __lmkPrintError(LmkString *source, char *error, size_t line, size_t column, boolean terminate) {
-	fprintf(stderr, "❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source->raw, line, column, error);
+	fprintf(stderr, "\n❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source->raw, line, column, error);
 
 	if(terminate) {
 		if(is_not_undefined(__arena))
