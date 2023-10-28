@@ -87,6 +87,8 @@ typedef enum __LMK_TokenType {
 	/// This looks like `?`
 	TokenQuestionMark,
  
+	/// This looks like '$0' or '$55'
+	TokenTupleItem,
 
 
 	// Now for text type tokens...

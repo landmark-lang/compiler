@@ -653,7 +653,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 		// After that, tuple members.
 		else if(c == '$') {
 			LmkString* value = lmk_str_init(null, true);
-			lmk_str_push_char(value, '$');
 
 			// This is fair enough.
 			c = arr[++i];
@@ -676,7 +675,7 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			--i;
 
 			// Find out what exactly this is, then push it.
-			lmk_vec_push(tokens, lmk_token_init(TokenIdentifier, line, column, value));
+			lmk_vec_push(tokens, lmk_token_init(TokenTupleItem, line, column, value));
 
 			// we are currently finding type identifiers.
 			state = STATE_TYPE_IDENTIFIER;

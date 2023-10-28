@@ -390,6 +390,15 @@ typedef enum {
 	/// it would return the right hand side.
 	ASTOp_TernaryWhenNull,
 
+	/// This is an operation that represents the '.' subscripting of a tuple item.
+	ASTOp_TupleDereference,
+
+	/// This operation represents an object reference.
+	ASTOp_ObjectReference,
+
+	/// This operation represents a static reference.
+	ASTOp_StaticReference,
+
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
 
@@ -717,7 +726,6 @@ typedef struct __LMK_AST {
 		/// identifier tags.
 		struct __LMK_AST* tagged;
 		Vec(LmkAst*)* children;
-		LmkString* asLiteral;
 	}	value;
 }	LmkAst;
 

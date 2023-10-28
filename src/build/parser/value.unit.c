@@ -2,6 +2,48 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
+static inline LmkAst* lmk_parser_parseTupleItem(LmkParser* this, LmkAst* context, LmkAst* tuple) {
+	LmkAst* type = lmk_getDataType(tuple);
+	LmkToken* token = lmk_parser_eat(this, TokenTupleItem, "a tuple item that indicates the index of the element you wish to take from the tuple.");
+
+	// This is a problem.
+	if(tuple->type != AST_TupleType) {
+		__lmkPrintError(tuple->source, "Cannot dereference as tuple item. The left hand side of this expression is not a tuple.", tuple->line, tuple->column, true);
+	}
+
+	// Next, get the index of this item
+	int index = atoi(token->value->raw);
+
+	// Let's check if this is out of bounds.
+	if(index > type->value.children->length) {
+		char buffer[1024];
+		snprintf(buffer, 1024, "The index '%d' is out of bounds in this tuple. Expecting at most '%ld' but found '%d'.", index, type->value.children->length - 1, index);
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	// Let's move along.
+	return (LmkAst*)lmk_vec_itemAt(type->value.children, index);
+}
+
+static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+	// Eat the identifier.
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkToken* ahead = lmk_parser_peek(this, 1);
+
+	// Do this one on the right.
+	if(ahead->type == TokenLParen) {
+		return lmk_parser_parseFunctionCall(this, context);
+	}
+
+	// This is fine.
+	lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a class property or a method");
+	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	ast->value.tagged = lmk_ast_getChild(lmk_getDataType(lhs), token->value, false);
+
+	// This is fair enough.
+	return ast;
+}
+
 LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -10,8 +52,42 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 		return lhs;
 	}
 
+	// First, eat the dot token.
+	lmk_parser_eat(this, TokenDotClass, "the '.' token to signify an object dereference operation");
+
+	// Let's get this show on the road!
+	LmkAst* ast = lmk_ast_init(AST_ObjectReference, context, token->line, token->column, context->source);
+	ast->flags |= lhs->flags;
+	LmkExpression* expr = ast->value.asExpression;
+	expr->op = ASTOp_ObjectReference;
+	expr->lhs = lhs;
+
+	// Look ahead.
+	token = lmk_parser_peek(this, 0);
+
+	//? If this is collecting the value of an item from a tuple...
+	if(token->type == TokenTupleItem) {
+		expr->op = ASTOp_TupleDereference;
+		expr->rhs = lmk_parser_parseTupleItem(this, context, lhs);
+		expr->type = lmk_getValueType(expr->rhs);
+		expr->typeClass = lmk_getDataType(expr->rhs);
+		expr->typename = lmk_getTypename(expr->rhs);
+	}
+
+	else {
+		expr->rhs = lmk_parser_parseObjectInScope(this, context, lhs);
+		expr->type = lmk_getValueType(expr->rhs);
+		expr->typeClass = lmk_getDataType(expr->rhs);
+		expr->typename = lmk_getTypename(expr->rhs);
+	}
+
+	// Append the flags.
+	ast->flags |= expr->rhs->flags;
+	ast->resolvedType = expr->rhs->type;
+	expr->rhs = lmk_parser_parseObjectReference(this, context, expr->rhs);
+
 	// For now just return null
-	return lhs;
+	return ast;
 }
 
 LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {

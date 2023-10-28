@@ -23,8 +23,8 @@
 19. ~~Parse iterative conditional statements (forever, while)~~
 20. Parse references to objects by context
 	- ~~Parse References to objects local to a function.~~
-	- Parse References to objects in another class.
-		- I would need to be able to walk into the implementation list of a class for this to work.~~
+	- ~~Parse References to objects in another class.~~
+		~~- I would need to be able to walk into the implementation list of a class for this to work.~~
 	- ~~Parse references to objects in another namespace.~~
 21. ~~Parse attribute references correctly.~~
 22. Parse enum references correctly.

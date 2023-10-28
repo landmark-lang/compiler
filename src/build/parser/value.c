@@ -895,6 +895,12 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 			}
 		}
 
+		else if(rhs->symbolType == ASTSymbol_Literal) {
+			typeClass = rhs->value.asValue->typeClass;
+			valueType = rhs->value.asValue->type;
+			typeName  = typeClass->alias;
+		}
+
 		else {
 			printf("Cause: %d\n", rhs->type);
 			__lmkPrintError(this->file, "Unexpected value for the right hand side of an assignment operation.", token->line, token->column, true);
@@ -915,9 +921,6 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	var->typename = typeName;
 	var->typeClass = typeClass;
 	var->type = valueType;
-
-	//! Eat the trailing semi-colon. right here and now. 
-	lmk_parser_parseEndOfStatement(this);
 
 	//? If we HAVE a right hand side...
 	if(is_not_undefined(rhs)) {

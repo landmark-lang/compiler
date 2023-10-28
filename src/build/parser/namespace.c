@@ -92,6 +92,9 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 
 	else if(token->type == TokenLet) {
 		ast = lmk_parser_parseVariableDeclaration(this, context);
+
+		// Parse the semicolon.
+		lmk_parser_parseEndOfStatement(this);
 	}
 
 	else if(token->type == TokenAnnotation) {
