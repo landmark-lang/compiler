@@ -52,29 +52,9 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 		lmk_opt_optimizeDirective(this, parser, ast);
 	}
 
-	//? If this is an expression...
-	else if (ast->type == AST_Expression) {
-		lmk_opt_optimizeExpression(this, parser, ast);
-	}
-
-	//? If this is an object reference...
-	else if(ast->type == AST_ObjectReference) {
-		lmk_opt_optimizeObjectReference(this, parser, ast);
-	}
-
-	//? If this is a static reference...
-	else if(ast->type == AST_StaticReference) {
-		lmk_opt_optimizeStaticReference(this, parser, ast);
-	}
-
-	//? If this is a function call...
-	else if(ast->type == AST_FunctionCall) {
-		lmk_opt_optimizeFunctionCall(this, parser, ast);
-	}
-
-	//? If this is something else....
+	//? If this is something else, just optimize it as an expression. The function would do the rest.
 	else {
-		__lmkPrintError(ast->source, "Unexpected expression.", ast->line, ast->column, true);
+		lmk_opt_optimizeExpression(this, parser, ast);
 	}
 }
 

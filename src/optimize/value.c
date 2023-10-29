@@ -147,7 +147,14 @@ static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkPars
 	else if(ast->symbolType == ASTSymbol_Literal) {}
 
 	//? If this is a function as value...
-	else if(ast->type == AST_FunctionDeclaration) {}
+	else if(ast->type == AST_FunctionDeclaration) {
+		lmk_opt_optimizeFunction(this, parser, ast);
+	}
+
+	//? Optimize this function call
+	else if(ast->type == AST_FunctionCall) {
+		lmk_opt_optimizeFunctionCall(this, parser, ast);
+	}
 
 	//? If this is an identifier
 	else if(ast->type == AST_Identifier) {}
@@ -401,7 +408,7 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 
 	//? This is fair.
 	else if(is_undefined(expression->typename)) {
-		printf("\nUninitialized expression from %s at [%d, %d] as (%d)", ast->source->raw, ast->line, ast->column, expression->op);
+		printf("\nUninitialized expression from %s at [%d, %d] as (%d)\n", ast->source->raw, ast->line, ast->column, expression->op);
 	}
 
 	// TODO: Validate that the left and right hand sides are what we expect to see.
