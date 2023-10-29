@@ -32,8 +32,14 @@ void lmk_makeDirectory(char* file_path, int mode) {
         if (sep2) {
             path[sep2-path]=0;
         }
-        if(mkdir(path, mode) && errno != EEXIST)
+
+		#if defined(WIN32)
+		if(mkdir(path) && errno != EEXIST)
             break;
+		#else
+		if(mkdir(path, mode) && errno != EEXIST)
+            break;
+		#endif // DEBUG
         if (sep2) {
             path[sep2-path]='/';
         }

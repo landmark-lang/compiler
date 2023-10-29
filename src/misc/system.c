@@ -31,7 +31,11 @@ uint64_t lmk_sleep(long msec) {
     ts.tv_nsec = (msec % 1000) * 1000000;
 
     do {
+        #ifdef WIN32
+        res = sleep(msec/1000);
+        #else
         res = nanosleep(&ts, &ts);
+        #endif
     } while (res && errno == EINTR);
 
     return res;

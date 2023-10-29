@@ -2,6 +2,24 @@
 #include <lmc/console.h>
 #include <lmc/optimize.h>
 
+static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+
+}
+
+static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+	if(expr->op == ASTOp_InlineAssign) {
+		return; // We do nothing.
+	}
+}
+
+void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+
+}
+
+void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+
+}
+
 LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	// Print this result.
 	LmkAstContext* result = lmk_context_init();
@@ -60,6 +78,37 @@ LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parse
 	return result;
 }
 
+void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//? If this is not an expression but an expression unit...
+	if(ast->type != AST_Expression) {
+		lmk_opt_optimizeExpressionUnit(this, parser, ast); 
+		return; //! Finish here and end.
+	}
+
+	LmkExpression* expression = ast->value.asExpression;
+
+	//? If this expression is an inline assignment.
+	if((expression->op & ASTOp_InlineAssign) == ASTOp_InlineAssign) {
+		// Optimize the left hand side.
+		lmk_opt_optimizeExpressionUnit(this, parser, expression->lhs);
+
+		// Now... optimize the right hand side.
+		lmk_opt_optimizeExpression(this, parser, expression->rhs);
+
+		// Now... it's time to do what is required of us for this assignment tye.
+		lmk_opt_optimizeAssignmentExpression(this, parser, expression);
+	}
+
+	//? This is fair.
+	else if(is_undefined(expression->typename)) {
+		printf("\nUninitialized expression from %s at [%d, %d] as (%d)", ast->source->raw, ast->line, ast->column, expression->op);
+	}
+
+	// TODO: Validate that the left and right hand sides are what we expect to see.
+}
+
 LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	
+
+	// Return it back.
+	return ast;
 }

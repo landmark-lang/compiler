@@ -11,7 +11,7 @@ static inline LmkAst* lmk_parser_parseFunctionType(LmkParser* this, LmkAst* func
 static inline LmkAst* lmk_parser_getParentLoop(LmkAst* ast) {
 	LmkAst* ret = ast;
 
-	while(ast->type != AST_While && ast->type != AST_Forever) {
+	while(ret->type != AST_While && ret->type != AST_Forever) {
 		ret = ret->context;
 
 		// If we reach the function yet there was no loop found...
@@ -703,8 +703,14 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context) {
 		//! First, eat the return token.
 		lmk_parser_eat(this, TokenReturn, "the 'return' keyword to signify the return value of a given function");
 
-		// Parse the value to return.
-		LmkAst* value = lmk_parser_parseExpression(this, context);
+		//* This is the value in question.
+		LmkAst* value = null;
+
+		//? If what comes next is not a semicolon.
+		if(lmk_parser_peek(this, 0)->type != TokenSemicolon) {
+			// Parse the value to return.
+			value = lmk_parser_parseExpression(this, context);
+		}
 
 		//* Our AST is a directive statement built like this.
 		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Return, value, null);

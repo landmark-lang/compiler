@@ -363,6 +363,10 @@ LmkAst* lmk_parser_getParentNamespace(LmkParser* this, LmkAst* context) {
 }
 
 LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* value) {
+	if(is_undefined(value)) {
+		return null;
+	}
+
 	LmkToken* token = lmk_parser_peek(this, -1);
 
 	// Make the identifier.
@@ -374,10 +378,12 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 	// Now move forward.
 	if(value->resolvedType == AST_Identifier) {
 		ast->alias = value->alias;
+		ast->value.tagged = value->value.tagged;
 	}
 
 	else {
 		ast->alias = value->id;
+		ast->value.tagged = value;
 	}
 
 	// Return this identifier.

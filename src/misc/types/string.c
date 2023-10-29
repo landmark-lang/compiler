@@ -1,5 +1,4 @@
 #include <lmk/string.h>
-#include <endian.h>
 #include <lmk/alloc_tracker.h>
 
 LmkString* str_fromInt(int i, int radix) {

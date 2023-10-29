@@ -724,6 +724,8 @@ typedef struct __LMK_AST {
 		LmkNamespace* asNamespace;
 		LmkGenericType* asGenericType;
 		LmkIf* asIf;
+
+		struct __LMK_AST* tagged;
 		Vec(LmkAst*)* children;
 	}	value;
 }	LmkAst;

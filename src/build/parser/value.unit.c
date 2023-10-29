@@ -132,6 +132,7 @@ static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* con
 	lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a class property or a method");
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
 	ast->alias = token->value;
+	ast->value.tagged = null;
 
 	// This is fair enough.
 	return ast;
@@ -286,6 +287,11 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 		// Next, eat the something else.
 		rhs = lmk_ast_getChild(lhs, token->value, false); 
+
+		// We do this.
+		if(rhs->type == AST_VariableDeclaration) {
+			rhs = lmk_parser_buildIdentifierFor(this, context, rhs); 
+		}
 	}
 
 	//? If there is no such member.

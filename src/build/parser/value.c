@@ -3,7 +3,15 @@
 #include <lmc/build.h>
 
 LmkString* lmk_getTypename(LmkAst* ast) {
-	if(ast->type == AST_FunctionCall) {
+	if(is_undefined(ast)) {
+		return null;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_getTypename(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
 		return ast->value.asFunctionCall->typename;
 	}
 
@@ -21,7 +29,15 @@ LmkString* lmk_getTypename(LmkAst* ast) {
 }
 
 LmkAst* lmk_getDataType(LmkAst* ast) {
-	if(ast->type == AST_FunctionCall) {
+	if(is_undefined(ast)) {
+		return null;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_getDataType(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
 		return ast->value.asFunctionCall->returnType;
 	}
 
@@ -43,7 +59,11 @@ LmkValueType lmk_getValueType(LmkAst* ast) {
 		return ValueType_Concrete;
 	}
 
-	if(ast->type == AST_FunctionCall) {
+	else if(ast->type == AST_Identifier) {
+		return lmk_getValueType(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
 		return lmk_getValueType(ast->value.asFunctionCall->parent);
 	}
 
@@ -61,7 +81,15 @@ LmkValueType lmk_getValueType(LmkAst* ast) {
 }
 
 boolean lmk_isBoolean(LmkAst* ast) {
-	if(ast->type == AST_FunctionCall) {
+	if(is_undefined(ast)) {
+		return false;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_isBoolean(ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
 		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::boolean");
 	}
 
@@ -150,8 +178,8 @@ static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 
 	// Return this fair
 	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
-		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || ASTOp_GreaterOrEqual ||
-		op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
+		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
+		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
 }
 
 static inline boolean lmk_ast_isBitwiseOperation(LmkAst* ast) {
@@ -502,6 +530,10 @@ LmkOp lmk_getMatchingOperator(TokenType token_type) {
 			return ASTOp_AssignRemainder;
 		}
 
+		case TokenAssignMultiply: {
+			return ASTOp_AssignMultiply;
+		}
+
 		case TokenAssignWhenNull: {
 			return ASTOp_TernaryWhenNull;
 		}
@@ -520,18 +552,27 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	if(token->type == TokenNot) {
 		lmk_parser_eat(this, TokenNot, "the '!' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context), null);
+
+		// Fix this.
+		lmk_adjustExpressionType(this, lhs);
 	}
 
 	//? The unary negation operation.
 	else if(token->type == TokenMinus) {
 		lmk_parser_eat(this, TokenMinus, "the '-' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context), null);
+
+		// Fix this.
+		lmk_adjustExpressionType(this, lhs);
 	}
 
 	//? If this is a unary not expression.
 	else if(token->type == TokenQuestionMark) {
 		lmk_parser_eat(this, TokenQuestionMark, "the '?' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context), null);
+
+		// Fix this.
+		lmk_adjustExpressionType(this, lhs);
 	}
 
 	else {

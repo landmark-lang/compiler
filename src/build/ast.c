@@ -155,8 +155,9 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asDirective->dir = ASTDirective_None;
 		}	break;
 
-		case AST_Identifier: 
-			break;
+		case AST_Identifier: {
+			ast->value.tagged = null;
+		}	break;
 
 		default: {
 			printf("Cause: %d\n", type);
