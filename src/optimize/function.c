@@ -8,7 +8,7 @@ static inline void lmk_opt_optimizeDirective(LmkASTOptimizer* this, LmkParser* p
 
 static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	//? If this is a conditional control structure...
-	if(ast->resolvedType == AST_If || ast->resolvedType == AST_When || ast->resolvedType == AST_While) {
+	if(ast->type == AST_If || ast->type == AST_When || ast->type == AST_While) {
 		// Fetch the conditional expression.
 		LmkIf* conditional = ast->value.asIf;
 
@@ -31,7 +31,7 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 
 	//? If this is an unconditional control structure...
-	else if(ast->resolvedType == AST_Else || ast->resolvedType == AST_When || ast->resolvedType == AST_Forever || ast->resolvedType == AST_While) {
+	else if(ast->type == AST_Else || ast->type == AST_When || ast->type == AST_Forever || ast->type == AST_While) {
 		// These are our children.
 		for(int i = 0; i < ast->value.children->length; i++) {
 			// Get the single expression in here.
@@ -43,32 +43,32 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 
 	//? If this is a variable declaration..
-	else if(ast->resolvedType == AST_VariableDeclaration) {
+	else if(ast->type == AST_VariableDeclaration) {
 		lmk_opt_optimizeVariableDeclaration(this, parser, ast);
 	}
 
 	//? If this is a directive...
-	else if(ast->resolvedType == AST_Directive) {
+	else if(ast->type == AST_Directive) {
 		lmk_opt_optimizeDirective(this, parser, ast);
 	}
 
 	//? If this is an expression...
-	else if (ast->resolvedType == AST_Expression) {
+	else if (ast->type == AST_Expression) {
 		lmk_opt_optimizeExpression(this, parser, ast);
 	}
 
 	//? If this is an object reference...
-	else if(ast->resolvedType == AST_ObjectReference) {
+	else if(ast->type == AST_ObjectReference) {
 		lmk_opt_optimizeObjectReference(this, parser, ast);
 	}
 
 	//? If this is a static reference...
-	else if(ast->resolvedType == AST_StaticReference) {
+	else if(ast->type == AST_StaticReference) {
 		lmk_opt_optimizeStaticReference(this, parser, ast);
 	}
 
 	//? If this is a function call...
-	else if(ast->resolvedType == AST_FunctionCall) {
+	else if(ast->type == AST_FunctionCall) {
 		lmk_opt_optimizeFunctionCall(this, parser, ast);
 	}
 

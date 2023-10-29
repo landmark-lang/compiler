@@ -2,84 +2,6 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
-LmkString* lmk_getTypename(LmkAst* ast) {
-	if(is_undefined(ast)) {
-		return null;
-	}
-
-	else if(ast->type == AST_Identifier) {
-		return lmk_getTypename(ast->value.tagged);
-	}
-
-	else if(ast->type == AST_FunctionCall) {
-		return ast->value.asFunctionCall->typename;
-	}
-
-	else if(ast->type == AST_FunctionDeclaration) {
-		return ast->value.asFunction->typename;
-	}
-
-	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
-		return ast->value.asExpression->typename;
-	}
-
-	else {
-		return ast->value.asValue->typename;
-	}
-}
-
-LmkAst* lmk_getDataType(LmkAst* ast) {
-	if(is_undefined(ast)) {
-		return null;
-	}
-
-	else if(ast->type == AST_Identifier) {
-		return lmk_getDataType(ast->value.tagged);
-	}
-
-	else if(ast->type == AST_FunctionCall) {
-		return ast->value.asFunctionCall->returnType;
-	}
-
-	else if(ast->type == AST_FunctionDeclaration) {
-		return ast->value.asFunction->returnType;
-	}
-
-	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
-		return ast->value.asExpression->typeClass;
-	}
-
-	else {
-		return ast->value.asValue->typeClass;
-	}
-}
-
-LmkValueType lmk_getValueType(LmkAst* ast) {
-	if(is_undefined(ast)) {
-		return ValueType_Concrete;
-	}
-
-	else if(ast->type == AST_Identifier) {
-		return lmk_getValueType(ast->value.tagged);
-	}
-
-	else if(ast->type == AST_FunctionCall) {
-		return lmk_getValueType(ast->value.asFunctionCall->parent);
-	}
-
-	else if(ast->type == AST_FunctionDeclaration) {
-		return ast->value.asFunction->type;
-	}
-
-	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
-		return ast->value.asExpression->type;
-	}
-
-	else {
-		return ast->value.asValue->type;
-	}
-}
-
 boolean lmk_isBoolean(LmkAst* ast) {
 	if(is_undefined(ast)) {
 		return false;
@@ -93,7 +15,7 @@ boolean lmk_isBoolean(LmkAst* ast) {
 		return str_equals(ast->value.asFunctionCall->typename, "std::lmk::base::boolean");
 	}
 
-	else if(ast->type == AST_FunctionDeclaration) {
+	else if(ast->type == AST_FunctionDeclaration || ast->type == AST_TupleLiteral || ast->type == AST_ArrayLiteral) {
 		return false;
 	}
 

@@ -1047,6 +1047,9 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	lmk_str_push_char(function->signature, ')'); // Push the opening parenthesis to the signature of the function.
 	lmk_str_push_char(fnType->signature, ')');
 
+	// This is fair enough.
+	function->returnType->alias = fnType->signature;
+
 	// Look ahead to sync the state.
 	token = lmk_parser_peek(this, 0);
 

@@ -42,7 +42,7 @@ static inline boolean lmk_isNumberType(LmkAst* ast) {
 }
 
 static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
-	LmkAst* ast  = expr->lhs;
+	/*LmkAst* ast  = expr->lhs;
 	LmkAst* type = expr->rhs;
 	LmkAst* astDataType = lmk_getDataType(ast);
 
@@ -87,7 +87,7 @@ static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 		return true;
 
 	//! Then it is not a compatible typecast.
-	return false;
+	return false;*/
 }
 
 void lmk_fix_expression(LmkAst* ast) {

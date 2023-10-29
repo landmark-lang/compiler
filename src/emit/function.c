@@ -13,7 +13,7 @@ void lmk_fix_conditional(LmkParser* this, LmkAst* ast) {
 }
 
 void lmk_fix_directiveStatement(LmkParser* this, LmkAst* ast) {
-	LmkStatement* stmt = ast->value.asDirective;
+	/*LmkStatement* stmt = ast->value.asDirective;
 	LmkAst* fun = lmk_parser_getParentFunction(this, ast);
 	LmkFunction* function = fun->value.asFunction;
 	LmkAst* value = stmt->arg1;
@@ -43,7 +43,7 @@ void lmk_fix_directiveStatement(LmkParser* this, LmkAst* ast) {
 			function->type = lmk_getValueType(value);
 			function->typename = function->returnType->alias;
 		}
-	}
+	}*/
 }
 
 void lmk_fix_functionCall(LmkParser* this, LmkAst* ast) {

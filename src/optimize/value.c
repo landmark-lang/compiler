@@ -1,9 +1,161 @@
 #include <lmc/parser.h>
 #include <lmc/console.h>
 #include <lmc/optimize.h>
+#include <lmk/alloc_tracker.h>
+
+inline static LmkTemplate* lmk_template_init() {
+	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
+	template->isDeclaration = true;
+	template->list = lmk_vec_init(TypePointer);
+	template->unsatisfiedEntries = 0;
+	template->value = lmk_str_init(null, true);
+	return template;
+}
+
+static inline LmkAst* lmk_getTupleType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Initialize the tuple type.
+	LmkAst* type = lmk_ast_init(AST_TupleType, ast->context, ast->line, ast->column, ast->context->source);
+	LmkVector* items = ast->value.children;
+
+	// Push the tuple type forward.
+	lmk_str_push(type->alias, "tuple(");
+
+	// This is fair.
+	for(int i = 0; i < items->length; i++) {
+		//* Fetch the child.
+		LmkAst* child = lmk_vec_itemAt(items, i);
+
+		//* Optimize the child expression again.
+		lmk_opt_optimizeExpression(this, parser, child);
+
+		//* After fixing up the item...
+		LmkAst* dataType = lmk_getDataType(this, parser, child);
+		LmkString* typename = dataType->alias;
+
+		//* Let's be fair.
+		lmk_vec_push(type->value.children, dataType);
+		lmk_str_pushString(type->alias, typename);
+
+		if(i != items->length - 1) {
+			lmk_str_push(type->alias, ", ");
+		}
+	}
+
+	// Push this to the end of it.
+	lmk_str_push_char(type->alias, ')');
+
+	// Return this here.
+	return type;
+}
+
+static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//* First, create the template.
+	LmkTemplate* template = lmk_template_init();
+	lmk_str_push_char(template->value, '<');
+
+	// The list of items inside this array literal.
+	Vec(LmkAst*)* items = ast->value.children;
+
+	// The class for lists.
+	LmkAst* original = lmk_parser_getSymbol(parser, ast->context, str_clone("List"));
+
+	//* This is where we keep the current type.
+	LmkAst* type = null;
+
+	//* The alias of this type.
+	LmkString* typeId = lmk_str_init("List", true);
+
+	//? For each item in this range.
+	for(int  i = 0; i < items->length; i++) {
+		// Get the item in this position.
+		LmkAst* item = lmk_vec_itemAt(items, i);
+
+		// Fix up this item.
+		lmk_opt_optimizeExpression(this, parser, item);
+
+		// Next, get the data type of the fixed expression.
+		LmkAst* itemType = lmk_getDataType(this, parser, item);
+
+		//? If we have not yet defined the type of this item...
+		if(is_undefined(type)) {
+			type = itemType; // Set this to be the right value.
+		}
+
+		//? If this is not already in the ANY state and the item type does not match what we know.
+		else if(!str_equals(type->id, "any") && !lmk_str_equals(type->alias, itemType->alias)) {
+			type = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("any"));
+		}
+	}
+
+	//* Fair enough.
+	lmk_vec_push(template->list, type);
+	lmk_str_pushString(template->value, type->alias);
+	lmk_str_push_char(template->value, '>');
+	lmk_str_pushString(typeId, template->value);
+	LmkAst* found = lmk_parser_getSymbol(parser, ast->context, typeId);
+
+	//? If we found this.
+	if(is_not_undefined(found)) {
+		return found;
+	}
+
+	//* Since we did not find anything...
+	return lmk_parser_substituteTypeTemplate(parser, ast->context, original, template);
+}
+
+static inline void lmk_opt_optimizeArrayLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Initialize the tuple type.
+	LmkVector* items = ast->value.children;
+
+	// This is fair.
+	for(int i = 0; i < items->length; i++) {
+		//* Fetch the child.
+		LmkAst* child = lmk_vec_itemAt(items, i);
+
+		//* Fix up the item.
+		lmk_opt_optimizeExpression(this, parser, child);
+	}
+}
 
 static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//? If this is an object reference.
+	if(ast->type == AST_ObjectReference) {
+		lmk_opt_optimizeObjectReference(this, parser, ast);
+	}
 
+	//? If this is a static reference.
+	else if(ast->type == AST_StaticReference) {
+		lmk_opt_optimizeStaticReference(this, parser, ast);
+	}
+
+	//? If this is an expression.
+	else if(ast->type == AST_Expression) {
+		lmk_opt_optimizeExpression(this, parser, ast);
+	}
+
+	//? If this is a tuple literal.
+	else if(ast->type == AST_TupleLiteral) {
+		lmk_opt_optimizeTupleLiteral(this, parser, ast);
+	}
+
+	//? If this is an array literal.
+	else if(ast->type == AST_ArrayLiteral) {
+		lmk_opt_optimizeArrayLiteral(this, parser, ast);
+	}
+
+	//? If this is a literal... we do nothing.
+	else if(ast->symbolType == ASTSymbol_Literal) {}
+
+	//? If this is a function as value...
+	else if(ast->type == AST_FunctionDeclaration) {}
+
+	//? If this is an identifier
+	else if(ast->type == AST_Identifier) {}
+
+	//! If this does not make sense in an expression...
+	else {
+		__lmkPrintError(ast->source, "Unexpected expression.", ast->line, ast->column, true);
+	}
 }
 
 static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
@@ -12,8 +164,156 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	}
 }
 
-void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+LmkString* lmk_getTypename(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	if(is_undefined(ast)) {
+		return null;
+	}
 
+	else if(ast->type == AST_Identifier) {
+		return lmk_getTypename(this, parser, ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
+		return ast->value.asFunctionCall->typename;
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->typename;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->typename;
+	}
+
+	else if(ast->type == AST_ArrayLiteral) {
+		return lmk_getArrayType(this, parser, ast)->alias;
+	}
+
+	else if(ast->type == AST_TupleLiteral) {
+		return lmk_getTupleType(this, parser, ast)->alias;
+	}
+
+	else {
+		return ast->value.asValue->typename;
+	}
+}
+
+LmkAst* lmk_getDataType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	if(is_undefined(ast)) {
+		return null;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_getDataType(this, parser, ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
+		return ast->value.asFunctionCall->returnType;
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->returnType;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->typeClass;
+	}
+
+	else if(ast->type == AST_ArrayLiteral) {
+		return lmk_getArrayType(this, parser, ast);
+	}
+
+	else if(ast->type == AST_TupleLiteral) {
+		return lmk_getTupleType(this, parser, ast);
+	}
+
+	else {
+		return ast->value.asValue->typeClass;
+	}
+}
+
+LmkValueType lmk_getValueType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	if(is_undefined(ast)) {
+		return ValueType_Concrete;
+	}
+
+	else if(ast->type == AST_Identifier) {
+		return lmk_getValueType(this, parser, ast->value.tagged);
+	}
+
+	else if(ast->type == AST_FunctionCall) {
+		return lmk_getValueType(this, parser, ast->value.asFunctionCall->parent);
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		return ast->value.asFunction->type;
+	}
+
+	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
+		return ast->value.asExpression->type;
+	}
+
+	else if(ast->type == AST_ArrayLiteral) {
+		return ValueType_Concrete;
+	}
+
+	else if(ast->type == AST_TupleLiteral) {
+		return ValueType_Tuple;
+	}
+
+	else {
+		return ast->value.asValue->type;
+	}
+}
+
+void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// There is something particularly strange about how these references actually work in Landmark.
+	// This just goes to show that the right structure to use in this place was in fact a linked list.
+	LmkExpression* ref = ast->value.asExpression;
+	
+	// Let's check the left hand side. The left hand side MUST be set.
+	LmkAst* type = lmk_getDataType(this, parser, ref->lhs);
+
+	// If this is undefined.
+	if(is_undefined(type)) {
+		__lmkPrintError(ref->lhs->source, "The left hand side of this object reference does not have a designated type.", ref->lhs->line, ref->lhs->column, true);
+	}
+
+	//* Since we know the left hand side works beautifully well now... we can go on.
+
+}
+
+void lmk_opt_optimizeTupleLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Initialize the tuple type.
+	LmkAst* type = lmk_ast_init(AST_TupleType, ast->context, ast->line, ast->column, ast->context->source);
+	LmkVector* items = ast->value.children;
+
+	// Push the tuple type forward.
+	lmk_str_push(type->alias, "tuple(");
+
+	// This is fair.
+	for(int i = 0; i < items->length; i++) {
+		//* Fetch the child.
+		LmkAst* child = lmk_vec_itemAt(items, i);
+
+		//* Fix up the item.
+		lmk_opt_optimizeExpression(this, parser, child);
+
+		//* After fixing up the item...
+		LmkAst* dataType = lmk_getDataType(this, parser, child);
+		LmkString* typename = dataType->alias;
+
+		//* Let's be fair.
+		lmk_vec_push(type->value.children, dataType);
+		lmk_str_pushString(type->alias, typename);
+
+		if(i != items->length - 1) {
+			lmk_str_push(type->alias, ", ");
+		}
+	}
+
+	// Push this to the end of it.
+	lmk_str_push_char(type->alias, ')');
 }
 
 void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -108,6 +408,22 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 }
 
 LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// If this has a value on the right hand side...
+	LmkVariable* var = ast->value.asValue;
+
+	// If this has a default value...
+	if(is_not_undefined(var->initialValue)) {
+		//? First, optimize the expression.
+		lmk_opt_optimizeExpression(this, parser, var->initialValue);
+
+		//* Next, check its data type.
+		LmkAst* type = lmk_getDataType(this, parser, var->initialValue);
+
+		//* If the type of the left hand side is not set.
+		if(is_not_undefined(var->typeClass)) {
+			// TODO: Finish this off.
+		}
+	}
 
 	// Return it back.
 	return ast;
