@@ -196,12 +196,21 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	// Move forward.
 	LmkAst* ast = lmk_ast_init(AST_Expression, context, token->line, token->column, context->source);
 	LmkExpression* expr = ast->value.asExpression;
-	expr->op = ASTOp_Subscript;
+	expr->op = ASTOp_SubscriptGet;
 	expr->lhs = lhs;
 	expr->rhs = lmk_parser_parseExpression(this, context);
 
 	// Parse the end of the subscript operation.
 	lmk_parser_eat(this, TokenRBracket, "the ']' token to end a subscript operation");
+
+	// If the next token is an equal to token....
+	if(lmk_parser_peek(this, 0)->type == TokenAssignEqual) {
+		//* First, eat this assign equal token.
+		lmk_parser_eat(this, TokenAssignEqual, "the '=' token");
+
+		// We set the value just to make everything sit well with us.
+		return lmk_parser_buildExpression(this, context, ASTOp_SubscriptSet, ast, lmk_parser_parseExpression(this, context));
+	}
 
 	// Return the AST.
 	return ast;

@@ -311,6 +311,15 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 			printf("\nCurrently At: '%s'::[%ld, %ld]\nVariable Type: %d of %d for '%s'\nReturn Type: %s\n", this->file->raw, token->line, token->column, var->type, original->type, lmk_str_toCString(original->alias), lmk_str_toCString(var->typename));
 		}
 
+		// If this is defined...
+		if(is_not_undefined(var->initialValue)) {
+			//? This is fair enough.
+			lmk_template_substitute(this, context, var->initialValue, generic, substitute);
+
+			//? Print this just to keep.
+			printf("Something like this.\n");
+		}
+
 		// Return this edited version
 		return ast;
 	}

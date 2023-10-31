@@ -76,9 +76,9 @@ static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
 		return true;
 	}
 
-	//? Fourth, check for the implementation of the From<?> base.
+	//? Fourth, check for the implementation of the To<?> base.
 	LmkString* alias = lmk_str_init(null, true);
-	lmk_str_push(alias, "std::lmk::base::From<");
+	lmk_str_push(alias, "std::lmk::base::To<");
 	lmk_str_pushString(alias, astDataType->alias);
 	lmk_str_push_char(alias, '>');
 
@@ -105,11 +105,12 @@ void lmk_fix_expression(LmkAst* ast) {
 		snprintf(
 			buffer,
 			1024, 
-			"Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `From<%s>` for the type '%s'.",
+			"Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `To<%s, %s>` for the type '%s'.",
 			lmk_getTypename(ast)->raw,
 			type->alias->raw,
 			lmk_getTypename(ast)->raw,
-			type->alias->raw
+			type->alias->raw,
+			lmk_getTypename(ast)->raw
 		);
 		__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
 	}

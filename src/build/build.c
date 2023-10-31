@@ -54,15 +54,13 @@ static void updateProgressBar(LmkBuildTarget* target) {
 
 static void updateOptimizationProgress(int current, int total) {
 	printf("\r%s  ", "⚙️");
+	printf("Optimized %u of %u objects            ", current, total);
 
-	// If this is done...
 	if(current == total) {
-		printf("Optimized %.4u of %.4u objects     \n", current, total);
+		printf("\n");
 	}
 
-	// Optimize the others.
 	else {
-		printf("Optimizing %.4u of %.4u objects", current, total);
 		fflush(stdout); // Flush this to the standard output stream.
 	}
 }

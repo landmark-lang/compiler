@@ -171,6 +171,36 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	}
 }
 
+static inline void lmk_opt_optimizeSubscriptGet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// TODO| In any subscript operation, we are really only checking one thing. That is IF the type of the
+	// TODO| expression on the left hand side implements the IndexedCollection<T> base for the given type.
+	// TODO| It is a requirement.
+
+	//! Free this up.
+	lmk_alloc_free(__arena, ast->value.asExpression);
+
+	//* Allocate the function call.
+	ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
+	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+}
+
+static inline void lmk_opt_optimizeSubscriptSet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// TODO| In any subscript operation, we are really only checking one thing. That is IF the type of the
+	// TODO| expression on the left hand side implements the IndexedCollection<K, V> base for the given type.
+	// TODO| What we actually invoke here is the IndexedCollection<K, V>::this.set(index, value)
+
+	//! Free this up.
+	lmk_alloc_free(__arena, ast->value.asExpression);
+
+	//* Allocate the function call.
+	ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
+	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+}
+
+static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+
+}
+
 LmkString* lmk_getTypename(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	if(is_undefined(ast)) {
 		return null;
@@ -292,11 +322,7 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 
 void lmk_opt_optimizeTupleLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	// Initialize the tuple type.
-	LmkAst* type = lmk_ast_init(AST_TupleType, ast->context, ast->line, ast->column, ast->context->source);
 	LmkVector* items = ast->value.children;
-
-	// Push the tuple type forward.
-	lmk_str_push(type->alias, "tuple(");
 
 	// This is fair.
 	for(int i = 0; i < items->length; i++) {
@@ -305,22 +331,7 @@ void lmk_opt_optimizeTupleLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkA
 
 		//* Fix up the item.
 		lmk_opt_optimizeExpression(this, parser, child);
-
-		//* After fixing up the item...
-		LmkAst* dataType = lmk_getDataType(this, parser, child);
-		LmkString* typename = dataType->alias;
-
-		//* Let's be fair.
-		lmk_vec_push(type->value.children, dataType);
-		lmk_str_pushString(type->alias, typename);
-
-		if(i != items->length - 1) {
-			lmk_str_push(type->alias, ", ");
-		}
 	}
-
-	// Push this to the end of it.
-	lmk_str_push_char(type->alias, ')');
 }
 
 void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -392,6 +403,12 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 		return; //! Finish here and end.
 	}
 
+	//? If this expression is already bound to a type.
+	if(is_not_undefined(lmk_getDataType(this, parser, ast))) {
+		return;
+	}
+
+	//? If this works... we can start pushing forward.
 	LmkExpression* expression = ast->value.asExpression;
 
 	//? If this expression is an inline assignment.
@@ -404,6 +421,21 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 
 		// Now... it's time to do what is required of us for this assignment tye.
 		lmk_opt_optimizeAssignmentExpression(this, parser, expression);
+	}
+
+	//? If this is a subscript operation...
+	else if(expression->op == ASTOp_SubscriptGet) {
+		lmk_opt_optimizeSubscriptGet(this, parser, ast);
+	}
+
+	//? if this is a subscript set operation.
+	else if(expression->op == ASTOp_SubscriptSet) {
+		lmk_opt_optimizeSubscriptSet(this, parser, ast);
+	}
+
+	//? If this is a typecast...
+	else if(expression->op == ASTOp_Typecast) {
+		lmk_opt_optimizeTypecast(this, parser, expression);
 	}
 
 	//? This is fair.

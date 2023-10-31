@@ -401,7 +401,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
 	if(str_equals_any(token->value, (char*[]) {
-		"From",
+		"To",
 		"Nullable",
 		"InlinedInitialize",
 		"Assignable",

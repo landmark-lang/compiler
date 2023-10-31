@@ -3,11 +3,6 @@
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
 
-static inline LmkAst* lmk_parser_parseFunctionType(LmkParser* this, LmkAst* function, LmkAst* type) {
-	// TODO: Later on, actually return something different depending on if the function is an async, async*, or async**
-	return type;
-}
-
 static inline LmkAst* lmk_parser_getParentLoop(LmkAst* ast) {
 	LmkAst* ret = ast;
 
@@ -923,6 +918,8 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to start the declaration of a function");
 
 	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
+	ast->flags |= flags; // This is perfect.
+
 	LmkFunction* function = ast->value.asFunction;
 	function->returnType = lmk_parser_createFunctionType(this, context);
 	LmkFunctionalType* fnType = function->returnType->value.asFunctionalType;

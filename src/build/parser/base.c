@@ -95,7 +95,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 
 	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
 	if(!str_equals(context->alias, "std::lmk::base") && str_equals_any(token->value, (char*[]) {
-		"From",
+		"To",
 		"InlinedInitialize",
 		"Assignable",
 		"Box",

@@ -400,7 +400,10 @@ typedef enum {
 	ASTOp_StaticReference,
 
 	/// This is a subscript operation. This might be something uncomplicated an not complex.
-	ASTOp_Subscript,
+	ASTOp_SubscriptGet,
+
+	/// This is a subscript set operation... a subscript operation followed by an assignment symbol.
+	ASTOp_SubscriptSet,
 
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
