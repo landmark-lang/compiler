@@ -59,8 +59,8 @@ LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 
 static inline
 void lmk_parser_terminateUnexpectedTokenInNamespace(char* path, LmkToken* token) {
-	char buffer[1024];
-	snprintf(buffer, 1024, "Unexpected token '%s' in a namespace body. Expected a function, class, enum, base, attribute, or variable declaration; a base implementation; or an include type statement.", lmk_str_toCString(token->value));
+	char buffer[512];
+	snprintf(buffer, 512, "Unexpected token '%s' in a namespace body. Expected a function, class, enum, base, attribute, or variable declaration; a base implementation; or an include type statement.", lmk_str_toCString(token->value));
 	__lmkPrintError(str_clone(path), buffer, token->line, token->column, true);
 }
 

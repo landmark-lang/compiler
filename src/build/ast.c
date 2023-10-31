@@ -13,8 +13,8 @@ static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 		}
 	}
 
-	char buffer[1024];
-	snprintf(buffer, 1024, "Duplicate use of the identifier '%s' on a symbol in the same scope.", ast->id->raw);
+	char buffer[512];
+	snprintf(buffer, 512, "Duplicate use of the identifier '%s' on a symbol in the same scope.", ast->id->raw);
 	__lmkPrintError(this->source, buffer, ast->line, ast->column, true);
 }
 
@@ -155,8 +155,16 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 			ast->value.asDirective->dir = ASTDirective_None;
 		}	break;
 
+		case AST_FunctionArgument: {
+			ast->value.asArgument = null;
+		}	break;
+
 		case AST_Identifier: {
-			ast->value.tagged = null;
+			ast->value.asIdentifier = lmk_alloc_alloc(__arena, sizeof(LmkIdentifier));
+			ast->value.asIdentifier->type = 0;
+			ast->value.asIdentifier->tagged = null;
+			ast->value.asIdentifier->typeClass = null;
+			ast->value.asIdentifier->typename = null;
 		}	break;
 
 		default: {

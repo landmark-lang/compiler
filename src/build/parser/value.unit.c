@@ -132,7 +132,7 @@ static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* con
 	lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a class property or a method");
 	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
 	ast->alias = token->value;
-	ast->value.tagged = null;
+	ast->value.asIdentifier->tagged = null;
 
 	// This is fair enough.
 	return ast;
@@ -296,14 +296,14 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 	//? If there is no such member.
 	if(is_undefined(rhs)) {
-		char buffer[1024];
+		char buffer[512];
 		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This might be because the class or namespace either contains no such definitions or this member is private.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
 	//? If this was not declared as static.
 	if((rhs->flags & ASTFlag_Static) != ASTFlag_Static) {
-		char buffer[1024];
+		char buffer[512];
 		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This member was not declared as static.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
@@ -315,7 +315,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 	if(lhs->type == AST_Namespace) {
 		if((rhs->scope & ASTScope_Internal) == ASTScope_Internal 
 			&& !lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
-			char buffer[1024];
+			char buffer[512];
 			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
 			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
 				(rhs->scope & ASTScope_Internal) == ASTScope_Internal ? 'i' : (rhs->scope & ASTScope_Declared) == ASTScope_Declared ? 'd' : '?',
@@ -331,7 +331,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 		// First, we test to see if this object is classified and they do NOT come from the same class.
 		if(((rhs->scope & ASTScope_Classified) == ASTScope_Classified || (rhs->scope  & ASTScope_Exclusive) == ASTScope_Exclusive)
 			&& !lmk_str_equals(lhs->alias, rhs->context->alias)) {
-			char buffer[1024];
+			char buffer[512];
 			sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
 			printf("Failed: '%c%c' && ('%s' === '%s')\n",
 				rhs->scope & ASTScope_Declared ? 'd' : rhs->scope & ASTScope_Internal ? 'i' : '?',
@@ -343,7 +343,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 		if((rhs->scope & ASTScope_Internal) &&
 			!lmk_str_equals(correctNamespace->alias, argumentNamespace->alias)) {
-			char buffer[1024];
+			char buffer[512];
 			sprintf(buffer, "The class '%s' has no static member named '%s'. This might be because the class either contains no such definitions or this member is private. Are you a Pervert 👀?", lmk_str_toCString(lhs->alias), lmk_str_toCString(rhs->id));
 			printf("Failed: '%s' && ('%s' === '%s') from '%s'\n",
 				rhs->scope & ASTScope_Internal ? "true" : "false",
@@ -353,6 +353,8 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 		}
 	}
 
+	// Assign the left hand side.
+	ref->lhs = lhs;
 	ref->rhs = lmk_parser_parseStaticReference(this, context, rhs);
 	ast->flags |= ref->rhs->flags;
 	ast->resolvedType = ref->rhs->resolvedType;
@@ -479,8 +481,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 		//? If there is no such class...
 		if(is_undefined(class) || class->type != AST_ClassDeclaration || is_undefined(class->value.asClass->base)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "The 'Base' keyword is only valid when used inside a base implementation body.");
+			char buffer[512];
+			snprintf(buffer, 512, "The 'Base' keyword is only valid when used inside a base implementation body.");
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
@@ -506,8 +508,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 			// If this is not defined.
 			if(is_undefined(class)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The 'Self' keyword is only valid when used inside a class or base body.");
+				char buffer[512];
+				snprintf(buffer, 512, "The 'Self' keyword is only valid when used inside a class or base body.");
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 
@@ -628,8 +630,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 		// If this has not been declared at this scope. 
 		if(is_undefined(var)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "The identifier '%s' does not denote any variable, class property, or function declared at this scope. Every symbol must be declared before their usage. We do not have variable... hoisting.", token->value->raw);
+			char buffer[512];
+			snprintf(buffer, 512, "The identifier '%s' does not denote any variable, class property, or function declared at this scope. Every symbol must be declared before their usage. We do not have variable... hoisting.", token->value->raw);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
@@ -648,8 +650,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 			// If we could not find it.
 			if(is_undefined(lhs)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The identifier '%s' does not denote any symbol declared at this scope", token->value->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "The identifier '%s' does not denote any symbol declared at this scope", token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 
@@ -663,8 +665,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 			// If this has not been declared at this scope. 
 			if(is_undefined(var)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The identifier '%s' does not denote any variable or class property declared at this scope. All class properties and variables must be declared before their usage. We do not have variable... hoisting.", token->value->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "The identifier '%s' does not denote any variable or class property declared at this scope. All class properties and variables must be declared before their usage. We do not have variable... hoisting.", token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 
@@ -674,8 +676,8 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The token '%s' is not allowed in an expression.", token->value->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "The token '%s' is not allowed in an expression.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 

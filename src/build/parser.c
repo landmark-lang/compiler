@@ -223,8 +223,8 @@ LmkAst* lmk_parser_getImport(LmkParser* this, LmkString* id) {
 void lmk_parser_addImport(LmkParser* this, LmkAst* namespace) {
 	if(is_not_undefined(lmk_parser_getImport(this, namespace->alias))) {
 		LmkToken* token = lmk_parser_peek(this, -1);
-		char buffer[1024];
-		snprintf(buffer, 1024, "Unexpected duplicate import of the namespace '%s'. This namespace has already been imported before so it was unexpected that you import it again.", namespace->alias->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Unexpected duplicate import of the namespace '%s'. This namespace has already been imported before so it was unexpected that you import it again.", namespace->alias->raw);
 		__lmkPrintWarning(this->file->raw, buffer, token->line, token->column);
 		return;
 	}
@@ -251,8 +251,8 @@ LmkAst* lmk_parser_parseIncludeFromStd(LmkParser* this, LmkAst* context, LmkStri
 	// Just to check.
 	if(!lmk_fileExists(path->raw)) {
 		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
-		char buffer[1024];
-		snprintf(buffer, 1024, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -315,8 +315,8 @@ LmkAst* lmk_parser_parseIncludeFromSelf(LmkParser* this, LmkAst* context, LmkStr
 	// Just to check.
 	if(!lmk_fileExists(path->raw)) {
 		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
-		char buffer[1024];
-		snprintf(buffer, 1024, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -380,8 +380,8 @@ LmkAst* lmk_parser_parseIncludeFromLibrary(LmkParser* this, LmkAst* context, Lmk
 	//? If this was not added as a dependency from the get go...
 	if(is_undefined(resolved)) {
 		LmkToken* token = lmk_parser_peek(this, -1);
-		char buffer[1024];
-		snprintf(buffer, 1024, "The application '%s' has no such dependency '%s'. You are not allowed to import from a library which was not explicitly described as a dependency.", this->manifest->name->raw, dependency->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "The application '%s' has no such dependency '%s'. You are not allowed to import from a library which was not explicitly described as a dependency.", this->manifest->name->raw, dependency->raw);
 		__lmkPrintError(context->source, buffer, token->line, token->column, true);
 		return null;
 	}
@@ -407,8 +407,8 @@ LmkAst* lmk_parser_parseIncludeFromLibrary(LmkParser* this, LmkAst* context, Lmk
 	// Just to check.
 	if(!lmk_fileExists(path->raw)) {
 		LmkToken* token = lmk_parser_peek(this, -1);
-		char buffer[1024];
-		snprintf(buffer, 1024, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -479,8 +479,8 @@ LmkAst* lmk_parser_parseRelativeImport(LmkParser* this, LmkAst* context, LmkStri
 	// Just to check.
 	if(!lmk_fileExists(path->raw)) {
 		LmkToken* token = this->tokens->raw[this->tokens->cursor - 1];
-		char buffer[1024];
-		snprintf(buffer, 1024, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Bad import. The specified import file (which is '%s') does not exist.", path->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -690,16 +690,16 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 
 			//! If this was not found...
 			if(is_undefined(ast)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->tag->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->tag->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return;
 			}
 
 			//! Assert that this function can be imported.
 			if(ast->scope & ASTScope_Internal) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
+				char buffer[512];
+				snprintf(buffer, 512, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
 				printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
 					ast->scope & ASTScope_Internal ? 'i' : 'd',
 					ast->scope & ASTScope_Public ? 'p' : ast->scope & ASTScope_Classified ? 'c' : ast->scope & ASTScope_Exclusive? 'e' : '?',
@@ -720,16 +720,16 @@ void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
 
 			//! If this was not found...
 			if(is_undefined(ast)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The namespace '%s' has no member class, enum, attribute, or global with the UID '%s'.", namespace->alias->raw, token->value->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "The namespace '%s' has no member class, enum, attribute, or global with the UID '%s'.", namespace->alias->raw, token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return;
 			}
 
 			//! Assert that this symbol can be imported.
 			if(ast->scope & ASTScope_Internal) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
+				char buffer[512];
+				snprintf(buffer, 512, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
 				printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
 					ast->scope & ASTScope_Internal ? 'i' : 'd',
 					ast->scope & ASTScope_Public ? 'p' : ast->scope & ASTScope_Classified ? 'c' : ast->scope & ASTScope_Exclusive? 'e' : '?',

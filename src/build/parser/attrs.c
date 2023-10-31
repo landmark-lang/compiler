@@ -3,125 +3,46 @@
 #include <lmc/build.h>
 
 static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context) {
+	// First, eat the annotation token.
 	lmk_parser_eat(this, TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization");
-	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier for an attribute or the namespace it comes from");
-	
-	// This is the declaration of the abstract syntax tree.
-	LmkAst* ast = lmk_ast_init(AST_Annotation, context, token->line, token->column, context->source);
-	LmkFunctionCall* annotation = ast->value.asFunctionCall;
-	annotation->id->tag = token->value;
-	ast->id = token->value;
+
+	// After that, look forward.
+	LmkToken* token = lmk_parser_peek(this, 0);
+	LmkString* id = token->value;
 
 	// Now... look ahead again
-	token = lmk_parser_peek(this, 0);
+	token = lmk_parser_peek(this, 1);
 
 	// Mark the parent attribute.
-	LmkAst* attribute;
+	LmkAst* ast = null;
 
 	// Now... let's eat the left parenthesis
 	if(token->type == TokenStaticReference) {
 		// Fetch the namespace.
-		LmkAst* ns = lmk_ast_getChild(context, annotation->id->tag, false);
+		LmkAst* ns = lmk_ast_getChild(context, id, false);
 
-		// Consume the static reference operator.
+		// Consume the namespace identifier and the static reference operator.
+		lmk_parser_eat(this, TokenIdentifier, "an identifier for an attribute or the namespace it comes from");
 		lmk_parser_eat(this, TokenStaticReference, "static reference. This is an internal error exhibited in " __FILE__);
 
 		// If this is not a namespace... shout the shit out of everywhere.
 		if(is_undefined(ns) && ns->type != AST_Namespace) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "The identifier '%s' does not belong to any known namespace. This might be because you did not perform this import by an alias or you wrote the wrong identifier.", annotation->id->tag->raw);
-			__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
+			char buffer[512];
+			snprintf(buffer, 512, "The identifier '%s' does not belong to any known namespace. This might be because you did not perform this import by an alias or you wrote the wrong identifier.", id->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		}
 
-		// This is fair enough
-		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the attribute we want to utilize");
-		annotation->id->tag = token->value;
-
 		// This is the attribute we want.
-		attribute = lmk_parser_getClassDeclaration(this, ns, annotation->id->tag);
+		lmk_parser_eat(this, TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization");
+		ast = lmk_parser_parseFunctionCall(this, context);
 	}
 
 	else {
-		attribute = lmk_parser_getClassDeclaration(this, context, annotation->id->tag);
+		ast = lmk_parser_parseFunctionCall(this, context);
 	}
 
-	// If this is not undefined.
-	if(is_undefined(attribute) || attribute->type != AST_AttributeDeclaration) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "There is no attribute declared at the scope with the name '%s'. This might be because you forgot to import a specific file or it might be because it is undefined.", annotation->id->tag->raw);
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-	}
-
-	// Moving forward, let's try to think about something for a minute.
-	lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to signify the start of the argument list for this attribute constructor");
-
-	// Look ahead one time.
-	token = lmk_parser_peek(this, 0);
-
-	// While this is not at its end
-	// While this is not the end of the road
-	while(token->type != TokenRParen) {
-		uint32_t flags = 0;
-
-		if(token->type == TokenQuestionMark) {
-			flags |= ASTFlag_Nullable;
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenQuestionMark, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		// if this token is the mut keyword.
-		if(token->type == TokenMutable) {
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenMutable, "???");
-
-			// Make the parameter mutable.
-			flags |= ASTFlag_Mutable;
-
-			// Advance token to the next string.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		// If this even happens...
-		LmkAst* param = lmk_parser_parseExpression(this, context);
-		param->flags |= flags;
-
-		// If this is not a variable declaration
-		if(param->resolvedType != AST_VariableDeclaration 
-			&& param->resolvedType != AST_Identifier
-			&& param->resolvedType != AST_FunctionCall 
-			&& param->resolvedType != AST_Expression
-			&& param->resolvedType != AST_FunctionDeclaration 
-			&& param->symbolType != ASTSymbol_Literal) {
-			__lmkPrintError(this->file, "Invalid parameter value type for an attribute decorator. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
-		}
-
-		// If this is mutable
-		if((flags & TokenMutable) && !(param->flags & TokenMutable)) {
-			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
-		}
-
-		// Move the token forward once more.
-		token = lmk_parser_peek(this, 0);
-
-		// If we find a comma...
-		if(token->type == TokenComma) {
-			// Eat the comma
-			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
-
-			// Move forward and push this to the list of parameters.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		// This is what we to the top.
-		lmk_vec_push(annotation->params, param);
-	}
-
-	// This is fine.
-	lmk_parser_eat(this, TokenRParen, "a right parenthesis to close the list of arguments");
+	// Now, change the type to an annotation.
+	ast->type = ast->resolvedType = AST_Annotation;
 
 	// Return this abstract syntax tree.
 	return ast;
@@ -168,7 +89,7 @@ Vec(LmkAst*)* lmk_parser_parseAttributeReference(LmkParser* this, LmkAst* contex
 	// While this is an annotation.
 	while(token->type == TokenAnnotation) {
 		// Add this single attribute to the list of attributes.
-		lmk_vec_push(attributes, lmk_parser_parseAttributeBody(this, context));
+		lmk_vec_push(attributes, lmk_parser_parseAttribute(this, context));
 
 		// Look forward again.
 		token = lmk_parser_peek(this, 0);

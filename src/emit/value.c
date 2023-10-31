@@ -101,7 +101,7 @@ void lmk_fix_expression(LmkAst* ast) {
 	
 	// Check if this is NOT a compatible typecast.
 	if(!lmk_isCompatibleTypecast(op)) {
-		char buffer[1024];
+		char buffer[512];
 		snprintf(
 			buffer,
 			1024, 
@@ -121,8 +121,8 @@ void lmk_fix_assignmentOperator(LmkAst* ast) {
 	/*
 	// If the left and right hand sides are not equivalent..
 	if(!lmk_str_equals(lmk_getTypename(lhs), lmk_getTypename(rhs))) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(lhs)->raw, lmk_getTypename(rhs)->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(lhs)->raw, lmk_getTypename(rhs)->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 	*/
@@ -211,8 +211,8 @@ void lmk_fix_Something() {
 
 	// Now, if this already has an assigned data type...
 	if(is_not_undefined(typeClass) && !lmk_str_equals(lmk_getTypename(rhs), typeClass->alias)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(rhs)->raw, typeClass->alias->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "The left hand side cannot be assigned the value on the right hand side. The type '%s' does not equal to the type '%s'", lmk_getTypename(rhs)->raw, typeClass->alias->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}*/	
 }

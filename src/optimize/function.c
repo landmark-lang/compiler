@@ -58,6 +58,82 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 }
 
+LmkAst* lmk_opt_matchPureFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
+	// Let's get this function out.
+	LmkFunction* fn = ast->value.asFunction;
+	LmkAst* found = null;
+
+	//? If one of them has a template yet the other does not....
+	if(is_not_undefined(id->template) && is_undefined(fn->template)) {
+		return null;
+	}
+
+	//? If this function is generic...
+	if(is_not_undefined(fn->template)) {
+
+		//? If this is not what we were looking for...
+		if(is_undefined(id->template)) {
+			return null;
+		}
+
+		//* Let's try looking for this one.
+		LmkString* lookingFor = lmk_str_init(null, true);
+		lmk_str_pushString(lookingFor, id->tag);
+		lmk_str_pushString(lookingFor, id->template->value);
+
+		//* Let's check out what we are looking for.
+		found = lmk_ast_getChild(ast->context, lookingFor, false);
+
+		//* If this is not undefined...
+		if(is_not_undefined(found)) {
+			return found;
+		}
+
+		//* Else, let's try generic substitution.
+		found = lmk_parser_substituteTypeTemplate(parser, ast->context, ast, id->template);
+
+		//* This is the new function.
+		fn = found->value.asFunction;
+
+		//? If the signatures of these functions do not match...
+		if(!lmk_str_equals(fn->signature, id->signature)) {
+			return null;
+		}
+	}
+
+	//? If this is not a generic function...
+	else {
+		//? If the signatures of these functions do not match...
+		if(!lmk_str_equals(fn->signature, id->signature)) {
+			return null;
+		}
+
+		//? So they match, you can return this then.
+		found = ast;
+	}
+
+	// Return whatever we have found.
+	return found;
+}
+
+LmkAst* lmk_opt_matchVariadicFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
+	// First, we check the type.
+	LmkAst* type = lmk_getDataType(this, parser, ast);
+
+	// This is fair.
+	if(is_undefined(type) || type->resolvedType != AST_FunctionalType) {
+		return null;
+	}
+
+	// Let's do this.
+	if(!lmk_str_equals(id->signature, type->alias)) {
+		return null;
+	}
+
+	//? So they match, you can return this then.
+	return ast;
+}
+
 void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 
 }

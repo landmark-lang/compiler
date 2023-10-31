@@ -122,8 +122,8 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 		"tuple",
 		"fn",
 	}, 25)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -208,7 +208,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	// If this is undefined or it is not a base.
 	if(is_undefined(base) || base->resolvedType != AST_BaseDeclaration) {
-		char buffer[1024];
+		char buffer[512];
 		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a impl-for block.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
@@ -224,7 +224,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 	// This is interesting.
 	if(is_undefined(class) || class->resolvedType != AST_ClassDeclaration) {
-		char buffer[1024];
+		char buffer[512];
 		sprintf(buffer, "Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a impl-for block.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
@@ -233,15 +233,15 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	if(is_not_undefined(class->value.asClass->template) 
 		 && class->value.asClass->template->unsatisfiedEntries != class->value.asBase->template->unsatisfiedEntries
 		 && class->value.asClass->template->unsatisfiedEntries != 0) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %u but expected %u). When handling generic types,  not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", base->alias->raw, class->alias->raw, base->value.asBase->template->unsatisfiedEntries, class->value.asClass->template->unsatisfiedEntries);
+		char buffer[512];
+		snprintf(buffer, 512, "The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %u but expected %u). When handling generic types,  not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", base->alias->raw, class->alias->raw, base->value.asBase->template->unsatisfiedEntries, class->value.asClass->template->unsatisfiedEntries);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);		
 	}
 
 	//! If this has already been imported.
 	if(lmk_parser_classImplements(class, base->alias)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "Found duplicate implementation of a base. The class '%s' has already implemented the base '%s'.", class->alias->raw, base->alias->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Found duplicate implementation of a base. The class '%s' has already implemented the base '%s'.", class->alias->raw, base->alias->raw);
 		__lmkPrintError(this->file, buffer, token->line,  token->column, true);
 	}
 

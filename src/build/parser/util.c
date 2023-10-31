@@ -96,8 +96,8 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 static inline 
 LmkAst* lmk_parserUtil_returnClassOrError(LmkParser* this, LmkAst* ast) {
 	if(ast->type != AST_ClassDeclaration && ast->type != AST_BaseDeclaration && ast->type != AST_EnumDeclaration) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "The identifier '%s' does not denote the name of a type. A valid type identifier must be a class or enum and cannot be a base, or attribute. It might also be a functional identifier or a tuple identifier.", ast->id->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "The identifier '%s' does not denote the name of a type. A valid type identifier must be a class or enum and cannot be a base, or attribute. It might also be a functional identifier or a tuple identifier.", ast->id->raw);
 		__lmkPrintError(this->file, buffer, ast->line, ast->column, true);
 	}
 
@@ -226,8 +226,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 		// This is not funny at all.
 		if(is_undefined(class)) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "The identifier '%s' does not denote a type. This means that this identifier does not match any class or enum declared at this scope", token->value->raw);
+			char buffer[512];
+			snprintf(buffer, 512, "The identifier '%s' does not denote a type. This means that this identifier does not match any class or enum declared at this scope", token->value->raw);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			return null;
 		}
@@ -245,8 +245,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 			// If this does not happen to be a namespace...
 			if(namespace->type  != AST_Namespace) {	
-				char buffer[1024];
-				snprintf(buffer, 1024, "The identifier '%s' does not denote a namespace alias at this scope. Please check again to see if this did happen or not.", token->value->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "The identifier '%s' does not denote a namespace alias at this scope. Please check again to see if this did happen or not.", token->value->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
 
@@ -258,8 +258,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 			// Next, we do this if we fail to even find something.
 			if(is_undefined(class)) {
-				char buffer[1024];
-				snprintf(buffer, 1024, "Unexpected identifier '%s'. There is no symbol defined in the context '%s' with that identifier that denotes a type.", lmk_str_toCString(token->value), namespace->alias->raw);
+				char buffer[512];
+				snprintf(buffer, 512, "Unexpected identifier '%s'. There is no symbol defined in the context '%s' with that identifier that denotes a type.", lmk_str_toCString(token->value), namespace->alias->raw);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return null;
 			}
@@ -275,7 +275,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 			//? Next, after parsing the substitute template, we check to see if this is a generic type.
 			if(is_undefined(class->value.asClass->template)) {
-				char buffer[1024];
+				char buffer[512];
 				sprintf(buffer, "The type '%s' is not a generic type and we found a template utilization here. If a class was not explicitly declared to have templates of its own, it cannot be used like as if it had any.", lmk_str_toCString(class->alias));
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 				return null;
@@ -283,7 +283,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 
 			//? Now that we know this is a generic type, we confirm the number of arguments
 			if(substitute->list->length != class->value.asClass->template->list->length) {
-				char buffer[1024];
+				char buffer[512];
 				sprintf(buffer, "Unexpected number of type templates. Expected '%ld' but got '%ld'", class->value.asClass->template->list->length, substitute->list->length);
 				__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			}
@@ -312,8 +312,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		char buffer[1024];
-		snprintf(buffer, 1024, "Unexpected token %s. This token does not name a type.", token->value->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Unexpected token %s. This token does not name a type.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -375,15 +375,21 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 	ast->scope |= value->scope;
 	ast->attributes = value->attributes;
 
+	// Now, we retrieve the identifier.
+	LmkIdentifier* identifier = ast->value.asIdentifier;
+
 	// Now move forward.
 	if(value->resolvedType == AST_Identifier) {
 		ast->alias = value->alias;
-		ast->value.tagged = value->value.tagged;
+		identifier->tagged 		= value->value.asIdentifier->tagged;
+		identifier->type 		= value->value.asIdentifier->type;
+		identifier->typename 	= value->value.asIdentifier->typename;
+		identifier->typeClass 	= value->value.asIdentifier->typeClass;
 	}
 
 	else {
 		ast->alias = value->id;
-		ast->value.tagged = value;
+		identifier->tagged = value;
 	}
 
 	// Return this identifier.
@@ -425,7 +431,7 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 	if(is_not_undefined(result) && result->type != AST_Namespace && result->flags & ASTFlag_Static) {
 		if((result->scope & ASTScope_Internal) 
 			&& !lmk_str_equals(namespace->alias, result->context->alias)) {
-			char buffer[1024];
+			char buffer[512];
 			sprintf(buffer, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(namespace->alias), lmk_str_toCString(result->id));
 			printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
 				result->scope & ASTScope_Internal ? 'i' : result->scope & ASTScope_Declared ? 'd' : '?',

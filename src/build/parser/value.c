@@ -8,7 +8,7 @@ boolean lmk_isBoolean(LmkAst* ast) {
 	}
 
 	else if(ast->type == AST_Identifier) {
-		return lmk_isBoolean(ast->value.tagged);
+		return lmk_isBoolean(ast->value.asIdentifier->tagged);
 	}
 
 	else if(ast->type == AST_FunctionCall) {
@@ -652,6 +652,11 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 
 		//! First, we do this in case the right hand side has its own unique flags.
 		ast->flags |= rhs->flags;
+
+		// If the right hand side was declared mutable but not the left hand side...
+		if((rhs->flags & ASTFlag_Mutable) && !(ast->flags & ASTFlag_Mutable)) {
+			ast->flags -= ASTFlag_Mutable;
+		}
 	}
 
 	//? If this variable declaration specified no type... and has no initial value.

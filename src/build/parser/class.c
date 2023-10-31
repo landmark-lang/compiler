@@ -239,8 +239,8 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
 
 	if(is_undefined(type)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "There name '%s' does not denote any type declared at this scope.", token->value->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "There name '%s' does not denote any type declared at this scope.", token->value->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 		return null;
 	}
@@ -430,8 +430,8 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		"fn",
 	}, 25)) {
 		if(!str_equals(context->alias, "std::lmk::base")) {
-			char buffer[1024];
-			snprintf(buffer, 1024, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);
 			return null;
 		}

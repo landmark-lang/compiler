@@ -5,8 +5,8 @@ void lmk_fix_conditional(LmkParser* this, LmkAst* ast) {
 	/*
 	//! If this is not a boolean expression...
 	if(!lmk_isBoolean(control->condition)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "Expected a boolean expression because the validating expression of any if control structure must be a boolean. Instead of '%s', we found a '%s'.", "std::lmk::base::boolean", lmk_getTypename(control->condition)->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "Expected a boolean expression because the validating expression of any if control structure must be a boolean. Instead of '%s', we found a '%s'.", "std::lmk::base::boolean", lmk_getTypename(control->condition)->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 	*/
@@ -94,8 +94,8 @@ void lmk_fix_functionCall(LmkParser* this, LmkAst* ast) {
 
 	// If this function is undefined...
 	if(is_undefined(function)) {
-		char buffer[1024];
-		snprintf(buffer, 1024, "We could not locate any function or constructor defined at this scope with the matching identifier '%s'", fnId->full->raw);
+		char buffer[512];
+		snprintf(buffer, 512, "We could not locate any function or constructor defined at this scope with the matching identifier '%s'", fnId->full->raw);
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 

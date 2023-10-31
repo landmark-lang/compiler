@@ -132,6 +132,9 @@ typedef enum {
 	/// is usually a shorthand for something else that would be cumbersome to write in its own regard.
 	AST_CompileTime,
 
+	/// An abstract syntax tree representing the argument of a function.
+	AST_FunctionArgument,
+
 	/// ?--Parsed
 	/// @brief This is an AST that represents a function as a type.
 	AST_FunctionalType,
@@ -454,6 +457,28 @@ typedef struct {
 
 
 typedef struct {
+	/**
+	 * @brief What is the alias of this variable? An Identifier unique to 
+	 */
+	LmkValueType type;
+
+	/**
+	 * @brief The name of the type of this variable.
+	 */
+	LmkString* typename;
+
+	/**
+	 * @brief The type of this variable.
+	 */
+	struct __LMK_AST* typeClass;
+
+	/**
+	 * @brief The variable specifically that this identifier tags (if there be any).
+	 */
+	struct __LMK_AST* tagged;
+}	LmkIdentifier;
+
+typedef struct {
 	/// @brief The list of entries inside this template.
 	Vec(LmkAst<LmkGenericType>*)* list;
 
@@ -607,7 +632,6 @@ typedef struct {
 	Vec(LmkAst*)* params;
 }	LmkFunctionCall;
 
-
 typedef struct {
 	LmkString* tag;
 	LmkTemplate* template;
@@ -726,9 +750,10 @@ typedef struct __LMK_AST {
 		LmkFunctionalType* asFunctionalType;
 		LmkNamespace* asNamespace;
 		LmkGenericType* asGenericType;
+		LmkIdentifier* asIdentifier;
 		LmkIf* asIf;
+		struct __LMK_AST* asArgument;
 
-		struct __LMK_AST* tagged;
 		Vec(LmkAst*)* children;
 	}	value;
 }	LmkAst;

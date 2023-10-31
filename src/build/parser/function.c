@@ -919,9 +919,12 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
 	ast->flags |= flags; // This is perfect.
+	ast->scope |= ASTScope_Local; // We use this for anonymous functions.
 
 	LmkFunction* function = ast->value.asFunction;
 	function->returnType = lmk_parser_createFunctionType(this, context);
+	function->type = ValueType_Functional; // This is functional
+
 	LmkFunctionalType* fnType = function->returnType->value.asFunctionalType;
 
 	// Set up the functional type.
@@ -1046,6 +1049,10 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	// This is fair enough.
 	function->returnType->alias = fnType->signature;
+	function->typename = fnType->signature;
+
+	// Assign a tag to this function.
+	function->tag = ast->id;
 
 	// Look ahead to sync the state.
 	token = lmk_parser_peek(this, 0);
@@ -1161,21 +1168,26 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context) {
 		}
 
 		// If this even happens...
-		LmkAst* param = lmk_parser_parseExpression(this, context);
+		LmkAst* param = lmk_ast_init(AST_FunctionArgument, context, token->line, token->column, context->source); 
+		LmkAst* arg = lmk_parser_parseExpression(this, context);
+
+		// The flags of this argument should be passed to it.
+		param->flags |= flags;
+		param->value.asArgument = arg;
 
 		// If this is not a variable declaration
-		if(param->resolvedType != AST_VariableDeclaration 
-			&& param->resolvedType != AST_Identifier
-			&& param->resolvedType != AST_FunctionCall 
-			&& param->resolvedType != AST_FunctionDeclaration 
-			&& param->symbolType != ASTSymbol_Literal
-			&& param->resolvedType != AST_Expression) {
+		if(arg->resolvedType != AST_VariableDeclaration 
+			&& arg->resolvedType != AST_Identifier
+			&& arg->resolvedType != AST_FunctionCall 
+			&& arg->resolvedType != AST_FunctionDeclaration 
+			&& arg->symbolType != ASTSymbol_Literal
+			&& arg->resolvedType != AST_Expression) {
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 		}
 
 		// If this is mutable
-		if((flags & TokenMutable) && !(param->flags & TokenMutable)) {
-			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", param->line, param->column, true);
+		if((flags & TokenMutable) && !(arg->flags & TokenMutable)) {
+			__lmkPrintError(this->file, "Cannot pass this variable as mutable because it was not declared as mutable", arg->line, arg->column, true);
 		}
 
 		// This is fair enough.
