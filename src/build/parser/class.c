@@ -509,6 +509,19 @@ LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context, LmkAst* clas
 		ast->symbolType = ASTSymbol_ClassFunction;
 	}
 
+	// If this is not a class...
+	if(ast->context->type != AST_ClassDeclaration) {
+		if(class->type != AST_ClassDeclaration) {
+			printf("\nError from %s at [%d, %d]", lmk_str_toCString(ast->source), ast->line, ast->column);
+			exit(1);
+		}
+
+		else {
+			ast->context = class; // Shift this.
+			ast->source = class->source;
+		}
+	}
+
 	// Now, add the necessary information.
 	ast->flags |= modifiers.flags;
 	ast->scope |= modifiers.scope;
