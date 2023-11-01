@@ -87,7 +87,7 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 	}
 
 	else if(token->type == TokenFunction || token->type == TokenAsync || token->type == TokenExternal) {
-		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
 	}
 
 	else if(token->type == TokenLet) {

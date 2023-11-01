@@ -416,40 +416,6 @@ static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* pa
 
 }
 
-static inline void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
-	LmkFunctionId* fnId = fnCall->id;
-	Vec(LmkAst*)* args = fnId->params;
-
-	// First, create a new signature.
-	fnId->signature = lmk_str_init("fn(", true);
-
-	// Next, we iterate on every argument inside the function call.
-	for(int i = 0; i < args->length; i++) {
-		// Get this argument.
-		LmkAst* argument = lmk_vec_itemAt(args, i);
-
-		// If this is mutable...
-		if((argument->flags & ASTFlag_Mutable) == ASTFlag_Mutable) {
-			lmk_str_push(fnId->signature, "mut ");
-		}
-
-		// Fix the argument.
-		lmk_opt_optimizeExpression(this, parser, argument);
-
-		// Append the typename of this expression to our signature.
-		lmk_str_pushString(fnId->signature, lmk_getTypename(this, parser, argument));
-
-		//? If we are not at the end of the arguments, append a comma
-		if(i != args->length - 1) {
-			lmk_str_push(fnId->signature, ", ");
-		}
-	}
-
-	// Push the final closing parenthesis.
-	lmk_str_push_char(fnId->signature, ')');
-}
-
 static inline Vec(LmkAst*)* lmk_opt_getChildren(LmkAst* ast) {
 	if(ast->type == AST_Namespace) {
 		return ast->value.asNamespace->children;
@@ -895,64 +861,6 @@ void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, L
 	ref->typeClass = lmk_getDataType(this, parser, rhs);
 	ref->typename = is_not_undefined(ref->typeClass) ? ref->typeClass->alias : null;
 	ref->type = lmk_opt_getItemValueType(ref->typeClass);
-}
-
-LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	// Print this result.
-	LmkAstContext* result = lmk_context_init();
-
-	// Initialize the context fields.
-	result->functions = lmk_vec_init(TypePointer);
-	result->types = lmk_vec_init(TypePointer);
-	result->values = lmk_vec_init(TypePointer);
-
-	// Let us iterate on each 
-	for(int i = 0; i < ast->value.asNamespace->children->length; i++) {
-		// This is it.
-		LmkAst* current = lmk_vec_itemAt(ast->value.asNamespace->children, i);
-
-		//? If this is a class...
-		if(current->type == AST_ClassDeclaration) {
-			lmk_vec_push(result->types, lmk_opt_optimizeClass(this, parser, current));
-		}
-
-		//? If this is an attribute declaration
-		else if(current->type == AST_AttributeDeclaration) {
-			lmk_vec_push(result->types, lmk_opt_optimizeAttribute(this, parser, current));
-		}
-
-		//? If this is a base declaration
-		else if(current->type == AST_BaseDeclaration) {
-			lmk_vec_push(result->types, lmk_opt_optimizeBase(this, parser, current));
-		}
-
-		//? If this is an enum declaration
-		else if(current->type == AST_EnumDeclaration) {
-			lmk_vec_push(result->types, lmk_opt_optimizeEnum(this, parser, current));
-		}
-
-		//? If this is a function declaration
-		else if(current->type == AST_FunctionDeclaration) {
-			lmk_vec_push(result->functions, lmk_opt_optimizeFunction(this, parser, current));
-		}
-
-		//? Print out the variable declaration
-		else if(current->type == AST_VariableDeclaration) {
-			lmk_vec_push(result->values, lmk_opt_optimizeVariableDeclaration(this, parser, current));
-		}
-
-		//? If this is an import skip it.
-		else if(current->type == AST_Namespace) {}
-
-		//? Address this unexpected development.
-		else {
-			printf("\nCause: %d\n", current->type);
-			__lmkPrintError(current->source, "Unexpected symbol inside a namespace.", current->line, current->column, true);
-		}
-	}
-
-	// This is fair.
-	return result;
 }
 
 void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {

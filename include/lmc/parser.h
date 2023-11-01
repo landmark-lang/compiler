@@ -62,12 +62,12 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id);
 void lmk_parser_parseEndOfStatement(LmkParser* this);
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id);
-LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_getFunctionById(LmkParser* this, LmkAst* context, LmkFunctionId* fnId);
 void lmk_parser_setAliasFromContext(LmkParser* this, LmkAst* context, LmkAst* symbol);
 LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* value);
 LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2);
-LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context, LmkAst* parent);
 
 LmkOp lmk_getMatchingOperator(TokenType token_type);
 boolean lmk_isModifierForSymbol(LmkToken* token);
@@ -81,7 +81,7 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseIncludeFromStd(LmkParser* this, LmkAst* context, LmkString* given);
 
 LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* context);
-LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context);
+LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkAst* original, LmkTemplate* template);
 LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context,LmkString* id);
 
@@ -97,28 +97,28 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
-LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* lhs);
+LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context, LmkAst* class);
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs);
+LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs);
 boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias);
 void lmk_parser_addDependencyToClass(LmkParser* this, LmkAst* class, LmkAst* dependency);
-LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* parent);
 
-LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context);
+LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, LmkAst* parent);
+LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst* parent);
+LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context);
 
 LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs);
-LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context);
-LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context, LmkAst* parent);
+LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context, LmkAst* parent);
+LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs);
 LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getParentFunction(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getParentClass(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getParentNamespace(LmkParser* this, LmkAst* context);
 
 boolean lmk_isBoolean(LmkAst* ast);
-LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs);
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs);
 
 #endif

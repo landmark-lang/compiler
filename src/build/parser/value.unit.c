@@ -48,7 +48,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 
 	//? If this is valid generic parametric
 	if(token->type == TokenLesser) {
-		fnId->template = lmk_parser_parseTemplateUtilization(this, context);
+		fnId->template = lmk_parser_parseTemplateUtilization(this, context, context);
 	}
 
 	// This is fair.
@@ -77,7 +77,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 		}
 
 		// If this even happens...
-		LmkAst* param = lmk_parser_parseExpression(this, context);
+		LmkAst* param = lmk_parser_parseExpression(this, context, context);
 
 		// If this is not a variable declaration
 		if(param->resolvedType != AST_VariableDeclaration 
@@ -118,7 +118,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 	return ast;
 }
 
-static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	// Eat the identifier.
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkToken* ahead = lmk_parser_peek(this, 1);
@@ -138,7 +138,7 @@ static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* con
 	return ast;
 }
 
-static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	// Look at the current token.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -153,7 +153,7 @@ static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* con
 	//? If the guy is a function declaration...
 	if(result->type == AST_FunctionDeclaration) {
 		LmkAst* old = result;
-		result = lmk_parser_parseFunctionCall(this, context);
+		result = lmk_parser_parseFunctionCall(this, context, parent);
 		result->flags |= old->flags;
 	}
 
@@ -164,7 +164,7 @@ static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* con
 		// We need to check if this is a function call.
 		if(token->type == TokenLParen) {
 			LmkAst* old = result;
-			result = lmk_parser_parseFunctionCall(this, context);
+			result = lmk_parser_parseFunctionCall(this, context, parent);
 			result->flags |= old->flags;
 		}
 
@@ -183,7 +183,7 @@ static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* con
 
 		// If this is a lesser than symbol...
 		if(token->type == TokenLesser && is_not_undefined(lmk_getTemplate(result))) {
-			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context);
+			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context, context);
 
 			// Build the new identifier.
 			LmkString* uid = lmk_str_init(null, true);
@@ -205,7 +205,7 @@ static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* con
 	return result;
 }
 
-LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	//? If this is not an object reference... you can go back now.
@@ -233,19 +233,19 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 	}
 
 	else {
-		expr->rhs = lmk_parser_parseObjectInScope(this, context, lhs);
+		expr->rhs = lmk_parser_parseObjectInScope(this, context, parent, lhs);
 	}
 
 	// Append the flags.
 	ast->flags |= expr->rhs->flags;
 	ast->resolvedType = expr->rhs->resolvedType;
-	expr->rhs = lmk_parser_parseObjectReference(this, context, expr->rhs);
+	expr->rhs = lmk_parser_parseObjectReference(this, context, parent, expr->rhs);
 
 	// For now just return null
 	return ast;
 }
 
-LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	//? If this is not an object reference... you can go back now.
@@ -278,7 +278,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 		token = lmk_parser_peek(this, 0);
 
 		//? Parse this probably complex static reference.
-		rhs = lmk_parser_parseStaticInScope(this, context, lhs);
+		rhs = lmk_parser_parseStaticInScope(this, context, parent, lhs);
 	}
 
 	else {
@@ -355,7 +355,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 	// Assign the left hand side.
 	ref->lhs = lhs;
-	ref->rhs = lmk_parser_parseStaticReference(this, context, rhs);
+	ref->rhs = lmk_parser_parseStaticReference(this, context, parent, rhs);
 	ast->flags |= ref->rhs->flags;
 	ast->resolvedType = ref->rhs->resolvedType;
 
@@ -363,7 +363,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 	return ast;
 }
 
-LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst* parent) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* ast = null;
 
@@ -487,7 +487,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		}
 
 		// This AST has to be a structural reference of sorts.
-		ast = lmk_parser_parseStaticReference(this, context, class->value.asClass->base);
+		ast = lmk_parser_parseStaticReference(this, context, parent, class->value.asClass->base);
 	}
 
 	else if(token->type == TokenSelf) {
@@ -496,7 +496,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 		// If this is a constructor...
 		if(ahead->type == TokenLParen) {
-			ast = lmk_parser_parseFunctionCall(this, context);
+			ast = lmk_parser_parseFunctionCall(this, context, parent);
 		}
 
 		else {
@@ -514,7 +514,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 			}
 
 			// This AST has to be a structural reference of sorts.
-			ast = lmk_parser_parseStaticReference(this, context, class);
+			ast = lmk_parser_parseStaticReference(this, context, parent, class);
 		}
 	}
 
@@ -523,7 +523,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to mark the start of this grouped expression.");
 
 		//* This is what we give back.
-		ast = lmk_parser_parseExpression(this, context); // The left hand side should typically be an expression parse away.
+		ast = lmk_parser_parseExpression(this, context, parent); // The left hand side should typically be an expression parse away.
 		
 		//! Eat the closing right parenthesis.
 		lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of this grouped expression.");
@@ -549,7 +549,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		while(token->type != TokenRParen) {
 			// Just add this into the tuple, whatever it is.
 			// If this even happens...
-			LmkAst* tupleItem = lmk_parser_parseExpression(this, context);
+			LmkAst* tupleItem = lmk_parser_parseExpression(this, context, parent);
 
 			// Move the token forward once more.
 			token = lmk_parser_peek(this, 0);
@@ -597,7 +597,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		//? While we are still IN the array literal.
 		while(token->type != TokenRBracket) {
 			// Well... you can move forward.
-			lmk_vec_push(ast->value.children, lmk_parser_parseExpression(this, context));
+			lmk_vec_push(ast->value.children, lmk_parser_parseExpression(this, context, parent));
 
 			// Well... this is fair.
 			token = lmk_parser_peek(this, 0);
@@ -622,7 +622,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 
 		//? If this is a function call...
 		if(ahead->type == TokenLParen) {
-			return lmk_parser_parseFunctionCall(this, context);
+			return lmk_parser_parseFunctionCall(this, context, parent);
 		}
 
 		//* First, look for this.
@@ -638,7 +638,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 		//? If this is a generic function or a constructor for a generic type....
 		if((ahead->type == TokenLesser && (var->type == AST_FunctionDeclaration 
 			|| var->type == AST_ClassDeclaration)) || ahead->type == TokenLParen) {
-			return lmk_parser_parseFunctionCall(this, context);
+			return lmk_parser_parseFunctionCall(this, context, parent);
 		}
 
 		else if(ahead->type == TokenStaticReference) {
@@ -656,7 +656,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 			}
 
 			// Push it forward while kicking it in overdrive.
-			ast = lmk_parser_parseStaticReference(this, context, lhs);
+			ast = lmk_parser_parseStaticReference(this, context, parent, lhs);
 		}
 
 		else {
@@ -682,5 +682,5 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context) {
 	}
 
 	// Return this but parse all the object references associated with it.
-	return lmk_parser_parseSubscriptOperator(this, context, lmk_parser_parseObjectReference(this, context, ast));
+	return lmk_parser_parseSubscriptOperator(this, context, parent, lmk_parser_parseObjectReference(this, context, parent, ast));
 }

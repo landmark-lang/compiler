@@ -2,32 +2,32 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 
-static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, LmkAst* class) {
 	// First, eat the `Self` token.
 	LmkToken* token = lmk_parser_eat(this, TokenSelf, "the `Self` token to start the declaration of a constructor");
 
 	//* Next, declare the AST.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, class, token->line, token->column, class->source);
 	LmkFunction* function = ast->value.asFunction; //? Extract this to make life easier for us.
 
 	//* The return type of the function is the class it is inside of.
-	function->returnType = context;
+	function->returnType = class;
 	function->type = ValueType_Concrete;
-	function->typename = context->alias;
+	function->typename = class->alias;
 
 	//* The ID of this AST is the same one as that of its context.
-	function->tag = lmk_str_cloneString(context->value.asClass->tag);
+	function->tag = lmk_str_cloneString(class->value.asClass->tag);
 	ast->id = lmk_str_cloneString(function->tag);
 	ast->flags |= ASTFlag_Static;
 	ast->symbolType = ASTSymbol_Constructor; // This is a constructor.
 
 	//? If the context has a generic template.
-	if(is_not_undefined(context->value.asClass->template)) {
+	if(is_not_undefined(class->value.asClass->template)) {
 		//* The template of the constructor function is the same one of its class. 
-		function->template = context->value.asClass->template;
+		function->template = class->value.asClass->template;
 
 		//* Push this information to the ID of this function.
-		lmk_str_pushString(ast->id, context->value.asClass->template->value);
+		lmk_str_pushString(ast->id, class->value.asClass->template->value);
 	}
 
 	//* Next, to the signature, we push the opening parenthesis.
@@ -37,14 +37,14 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the parameter list of this constructor");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
-	LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, context->source);
+	LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, class->source);
 	thisRef->scope = ASTScope_Local; // This is local to the function.
 	thisRef->flags |= ASTFlag_Mutable;
 	thisRef->id = str_clone("this");
 	thisRef->value.asValue->location = function->locals++; // Do not forget to set this up.
 	thisRef->value.asValue->type = ValueType_Concrete; // Do not forget to set this up.
-	thisRef->value.asValue->typeClass = context; // Do not forget to set this up.
-	thisRef->value.asValue->typename = lmk_str_cloneString(context->alias); // Do not forget to set this up.
+	thisRef->value.asValue->typeClass = class; // Do not forget to set this up.
+	thisRef->value.asValue->typename = lmk_str_cloneString(class->alias); // Do not forget to set this up.
 	
 	// Set the alias of this variable.
 	lmk_parser_setAliasFromContext(this, ast, thisRef);
@@ -58,7 +58,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of this parameter");
 
 		// Make the parameter.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, context->source);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, class->source);
 		param->id = token->value;
 
 		// After that, eat a colon.
@@ -91,7 +91,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		}
 
 		// If the next token is a primitive type.
-		LmkAst* typeData = lmk_parser_parseTypeIdentifier(this, context);
+		LmkAst* typeData = lmk_parser_parseTypeIdentifier(this, context, class);
 		param->value.asValue->typename = typeData->alias;
 		param->value.asValue->typeClass = typeData;
 
@@ -143,7 +143,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	}
 
 	//* Set the alias of this constructor.
-	lmk_parser_setAliasFromContext(this, context, ast);
+	lmk_parser_setAliasFromContext(this, class, ast);
 
 	// Look forward to the next token.
 	token = lmk_parser_peek(this, 0);
@@ -154,7 +154,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenArrow, "??? Could not eat the Arrow Token in Constructor Declaration ???");
 
 		// Create a return expression since it is just syntactic sugar for a return statement.
-		LmkAst* result = lmk_parser_parseExpression(this, context);
+		LmkAst* result = lmk_parser_parseExpression(this, context, class);
 
 		// What we tie into it.
 		LmkAst* returnExpr;
@@ -191,7 +191,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 		// While this is not a closing brace...
 		while(token->type != TokenRBrace) {
 			// Parse the statement in the constructor and then add it to the body of the constructor as a child.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
 
 			// There might be a need for this so move the token forward by 1 context.
 			token = lmk_parser_peek(this,  0);
@@ -205,7 +205,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context) {
 	return ast;
 }
 
-static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context, LmkAst* class) {
 	// Now, for the next token in the token stream...
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -236,7 +236,7 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	}
 
 	// Now go ahead to parse its type.
-	LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
+	LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, class);
 
 	if(is_undefined(type)) {
 		char buffer[512];
@@ -469,7 +469,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 
 		// While this is not at the end
 		while(token->type != TokenRBrace) {
-			LmkAst* statement = lmk_parser_parseClassBody(this, ast); // First, parse this statement
+			LmkAst* statement = lmk_parser_parseClassBody(this, ast, ast); // First, parse this statement
 
 			// Add this statement to this guy.
 			lmk_ast_addChild(ast, statement);
@@ -485,27 +485,27 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	return ast;
 }
 
-LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context, LmkAst* class) {
 	LmkModifiers modifiers = lmk_parser_eatModifiers(this);
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* ast = null;
 
 	if(token->type == TokenSelf) {
-		ast = lmk_parser_parseConstructor(this, context);
+		ast = lmk_parser_parseConstructor(this, context, class);
 	}
 
 	else if(token->type == TokenIdentifier) {
-		ast = lmk_parser_parseFieldDeclaration(this, context);
+		ast = lmk_parser_parseFieldDeclaration(this, context, class);
 	}
 
 	else if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributeReference(this, context);
-		ast = lmk_parser_parseClassBody(this, context);
+		ast = lmk_parser_parseClassBody(this, context, class);
 		ast->attributes = attributes;
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context, class);
 		ast->symbolType = ASTSymbol_ClassFunction;
 	}
 

@@ -634,7 +634,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 			// While we are not yet at the end of this list...
 			while(token->type != TokenRParen) {
 				// This seems fun to do.
-				LmkAst* result = lmk_parser_parseTypeIdentifier(this, context); // Find the base class that has that name
+				LmkAst* result = lmk_parser_parseTypeIdentifier(this, context, context); // Find the base class that has that name
 
 				// Now, we look for the base that has this identifier.
 				if(is_not_undefined(result)) {
@@ -685,7 +685,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 	return template;
 }
 
-LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context) {
+LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* context, LmkAst* parent) {
 	// First, eat the '<' that opens up the token.
 	lmk_parser_eat(this, TokenLesser, "the '<' token to start the argument list for this template utilization");
 
@@ -724,7 +724,7 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 
 		else {
 			// Next, parse the type identifier
-			LmkAst* typeId = lmk_parser_parseTypeIdentifier(this, context);
+			LmkAst* typeId = lmk_parser_parseTypeIdentifier(this, context, parent);
 
 			// If this is undefined...
 			if(is_undefined(typeId)) {

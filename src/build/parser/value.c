@@ -181,7 +181,7 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 	}
 }
 
-LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	// Look at the next token.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -198,7 +198,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	LmkExpression* expr = ast->value.asExpression;
 	expr->op = ASTOp_SubscriptGet;
 	expr->lhs = lhs;
-	expr->rhs = lmk_parser_parseExpression(this, context);
+	expr->rhs = lmk_parser_parseExpression(this, context, parent);
 
 	// Parse the end of the subscript operation.
 	lmk_parser_eat(this, TokenRBracket, "the ']' token to end a subscript operation");
@@ -209,14 +209,14 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 		lmk_parser_eat(this, TokenAssignEqual, "the '=' token");
 
 		// We set the value just to make everything sit well with us.
-		return lmk_parser_buildExpression(this, context, ASTOp_SubscriptSet, ast, lmk_parser_parseExpression(this, context));
+		return lmk_parser_buildExpression(this, context, ASTOp_SubscriptSet, ast, lmk_parser_parseExpression(this, context, parent));
 	}
 
 	// Return the AST.
 	return ast;
 }
 
-static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkToken* token, LmkAst* lhs) {
+static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkAst* parent, LmkToken* token, LmkAst* lhs) {
 	// First, build the expression
 	LmkOp opCode = lmk_getMatchingOperator(token->type);
 	LmkAst* ast = lmk_parser_buildExpression(this, context, opCode, lhs, null);
@@ -224,23 +224,23 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 
 	// Something like this.
 	if(expr->op == ASTOp_Typecast) {
-		expr->rhs = lmk_parser_parseTypeIdentifier(this, context); // Parse the expression from this context.
+		expr->rhs = lmk_parser_parseTypeIdentifier(this, context, context); // Parse the expression from this context.
 	}
 
 	else {
-		expr->rhs = lmk_parser_parseExpression(this, context); // Parse the expression from this context.
+		expr->rhs = lmk_parser_parseExpression(this, context, parent); // Parse the expression from this context.
 	}
 
 	// Adjust the type information of the expression
 	lmk_adjustExpressionType(this, ast);
 
 	// Return this abstract syntax tree.
-	return lmk_parser_parseSubscriptOperator(this, context, ast);
+	return lmk_parser_parseSubscriptOperator(this, context, parent, ast);
 }
 
-static LmkAst* lmk_parser_parseExpression_L0(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseExpression_L0(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// First, parse the fundamental unit of this expression.
-	LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context);
+	LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
 
 	// If this is an operator..
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -251,15 +251,15 @@ static LmkAst* lmk_parser_parseExpression_L0(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
 	}
 
 	return lhs;
 }
 
-static LmkAst* lmk_parser_parseExpression_L1(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseExpression_L1(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// First, parse the fundamental unit of this expression.
-	LmkAst* lhs = lmk_parser_parseExpression_L0(this, context);
+	LmkAst* lhs = lmk_parser_parseExpression_L0(this, context, parent);
 
 	// If this is an operator..
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -270,15 +270,15 @@ static LmkAst* lmk_parser_parseExpression_L1(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
 	}
 
 	return lhs;
 }
 
-static LmkAst* lmk_parser_parseExpression_L2(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseExpression_L2(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// First, parse the fundamental unit of this expression.
-	LmkAst* lhs = lmk_parser_parseExpression_L1(this, context);
+	LmkAst* lhs = lmk_parser_parseExpression_L1(this, context, parent);
 
 	// If this is an operator..
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -289,15 +289,15 @@ static LmkAst* lmk_parser_parseExpression_L2(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
 	}
 
 	return lhs;
 }
 
-static LmkAst* lmk_parser_parseExpression_L3(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseExpression_L3(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// First, parse the fundamental unit of this expression.
-	LmkAst* lhs = lmk_parser_parseExpression_L2(this, context);
+	LmkAst* lhs = lmk_parser_parseExpression_L2(this, context, parent);
 
 	// If this is an operator..
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -308,15 +308,15 @@ static LmkAst* lmk_parser_parseExpression_L3(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
 	}
 
 	return lhs;
 }
 
-static LmkAst* lmk_parser_parseExpression_L4(LmkParser* this, LmkAst* context) {
+static LmkAst* lmk_parser_parseExpression_L4(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// First, parse the fundamental unit of this expression.
-	LmkAst* lhs = lmk_parser_parseExpression_L3(this, context);
+	LmkAst* lhs = lmk_parser_parseExpression_L3(this, context, parent);
 
 	// If this is an operator..
 	LmkToken* token = lmk_parser_peek(this, 0);
@@ -327,7 +327,7 @@ static LmkAst* lmk_parser_parseExpression_L4(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
 	}
 
 	return lhs;
@@ -475,14 +475,14 @@ LmkOp lmk_getMatchingOperator(TokenType token_type) {
 	}
 }
 
-LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 	LmkAst* lhs = null;
 
 	//? If this is a unary NOT expression
 	if(token->type == TokenNot) {
 		lmk_parser_eat(this, TokenNot, "the '!' token. From " __FILE__);
-		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context), null);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_Not, lmk_parser_parseExpressionUnit(this, context, context), null);
 
 		// Fix this.
 		lmk_adjustExpressionType(this, lhs);
@@ -491,7 +491,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	//? The unary negation operation.
 	else if(token->type == TokenMinus) {
 		lmk_parser_eat(this, TokenMinus, "the '-' token. From " __FILE__);
-		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context), null);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context, parent), null);
 
 		// Fix this.
 		lmk_adjustExpressionType(this, lhs);
@@ -500,7 +500,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 	//? If this is a unary not expression.
 	else if(token->type == TokenQuestionMark) {
 		lmk_parser_eat(this, TokenQuestionMark, "the '?' token. From " __FILE__);
-		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context), null);
+		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context, parent), null);
 
 		// Fix this.
 		lmk_adjustExpressionType(this, lhs);
@@ -508,7 +508,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 
 	else {
 		// The left hand side here would be some expression that might be at the lowest level of precedence.
-		lhs = lmk_parser_parseExpression_L4(this, context);
+		lhs = lmk_parser_parseExpression_L4(this, context, parent);
 	}
 
 	// Look forward.
@@ -520,14 +520,14 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, token, lhs);	
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);	
 	}
 
 	// This is fair enough.
-	return lmk_parser_parseSubscriptOperator(this, context, lhs);
+	return lmk_parser_parseSubscriptOperator(this, context, parent, lhs);
 }
 
-LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs) {
 	// Get the token at the top.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -543,7 +543,7 @@ LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, Lmk
 	LmkOp op = lmk_getMatchingOperator(token->type);
 
 	// Parse the right hand side.
-	LmkAst* rhs = lmk_parser_parseExpression(this, context);
+	LmkAst* rhs = lmk_parser_parseExpression(this, context, parent);
 
 	// If you want to assign a null value to a non null type...
 	if(rhs->type == AST_NullLiteral && (lhs->flags & ASTFlag_Nullable) != ASTFlag_Nullable) {
@@ -617,7 +617,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		// This is fair enough.
-		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, context);
 		typeName = type->alias;
 		typeClass = type;
 
@@ -648,7 +648,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenAssignEqual, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a '=' token.");
 
 		// This is what the rhs is.
-		rhs = lmk_parser_parseExpression(this, context);
+		rhs = lmk_parser_parseExpression(this, context, context);
 
 		//! First, we do this in case the right hand side has its own unique flags.
 		ast->flags |= rhs->flags;

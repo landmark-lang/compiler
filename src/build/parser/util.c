@@ -21,7 +21,7 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 	//? If this is a template...
 	if(token->type == TokenLesser) {
 		//* Parse the template and then drop it in there.
-		fnId->template = lmk_parser_parseTemplateUtilization(this, context);
+		fnId->template = lmk_parser_parseTemplateUtilization(this, context, context);
 	}
 
 	//! Next, eat the left parenthesis.
@@ -33,12 +33,8 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 	//? While this is not the end of the argument list.
 	while(token->type != TokenRParen) {
-		int flags = 0;
-
 		//? If this was declared nullable...
 		if(token->type == TokenQuestionMark) {
-			flags |= ASTFlag_Nullable;
-
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenQuestionMark, "???");
 
@@ -53,13 +49,10 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 			// Next, is to add the mut keyword to the signature of the function.
 			lmk_str_push(fnId->signature, "mut ");
-
-			//* This is now mutable.
-			flags = ASTFlag_Mutable;
 		}
 
 		// Initialize the AST of the function parameter.
-		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context);
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, context);
 
 		// The alias.
 		lmk_str_pushString(fnId->signature, type->alias);
@@ -104,7 +97,7 @@ LmkAst* lmk_parserUtil_returnClassOrError(LmkParser* this, LmkAst* ast) {
 	return ast;
 }
 
-LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	LmkToken* token = lmk_parser_eat(this, TokenTuple, "the 'tuple' keyword to mark the start of this tuple type.");
 
 	// Eat the AST.
@@ -120,7 +113,7 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context) {
 	//? While this is not the end of the argument list.
 	while(token->type != TokenRParen) {
 		// Initialize the AST of the function parameter.
-		LmkAst* param = lmk_parser_parseTypeIdentifier(this, context);
+		LmkAst* param = lmk_parser_parseTypeIdentifier(this, context, parent);
 
 		// We append this lad.
 		lmk_str_pushString(ast->alias, param->alias);
@@ -176,16 +169,16 @@ LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkStri
 	return ast;
 }
 
-LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// If this is a tuple type identifier...
 	if(token->type == TokenTuple) {
-		return lmk_parser_parseTupleAsType(this, context);
+		return lmk_parser_parseTupleAsType(this, context, parent);
 	}
 
 	else if(token->type == TokenFunction) {
-		return lmk_parser_parseFunctionalType(this, context);
+		return lmk_parser_parseFunctionalType(this, context, parent);
 	}
 
 	else if(token->type == TokenSelf) {
@@ -197,8 +190,8 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier while parsing a type identifier.");
 
 		// Get the parent class.
-		LmkAst* fn = lmk_parser_getParentFunction(this, context);
-		LmkAst* class = lmk_parser_getParentClass(this, context);
+		LmkAst* fn = lmk_parser_getParentFunction(this, parent);
+		LmkAst* class = lmk_parser_getParentClass(this, parent);
 
 		// Check for the functional substitution first.
 		if(is_not_undefined(fn) && is_not_undefined(fn->value.asFunction->template)) {
@@ -271,7 +264,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context) {
 		// If this suggests a template type...
 		if(token->type == TokenLesser) {
 			// First, parse the template we use for this generic type.
-			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context);
+			LmkTemplate* substitute = lmk_parser_parseTemplateUtilization(this, context, parent);
 
 			//? Next, after parsing the substitute template, we check to see if this is a generic type.
 			if(is_undefined(class->value.asClass->template)) {

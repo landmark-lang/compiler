@@ -271,3 +271,61 @@ LmkString* lmk_opt_getRuntimeId(LmkASTOptimizer* this, LmkAst* ast) {
 	// This is fair enough.
 	return null;
 }
+
+LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Print this result.
+	LmkAstContext* result = lmk_context_init();
+
+	// Initialize the context fields.
+	result->functions = lmk_vec_init(TypePointer);
+	result->types = lmk_vec_init(TypePointer);
+	result->values = lmk_vec_init(TypePointer);
+
+	// Let us iterate on each 
+	for(int i = 0; i < ast->value.asNamespace->children->length; i++) {
+		// This is it.
+		LmkAst* current = lmk_vec_itemAt(ast->value.asNamespace->children, i);
+
+		//? If this is a class...
+		if(current->type == AST_ClassDeclaration) {
+			lmk_vec_push(result->types, lmk_opt_optimizeClass(this, parser, current));
+		}
+
+		//? If this is an attribute declaration
+		else if(current->type == AST_AttributeDeclaration) {
+			lmk_vec_push(result->types, lmk_opt_optimizeAttribute(this, parser, current));
+		}
+
+		//? If this is a base declaration
+		else if(current->type == AST_BaseDeclaration) {
+			lmk_vec_push(result->types, lmk_opt_optimizeBase(this, parser, current));
+		}
+
+		//? If this is an enum declaration
+		else if(current->type == AST_EnumDeclaration) {
+			lmk_vec_push(result->types, lmk_opt_optimizeEnum(this, parser, current));
+		}
+
+		//? If this is a function declaration
+		else if(current->type == AST_FunctionDeclaration) {
+			lmk_vec_push(result->functions, lmk_opt_optimizeFunction(this, parser, current));
+		}
+
+		//? Print out the variable declaration
+		else if(current->type == AST_VariableDeclaration) {
+			lmk_vec_push(result->values, lmk_opt_optimizeVariableDeclaration(this, parser, current));
+		}
+
+		//? If this is an import skip it.
+		else if(current->type == AST_Namespace) {}
+
+		//? Address this unexpected development.
+		else {
+			printf("\nCause: %d\n", current->type);
+			__lmkPrintError(current->source, "Unexpected symbol inside a namespace.", current->line, current->column, true);
+		}
+	}
+
+	// This is fair.
+	return result;
+}

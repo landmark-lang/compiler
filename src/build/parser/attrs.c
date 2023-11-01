@@ -34,11 +34,11 @@ static inline LmkAst* lmk_parser_parseAttribute(LmkParser* this, LmkAst* context
 
 		// This is the attribute we want.
 		lmk_parser_eat(this, TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization");
-		ast = lmk_parser_parseFunctionCall(this, context);
+		ast = lmk_parser_parseFunctionCall(this, context, context);
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionCall(this, context);
+		ast = lmk_parser_parseFunctionCall(this, context, context);
 	}
 
 	// Now, change the type to an annotation.
@@ -125,7 +125,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 		thisRef->symbolType = ASTSymbol_Parameter;
 		thisRef->id = str_clone("this");
 		thisRef->value.asValue->typename = lmk_str_cloneString(context->alias);
-		thisRef->value.asValue->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("any"));
+		thisRef->value.asValue->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("LmkSymbol"));
 		lmk_parser_setAliasFromContext(this, ast, thisRef);
 
 		// This is fine too.
@@ -175,7 +175,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 		}
 
 		// If the next token is a primitive type.
-		LmkAst* typeData = lmk_parser_parseTypeIdentifier(this, context);
+		LmkAst* typeData = lmk_parser_parseTypeIdentifier(this, context, context);
 		param->value.asValue->typeClass = typeData;
 		param->value.asValue->typename = typeData->alias;
 
@@ -225,7 +225,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 		// While this is not a closing brace...
 		while(token->type != TokenRBrace) {
 			// Parse the statement in the constructor and then add it to the body of the constructor as a child.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
 
 			// There might be a need for this so move the token forward by 1 context.
 			token = lmk_parser_peek(this,  0);

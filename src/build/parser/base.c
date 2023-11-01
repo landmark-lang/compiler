@@ -86,6 +86,11 @@ LmkModifiers lmk_parser_eatModifiers(LmkParser* this) {
 	};
 }
 
+static inline
+LmkAst* lmk_parser_parseImplementationBody(LmkParser* this, LmkAst* context, LmkAst* class) {
+	return lmk_parser_parseClassBody(this, context, class);
+}
+
 LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	// First, eat the class token.
 	lmk_parser_eat(this, TokenBase, "the `base` token to signify the start of the declaration of a base");
@@ -182,12 +187,12 @@ LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context) {
 
 	if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributeReference(this, context);
-		ast = lmk_parser_parseClassBody(this, context);
+		ast = lmk_parser_parseBaseBody(this, context);
 		ast->attributes = attributes;
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
 	}
 
 	// Now, add the necessary information.
@@ -204,7 +209,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// This is fun.
-	LmkAst* base = lmk_parser_parseTypeIdentifier(this, context);
+	LmkAst* base = lmk_parser_parseTypeIdentifier(this, context, context);
 
 	// If this is undefined or it is not a base.
 	if(is_undefined(base) || base->resolvedType != AST_BaseDeclaration) {
@@ -220,7 +225,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 	token = lmk_parser_peek(this, 0);
 
 	// So, next, we eat the class.
-	LmkAst* class = lmk_parser_parseTypeIdentifier(this, context);
+	LmkAst* class = lmk_parser_parseTypeIdentifier(this, context, context);
 
 	// This is interesting.
 	if(is_undefined(class) || class->resolvedType != AST_ClassDeclaration) {
@@ -268,7 +273,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 
 		// While this is not at the end
 		while(token->type != TokenRBrace) {
-			LmkAst* statement = lmk_parser_parseClassBody(this, class); // First, parse this statement
+			LmkAst* statement = lmk_parser_parseImplementationBody(this, context, class); // First, parse this statement
 			
 			// Add this statement to this guy.
 			lmk_ast_addChild(class, statement);

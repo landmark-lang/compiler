@@ -58,6 +58,40 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 }
 
+void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+	LmkFunctionId* fnId = fnCall->id;
+	Vec(LmkAst*)* args = fnId->params;
+
+	// First, create a new signature.
+	fnId->signature = lmk_str_init("fn(", true);
+
+	// Next, we iterate on every argument inside the function call.
+	for(int i = 0; i < args->length; i++) {
+		// Get this argument.
+		LmkAst* argument = lmk_vec_itemAt(args, i);
+
+		// If this is mutable...
+		if((argument->flags & ASTFlag_Mutable) == ASTFlag_Mutable) {
+			lmk_str_push(fnId->signature, "mut ");
+		}
+
+		// Fix the argument.
+		lmk_opt_optimizeExpression(this, parser, argument);
+
+		// Append the typename of this expression to our signature.
+		lmk_str_pushString(fnId->signature, lmk_getTypename(this, parser, argument));
+
+		//? If we are not at the end of the arguments, append a comma
+		if(i != args->length - 1) {
+			lmk_str_push(fnId->signature, ", ");
+		}
+	}
+
+	// Push the final closing parenthesis.
+	lmk_str_push_char(fnId->signature, ')');
+}
+
 LmkAst* lmk_opt_matchPureFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
 	// Let's get this function out.
 	LmkFunction* fn = ast->value.asFunction;

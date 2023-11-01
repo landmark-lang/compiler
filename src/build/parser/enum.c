@@ -77,7 +77,7 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context) {
 
 	if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributeReference(this, context);
-		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
 		ast->attributes = attributes;
 	}
 
@@ -108,7 +108,7 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionDeclaration(this, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
 	}
 
 	return ast;
