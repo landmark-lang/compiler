@@ -13,7 +13,7 @@ struct __LMK_AST;
 
 typedef enum {
 	/// @brief This is an expression. This might be unary or binary... any which way. 
-	AST_Expression,
+	AST_Expression = 1,
 
 	/// @brief This is a 64-bit integer literal.
 	AST_IntLiteral,

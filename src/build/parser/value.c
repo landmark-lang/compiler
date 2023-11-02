@@ -90,20 +90,6 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 	}
 }
 
-static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
-	if(ast->type != AST_Expression) {
-		return false;
-	}
-
-	// Fetch the operation directly
-	LmkExpression* op = ast->value.asExpression;
-
-	// Return this fair
-	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
-		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
-		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
-}
-
 static inline boolean lmk_ast_isBitwiseOperation(LmkAst* ast) {
 	if(ast->type != AST_Expression) {
 		return false;

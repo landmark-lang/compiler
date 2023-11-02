@@ -71,6 +71,11 @@ void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* a
 		// Get this argument.
 		LmkAst* argument = lmk_vec_itemAt(args, i);
 
+		//? If this is an identifier, at the first position, and it is THIS...
+		if(argument->value.asArgument->type == AST_Identifier && i == 0 &&str_equals(argument->value.asArgument->alias, "this")) {
+			continue; // Skip it.
+		}
+
 		// If this is mutable...
 		if((argument->flags & ASTFlag_Mutable) == ASTFlag_Mutable) {
 			lmk_str_push(fnId->signature, "mut ");

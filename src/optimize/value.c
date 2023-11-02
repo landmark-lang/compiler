@@ -103,6 +103,20 @@ static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser,
 	return lmk_parser_substituteTypeTemplate(parser, ast->context, original, template);
 }
 
+static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
+	if(ast->type != AST_Expression) {
+		return false;
+	}
+
+	// Fetch the operation directly
+	LmkExpression* op = ast->value.asExpression;
+
+	// Return this fair
+	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
+		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
+		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
+}
+
 static inline void lmk_opt_optimizeArrayLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	// Initialize the tuple type.
 	LmkVector* items = ast->value.children;
@@ -229,7 +243,9 @@ static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkPars
 	}
 }
 
-static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkExpression* expr = ast->value.asExpression;
+
 	if(expr->op == ASTOp_InlineAssign) {
 		LmkString* lhsType = lmk_getTypename(this, parser, expr->lhs);
 		LmkString* rhsType = lmk_getTypename(this, parser, expr->rhs);
@@ -238,7 +254,7 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 		if(!lmk_str_equals(lhsType, rhsType)) {
 			char buffer[512];
 			snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
-			__lmkPrintError(expr->lhs->source, buffer, expr->lhs->line, expr->lhs->column, true);
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
 		}
 		return; // We do nothing.
 	}
@@ -444,26 +460,27 @@ static inline boolean lmk_opt_notPublic(LmkAst* rhs) {
 	return (rhs->scope & ASTScope_Classified) == ASTScope_Classified || (rhs->scope  & ASTScope_Exclusive) == ASTScope_Exclusive;
 }
 
-static inline void lmk_opt_inspectObjectContext(LmkParser* parser, LmkAst* objectRef, LmkAst* ast) {
+static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser* parser, LmkAst* objectRef, LmkAst* ast) {
 	// Fetch the context.
 	LmkAst* context = objectRef->context;
 
 	// Parent class
 	LmkAst* parentClass = lmk_parser_getParentClass(parser, objectRef);
+	LmkAst* astType = ast->context;
 
 	// The namespace information
 	LmkAst* correctNamespace = lmk_parser_getParentNamespace(parser, ast);
 	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(parser, context);
 
 	// First, we test to see if this object is classified and they do NOT come from the same class.
-	if(is_undefined(parentClass) || (lmk_opt_notPublic(ast) && !lmk_str_equals(parentClass->alias, ast->context->alias))) {
+	if(is_undefined(parentClass) || (lmk_opt_notPublic(ast) && !lmk_str_equals(parentClass->alias, astType->alias))) {
 		char buffer[512];
 		sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
 		printf("Failed: '%c%c' && ('%s' === '%s')\n",
 			(ast->scope & ASTScope_Declared) == ASTScope_Declared ? 'd' : (ast->scope & ASTScope_Internal) == ASTScope_Internal ? 'i' : '?',
 			(ast->scope & ASTScope_Public) == ASTScope_Public ? 'p' : (ast->scope & ASTScope_Classified) == ASTScope_Classified ? 'c' : 
 			(ast->scope & ASTScope_Exclusive) == ASTScope_Exclusive ? 'e' : '?',
-			is_undefined(parentClass) ? "<null>" : lmk_str_toCString(parentClass->alias), lmk_str_toCString(ast->context->alias)
+			is_undefined(parentClass) ? "<null>" : lmk_str_toCString(parentClass->alias), is_undefined(astType) ? "<null>" :  lmk_str_toCString(astType->alias)
 		);
 		__lmkPrintError(objectRef->source, buffer, objectRef->line, objectRef->column, true);
 	}
@@ -685,7 +702,7 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		}
 
 		//! Check if this field CAN be accessed. 
-		lmk_opt_inspectObjectContext(parser, ast, found);
+		lmk_opt_inspectObjectContext(this, parser, ast, found);
 
 		//* Else we move the type forward
 		found = lmk_getDataType(this, parser, found);
@@ -723,13 +740,21 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		//? If this was not found...
 		if(is_undefined(found) || (found->flags & ASTFlag_Static) == ASTFlag_Static) {
 			char buffer[512];
-			snprintf(buffer, 512, "There is no method in the context '%s' with the identifier '%s' that matches the signature '%s'", lmk_str_toCString(lhs->alias), lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
+			snprintf(buffer, 512, "There is no method in the context '%s' with the identifier '%s' that matches the signature '%s'", lmk_str_toCString(type->alias), lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
 			__lmkPrintError(rhs->source, buffer, rhs->line, rhs->column, true);
 		}
+
+		//! Check if this field CAN be accessed.
+		lmk_opt_inspectObjectContext(this, parser, ast, found);
 
 		//? Since we are good... update the type information here.
 		fnCall->returnType = lmk_getDataType(this, parser, found);
 		fnCall->typename = fnCall->returnType->alias;
+
+		//* When you optimize it... the type of this expression is the type of that one.
+		ref->type = lmk_getValueType(this, parser, found);
+		ref->typename = fnCall->typename;
+		ref->typeClass = fnCall->returnType;
 	}
 
 	//? if this is just a tuple reference...
@@ -753,7 +778,7 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		}
 
 		//! Check if this field CAN be accessed. 
-		lmk_opt_inspectObjectContext(parser, ast, found);
+		lmk_opt_inspectObjectContext(this, parser, ast, found);
 
 		// Optimize this expression
 		lmk_opt_optimizeVariableDeclaration(this, parser, found);
@@ -771,9 +796,9 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		propId->typename = propId->typeClass->alias;
 
 		//* When you optimize it... the type of this expression is the type of that one.
-		ref->type = rhs->value.asExpression->type;
-		ref->typename = rhs->value.asExpression->typename;
-		ref->typeClass = rhs->value.asExpression->typeClass;
+		ref->type = propId->type;
+		ref->typename = propId->typename;
+		ref->typeClass = propId->typeClass;
 	}
 }
 
@@ -864,15 +889,15 @@ void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, L
 }
 
 void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//? If this expression is already bound to a type.
+	if(is_not_undefined(lmk_getDataType(this, parser, ast))) {
+		return;
+	}
+
 	//? If this is not an expression but an expression unit...
 	if(ast->type != AST_Expression) {
 		lmk_opt_optimizeExpressionUnit(this, parser, ast); 
 		return; //! Finish here and end.
-	}
-
-	//? If this expression is already bound to a type.
-	if(is_not_undefined(lmk_getDataType(this, parser, ast))) {
-		return;
 	}
 
 	//? If this works... we can start pushing forward.
@@ -887,7 +912,7 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 		lmk_opt_optimizeExpression(this, parser, expression->rhs);
 
 		// Now... it's time to do what is required of us for this assignment tye.
-		lmk_opt_optimizeAssignmentExpression(this, parser, expression);
+		lmk_opt_optimizeAssignmentExpression(this, parser, ast);
 	}
 
 	//? If this is a subscript operation...
