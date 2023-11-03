@@ -44,27 +44,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 		flags |= ASTFlag_External;
 	}
 
-	// This is the first one.
-	if(token->type == TokenAsync) {
-		lmk_parser_eat(this, TokenAsync, "the 'async' keyword while parsing a function declaration");
-		token = lmk_parser_peek(this, 0);
-
-		// Let's check out what comes next.
-		if(token->type == TokenMultiply) {
-			lmk_parser_eat(this, TokenMultiply, "the '*' token while parsing an async function declaration.");
-			flags |= ASTFlag_AsyncVoid;
-		}
-
-		else if(token->type == TokenPow) {
-			lmk_parser_eat(this, TokenMultiply, "the '**' token while parsing an async function declaration.");
-			flags |= ASTFlag_AsyncStream;
-		}
-
-		else {
-			flags |= ASTFlag_Async;
-		}
-	}
-
 	// Let's eat the function keyword next.
 	lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to start the declaration of a function");
 
@@ -72,7 +51,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the function being declared.");
 
 	// Create the AST of this function.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, parent, token->line, token->column, parent->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, parent, token->line, token->column, context->source);
 	ast->symbolType = ASTSymbol_Function;
 	ast->id = lmk_str_cloneString(token->value);
 	ast->value.asFunction->tag = lmk_str_cloneString(token->value); // The ID of this function is its tag.
@@ -779,9 +758,21 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_parseEndOfStatement(this);
 	}
 
-	else if(token->type == TokenBlock) {
+	else if(token->type == TokenAsync) {
 		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenBlock, "block statement while parsing function body.");
+		lmk_parser_eat(this, TokenAsync, "block statement while parsing function body.");
+
+		// The directive we pass at the end.
+		LmkDirective dir = ASTDirective_Async;
+
+		//? If this is an asterisk...
+		if(lmk_parser_peek(this, 0)->type == TokenMultiply) {
+			// This is wonderful.
+			lmk_parser_eat(this, TokenMultiply, "a '*' to complete an async-void utilization.");
+
+			// Yeah, we pass this here.
+			dir = ASTDirective_AsyncVoid;
+		}
 
 		// Next, err... parse the identifier we are supposed to lock.
 		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
@@ -792,7 +783,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Block, lhs, null);
+		ast = lmk_parser_makeDirectiveStatement(this, context, dir, lhs, null);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -890,35 +881,12 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 }
 
 LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
-	int flags = 0;
 	LmkToken* token = lmk_parser_peek(this, 0); //  Look ahead
-
-	// This is the first one.
-	if(token->type == TokenAsync) {
-		lmk_parser_eat(this, TokenAsync, "the 'async' keyword while parsing a function as value declaration");
-		token = lmk_parser_peek(this, 0);
-
-		// Let's check out what comes next.
-		if(token->type == TokenMultiply) {
-			lmk_parser_eat(this, TokenMultiply, "the '*' token while parsing an async function as value declaration.");
-			flags |= ASTFlag_AsyncVoid;
-		}
-
-		else if(token->type == TokenPow) {
-			lmk_parser_eat(this, TokenMultiply, "the '**' token while parsing an async function as value declaration.");
-			flags |= ASTFlag_AsyncStream;
-		}
-
-		else {
-			flags |= ASTFlag_Async;
-		}
-	}
 
 	// Let's eat the function keyword next.
 	token = lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to start the declaration of a function");
 
 	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
-	ast->flags |= flags; // This is perfect.
 	ast->scope |= ASTScope_Local; // We use this for anonymous functions.
 
 	LmkFunction* function = ast->value.asFunction;
@@ -1143,6 +1111,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		//? If this is valid generic parametric
 		if(token->type == TokenLesser) {
 			fnId->template = lmk_parser_parseTemplateUtilization(this, context, context);
+			fnCall->template = fnId->template;
 		}
 	}
 

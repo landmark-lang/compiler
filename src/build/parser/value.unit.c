@@ -477,7 +477,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		ast = lmk_parser_buildIdentifierFor(this, context, thisRef);
 	}
 
-	else if(token->type == TokenAsync || token->type == TokenFunction) {
+	else if(token->type == TokenFunction) {
 		return lmk_parser_parseFunctionAsValue(this, context);
 	}
 

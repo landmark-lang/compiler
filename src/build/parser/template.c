@@ -256,8 +256,60 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 		return found;
 }
 
+inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
+	LmkFunctionCall* fnCall = original->value.asFunctionCall;
+
+	//? If this has not generics worth taking note of...
+	if(is_undefined(fnCall->template) || fnCall->template->unsatisfiedEntries == 0) {
+		return original; //* Just return it as is.
+	}
+
+	//* So... there is work that needs to be done on this one... first, clean the signature of the function call.
+	lmk_str_replace(fnCall->id->signature, generic->alias, substitute->alias);
+
+	//* Next we fetch the template and operate upon it.
+	LmkTemplate* template = fnCall->template;
+	LmkTemplate* values = lmk_template_init();
+	lmk_str_pushString(values->value, template->value);
+
+	// This is how we do... 
+	LmkAst* single = lmk_vec_next(template->list);
+
+	// This is fair.
+	while(is_not_undefined(single)) {
+		// If this is a group type...
+		if(single->type == AST_FunctionalType || single->type == AST_TupleType) {
+			lmk_vec_push(values->list, lmk_groupType_substitute(this, context, single, generic, substitute));
+		}
+	
+		// If this is the right generic type...
+		else if(single->type == AST_GenericType && lmk_str_equals(generic->id, single->id)) {
+			lmk_vec_push(values->list, substitute);
+		}
+
+		// If this is something that might be generic.
+		else if(single->type == AST_ClassDeclaration && is_not_undefined(single->value.asClass->template)) {
+			lmk_vec_push(values->list, lmk_genericType_substitute(this, context, single, generic, substitute));
+		}
+
+		//* On the off-chance, just put whatever was there back.
+		else {
+			lmk_vec_push(values->list, single);
+		}
+
+		// Move to the next.
+		single = lmk_vec_next(template->list);
+	}
+
+	// Replace the literal value of the template with our concerned data type.
+	lmk_str_replace(values->value, generic->alias, substitute->alias);
+
+	// Replace the function call's generics with this.
+	fnCall->template = fnCall->id->template = values;
+}
+
 inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
-	if(original->resolvedType == AST_VariableDeclaration) {
+	if(original->type == AST_VariableDeclaration) {
 		if(is_undefined(original->value.asValue->typeClass)) {
 			return original;
 		}
@@ -321,7 +373,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	else if(original->resolvedType == AST_FunctionDeclaration) {		
+	else if(original->type == AST_FunctionDeclaration) {		
 		if(is_undefined(original->value.asFunction->returnType)) {
 			return original;
 		}
@@ -330,8 +382,6 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		LmkFunction* fn = ast->value.asFunction;
 
 		// Perform the string replacements.
-		lmk_str_replace(ast->id, generic->alias, substitute->alias);
-		lmk_str_replace(ast->alias, generic->alias, substitute->alias);
 		lmk_str_replace(fn->signature, generic->alias, substitute->alias);
 
 		//? If the type of this variable is a grouped type... we might need to do things differently.
@@ -392,7 +442,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	else if(original->resolvedType == AST_BaseDeclaration) {
+	else if(original->type == AST_BaseDeclaration) {
 		// First, copy it out.
 		LmkAst* ast = lmk_ast_copy(original);
 
@@ -412,7 +462,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	else if(original->resolvedType == AST_ClassDeclaration) {
+	else if(original->type == AST_ClassDeclaration) {
 		// First, make a copy of this class.
 		LmkAst* ast = lmk_ast_copy(original);
 
@@ -446,8 +496,8 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 	}
 
 	else if(
-		original->resolvedType == AST_If || original->resolvedType == AST_When || 
-		original->resolvedType == AST_While
+		original->type == AST_If || original->type == AST_When || 
+		original->type == AST_While
 	) {
 		// We do this.
 		LmkAst* ast = lmk_ast_copy(original);
@@ -478,8 +528,8 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 	}
 
 	else if(
-		original->resolvedType == AST_Else || original->resolvedType == AST_When ||
-		original->resolvedType == AST_Forever || original->resolvedType == AST_While
+		original->type == AST_Else || original->resolvedType == AST_When ||
+		original->type == AST_Forever || original->resolvedType == AST_While
 	) {
 		LmkAst* ast = lmk_ast_copy(original);
 
@@ -499,9 +549,13 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		return ast;
 	}
 
-	else if(original->resolvedType == AST_GenericType && lmk_str_equals(original->alias, generic->alias)) {
+	else if(original->type == AST_GenericType && lmk_str_equals(original->alias, generic->alias)) {
 		return substitute;
 	}
+
+	else if(original->type == AST_FunctionCall) {
+		lmk_template_substituteFunctionCall(this, context, original, generic, substitute);
+	} 
 
 	else {
 		return original;
@@ -539,11 +593,55 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 	}
 
 	//? So we see.
-	if(child->resolvedType == AST_VariableDeclaration && child->value.asValue->typeClass == originalSymbol) {
+	else if(child->resolvedType == AST_VariableDeclaration && child->value.asValue->typeClass == originalSymbol) {
 		child->value.asValue->typeClass = modified;
 	}
 
-	// TODO: Handle composite statements and statement blocks.
+	//? This is fair enough.
+	else if(child->resolvedType == AST_If || child->resolvedType == AST_When || child->resolvedType == AST_While) {
+		// Fetch the conditional statement.
+		LmkIf* ifStmt = child->value.asIf;
+
+		// This is fair enough.
+		LmkAst* curren = lmk_vec_next(ifStmt->children);
+
+		// This is fair.
+		while(is_not_undefined(curren)) {
+			// Push this to the top.
+			lmk_template_fixBroken(originalSymbol, curren, modified);
+
+			// Move forward.
+			curren = lmk_vec_next(ifStmt->children);
+		}
+
+		// If this has an else branch.
+		if(is_not_undefined(ifStmt->elseBranch)) {
+			lmk_template_fixBroken(originalSymbol, ifStmt->elseBranch, modified);	
+		}
+	}
+
+	//? Again, fair enough.
+	else if(
+		child->resolvedType == AST_Else || child->resolvedType == AST_When ||
+		child->resolvedType == AST_Forever || child->resolvedType == AST_While
+	) {
+		// This is fair enough.
+		LmkAst* curren = lmk_vec_next(child->value.children);
+
+		// This is fair.
+		while(is_not_undefined(curren)) {
+			// Push this to the top.
+			lmk_template_fixBroken(originalSymbol, curren, modified);
+
+			// Move forward.
+			curren = lmk_vec_next(child->value.children);
+		}
+	}
+
+	//? If this has the original symbol as its context...
+	if(child->context == originalSymbol) {
+		child->context = modified;
+	}
 }
 
 LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* id) {

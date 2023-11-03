@@ -174,10 +174,16 @@ typedef enum {
 	/// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
 	ASTDirective_Return,
 
-	/// This is a `block` statement. You see, this is what functions call when they want to wait for a async to complete before they progress in execution. It is kind of
-	/// their own version of an `await` statement. I did not use the same name so I can paint a very clear mental image on what is really going on. It doesn't run the process
-	/// of another thread in the background. Nope. it's far from it. What happens is akin to giving control of the function's context to the async function that it is blocking for.
-	ASTDirective_Block,
+	/// This is a `async` statement. This is used to make any synchronous function asynchronous but as a 
+	/// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
+	/// single thread of execution that can be waited upon to return its values. For a function to be passed as
+	/// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
+	ASTDirective_Async,
+
+	/// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
+	/// type. Useful when there is a process that needs to be run in parallel that we however do not really want
+	/// to take note of.
+	ASTDirective_AsyncVoid,
 
 	/// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
 	/// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
