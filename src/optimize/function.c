@@ -173,6 +173,58 @@ LmkAst* lmk_opt_matchVariadicFunction(LmkASTOptimizer* this, LmkParser* parser, 
 	return ast;
 }
 
+LmkAst* lmk_opt_matchConstructorFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
+	//* First, we check this one out.
+	LmkAst* class = ast;
+
+	//? If this is a generic class...
+	if(is_not_undefined(class->value.asClass->template)) {
+		LmkString* lookingFor = lmk_str_init(null, true);
+		lmk_str_pushString(lookingFor, class->id);
+		lmk_str_pushString(lookingFor, id->template->value);
+
+		// Now... we try to find this in the context of the original AST...
+		class = lmk_ast_getChild(class->context, lookingFor, false);
+
+		// If this was not found...
+		if(is_undefined(class))
+			// Let's look for it elsewhere.
+			class = lmk_parser_substituteTypeTemplate(parser, ast->context, ast, id->template);
+	}
+
+	// Since what we received was the class...
+	LmkClass* theClass = class->value.asClass;
+
+	// Let's get the children of the said class.
+	Vec(LmkAst*)* children = theClass->children;
+
+	//* Now... we build the name of the constructor.
+	LmkString* value = lmk_str_init("$ctor_", true);
+	lmk_str_pushString(value, theClass->tag);
+
+	//? If we find anything that matches this identifier...
+	for(int i = 0; i < children->length; i++) {
+		// The current child of this class we are looking at.
+		LmkAst* child = lmk_vec_itemAt(children, i);
+
+		// If this is not a function declaration, move along!!!
+		if(child->type != AST_FunctionDeclaration) {
+			continue;
+		}
+
+		// Extract the function here...
+		LmkFunction* fn = child->value.asFunction;
+
+		//? If this matches the constructor we are looking for...
+		if(lmk_str_equals(child->id, value) && lmk_str_equals(fn->signature, id->signature)) {
+			return child;
+		}
+	}
+
+	//* Since we found nothing, return null.
+	return null;
+}
+
 void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 
 }

@@ -154,7 +154,7 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 
 	// If this is a numeric operation.
 	else if(lmk_ast_isBitwiseOperation(ast) || lmk_ast_isArithmeticOperation(ast)) {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int"));
+		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int32"));
 		op->typename = op->typeClass->alias;
 		op->type = ValueType_Concrete;
 	}

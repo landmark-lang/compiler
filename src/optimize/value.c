@@ -12,6 +12,10 @@ inline static LmkTemplate* lmk_template_init() {
 	return template;
 }
 
+static inline boolean lmk_isNumberType(LmkAst* ast) {
+	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int32", "int64", "int128", "float32", "float64", "float128", "uint32", "uint64", "uint128"}, 8);
+}
+
 static inline LmkAst* lmk_getTupleType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	// Initialize the tuple type.
 	LmkAst* type = lmk_ast_init(AST_TupleType, ast->context, ast->line, ast->column, ast->context->source);
@@ -530,9 +534,85 @@ static inline LmkAst* lmk_opt_locateFunction(LmkASTOptimizer* this, LmkParser* p
 				return ast;
 			}
 		}
+
+		else if(child->type == AST_ClassDeclaration && lmk_str_equals(child->id, id->tag)) {
+			LmkAst* ast = lmk_opt_matchConstructorFunction(this, parser, child, id);
+
+			//? If this is the function we are looking for.
+			if(is_not_undefined(ast)) {
+				return ast;
+			}
+		}
 	}
 
 	return null;
+}
+
+static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkExpression* expr = ast->value.asExpression;
+
+	//? If this expression is the unary not operation...
+	if(expr->op == ASTOp_Not) {
+		// Optimize the left hand side of this expression.
+		lmk_opt_optimizeExpression(this, parser, expr->lhs);
+
+		// Let us check to see if this is a boolean or an integer.
+		LmkAst* type = lmk_getDataType(this, parser, expr->lhs);
+
+		//? Let us check to see if this is a numeric type...		
+		if(lmk_isNumberType(type)) {
+			expr->type = ValueType_Concrete;
+			expr->typeClass = type;
+			expr->typename = type->alias;
+		}
+
+		else if(str_equals(type->id, "boolean")) {
+			expr->type = ValueType_Concrete;
+			expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("boolean"));
+			expr->typename = expr->typeClass->alias;
+		}
+
+		else {
+			char buffer[512];
+			snprintf(buffer, 512, "Unexpected expression on the right hand side of the unary not operator. Expected an expression of type 'std::lmk::base::int32' or 'std::lmk::base::boolean' but got a '%s'.", lmk_str_toCString(type->alias));
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
+	}
+
+	else if(expr->op == ASTOp_UnaryIsNull) {
+		// Optimize the left hand side of this expression.
+		lmk_opt_optimizeExpression(this, parser, expr->lhs);
+
+		// This is fair enough.
+		expr->type = ValueType_Concrete;
+		expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("boolean"));
+		expr->typename = expr->typeClass->alias;
+	}
+
+	else if(expr->op == ASTOp_UnaryNegate) {
+		// Optimize the left hand side of this expression.
+		lmk_opt_optimizeExpression(this, parser, expr->lhs);
+
+		// Let us check to see if this is a boolean or an integer.
+		LmkAst* type = lmk_getDataType(this, parser, expr->lhs);
+
+		//? If this is a numeric type...
+		if(lmk_isNumberType(type)) {
+			expr->type = ValueType_Concrete;
+			expr->typeClass = type;
+			expr->typename = type->alias;
+		}
+
+		else {
+			char buffer[512];
+			snprintf(buffer, 512, "Unexpected expression on the right hand side of the unary negate operator. Expected an expression that is a valid numeric type but got a '%s'.", lmk_str_toCString(type->alias));
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
+	}
+
+	else {
+		__lmkPrintError(ast->source, "Unexpected expression. This expression is not a valid unary expression.", ast->line, ast->column, true);
+	}
 }
 
 LmkString* lmk_getTypename(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -889,11 +969,6 @@ void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, L
 }
 
 void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	//? If this expression is already bound to a type.
-	if(is_not_undefined(lmk_getDataType(this, parser, ast))) {
-		return;
-	}
-
 	//? If this is not an expression but an expression unit...
 	if(ast->type != AST_Expression) {
 		lmk_opt_optimizeExpressionUnit(this, parser, ast); 
@@ -903,8 +978,17 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	//? If this works... we can start pushing forward.
 	LmkExpression* expression = ast->value.asExpression;
 
+	if(expression->op == ASTOp_UnaryIsNull || expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not) {
+		lmk_opt_optimizeUnaryExpression(this, parser, ast);
+	}
+
+	//? If the type of this expression is already defined...
+	else if(is_not_undefined(lmk_getDataType(this, parser, ast))) {
+		return;
+	}
+
 	//? If this expression is an inline assignment.
-	if((expression->op & ASTOp_InlineAssign) == ASTOp_InlineAssign) {
+	else if((expression->op & ASTOp_InlineAssign) == ASTOp_InlineAssign) {
 		// Optimize the left hand side.
 		lmk_opt_optimizeExpressionUnit(this, parser, expression->lhs);
 

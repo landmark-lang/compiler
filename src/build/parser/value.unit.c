@@ -406,7 +406,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 
 		// Assign the properties of the value type.
 		var->type = ValueType_Concrete;
-		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("int"));
+		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("int32"));
 		var->typename = var->typeClass->alias;
 	}
 
@@ -423,7 +423,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 
 		// Assign the properties of the value type.
 		var->type = ValueType_Concrete;
-		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("float"));
+		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("float32"));
 		var->typename = var->typeClass->alias;
 	}
 

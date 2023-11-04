@@ -13,11 +13,16 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 	//* The return type of the function is the class it is inside of.
 	function->returnType = class;
 	function->type = ValueType_Concrete;
-	function->typename = class->alias;
+	function->typename = lmk_str_cloneString(class->alias);
 
 	//* The ID of this AST is the same one as that of its context.
 	function->tag = lmk_str_cloneString(class->value.asClass->tag);
-	ast->id = lmk_str_cloneString(function->tag);
+
+	//* We give the constructor a very different name so that it does not clash with the declaration of its class.
+	ast->id = lmk_str_init("$ctor_", true);
+	lmk_str_pushString(ast->id, function->tag);
+
+	// Append the right flags.
 	ast->flags |= ASTFlag_Static;
 	ast->symbolType = ASTSymbol_Constructor; // This is a constructor.
 
@@ -25,13 +30,10 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 	if(is_not_undefined(class->value.asClass->template)) {
 		//* The template of the constructor function is the same one of its class. 
 		function->template = class->value.asClass->template;
-
-		//* Push this information to the ID of this function.
-		lmk_str_pushString(ast->id, class->value.asClass->template->value);
 	}
 
 	//* Next, to the signature, we push the opening parenthesis.
-	lmk_str_push_char(ast->id, '(');
+	lmk_str_push_char(function->signature, '(');
 
 	//! Eat the left parenthesis.
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the parameter list of this constructor");
@@ -81,7 +83,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 		// if this token is the mut keyword.
 		if(token->type == TokenMutable) {
 			// Push the mutable keyword and one space to the identifier.
-			lmk_str_push(ast->id, "mut ");
+			lmk_str_push(function->signature, "mut ");
 
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenMutable, "???");
@@ -113,7 +115,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 
 
 		// Append the right type to the uniqueID.
-		lmk_str_pushString(ast->id, typeData->alias);
+		lmk_str_pushString(function->signature, typeData->alias);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -121,7 +123,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 		// If we find a comma...
 		if(token->type != TokenRParen) {
 			// Push the comma too.
-			lmk_str_push(ast->id, ", ");
+			lmk_str_push(function->signature, ", ");
 
 			// Eat the comma
 			lmk_parser_eat(this, TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.\n");
@@ -133,7 +135,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 	}
 
 	//* Finally, push the closing parenthesis.
-	lmk_str_push_char(ast->id, ')');
+	lmk_str_push_char(function->signature, ')');
 	lmk_parser_eat(this, TokenRParen, "a closing parenthesis ')' to mark the end of the parameters of this function");
 
 	//? Moving forward, if this had templates.
@@ -415,13 +417,13 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		"array",
 		"boolean",
 		"any",
-		"float",
+		"float32",
 		"char",
-		"long",
-		"very_long",
-		"very_precise",
+		"int64",
+		"int128",
+		"float64",
 		"byte",
-		"int",
+		"int32",
 		"string",
 		"Function",
 		"Variable",

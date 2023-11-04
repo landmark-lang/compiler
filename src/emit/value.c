@@ -3,7 +3,7 @@
 
 static inline boolean lmk_isNumber(LmkAst* ast) {
 	if(ast->type == AST_FunctionCall) {
-		return str_equals_any(ast->value.asFunctionCall->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+		return str_equals_any(ast->value.asFunctionCall->typename, (char*[]){ "std::lmk::base::int32", "std::lmk::base::byte", "std::lmk::base::int64", "std::lmk::base::float32", "std::lmk::base::float64"}, 5);
 	}
 
 	else if(ast->type == AST_FunctionDeclaration) {
@@ -11,11 +11,11 @@ static inline boolean lmk_isNumber(LmkAst* ast) {
 	}
 
 	else if(ast->type == AST_Expression || ast->type == AST_StaticReference || ast->type == AST_ObjectReference) {
-		return str_equals_any(ast->value.asExpression->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+		return str_equals_any(ast->value.asExpression->typename, (char*[]){ "std::lmk::base::int32", "std::lmk::base::byte", "std::lmk::base::int64", "std::lmk::base::float32", "std::lmk::base::float64"}, 5);
 	}
 
 	else {
-		return str_equals_any(ast->value.asValue->typename, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+		return str_equals_any(ast->value.asValue->typename, (char*[]){ "std::lmk::base::int32", "std::lmk::base::byte", "std::lmk::base::int64", "std::lmk::base::float32", "std::lmk::base::float64"}, 5);
 	}
 }
 
@@ -38,7 +38,7 @@ static inline boolean lmk_isAny(LmkAst* ast) {
 }
 
 static inline boolean lmk_isNumberType(LmkAst* ast) {
-	return str_equals_any(ast->alias, (char*[]){ "std::lmk::base::int", "std::lmk::base::byte", "std::lmk::base::long", "std::lmk::base::float", "std::lmk::base::very_precise"}, 5);
+	return str_equals_any(ast->alias, (char*[]){ "std::lmk::base::int32", "std::lmk::base::byte", "std::lmk::base::int64", "std::lmk::base::float32", "std::lmk::base::float64"}, 5);
 }
 
 static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
