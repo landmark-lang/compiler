@@ -737,8 +737,11 @@ typedef struct __LMK_AST {
 	/// @brief The identifier of this AST. Only used when this is an AST that CAN be identified.
 	LmkString* id;
 
-	/// @brief The parent of this AST.
+	/// @brief The namespace this AST lives inside of.
 	struct __LMK_AST* context;
+
+	/// @brief The ast that is the parent of this one when we look at it logically.
+	struct __LMK_AST* parent;
 
 	/// @brief What kind of symbol is this?
 	LmkSymbolType symbolType;
@@ -768,7 +771,7 @@ typedef struct __LMK_AST {
  * @since 0.0.1
  * @brief This is a function used to initialize an abstract syntax tree.
  */
-LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source);
+LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t line, uint32_t column);
 
 /**
  * @since 0.0.1

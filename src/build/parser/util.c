@@ -101,7 +101,7 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context, LmkAst* pa
 	LmkToken* token = lmk_parser_eat(this, TokenTuple, "the 'tuple' keyword to mark the start of this tuple type.");
 
 	// Eat the AST.
-	LmkAst* ast = lmk_ast_init(AST_TupleType, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_TupleType, parent, context, token->line, token->column);
 
 	// At this point... it is time to begin parsing the functional type.
 	lmk_parser_eat(this, TokenLParen, "the left parenthesis '(' that starts the list of arguments for this tuple type");
@@ -319,7 +319,7 @@ LmkAst* lmk_parser_getParentFunction(LmkParser* this, LmkAst* context) {
 	// While this is not yet a namespace.
 	while(is_not_undefined(ast) && ast->type != AST_FunctionDeclaration) {
 		// Move upward.
-		ast = ast->context;
+		ast = ast->parent;
 	}
 
 	// Just return this anyhow.
@@ -336,7 +336,7 @@ LmkAst* lmk_parser_getParentClass(LmkParser* this, LmkAst* context) {
 		&& ast->type != AST_EnumDeclaration
 	) {
 		// Move upward.
-		ast = ast->context;
+		ast = ast->parent;
 	}
 
 	return ast;
@@ -348,7 +348,7 @@ LmkAst* lmk_parser_getParentNamespace(LmkParser* this, LmkAst* context) {
 	// While this is not yet a namespace.
 	while(is_not_undefined(ast) && ast->type != AST_Namespace) {
 		// Move upward.
-		ast = ast->context;
+		ast = ast->parent;
 	}
 
 	// Just return this anyhow.
@@ -363,7 +363,7 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 	LmkToken* token = lmk_parser_peek(this, -1);
 
 	// Make the identifier.
-	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Identifier, context, context->context, token->line, token->column);
 	ast->flags |= value->flags;
 	ast->scope |= value->scope;
 	ast->attributes = value->attributes;
@@ -392,7 +392,7 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2) {
 	LmkToken* token = lmk_parser_peek(this, -1);
 
-	LmkAst* ast = lmk_ast_init(AST_Directive, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Directive, context, context->context, token->line, token->column);
 	ast->value.asDirective->dir = directive;
 	ast->value.asDirective->arg1 = value;
 	ast->value.asDirective->arg2 = value2;
@@ -442,7 +442,7 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 }
 
 LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs) {
-	LmkAst* ast = lmk_ast_init(AST_Expression, context, lhs->line, lhs->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Expression, context, context->context, lhs->line, lhs->column);
 	ast->symbolType = ASTSymbol_Expression;
 	LmkExpression* expr = ast->value.asExpression;
 

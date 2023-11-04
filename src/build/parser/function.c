@@ -7,7 +7,7 @@ static inline LmkAst* lmk_parser_getParentLoop(LmkAst* ast) {
 	LmkAst* ret = ast;
 
 	while(ret->type != AST_While && ret->type != AST_Forever) {
-		ret = ret->context;
+		ret = ret->parent;
 
 		// If we reach the function yet there was no loop found...
 		if(ret->type == AST_FunctionDeclaration) {
@@ -20,7 +20,7 @@ static inline LmkAst* lmk_parser_getParentLoop(LmkAst* ast) {
 
 static inline LmkAst* lmk_parser_createFunctionType(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, -1);
-	return lmk_ast_init(AST_FunctionalType, context, token->line, token->column, context->source);
+	return lmk_ast_init(AST_FunctionalType, context, context, token->line, token->column);
 }
 
 static inline LmkFunctionId* lmk_parser_createFunctionId(LmkParser* this, LmkAst* context) {
@@ -51,7 +51,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of the function being declared.");
 
 	// Create the AST of this function.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, parent, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, parent, context, token->line, token->column);
 	ast->symbolType = ASTSymbol_Function;
 	ast->id = lmk_str_cloneString(token->value);
 	ast->value.asFunction->tag = lmk_str_cloneString(token->value); // The ID of this function is its tag.
@@ -89,7 +89,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 			foundObject = true;
 
 			// Declare the AST for this parameter.
-			LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, ast->source);
+			LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context, token->line, token->column);
 			param->scope |= ASTScope_Local; // This is local to a function.
 			param->flags |= ASTFlag_Final; // This is final, meaning that you cannot
 			param->id = str_clone("this"); // The ID of this one, is `this`.
@@ -140,7 +140,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 		}
 
 		//? Since we did not find the `this` pointer.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, ast->source);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context, token->line, token->column);
 		param->scope |= ASTScope_Local; // This is local to a function.
 		param->flags |= ASTFlag_Final; // Function parameters are always final in the sense that they cannot actually be reassigned.
 
@@ -341,9 +341,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	else {
 		// Parse the statement in the function and then add it to the body of the function as a child.
 		lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
-
-		// The end of a statement is gone.
-		lmk_parser_parseEndOfStatement(this);
 	}
 
 	// Return this.
@@ -355,7 +352,7 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 	LmkToken* token = lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to mark the start of this functional type.");
 
 	// Eat the AST.
-	LmkAst* ast = lmk_ast_init(AST_FunctionalType, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionalType, parent, context, token->line, token->column);
 	LmkFunctionalType* fnType = ast->value.asFunctionalType; // Keep the functional type saved away.
 
 	// At this point... it is time to begin parsing the functional type.
@@ -421,7 +418,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenIf, "the 'if' token to start the declaration of a conditional execution body");
 
 		// Next, create the if ast.
-		ast = lmk_ast_init(AST_If, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_If, parent, context, token->line, token->column);
 		LmkIf* control = ast->value.asIf;
 
 		// Look at the next token.
@@ -435,7 +432,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// Then we need to do something about this.
-		control->condition = lmk_parser_parseExpression(this, context, parent);
+		control->condition = lmk_parser_parseExpression(this, context, ast);
 
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
@@ -455,7 +452,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 			// While this is not the end of the if expression's body.
 			while(token->type != TokenRBrace) {
-				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 
 				// There might be a need for this so move the token forward by 1 context.
 				token = lmk_parser_peek(this,  0);
@@ -467,7 +464,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		else {
 			//* Parse the next statement and add it to the function.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 		}
 
 		// Let us look at the next token with a certain kind of detail.
@@ -479,7 +476,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 			lmk_parser_eat(this, TokenElse, "the 'else' token to start the body of this else branch");
 
 			//* Mark and create the else branch
-			control->elseBranch = lmk_ast_init(AST_Else, context, token->line, token->column, context->source);
+			control->elseBranch = lmk_ast_init(AST_Else, parent, context, token->line, token->column);
 
 			// Look ahead to the next token.
 			token = lmk_parser_peek(this, 0);
@@ -499,7 +496,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 				// While this is not the end of the if expression's body.
 				while(token->type != TokenRBrace) {
-					lmk_ast_addChild(control->elseBranch, lmk_parser_parseStatementInFunction(this, control->elseBranch, control->elseBranch));
+					lmk_ast_addChild(control->elseBranch, lmk_parser_parseStatementInFunction(this, context, control->elseBranch));
 
 					// There might be a need for this so move the token forward by 1 context.
 					token = lmk_parser_peek(this,  0);
@@ -511,7 +508,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 			else {
 				//* Parse the next statement and add it to the function.
-				lmk_ast_addChild(control->elseBranch, lmk_parser_parseStatementInFunction(this, control->elseBranch,control->elseBranch));
+				lmk_ast_addChild(control->elseBranch, lmk_parser_parseStatementInFunction(this, context, control->elseBranch));
 			}
 		}
 	}
@@ -521,7 +518,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenWhen, "the 'when' token to start the declaration of a conditional execution body");
 
 		// Next, create the if ast.
-		ast = lmk_ast_init(AST_When, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_When, parent, context, token->line, token->column);
 		LmkIf* control = ast->value.asIf;
 
 		// Look at the next token.
@@ -535,7 +532,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// Then we need to do something about this.
-		control->condition = lmk_parser_parseExpression(this, context, parent);
+		control->condition = lmk_parser_parseExpression(this, context, ast);
 
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
@@ -555,7 +552,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 			// While this is not the end of the if expression's body.
 			while(token->type != TokenRBrace) {
-				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 
 				// There might be a need for this so move the token forward by 1 context.
 				token = lmk_parser_peek(this,  0);
@@ -567,7 +564,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		else {
 			//* Parse the next statement and add it to the function.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 		}
 	}
 
@@ -576,7 +573,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenWhile, "the 'while' token to start the declaration of a conditional execution body");
 
 		// Next, create the if ast.
-		ast = lmk_ast_init(AST_While, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_While, parent, context, token->line, token->column);
 		LmkIf* control = ast->value.asIf;
 
 		// Look at the next token.
@@ -590,7 +587,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// Then we need to do something about this.
-		control->condition = lmk_parser_parseExpression(this, context, parent);
+		control->condition = lmk_parser_parseExpression(this, context, ast);
 
 		// Keep this in here.
 		token = lmk_parser_peek(this, 0);
@@ -610,7 +607,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 			// While this is not the end of the if expression's body.
 			while(token->type != TokenRBrace) {
-				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 
 				// There might be a need for this so move the token forward by 1 context.
 				token = lmk_parser_peek(this,  0);
@@ -622,7 +619,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		else {
 			//* Parse the next statement and add it to the function.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 		}
 	}
 
@@ -631,7 +628,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenForever, "the 'forever' token to start the body of this forever loop");
 
 		//* Mark and create the else branch
-		ast = lmk_ast_init(AST_Forever, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_Forever, parent, context, token->line, token->column);
 
 		// Look ahead to the next token.
 		token = lmk_parser_peek(this, 0);
@@ -646,7 +643,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 			// While this is not the end of the if expression's body.
 			while(token->type != TokenRBrace) {
-				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+				lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 
 				// There might be a need for this so move the token forward by 1 context.
 				token = lmk_parser_peek(this,  0);
@@ -658,13 +655,13 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		else {
 			//* Parse the next statement and add it to the function.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 		}
 	}
 
 	else if(token->type == TokenLet) {
 		// First, parse the variable declaration
-		ast = lmk_parser_parseVariableDeclaration(this, context);
+		ast = lmk_parser_parseVariableDeclaration(this, parent);
 
 		// Next, modify the flags appropriately.
 		ast->scope |= ASTScope_Local;
@@ -687,7 +684,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		//* Our AST is a directive statement built like this.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Return, value, null);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Return, value, null);
 
 		// The end of a statement is gone.
 		lmk_parser_parseEndOfStatement(this);
@@ -707,7 +704,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Lock, lhs, namespace);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Lock, lhs, namespace);
 
 		//? Now we can modify the variable.
 		lhs->flags |= ASTFlag_Locked;
@@ -730,7 +727,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		} 
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Unlock, lhs, namespace);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Unlock, lhs, namespace);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -749,7 +746,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Delete, lhs, null);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Delete, lhs, null);
 
 		//? Now we can modify the variable.
 		lhs->flags |= ASTFlag_Moved;
@@ -783,7 +780,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, dir, lhs, null);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, dir, lhs, null);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -813,7 +810,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Update, lhs, rhs);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Update, lhs, rhs);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -824,7 +821,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenBreak, "break statement while parsing function body.");
 
 		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* loop = lmk_parser_getParentLoop(context);
+		LmkAst* loop = lmk_parser_getParentLoop(parent);
 
 		//? If there is no loop.
 		if(is_undefined(loop)) {
@@ -832,7 +829,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Break, loop, null);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Break, loop, null);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -843,7 +840,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_eat(this, TokenContinue, "continue statement while parsing function body.");
 
 		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* loop = lmk_parser_getParentLoop(context);
+		LmkAst* loop = lmk_parser_getParentLoop(parent);
 
 		//? If there is no loop.
 		if(is_undefined(loop)) {
@@ -851,7 +848,7 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		}
 
 		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, context, ASTDirective_Continue, loop, null);
+		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Continue, loop, null);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
@@ -880,17 +877,17 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 	return ast;
 }
 
-LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
+LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	LmkToken* token = lmk_parser_peek(this, 0); //  Look ahead
 
 	// Let's eat the function keyword next.
 	token = lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to start the declaration of a function");
 
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, parent, context, token->line, token->column);
 	ast->scope |= ASTScope_Local; // We use this for anonymous functions.
 
 	LmkFunction* function = ast->value.asFunction;
-	function->returnType = lmk_parser_createFunctionType(this, context);
+	function->returnType = lmk_parser_createFunctionType(this, parent);
 	function->type = ValueType_Functional; // This is functional
 
 	LmkFunctionalType* fnType = function->returnType->value.asFunctionalType;
@@ -914,7 +911,7 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 	//? While this is not the ends of the arguments list
 	while(token->type != TokenRParen) {
 		// Parse a single parameter... as an expression.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context, token->line, token->column);
 		param->scope |= ASTScope_Local; // This is local to a function.
 		param->flags |= ASTFlag_Final; // Function parameters are always final in the sense that they cannot actually be reassigned.
 
@@ -1037,10 +1034,7 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 		// While this is not a closing brace...
 		while(token->type != TokenRBrace) {
 			// Parse the statement in the function and then add it to the body of the function as a child.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
-
-			// The end of a statement is gone.
-			lmk_parser_parseEndOfStatement(this);
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 
 			// There might be a need for this so move the token forward by 1 context.
 			token = lmk_parser_peek(this,  0);
@@ -1056,10 +1050,7 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 
 	else {
 		// Parse the statement in the function and then add it to the body of the function as a child.
-		lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
-
-		// The end of a statement is gone.
-		lmk_parser_parseEndOfStatement(this);
+		lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, context, ast));
 	}	
 
 	// Return this because it is what we need.
@@ -1069,8 +1060,8 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context) {
 LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* parent) {
 	// Let's look at the token on top for a bit.
 	LmkToken* token = lmk_parser_peek(this, 0);
-	LmkFunctionId* fnId = lmk_parser_createFunctionId(this, context);
-	LmkAst* ast = lmk_ast_init(AST_FunctionCall, context, token->line, token->column, context->source);
+	LmkFunctionId* fnId = lmk_parser_createFunctionId(this, parent);
+	LmkAst* ast = lmk_ast_init(AST_FunctionCall, parent, context, token->line, token->column);
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 	fnCall->id = fnId;
 
@@ -1080,7 +1071,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		lmk_parser_eat(this, TokenSelf, "the 'Self' token that symbolizes a constructor call.");
 
 		// See what comes after self.
-		LmkAst* foundClass = lmk_parser_getParentClass(this, context);
+		LmkAst* foundClass = lmk_parser_getParentClass(this, parent);
 
 		// We did not find this.
 		if(is_undefined(foundClass)) {
@@ -1110,7 +1101,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 
 		//? If this is valid generic parametric
 		if(token->type == TokenLesser) {
-			fnId->template = lmk_parser_parseTemplateUtilization(this, context, context);
+			fnId->template = lmk_parser_parseTemplateUtilization(this, context, parent);
 			fnCall->template = fnId->template;
 		}
 	}
@@ -1137,7 +1128,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		}
 
 		// If this even happens...
-		LmkAst* param = lmk_ast_init(AST_FunctionArgument, context, token->line, token->column, context->source); 
+		LmkAst* param = lmk_ast_init(AST_FunctionArgument, parent, context, token->line, token->column); 
 		LmkAst* arg = lmk_parser_parseExpression(this, context, parent);
 
 		// The flags of this argument should be passed to it.

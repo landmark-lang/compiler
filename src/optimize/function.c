@@ -58,6 +58,60 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 }
 
+static inline
+LmkAst* lmk_opt_matchFunctionInNamespace(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ns, LmkFunctionId* id) {
+	// Retrieve the value as a namespace.
+	LmkNamespace* namespace = ns->value.asNamespace;
+
+	// This the list of children.
+	Vec(LmkAst*)* children = namespace->children;
+
+	// This is fair enough.
+	// If this was not found, break.
+	if(is_undefined(children)) {
+		return null;
+	}
+
+	// We do it like this.
+	for(int i = 0; i < children->length; i++) {
+		// Fetch this child.
+		LmkAst* child = lmk_vec_itemAt(children, i);
+
+		// Yeah, then we check this.
+		if(child->type == AST_FunctionDeclaration && lmk_str_equals(child->id, id->tag)) {
+			// Match this against what we expect.
+			LmkAst* ast = lmk_opt_matchPureFunction(this, parser, child, id);
+
+			//? If this is the function we are looking for.
+			if(is_not_undefined(ast)) {
+				return ast;
+			}
+		}
+
+		else if(child->type == AST_VariableDeclaration && lmk_str_equals(child->id, id->tag)) {
+			// Match this against what we expect.
+			LmkAst* ast = lmk_opt_matchVariadicFunction(this, parser, child, id);
+
+			//? If this is the function we are looking for.
+			if(is_not_undefined(ast)) {
+				return ast;
+			}
+		}
+
+		else if(child->type == AST_ClassDeclaration && lmk_str_equals(child->id, id->tag)) {
+			LmkAst* ast = lmk_opt_matchConstructorFunction(this, parser, child, id);
+
+			//? If this is the function we are looking for.
+			if(is_not_undefined(ast)) {
+				return ast;
+			}
+		}
+	}
+
+	// Return null otherwise.
+	return null;
+}
+
 void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 	LmkFunctionId* fnId = fnCall->id;
@@ -185,11 +239,12 @@ LmkAst* lmk_opt_matchConstructorFunction(LmkASTOptimizer* this, LmkParser* parse
 
 		// Now... we try to find this in the context of the original AST...
 		class = lmk_ast_getChild(class->context, lookingFor, false);
+		id->template->list->cursor = 0;
 
 		// If this was not found...
-		if(is_undefined(class))
-			// Let's look for it elsewhere.
+		if(is_undefined(class)) {
 			class = lmk_parser_substituteTypeTemplate(parser, ast->context, ast, id->template);
+		}
 	}
 
 	// Since what we received was the class...
@@ -226,7 +281,46 @@ LmkAst* lmk_opt_matchConstructorFunction(LmkASTOptimizer* this, LmkParser* parse
 }
 
 void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// First, fix the function call.
+	lmk_opt_fixFunctionCall(this, parser, ast);
 
+	// Retrieve the function call attributes.
+	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+	LmkFunctionId* fnId = fnCall->id;
+
+	// The namespace where the calling AST comes from.
+	LmkAst* sourceNamespace = lmk_parser_getParentNamespace(parser, ast);
+
+	// Try looking for this in its source namespace.
+	LmkAst* found = lmk_opt_matchFunctionInNamespace(this, parser, sourceNamespace, fnId);
+
+	// If we find this...
+	if(is_not_undefined(found)) {
+		fnCall->parent = found;
+		fnCall->returnType = found->value.asFunction->returnType;
+		fnCall->typename = found->value.asFunction->typename;
+		return;
+	}
+
+	// The namespaces in this parser...
+	Vec(LmkAst*)* namespaces = parser->namespaces;
+
+	// Now we iterate on each child in the namespace.
+	for(int i = 0; i < namespaces->length; i++) {
+		// This is fair enough...
+		LmkAst* namespace = lmk_vec_itemAt(namespaces, i);
+
+		// Try looking for this in its source namespace.
+		LmkAst* found = lmk_opt_matchFunctionInNamespace(this, parser, namespace, fnId);
+
+		// If we find this...
+		if(is_not_undefined(found)) {
+			fnCall->parent = found;
+			fnCall->returnType = found->value.asFunction->returnType;
+			fnCall->typename = found->value.asFunction->typename;
+			return;
+		}
+	}
 }
 
 LmkAst* lmk_opt_optimizeFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {

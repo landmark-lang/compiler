@@ -12,7 +12,7 @@ static inline LmkFunctionId* lmk_parser_createFunctionId(LmkParser* this, LmkAst
 static inline LmkAst* lmk_parser_parseTupleItem(LmkParser* this, LmkAst* context, LmkAst* tuple) {
 	// Eat the identifier.
 	LmkToken* token = lmk_parser_eat(this, TokenTupleItem, "an identifier that denotes the name of a tuple item");
-	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Identifier, tuple, context, token->line, token->column);
 	ast->alias = token->value;
 
 	// This is fair enough.
@@ -33,9 +33,9 @@ static inline LmkTemplate* lmk_getTemplate(LmkAst* this) {
 	}
 }
 
-static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* context, LmkAst* lhs) {
+static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* parent, LmkAst* context, LmkAst* lhs) {
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a function");
-	LmkAst* ast = lmk_ast_init(AST_FunctionCall, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionCall, parent, context, token->line, token->column);
 	
 	// Handle the function call specifics.
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
@@ -48,7 +48,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 
 	//? If this is valid generic parametric
 	if(token->type == TokenLesser) {
-		fnId->template = lmk_parser_parseTemplateUtilization(this, context, context);
+		fnId->template = lmk_parser_parseTemplateUtilization(this, context, parent);
 	}
 
 	// This is fair.
@@ -57,7 +57,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 
 	// Push the left hand side to where you need it.
 	{
-		LmkAst* thisRef = lmk_ast_init(AST_FunctionArgument, context, lhs->line, lhs->column, context->source);
+		LmkAst* thisRef = lmk_ast_init(AST_FunctionArgument, parent, context, lhs->line, lhs->column);
 		thisRef->value.asArgument = lhs;
 		lmk_vec_push(fnCall->params, thisRef);
 		lmk_vec_push(fnId->params, thisRef);
@@ -81,7 +81,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 		}
 
 		// If this even happens...
-		LmkAst* param = lmk_ast_init(AST_FunctionArgument, context, token->line, token->column, context->source); 
+		LmkAst* param = lmk_ast_init(AST_FunctionArgument, parent, context, token->line, token->column);
 		LmkAst* arg = lmk_parser_parseExpression(this, context, context);
 
 		// The flags of this argument should be passed to it.
@@ -134,12 +134,12 @@ static inline LmkAst* lmk_parser_parseObjectInScope(LmkParser* this, LmkAst* con
 
 	// Do this one on the right.
 	if(ahead->type == TokenLParen) {
-		return lmk_parser_parseObjectMethodCall(this, context, lhs);
+		return lmk_parser_parseObjectMethodCall(this, parent, context, lhs);
 	}
 
 	// This is fine.
 	lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a class property or a method");
-	LmkAst* ast = lmk_ast_init(AST_Identifier, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Identifier, parent, context, token->line, token->column);
 	ast->alias = token->value;
 	ast->value.asIdentifier->tagged = null;
 
@@ -226,7 +226,7 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 	lmk_parser_eat(this, TokenDotClass, "the '.' token to signify an object dereference operation");
 
 	// Let's get this show on the road!
-	LmkAst* ast = lmk_ast_init(AST_ObjectReference, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_ObjectReference, parent, context, token->line, token->column);
 	ast->flags |= lhs->flags;
 	LmkExpression* expr = ast->value.asExpression;
 	expr->op = ASTOp_ObjectReference;
@@ -266,7 +266,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 	token = lmk_parser_eat(this, TokenStaticReference, "the '::' token for dereferencing a member of a static context");
 
 	// Next, we check what comes next.
-	LmkAst* ast = lmk_ast_init(AST_StaticReference, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_StaticReference, parent, context, token->line, token->column);
 	LmkExpression* ref = ast->value.asExpression;
 
 	// This is fair.
@@ -381,7 +381,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLiteralBoolean, "a boolean literal. Internal error at " __FILE__);
 
 		// Move along.
-		ast = lmk_ast_init(AST_BooleanLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_BooleanLiteral, parent, context, token->line, token->column);
 		LmkVariable* var = ast->value.asValue;
 
 		// The alias of this literal is its value.
@@ -398,7 +398,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLiteralInt, "an integer literal. Internal error at " __FILE__);
 
 		// Move along.
-		ast = lmk_ast_init(AST_IntLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_IntLiteral, parent, context, token->line, token->column);
 		LmkVariable* var = ast->value.asValue;
 
 		// The alias of this literal is its value.
@@ -415,7 +415,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLiteralFloat, "an integer literal. Internal error at " __FILE__);
 
 		// Move along.
-		ast = lmk_ast_init(AST_FloatLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_FloatLiteral, parent, context, token->line, token->column);
 		LmkVariable* var = ast->value.asValue;
 
 		// The alias of this literal is its value.
@@ -432,7 +432,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLiteralNull, "an integer literal. Internal error at " __FILE__);
 
 		// Move along.
-		ast = lmk_ast_init(AST_NullLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_NullLiteral, parent, context, token->line, token->column);
 		LmkVariable* var = ast->value.asValue;
 
 		// The alias of this literal is its value.
@@ -449,7 +449,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLiteralString, "an integer literal. Internal error at " __FILE__);
 
 		// Move along.
-		ast = lmk_ast_init(AST_StringLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_StringLiteral, parent, context, token->line, token->column);
 		LmkVariable* var = ast->value.asValue;
 
 		// The alias of this literal is its value.
@@ -478,7 +478,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 	}
 
 	else if(token->type == TokenFunction) {
-		return lmk_parser_parseFunctionAsValue(this, context);
+		return lmk_parser_parseFunctionAsValue(this, context, parent);
 	}
 
 	else if(token->type == TokenSuper) {
@@ -486,7 +486,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		token = lmk_parser_eat(this, TokenSuper, "the 'Base' token while parsing an expression unit");
 
 		// Get the class this statement lives inside of.
-		LmkAst* class = lmk_parser_getParentClass(this, context);
+		LmkAst* class = lmk_parser_getParentClass(this, parent);
 
 		//? If there is no such class...
 		if(is_undefined(class) || class->type != AST_ClassDeclaration || is_undefined(class->value.asClass->base)) {
@@ -513,7 +513,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			token = lmk_parser_eat(this, TokenSelf, "the 'Self' token while parsing an expression unit");
 
 			// Get the class.
-			LmkAst* class = lmk_parser_getParentClass(this, context);
+			LmkAst* class = lmk_parser_getParentClass(this, parent);
 
 			// If this is not defined.
 			if(is_undefined(class)) {
@@ -545,7 +545,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLParen, "an opening parenthesis '(' to define the body of this tuple");
 
 		// Now, to declare a tuple.
-		ast = lmk_ast_init(AST_TupleLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_TupleLiteral, parent, context, token->line, token->column);
 
 		// Move the token forward once more.
 		token = lmk_parser_peek(this, 0);
@@ -598,7 +598,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenLBracket, "an opening bracket '[' to define the start of this array literal");
 
 		// Create the array literal first.
-		ast = lmk_ast_init(AST_ArrayLiteral, context, token->line, token->column, context->source);
+		ast = lmk_ast_init(AST_ArrayLiteral, parent, context, token->line, token->column);
 
 		// Look ahead.
 		token = lmk_parser_peek(this, 0);
@@ -635,7 +635,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		}
 
 		//* First, look for this.
-		LmkAst* var = lmk_parser_getSymbol(this, context, token->value);
+		LmkAst* var = lmk_parser_getSymbol(this, parent, token->value);
 
 		// If this has not been declared at this scope. 
 		if(is_undefined(var)) {
@@ -655,7 +655,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a static context");
 
 			// The left hand side of things.
-			LmkAst* lhs = lmk_parser_getSymbol(this, context, token->value);
+			LmkAst* lhs = lmk_parser_getSymbol(this, parent, token->value);
 
 			// If we could not find it.
 			if(is_undefined(lhs)) {
@@ -680,7 +680,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			}
 
 			// Since we found the variable...
-			ast = lmk_parser_buildIdentifierFor(this, context, var);
+			ast = lmk_parser_buildIdentifierFor(this, parent, var);
 		}
 	}
 

@@ -53,7 +53,7 @@ LmkAst* lmk_parser_parseAttributeDeclaration(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "an identifier that represents the name of this attribute");
 
 	// This is fair enough
-	LmkAst* ast = lmk_ast_init(AST_AttributeDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_AttributeDeclaration, context, context, token->line, token->column);
 
 	// Fair enough... let's talk about it.
 	ast->id = token->value;
@@ -101,9 +101,9 @@ Vec(LmkAst*)* lmk_parser_parseAttributeReference(LmkParser* this, LmkAst* contex
 
 LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenSelf, "the 'Self' keyword to define a constructor"); // Look to what is next.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, context->context, token->line, token->column);
 	ast->flags = ASTFlag_Static;
-	
+
 	LmkFunction* attribute = ast->value.asFunction;
 	attribute->returnType = context; // This is this one in and of itself.
 	attribute->typename = context->alias;
@@ -113,13 +113,17 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 	LmkString* uniqueID = lmk_str_init_sized(context->id->raw, true, context->id->length);
 	lmk_str_push_char(uniqueID, '('); // Push the opening parenthesis
 
+	// This is the ID of this function.
+	ast->id = lmk_str_init("$attr_", true);
+	lmk_str_pushString(ast->id, context->id);
+
 	// Eat the left parenthesis for the
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the argument list of this constructor");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
 	if(true) {
 		// Push the `this` identifier...
-		LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, context->source);
+		LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, context->context, token->line, token->column);
 		thisRef->scope = ASTScope_Local; // This is local to the function.
 		thisRef->flags |= ASTFlag_Mutable;
 		thisRef->symbolType = ASTSymbol_Parameter;
@@ -136,7 +140,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
 		// Declare the AST for this parameter.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context->context, token->line, token->column);
 		param->symbolType = ASTSymbol_Parameter;
 		param->scope = ASTScope_Local; // This is local to the function.
 

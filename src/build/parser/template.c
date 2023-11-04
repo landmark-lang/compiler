@@ -15,6 +15,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->column = this->column;
 	ast->source = this->source;
 	ast->context = this->context;
+	ast->parent = this->parent;
 	ast->id = lmk_str_cloneString(this->id);
 	ast->attributes = this->attributes;
 	ast->flags = this->flags;
@@ -208,6 +209,8 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 	lmk_str_pushString(values->value, template->value);
 
 	// This is how we do... 
+	size_t old = template->list->cursor;
+	template->list->cursor = 0;
 	LmkAst* single = lmk_vec_next(template->list);
 
 	// This is fair.
@@ -237,6 +240,7 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 	}
 
 	// Replace the literal value of the template with our concerned data type.
+	template->list->cursor = old;
 	lmk_str_replace(values->value, generic->alias, substitute->alias);
 
 	// Keep the proposed identifier stored here 
@@ -566,6 +570,7 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 	//? If this is a constructor or has this as its return type...
 	if(child->resolvedType == AST_FunctionDeclaration && child->value.asFunction->returnType == originalSymbol) {
 		child->value.asFunction->returnType = modified; // Update the return type.
+		child->value.asFunction->typename = modified->alias;
 		LmkFunction* fn = child->value.asFunction;
 
 		// This is fair
@@ -595,6 +600,7 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 	//? So we see.
 	else if(child->resolvedType == AST_VariableDeclaration && child->value.asValue->typeClass == originalSymbol) {
 		child->value.asValue->typeClass = modified;
+		child->value.asValue->typename = modified->alias;
 	}
 
 	//? This is fair enough.
@@ -639,8 +645,8 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 	}
 
 	//? If this has the original symbol as its context...
-	if(child->context == originalSymbol) {
-		child->context = modified;
+	if(child->parent == originalSymbol) {
+		child->parent = modified;
 	}
 }
 
@@ -702,7 +708,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
 
 		// This is fair enough.
-		LmkAst* typeId = lmk_ast_init(AST_GenericType, context, token->line, token->column, context->source);
+		LmkAst* typeId = lmk_ast_init(AST_GenericType, context, context->context, token->line, token->column);
 		typeId->id = token->value;
 		typeId->alias = lmk_str_init("$$", true);
 
@@ -805,7 +811,7 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 			token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
 
 			// This is fair enough.
-			LmkAst* typeId = lmk_ast_init(AST_GenericType, context, token->line, token->column, context->source);
+			LmkAst* typeId = lmk_ast_init(AST_GenericType, parent, context, token->line, token->column);
 			typeId->id = token->value;
 			typeId->alias = lmk_str_init("$$", true);
 
@@ -890,8 +896,9 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	}
 
 	// This is fair enough.
-	LmkAst* substitute = lmk_vec_next(template->list);
-	LmkAst* generic = lmk_vec_next(original->list);
+	int i = 0;
+	LmkAst* substitute = lmk_vec_itemAt(template->list, i);
+	LmkAst* generic = lmk_vec_itemAt(original->list, i);
 
 	while(is_not_undefined(substitute) && is_not_undefined(generic)) {
 		//* We only have business with generic types.
@@ -943,8 +950,9 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		}
 
 		// Move forward.
-		substitute = lmk_vec_next(template->list);
-		generic = lmk_vec_next(original->list);
+		i += 1;
+		substitute = lmk_vec_itemAt(template->list, i);
+		generic = lmk_vec_itemAt(original->list, i);
 	}
 
 	//? If the end result is still what we gave it in the first place...

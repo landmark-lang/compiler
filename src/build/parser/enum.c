@@ -7,7 +7,7 @@ static inline LmkAst* lmk_parser_parseEnumVariant(LmkParser* this, LmkAst* conte
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// Build the AST.
-	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, context->context, token->line, token->column);
 	ast->flags = ASTFlag_Static | ASTFlag_Final;
 	ast->scope |= ASTScope_Public;
 	ast->symbolType = ASTSymbol_Literal;
@@ -37,7 +37,7 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "a unique identifier that denotes the name of this enum");
 
 	// Yeah, this is fine.
-	LmkAst* ast = lmk_ast_init(AST_EnumDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_EnumDeclaration, context, context, token->line, token->column);
 
 	// Set the ID and column
 	ast->id = token->value;

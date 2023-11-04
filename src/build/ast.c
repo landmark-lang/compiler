@@ -18,14 +18,15 @@ static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 	__lmkPrintError(this->source, buffer, ast->line, ast->column, true);
 }
 
-LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t column, LmkString* source) {
+LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t line, uint32_t column) {
 	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
 	ast->type = type;
 	ast->resolvedType = type;
 	ast->line = line;
 	ast->column = column;
-	ast->source = source;
+	ast->source = is_not_undefined(context) ? context->source : null;
 	ast->context = context;
+	ast->parent = parent;
 	ast->id = null;
 	ast->attributes = null;
 	ast->flags = ast->scope = 0; // Chained assignments... yay!
@@ -169,7 +170,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* context, uint32_t line, uint32_t c
 
 		default: {
 			printf("Cause: %d\n", type);
-			__lmkPrintError(source, "Unknown AST type.", line, column, true);
+			__lmkPrintError(context->source, "Unknown AST type.", line, column, true);
 		}	break;
 	}
 

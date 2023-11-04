@@ -770,7 +770,8 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	this->currentDirectory = lmk_str_substring(this->file, 0, lmk_str_lastIndexOf(this->file, str_clone("/")));
 
 	// Build the namespace.
-	LmkAst* ast = lmk_ast_init(AST_Namespace, null, 1, 1, this->file);
+	LmkAst* ast = lmk_ast_init(AST_Namespace, null, null, 1, 1);
+	ast->source = this->file;
 	this->tokens = lmk_lexer_tokenize(this->file);
 
 	// Now... to parse the code that resides inside of the namespace.

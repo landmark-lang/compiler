@@ -7,7 +7,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 	LmkToken* token = lmk_parser_eat(this, TokenSelf, "the `Self` token to start the declaration of a constructor");
 
 	//* Next, declare the AST.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, class, token->line, token->column, class->source);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, class, context, token->line, token->column);
 	LmkFunction* function = ast->value.asFunction; //? Extract this to make life easier for us.
 
 	//* The return type of the function is the class it is inside of.
@@ -39,7 +39,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 	lmk_parser_eat(this, TokenLParen, "an opening parenthesis to start the parameter list of this constructor");
 	token = lmk_parser_peek(this, 0); // Now, look at the token after the opening parenthesis.
 
-	LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, class->source);
+	LmkAst* thisRef = lmk_ast_init(AST_VariableDeclaration, ast, context, token->line, token->column);
 	thisRef->scope = ASTScope_Local; // This is local to the function.
 	thisRef->flags |= ASTFlag_Mutable;
 	thisRef->id = str_clone("this");
@@ -60,7 +60,7 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of this parameter");
 
 		// Make the parameter.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, token->line, token->column, class->source);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context, token->line, token->column);
 		param->id = token->value;
 
 		// After that, eat a colon.
@@ -212,7 +212,7 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// This is a variable declaration.
-	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, class, context, token->line, token->column);
 
 	// Yeah, locate and assign this.
 	token = lmk_parser_eat(this, TokenIdentifier, "an identifier to accompany this field declaration");
@@ -397,7 +397,7 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	// Initialize the AST.
-	LmkAst* ast = lmk_ast_init(AST_ClassDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_ClassDeclaration, context, context, token->line, token->column);
 	ast->id = lmk_str_cloneString(token->value);
 	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
 

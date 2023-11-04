@@ -180,7 +180,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	lmk_parser_eat(this, TokenLBracket, "the '[' token to start a subscript operation");
 
 	// Move forward.
-	LmkAst* ast = lmk_ast_init(AST_Expression, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_Expression, parent, context, token->line, token->column);
 	LmkExpression* expr = ast->value.asExpression;
 	expr->op = ASTOp_SubscriptGet;
 	expr->lhs = lhs;
@@ -195,7 +195,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 		lmk_parser_eat(this, TokenAssignEqual, "the '=' token");
 
 		// We set the value just to make everything sit well with us.
-		return lmk_parser_buildExpression(this, context, ASTOp_SubscriptSet, ast, lmk_parser_parseExpression(this, context, parent));
+		return lmk_parser_buildExpression(this, parent, ASTOp_SubscriptSet, ast, lmk_parser_parseExpression(this, context, parent));
 	}
 
 	// Return the AST.
@@ -548,7 +548,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_peek(this, 0); 
 
 	// This is a variable declaration.
-	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, context->context, token->line, token->column);
 	LmkVariable* var = ast->value.asValue;
 
 	// If the next token is a final modifier...
@@ -603,7 +603,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		}
 
 		// This is fair enough.
-		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, context);
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context->context, context);
 		typeName = type->alias;
 		typeClass = type;
 
@@ -634,7 +634,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenAssignEqual, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a '=' token.");
 
 		// This is what the rhs is.
-		rhs = lmk_parser_parseExpression(this, context, context);
+		rhs = lmk_parser_parseExpression(this, context->context, context);
 
 		//! First, we do this in case the right hand side has its own unique flags.
 		ast->flags |= rhs->flags;

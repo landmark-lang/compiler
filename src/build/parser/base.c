@@ -133,7 +133,7 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	}
 
 	// Now... this is fine.
-	LmkAst* ast = lmk_ast_init(AST_BaseDeclaration, context, token->line, token->column, context->source);
+	LmkAst* ast = lmk_ast_init(AST_BaseDeclaration, context, context, token->line, token->column);
 	ast->id = lmk_str_cloneString(token->value);
 	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
 
