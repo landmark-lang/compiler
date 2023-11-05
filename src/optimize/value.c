@@ -366,11 +366,11 @@ static inline boolean lmk_opt_notPublic(LmkAst* rhs) {
 
 static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser* parser, LmkAst* objectRef, LmkAst* ast) {
 	// Fetch the context.
-	LmkAst* context = objectRef->context;
+	LmkAst* context = objectRef->parent;
 
 	// Parent class
 	LmkAst* parentClass = lmk_parser_getParentClass(parser, objectRef);
-	LmkAst* astType = ast->context;
+	LmkAst* astType = ast->parent;
 
 	// The namespace information
 	LmkAst* correctNamespace = lmk_parser_getParentNamespace(parser, ast);

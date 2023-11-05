@@ -558,7 +558,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 	}
 
 	else if(original->type == AST_FunctionCall) {
-		lmk_template_substituteFunctionCall(this, context, original, generic, substitute);
+		return lmk_template_substituteFunctionCall(this, context, original, generic, substitute);
 	} 
 
 	else {
@@ -609,15 +609,15 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 		LmkIf* ifStmt = child->value.asIf;
 
 		// This is fair enough.
-		LmkAst* curren = lmk_vec_next(ifStmt->children);
+		LmkAst* current = lmk_vec_next(ifStmt->children);
 
 		// This is fair.
-		while(is_not_undefined(curren)) {
+		while(is_not_undefined(current)) {
 			// Push this to the top.
-			lmk_template_fixBroken(originalSymbol, curren, modified);
+			lmk_template_fixBroken(originalSymbol, current, modified);
 
 			// Move forward.
-			curren = lmk_vec_next(ifStmt->children);
+			current = lmk_vec_next(ifStmt->children);
 		}
 
 		// If this has an else branch.
@@ -632,15 +632,15 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 		child->resolvedType == AST_Forever || child->resolvedType == AST_While
 	) {
 		// This is fair enough.
-		LmkAst* curren = lmk_vec_next(child->value.children);
+		LmkAst* current = lmk_vec_next(child->value.children);
 
 		// This is fair.
-		while(is_not_undefined(curren)) {
+		while(is_not_undefined(current)) {
 			// Push this to the top.
-			lmk_template_fixBroken(originalSymbol, curren, modified);
+			lmk_template_fixBroken(originalSymbol, current, modified);
 
 			// Move forward.
-			curren = lmk_vec_next(child->value.children);
+			current = lmk_vec_next(child->value.children);
 		}
 	}
 
@@ -1008,7 +1008,7 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	}
 
 	// Put this in the symbol table so everything synchronizes small.
-	lmk_ast_addChild(modified->context, modified); // Add this to the namespace it needs to be.
+	lmk_ast_addChild(modified->parent, modified); // Add this to the namespace it needs to be.
 
 	// Return this after we are done tweaking it.
 	return modified;

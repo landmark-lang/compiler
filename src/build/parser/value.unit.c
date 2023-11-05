@@ -319,7 +319,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 	// Time to inspect this.
 	LmkAst* correctNamespace = lmk_parser_getParentNamespace(this, lhs);
-	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(this, context);
+	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(this, parent);
 
 	if(lhs->type == AST_Namespace) {
 		if((rhs->scope & ASTScope_Internal) == ASTScope_Internal 

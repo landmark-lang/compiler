@@ -233,6 +233,12 @@ LmkAst* lmk_opt_matchConstructorFunction(LmkASTOptimizer* this, LmkParser* parse
 
 	//? If this is a generic class...
 	if(is_not_undefined(class->value.asClass->template)) {
+		if(is_undefined(id->template)) {
+			char buffer[512];
+			snprintf(buffer, 512, "Cannot construct a generic type without the type arguments. Note, the type in question is '%s' and it expects %d type argument(s). If you must construct it without any arguments, you can use the 'std::lmk::base::any' type to populate the arguments.", ast->alias->raw, ast->value.asClass->template->unsatisfiedEntries);
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
+
 		LmkString* lookingFor = lmk_str_init(null, true);
 		lmk_str_pushString(lookingFor, class->id);
 		lmk_str_pushString(lookingFor, id->template->value);
@@ -241,9 +247,14 @@ LmkAst* lmk_opt_matchConstructorFunction(LmkASTOptimizer* this, LmkParser* parse
 		class = lmk_ast_getChild(class->context, lookingFor, false);
 		id->template->list->cursor = 0;
 
-		// If this was not found...
+		//? If this is a constructor call that happened because of the Self keyword...
+		if(id->constructor) {
+			class = lmk_parser_getParentClass(parser, ast); // Retrieve the parent class.
+		}
+
+		//? If this was not found...
 		if(is_undefined(class)) {
-			class = lmk_parser_substituteTypeTemplate(parser, ast->context, ast, id->template);
+			class = lmk_parser_substituteTypeTemplate(parser, ast->parent, ast, id->template);
 		}
 	}
 

@@ -518,6 +518,11 @@ typedef struct {
 	LmkTemplate* template;
 
 	/**
+	 * @brief Does this function ID invoke a constructor?
+	 */
+	boolean constructor;
+
+	/**
 	 * @brief The parameters of this function.
 	 */
 	Vec(LmkAst*<LmkType T>)* params;

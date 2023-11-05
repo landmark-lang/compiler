@@ -1086,6 +1086,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		if(is_not_undefined(class->template)) {
 			// Assign the right function template.
 			fnId->template = class->template;
+			fnId->constructor = true;
 		}
 	}
 

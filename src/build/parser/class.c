@@ -248,7 +248,7 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	}
 
 	// Set the alias of this field.
-	lmk_parser_setAliasFromContext(this, context, ast);
+	lmk_parser_setAliasFromContext(this, class, ast);
 
 	// Assign the data type, typename, operator, and type class to the abstract syntax tree.
 	ast->value.asValue->typename = type->alias;
@@ -509,19 +509,6 @@ LmkAst* lmk_parser_parseClassBody(LmkParser* this, LmkAst* context, LmkAst* clas
 	else {
 		ast = lmk_parser_parseFunctionDeclaration(this, context, class);
 		ast->symbolType = ASTSymbol_ClassFunction;
-	}
-
-	// If this is not a class...
-	if(ast->context->type != AST_ClassDeclaration) {
-		if(class->type != AST_ClassDeclaration) {
-			printf("\nError from %s at [%d, %d]", lmk_str_toCString(ast->source), ast->line, ast->column);
-			exit(1);
-		}
-
-		else {
-			ast->context = class; // Shift this.
-			ast->source = class->source;
-		}
 	}
 
 	// Now, add the necessary information.

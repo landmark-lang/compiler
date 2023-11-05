@@ -274,7 +274,7 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 		// While this is not at the end
 		while(token->type != TokenRBrace) {
 			LmkAst* statement = lmk_parser_parseImplementationBody(this, context, class); // First, parse this statement
-			
+
 			// Add this statement to this guy.
 			lmk_ast_addChild(class, statement);
 
