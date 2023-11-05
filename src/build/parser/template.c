@@ -708,7 +708,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
 
 		// This is fair enough.
-		LmkAst* typeId = lmk_ast_init(AST_GenericType, context, context->context, token->line, token->column);
+		LmkAst* typeId = lmk_ast_init(AST_GenericType, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 		typeId->id = token->value;
 		typeId->alias = lmk_str_init("$$", true);
 

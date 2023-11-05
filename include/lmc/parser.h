@@ -102,8 +102,8 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst* parent, LmkAst* lhs);
 boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias);
 void lmk_parser_addDependencyToClass(LmkParser* this, LmkAst* class, LmkAst* dependency);
-LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* parent);
 
+LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst* parent);
 LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, LmkAst* parent);

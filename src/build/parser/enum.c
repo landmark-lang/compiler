@@ -7,7 +7,7 @@ static inline LmkAst* lmk_parser_parseEnumVariant(LmkParser* this, LmkAst* conte
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	// Build the AST.
-	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, context->context, token->line, token->column);
+	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 	ast->flags = ASTFlag_Static | ASTFlag_Final;
 	ast->scope |= ASTScope_Public;
 	ast->symbolType = ASTSymbol_Literal;
@@ -77,7 +77,7 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context) {
 
 	if(token->type == TokenAnnotation) {
 		Vec(LmkAst*)* attributes = lmk_parser_parseAttributeReference(this, context);
-		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context->type == AST_Namespace ? context : context->context, context);
 		ast->attributes = attributes;
 	}
 
@@ -108,7 +108,7 @@ LmkAst* lmk_parser_parseEnumBody(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context->type == AST_Namespace ? context : context->context, context);
 	}
 
 	return ast;

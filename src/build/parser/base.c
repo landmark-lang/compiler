@@ -192,7 +192,7 @@ LmkAst* lmk_parser_parseBaseBody(LmkParser* this, LmkAst* context) {
 	}
 
 	else {
-		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
+		ast = lmk_parser_parseFunctionDeclaration(this, context->type == AST_Namespace ? context : context->context, context);
 	}
 
 	// Now, add the necessary information.

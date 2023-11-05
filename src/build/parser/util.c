@@ -363,7 +363,7 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 	LmkToken* token = lmk_parser_peek(this, -1);
 
 	// Make the identifier.
-	LmkAst* ast = lmk_ast_init(AST_Identifier, context, context->context, token->line, token->column);
+	LmkAst* ast = lmk_ast_init(AST_Identifier, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 	ast->flags |= value->flags;
 	ast->scope |= value->scope;
 	ast->attributes = value->attributes;
@@ -392,7 +392,7 @@ LmkAst* lmk_parser_buildIdentifierFor(LmkParser* this, LmkAst* context, LmkAst* 
 LmkAst* lmk_parser_makeDirectiveStatement(LmkParser* this, LmkAst* context, LmkDirective directive, LmkAst* value, LmkAst* value2) {
 	LmkToken* token = lmk_parser_peek(this, -1);
 
-	LmkAst* ast = lmk_ast_init(AST_Directive, context, context->context, token->line, token->column);
+	LmkAst* ast = lmk_ast_init(AST_Directive, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 	ast->value.asDirective->dir = directive;
 	ast->value.asDirective->arg1 = value;
 	ast->value.asDirective->arg2 = value2;
@@ -442,7 +442,7 @@ LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id) {
 }
 
 LmkAst* lmk_parser_buildExpression(LmkParser* this, LmkAst* context, LmkOp op, LmkAst* lhs, LmkAst* rhs) {
-	LmkAst* ast = lmk_ast_init(AST_Expression, context, context->context, lhs->line, lhs->column);
+	LmkAst* ast = lmk_ast_init(AST_Expression, context, context->type == AST_Namespace ? context : context->context, lhs->line, lhs->column);
 	ast->symbolType = ASTSymbol_Expression;
 	LmkExpression* expr = ast->value.asExpression;
 

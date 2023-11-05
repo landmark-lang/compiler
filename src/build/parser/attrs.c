@@ -101,7 +101,7 @@ Vec(LmkAst*)* lmk_parser_parseAttributeReference(LmkParser* this, LmkAst* contex
 
 LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 	LmkToken* token = lmk_parser_eat(this, TokenSelf, "the 'Self' keyword to define a constructor"); // Look to what is next.
-	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, context->context, token->line, token->column);
+	LmkAst* ast = lmk_ast_init(AST_FunctionDeclaration, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 	ast->flags = ASTFlag_Static;
 
 	LmkFunction* attribute = ast->value.asFunction;
@@ -140,7 +140,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 	// While this is not the end of the arguments list.
 	while(token->type != TokenRParen) {
 		// Declare the AST for this parameter.
-		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, context->context, token->line, token->column);
+		LmkAst* param = lmk_ast_init(AST_VariableDeclaration, ast, ast->context, token->line, token->column);
 		param->symbolType = ASTSymbol_Parameter;
 		param->scope = ASTScope_Local; // This is local to the function.
 
@@ -229,7 +229,7 @@ LmkAst* lmk_parser_parseAttributeBody(LmkParser* this, LmkAst* context) {
 		// While this is not a closing brace...
 		while(token->type != TokenRBrace) {
 			// Parse the statement in the constructor and then add it to the body of the constructor as a child.
-			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast, ast));
+			lmk_ast_addChild(ast, lmk_parser_parseStatementInFunction(this, ast->context, ast));
 
 			// There might be a need for this so move the token forward by 1 context.
 			token = lmk_parser_peek(this,  0);
