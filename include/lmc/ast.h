@@ -194,42 +194,6 @@ typedef enum {
 	/// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
 	/// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
 	ASTDirective_Delete,
-
-	/// This is the `update` directive and it is used to change the memory location that a given identifier is associated with. This should NEVER be used on a variable that has
-	/// been initialized if the value it was initialized has not been destroyed using some other alias. The correct way to use this is to create an alias to hand out to other
-	/// threads or packages that want to use a public variable.
-	///
-	/// ```lmk
-	/// internal final
-	/// let _instance  LibraryModule();
-	///
-	/// internal
-	/// let instance  null;
-	///
-	/// class LibraryModule {	
-	/// 	internal default();
-	/// 
-	/// 	public static self getInstance() {
-	/// 		if ??instance {
-	/// 			update instance to _instance; // Make instance an alias of _instance.
-	///				lock instance; // Lock the alias so that it is final, and only readable.
-	/// 		}
-	/// 
-	/// 		/* Yeah, now return the locked reference */
-	///			return instance;
-	/// 	}
-	/// }
-	/// ```
-	ASTDirective_Update,
-
-	/// This is a `lock` directive. A lock permanently directive associates an identifier to its memory location, fixes the value of the memory location,
-	/// and makes it such that a variable cannot be cleaned up even when it goes out of scope. It is essentially `locked` in the state it was in.
-	ASTDirective_Lock,
-
-	/// This is an `unlock` directive. It is used to open up the state of a variable which was previously locked using the `lock` keyword. This wouldn't make
-	/// make a variable that was not declared as `mut`able _mutable_. That would be a sham and security risk. It only works on something that was explicitly locked
-	/// with the `lock` keyword. 
-	ASTDirective_Unlock,
 }	LmkDirective;
 
 
@@ -771,6 +735,19 @@ typedef struct __LMK_AST {
 		Vec(LmkAst*)* children;
 	}	value;
 }	LmkAst;
+
+/**
+ * @since 0.0.1
+ * @brief This is used to check if a given identifier is valid in Landmark. This compares it against all the identifiers
+ * reserved for the types in the standard library. 
+ */
+boolean lmk_ast_isValidId(LmkString* id);
+
+/**
+ * @since 0.0.1
+ * @brief This returns the expected location of a symbol by its identifier.
+ */
+LmkString* lmk_ast_expectedLocation(LmkString* id);
 
 /**
  * @since 0.0.1

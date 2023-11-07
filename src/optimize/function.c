@@ -299,18 +299,28 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 	LmkFunctionId* fnId = fnCall->id;
 
-	// The namespace where the calling AST comes from.
-	LmkAst* sourceNamespace = lmk_parser_getParentNamespace(parser, ast);
+	// The function declaration that this function call was made in.
+	LmkAst* parentFunction = lmk_ast_getParentFunction(ast);
 
-	// Try looking for this in its source namespace.
-	LmkAst* found = lmk_opt_matchFunctionInNamespace(this, parser, sourceNamespace, fnId);
+	//? If this is not inside of a function declaration...
+	if(is_undefined(parentFunction)) {
+		__lmkPrintError(ast->source, "A function call cannot be outside the body of a function. This version of the Landmark compiler does not have support for top-level function declarations.", ast->line, ast->column, true);
+	}
+
+	//? Try looking for this in its current scope...
+	LmkAst* found = lmk_ast_getChild(ast->parent, fnId->tag, true);;
 
 	// If we find this...
 	if(is_not_undefined(found)) {
-		fnCall->parent = found;
-		fnCall->returnType = found->value.asFunction->returnType;
-		fnCall->typename = found->value.asFunction->typename;
-		return;
+		found = lmk_opt_matchVariadicFunction(this, parser, found, fnId);
+
+		// If this does not particularly tally...
+		if(is_not_undefined(found)) {
+			fnCall->parent = found;
+			fnCall->returnType = found->value.asFunction->returnType;
+			fnCall->typename = found->value.asFunction->typename;
+			return;
+		}
 	}
 
 	// The namespaces in this parser...
@@ -322,7 +332,7 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 		LmkAst* namespace = lmk_vec_itemAt(namespaces, i);
 
 		// Try looking for this in its source namespace.
-		LmkAst* found = lmk_opt_matchFunctionInNamespace(this, parser, namespace, fnId);
+		found = lmk_opt_matchFunctionInNamespace(this, parser, namespace, fnId);
 
 		// If we find this...
 		if(is_not_undefined(found)) {
@@ -331,6 +341,13 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 			fnCall->typename = found->value.asFunction->typename;
 			return;
 		}
+	}
+
+	// If we did not find this one...
+	if(is_undefined(found)) {
+		char buffer[512];
+		snprintf(buffer, 512, "Unable to locate a function with the identifier '%s' and the signature '%s' at this scope.", lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
+		__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
 	}
 }
 

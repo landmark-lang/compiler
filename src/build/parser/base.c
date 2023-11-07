@@ -98,44 +98,23 @@ LmkAst* lmk_parser_parseBaseDeclaration(LmkParser* this, LmkAst* context) {
 	// Second, declare the AST.
 	LmkToken* token = lmk_parser_eat(this, TokenIdentifier, "a valid identifier that denotes the name of this base that is being declared");
 
-	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
-	if(!str_equals(context->alias, "std::lmk::base") && str_equals_any(token->value, (char*[]) {
-		"To",
-		"InlinedInitialize",
-		"Assignable",
-		"Box",
-		"Stream",
-		"Runnable",
-		"ObjectLifecycle",
-		"Pointer",
-		"Map",
-		"KeyPair",
-		"array",
-		"boolean",
-		"any",
-		"float32",
-		"char",
-		"int64",
-		"int128",
-		"float64",
-		"byte",
-		"int32",
-		"string",
-		"Function",
-		"Variable",
-		"Type",
-		"tuple",
-		"fn",
-	}, 25)) {
-		char buffer[512];
-		snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
-		__lmkPrintError(this->file, buffer, token->line, token->column, true);
-	}
-
 	// Now... this is fine.
 	LmkAst* ast = lmk_ast_init(AST_BaseDeclaration, context, context, token->line, token->column);
 	ast->id = lmk_str_cloneString(token->value);
 	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
+
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type or base and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
+
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
 
 	//* The tag of this class is the value we see next.
 	ast->value.asBase->tag = token->value;

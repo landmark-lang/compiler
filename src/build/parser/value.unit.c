@@ -225,6 +225,11 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 	// First, eat the dot token.
 	lmk_parser_eat(this, TokenDotClass, "the '.' token to signify an object dereference operation");
 
+	//? If the left hand side is a function call...
+	if(lhs->type == AST_FunctionCall) {
+		__lmkPrintError(lhs->source, "The left hand side of the '.' operator is not allowed to be a function call. It is suggested that you save this value into a variable and then use that variable as the left hand side.", lhs->line, lhs->column, true);
+	}
+
 	// Let's get this show on the road!
 	LmkAst* ast = lmk_ast_init(AST_ObjectReference, parent, context, token->line, token->column);
 	ast->flags |= lhs->flags;
@@ -296,11 +301,6 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 		// Next, eat the something else.
 		rhs = lmk_ast_getChild(lhs, token->value, false); 
-
-		// We do this.
-		if(rhs->type == AST_VariableDeclaration) {
-			rhs = lmk_parser_buildIdentifierFor(this, context, rhs); 
-		}
 	}
 
 	//? If there is no such member.
@@ -308,6 +308,11 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 		char buffer[512];
 		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This might be because the class or namespace either contains no such definitions or this member is private.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
+
+	//? If this is a variable declaration...
+	if(rhs->type == AST_VariableDeclaration) {
+		rhs = lmk_parser_buildIdentifierFor(this, context, rhs); 
 	}
 
 	//? If this was not declared as static.

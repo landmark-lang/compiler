@@ -25,6 +25,19 @@ static inline LmkAst* lmk_parser_parseEnumVariant(LmkParser* this, LmkAst* conte
 	ast->id = token->value;
 	lmk_parser_setAliasFromContext(this, context, ast);
 
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type or base and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
+
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
+
 	// Return the AST.
 	return ast;
 }
@@ -42,6 +55,19 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context) {
 	// Set the ID and column
 	ast->id = token->value;
 	lmk_parser_setAliasFromContext(this, context, ast);
+
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type or base and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
+
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
 
 	// Eat up the left parenthesis for this enum's declaration
 	lmk_parser_eat(this, TokenLBrace, "an opening brace '{' to start up the body of this enum declaration");

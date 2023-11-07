@@ -572,6 +572,19 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	// Now, before returning...
 	lmk_parser_setAliasFromContext(this, context, ast);
 
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type or base and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
+
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
+
 	// The data type of this variable.
 	LmkString* typeName = null;
 	LmkValueType valueType = ValueType_Concrete;

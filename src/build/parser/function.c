@@ -56,6 +56,19 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	ast->id = lmk_str_cloneString(token->value);
 	ast->value.asFunction->tag = lmk_str_cloneString(token->value); // The ID of this function is its tag.
 
+	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
+			char buffer[512];
+			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type or base and is not allowed for use by a user-level app or library.", token->value->raw);
+			__lmkPrintError(this->file, buffer, token->line, token->column, true);
+			return null;
+		}
+
+		// Since this is kind of valid...
+		ast->flags |= ASTFlag_Native; // This is now native.
+	}
+
 	// The function inside of this object.
 	LmkFunction* function = ast->value.asFunction;
 	int index = 0; // The ith parameter which is probably where we really are right now.
@@ -690,49 +703,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_parseEndOfStatement(this);
 	}
 
-	else if(token->type == TokenLock) {
-		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenLock, "lock statement while parsing function body.");
-
-		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
-		LmkAst* namespace = lmk_parser_getParentNamespace(this, context);
-
-		//? If this AST is not an identifier...
-		if(lhs->resolvedType != AST_Identifier) {
-			__lmkPrintError(this->file, "The right hand side of a lock expression must be a variable or field identifier", token->line, token->column, true);
-		}
-
-		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Lock, lhs, namespace);
-
-		//? Now we can modify the variable.
-		lhs->flags |= ASTFlag_Locked;
-
-		// We are at the end of the statement so you can eat it up.
-		lmk_parser_parseEndOfStatement(this);
-	}
-
-	else if(token->type == TokenUnlock) {
-		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenUnlock, "unlock statement while parsing function body.");
-
-		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
-		LmkAst* namespace = lmk_parser_getParentNamespace(this, context);
-
-		//? If this AST is not an identifier...
-		if(lhs->resolvedType != AST_Identifier) {
-			__lmkPrintError(this->file, "The right hand side of an unlock expression must be a variable or field identifier", token->line, token->column, true);
-		} 
-
-		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Unlock, lhs, namespace);
-
-		// We are at the end of the statement so you can eat it up.
-		lmk_parser_parseEndOfStatement(this);
-	}
-
 	else if(token->type == TokenDelete) {
 		// First, eat the lock instruction.
 		lmk_parser_eat(this, TokenDelete, "delete statement while parsing function body.");
@@ -781,36 +751,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		// After that, we put the lock statement in there.
 		ast = lmk_parser_makeDirectiveStatement(this, parent, dir, lhs, null);
-
-		// We are at the end of the statement so you can eat it up.
-		lmk_parser_parseEndOfStatement(this);
-	}
-
-	else if(token->type == TokenUpdate) {
-		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenUpdate, "block statement while parsing function body.");
-
-		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
-
-		//? If this AST is not an identifier...
-		if(lhs->resolvedType != AST_Identifier) {
-			__lmkPrintError(this->file, "The left hand side of an update-to expression must be a variable or field identifier", token->line, token->column, true);
-		}
-
-		//? This is fair enough.
-		lmk_parser_eat(this, TokenTo, "a `to` token after the identifier you wish to use as an alias AND before the expression you wish it to alias");
-
-		//? Eat the expression on the right hand side.
-		LmkAst* rhs = lmk_parser_parseExpressionUnit(this, context, parent);
-
-		//? If this AST is not an identifier...
-		if(rhs->resolvedType != AST_Identifier) {
-			__lmkPrintError(this->file, "The right hand side of an update-to expression must be a variable or field identifier", token->line, token->column, true);
-		}
-
-		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Update, lhs, rhs);
 
 		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);

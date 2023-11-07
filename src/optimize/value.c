@@ -4,7 +4,7 @@
 #include <lmk/alloc_tracker.h>
 
 static inline boolean lmk_isNumberType(LmkAst* ast) {
-	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int32", "int64", "int128", "float32", "float64", "float128", "uint32", "uint64", "uint128"}, 11);
+	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint16", "uint32", "uint64", "uint128"}, 13);
 }
 
 static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {

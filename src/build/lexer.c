@@ -34,14 +34,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenInclude;
 	}
 
-	else if(str_equals(value, "update")) {
-		token_type = TokenUpdate;
-	}
-
-	else if(str_equals(value, "to")) {
-		token_type = TokenTo;
-	}
-
 	else if(str_equals(value, "as")) {
 		token_type = TokenAs;
 	}
@@ -144,14 +136,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 
 	else if(str_equals(value, "delete")) {
 		token_type = TokenDelete;
-	}
-
-	else if(str_equals(value, "lock")) {
-		token_type = TokenLock;
-	}
-
-	else if(str_equals(value, "unlock")) {
-		token_type = TokenUnlock;
 	}
 
 	else if(str_equals(value, "class")) {

@@ -5,6 +5,123 @@
 #include <lmc/build.h>
 #include <lmc/parser.h>
 
+boolean lmk_ast_isValidId(LmkString* id) {
+	return !str_equals_any(id, (char*[]) { 
+		// First the numeric types.
+		"byte",
+		"char",
+		"int16",
+		"int32",
+		"int64",
+		"int128",
+		"float32",
+		"float64",
+		"float128",
+		"uint16",
+		"uint32",
+		"uint64",
+		"uint128",
+
+		// Second, the reference types.
+		"boolean",
+		"any",
+		"string",
+		"Map",
+		"KeyPair",
+		"tuple",
+		"fn",
+		"List",
+
+		// Third, the Box types.
+		"Pointer",
+		"Nullable",
+
+		// Fourth, the Async Tasks abstractions
+		"Stream",
+		"Runnable", 
+
+		// Fifth, the reflection oriented things
+		"LmkSymbol",
+		"ObjectLifecycle",
+
+		// Sixth, the standard behavior implementations
+		"To",
+		"Assignable",
+		"Box",
+		"Collection",
+		"IndexedCollection",
+		"Iterable",
+		"Sliceable",
+
+		// Seventh, the error handling types.
+		"Error",
+		"Result",
+		"ErrorKind",
+	}, 37);
+}
+
+LmkString* lmk_ast_expectedLocation(LmkString* id) {
+	if(str_equals_any(id, (char*[]) { 
+		// First the numeric types.
+		"byte",
+		"char",
+		"int16",
+		"int32",
+		"int64",
+		"int128",
+		"float32",
+		"float64",
+		"float128",
+		"uint16",
+		"uint32",
+		"uint64",
+		"uint128",
+
+		// Second, the reference types.
+		"boolean",
+		"any",
+		"string",
+		"Map",
+		"KeyPair",
+		"tuple",
+		"fn",
+		"List",
+
+		// Third, the Box types.
+		"Pointer",
+		"Nullable",
+
+		// Fourth, the Async Tasks abstractions
+		"Stream",
+		"Runnable", 
+
+		// Fifth, the reflection oriented things
+		"LmkSymbol",
+		"ObjectLifecycle",
+
+		// Sixth, the standard behavior implementations
+		"To",
+		"Assignable",
+		"Box",
+	}, 30)) {
+		return str_clone("std::lmk::base");
+	}
+
+	else if(str_equals_any(id, (char*[]){ "Iterable", "Sliceable" }, 2)) {
+		return str_clone("std::lmk::iterable");
+	}
+
+	else if(str_equals_any(id, (char*[]){ "Error", "Result", "ErrorKind" }, 3)) {
+		return str_clone("std::lmk::result");
+	}
+
+	else if(str_equals_any(id, (char*[]){ "Collection", "IndexedCollection"}, 2)) {
+		return str_clone("std::lmk::collection");
+	}
+
+	return str_clone("<null>");
+}
+
 static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 	if(this->type == AST_FunctionDeclaration && ast->type == AST_FunctionDeclaration) {
 		//? If these functions do not have the same signature...
@@ -181,7 +298,7 @@ LmkAst* lmk_ast_getParentFunction(LmkAst* this) {
 	LmkAst* ast = this;
 
 	while(is_not_undefined(ast) && ast->type != AST_FunctionDeclaration)
-		ast = ast->context; // Just move upward.
+		ast = ast->parent; // Just move upward.
 
 	// Return whatever we have here.
 	return ast;
@@ -288,7 +405,7 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 	//* If this is recursive
 	if(recursive) {
 		// Look at the parent again.
-		return lmk_ast_getChild(this->context, id, recursive);
+		return lmk_ast_getChild(this->parent, id, recursive);
 	}
 
 	// We did not find anything. Do not stress us.

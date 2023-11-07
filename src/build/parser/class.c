@@ -402,36 +402,8 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 	lmk_parser_setAliasFromContext(this, context, ast); // Set the alias of this class.
 
 	// Now... let us check this identifier to see if it is a reserved word and this declaration was not made inside the base namespace.
-	if(str_equals_any(token->value, (char*[]) {
-		"To",
-		"Nullable",
-		"InlinedInitialize",
-		"Assignable",
-		"Box",
-		"Stream",
-		"Runnable",
-		"ObjectLifecycle",
-		"Pointer",
-		"Map",
-		"KeyPair",
-		"array",
-		"boolean",
-		"any",
-		"float32",
-		"char",
-		"int64",
-		"int128",
-		"float64",
-		"byte",
-		"int32",
-		"string",
-		"Function",
-		"Variable",
-		"Type",
-		"tuple",
-		"fn",
-	}, 25)) {
-		if(!str_equals(context->alias, "std::lmk::base")) {
+	if(!lmk_ast_isValidId(ast->id)) {
+		if(!lmk_str_equals(context->alias, lmk_ast_expectedLocation(ast->id))) {
 			char buffer[512];
 			snprintf(buffer, 512, "Illegal identifier. The identifier '%s' is reserved for a Landmark type and is not allowed for use by a user-level app or library.", token->value->raw);
 			__lmkPrintError(this->file, buffer, token->line, token->column, true);

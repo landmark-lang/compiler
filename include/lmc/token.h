@@ -189,41 +189,6 @@ typedef enum __LMK_TokenType {
 	/// an asynchronous operation which does not block the execution of other tasks.
 	TokenDelete,
 
-	/// This is the `update` keyword and it is used to change the memory location a given identifier points to.
-	/// This is typically only useful when you want to hide something or create something new called the concept
-	/// of aliases. Where, you can have two variables that point to the same exact spot in memory. It is kind of
-	/// like pointing by value. However, one interesting part is that if one of the different aliases is locked, it
-	/// does not necessarily mean that all of them have to be locked. 😉 You can actually lock the address you use
-	/// to reference the variable on your own and create another variable to access the value that would be treated
-	/// as a kind of read-only alias.
-	/// 
-	/// Meaning, internally, you not only have a pointer that can perform legitimate CRUD on a variable but also 
-	/// have a reference that has ONLY read access to the value of the said variable.
-	TokenUpdate,
-
-	/// This is the `to` keyword that is only found in the scope of a correlating update keyword. You see, this is
-	/// typically useful only when there is a corresponding `update` keyword in the range.
-	TokenTo,
-
-	/// This is the `lock` keyword which is used to tell the compiler and runtime that a
-	/// given variable should NOW be treated like its constant. Only the same thread that
-	/// locked a variable can unlock it. Any variable that is locked cannot be cleaned up even when
-	/// it goes __out of scope__. It is up to *you* the programmer to remember to `unlock` all things
-	/// that you `lock`.
-	/// 
-	/// Hence locking a variable does two things:
-	/// - persists the variable and gives it an infinite lifetime.
-	/// - protects the variable from write access on other threads or packes than the one that created it.
-	/// - permanently associates the identifier to the memory location at the time of the lock(its value).
-	/// 
-	/// In the future, I'd probably expand this so that you could even choose the threads that can write the
-	/// locked values inside of a program scope.
-	TokenLock,
-
-	/// This is the `unlock` keyword which is used to tell the compiler and runtime that a given variable that
-	///  was locked can now be open for use. 
-	TokenUnlock,
-
 	/// This is a class declaration using the `class` keyword.
 	TokenClass,
 
