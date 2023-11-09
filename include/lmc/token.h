@@ -16,7 +16,6 @@ typedef enum __LMK_TokenType {
 	TokenDivideFloor,
 	TokenMultiply,
 	TokenModulus,
-	TokenPow,
 	TokenAssignEqual,
 	TokenAssignPlus,
 	TokenAssignMinus,

@@ -263,18 +263,23 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 
 boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias) {
 	// If this is even a class at all...
-	if(class->resolvedType == AST_ClassDeclaration) {
+	if(class->type == AST_ClassDeclaration && is_not_undefined(class->value.asClass->dependencies)) {
+		int old = class->value.asClass->dependencies->cursor;
 		LmkAst* base = lmk_vec_next(class->value.asClass->dependencies);
 
 		while(is_not_undefined(base)) {
 			//? If we find this base in our repo of dependencies...
 			if(lmk_str_equals(base->alias, alias)) {
+				// Reset this cursor.
+				class->value.asClass->dependencies->cursor = old;
 				return true; // Scream for joy.
 			}
 
 			// Move forward.
 			base = lmk_vec_next(class->value.asClass->dependencies);
 		}
+
+		class->value.asClass->dependencies->cursor = old;
 	}
 
 

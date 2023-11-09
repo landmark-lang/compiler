@@ -41,55 +41,6 @@ static inline boolean lmk_isNumberType(LmkAst* ast) {
 	return str_equals_any(ast->alias, (char*[]){ "std::lmk::base::int32", "std::lmk::base::byte", "std::lmk::base::int64", "std::lmk::base::float32", "std::lmk::base::float64"}, 5);
 }
 
-static inline boolean lmk_isCompatibleTypecast(LmkExpression* expr) {
-	/*LmkAst* ast  = expr->lhs;
-	LmkAst* type = expr->rhs;
-	LmkAst* astDataType = lmk_getDataType(ast);
-
-	//! If this is a functional type...
-	if(type->type == AST_FunctionalType)
-		return false;
-
-	// You are not allowed to cast.
-	if(str_equals_any(lmk_getTypename(ast), (char*[]){ "null", "undefined" }, 2))
-		return false;
-
-	//? First, we check for number types.
-	if(lmk_isNumber(ast) && lmk_isNumberType(type)) {
-		return true;
-	}
-
-	//? Second, the strange condition with 'any' type.
-	if(lmk_isAny(ast) || str_equals(type->alias, "std::lmk::base::any")) {
-		return true;
-	}
-
-	//! If this is not a class declaration... it's impossible to move forward.
-	if(astDataType->type != AST_ClassDeclaration || type->type != AST_ClassDeclaration) {
-		return false;
-	}
-
-	//? Third, check for generic downcasting (from the base generic model to a substituted type).		
-	if(astDataType == type->value.asClass->original) {
-		//* Generic down-casting is detected when the type of the expression is discovered to be the generic base
-		//* of the type on the right hand side.
-		return true;
-	}
-
-	//? Fourth, check for the implementation of the To<?> base.
-	LmkString* alias = lmk_str_init(null, true);
-	lmk_str_push(alias, "std::lmk::base::To<");
-	lmk_str_pushString(alias, astDataType->alias);
-	lmk_str_push_char(alias, '>');
-
-	// This is fair.	
-	if(lmk_parser_classImplements(type, alias))
-		return true;
-
-	//! Then it is not a compatible typecast.
-	return false;*/
-}
-
 void lmk_fix_expression(LmkAst* ast) {
 	/*if(lmk_isBoolean(lhs) && !lmk_isLogicalOperator(token)) {
 		__lmkPrintError(this->file, "The left hand side of an expression was evaluated to be a logical operation. Therefore, the operation and the right hand side must be logical.", token->line, token->column, true);

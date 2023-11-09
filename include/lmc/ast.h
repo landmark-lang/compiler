@@ -174,17 +174,6 @@ typedef enum {
 	/// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return. 
 	ASTDirective_Return,
 
-	/// This is a `async` statement. This is used to make any synchronous function asynchronous but as a 
-	/// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
-	/// single thread of execution that can be waited upon to return its values. For a function to be passed as
-	/// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
-	ASTDirective_Async,
-
-	/// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
-	/// type. Useful when there is a process that needs to be run in parallel that we however do not really want
-	/// to take note of.
-	ASTDirective_AsyncVoid,
-
 	/// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed. However,
 	/// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
 	/// more heavily in Landmark.
@@ -266,16 +255,6 @@ typedef enum {
 	/// more than likely — a native language. 
 	ASTFlag_External = (1 << 23),
 
-	/// This is an asynchronous function that contains blocking code. This should return a Runnable<T> usually.
-	ASTFlag_Async = (1 << 22),
-
-	/// This is an asynchronous function that contains blocking code but handled using an event-driven approach.
-	/// This should usually result in a Stream<T>.
-	ASTFlag_AsyncStream = (1 << 21),
-
-	/// A computation bound asynchronous function.
-	ASTFlag_AsyncVoid = (1 << 20),
-
 	/// A native class. This is used to understand how to emit the C code for a given class.
 	ASTFlag_Native = (1 << 19),
 }	LmkAstFlag;
@@ -299,9 +278,6 @@ typedef enum {
 
 	/// This is a modulus operation
 	ASTOp_Modulo,
-
-	/// This is a raise to power operation
-	ASTOp_RaiseToPower,
 
 	/// The unary negation operation
 	ASTOp_UnaryNegate,
@@ -377,6 +353,17 @@ typedef enum {
 
 	/// This is a subscript set operation... a subscript operation followed by an assignment symbol.
 	ASTOp_SubscriptSet,
+
+	/// This is a `async` statement. This is used to make any synchronous function asynchronous but as a 
+	/// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
+	/// single thread of execution that can be waited upon to return its values. For a function to be passed as
+	/// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
+	ASTOp_Async,
+
+	/// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
+	/// type. Useful when there is a process that needs to be run in parallel that we however do not really want
+	/// to take note of.
+	ASTOp_AsyncVoid,
 
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),

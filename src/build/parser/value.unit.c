@@ -178,7 +178,7 @@ static inline LmkAst* lmk_parser_parseStaticInScope(LmkParser* this, LmkAst* con
 		}
 
 		else {
-			result = lmk_parser_buildIdentifierFor(this, context, result);
+			result = lmk_parser_buildIdentifierFor(this, parent, result);
 		}
 	}
 
@@ -312,7 +312,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 
 	//? If this is a variable declaration...
 	if(rhs->type == AST_VariableDeclaration) {
-		rhs = lmk_parser_buildIdentifierFor(this, context, rhs); 
+		rhs = lmk_parser_buildIdentifierFor(this, parent, rhs); 
 	}
 
 	//? If this was not declared as static.
@@ -479,7 +479,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		}
 
 		// Build an identifier for this and return it.
-		ast = lmk_parser_buildIdentifierFor(this, context, thisRef);
+		ast = lmk_parser_buildIdentifierFor(this, parent, thisRef);
 	}
 
 	else if(token->type == TokenFunction) {
@@ -687,6 +687,34 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			// Since we found the variable...
 			ast = lmk_parser_buildIdentifierFor(this, parent, var);
 		}
+	}
+
+	else if(token->type == TokenAsync) {
+		// First, eat the lock instruction.
+		lmk_parser_eat(this, TokenAsync, "`async` statement while parsing function body.");
+
+		// The directive we pass at the end.
+		LmkOp op = ASTOp_Async;
+
+		//? If this is an asterisk...
+		if(lmk_parser_peek(this, 0)->type == TokenMultiply) {
+			// This is wonderful.
+			lmk_parser_eat(this, TokenMultiply, "a '*' to complete an async-void utilization.");
+
+			// Yeah, we pass this here.
+			op = ASTOp_AsyncVoid;
+		}
+
+		// Next, err... parse the identifier we are supposed to lock.
+		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
+
+		//? If this AST is not a function call...
+		if(lhs->resolvedType != AST_FunctionCall) {
+			__lmkPrintError(this->file, "The right hand side of a block expression must be a function call with a Runnable<T> result.", token->line, token->column, true);
+		}
+
+		// After that, we put the lock statement in there.
+		ast = lmk_parser_buildExpression(this, parent, op, lhs, null);
 	}
 
 	else {

@@ -408,9 +408,11 @@ static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser,
 			type = itemType; // Set this to be the right value.
 		}
 
-		//? If this is not already in the ANY state and the item type does not match what we know.
-		else if(!str_equals(type->id, "any") && !lmk_str_equals(type->alias, itemType->alias)) {
-			type = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("any"));
+		//? If this is not the same type we expect to see...
+		else if(!lmk_str_equals(type->alias, itemType->alias)) {
+			char buffer[512];
+			snprintf(buffer, 512, "Unexpected type in a static list literal. Expected to see '%s' but got '%s'", lmk_str_toCString(type->alias), lmk_str_toCString(itemType->alias));
+			__lmkPrintError(item->source, buffer, item->line, item->column, true);
 		}
 	}
 

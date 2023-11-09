@@ -2,8 +2,59 @@
 #include <lmc/console.h>
 #include <lmc/optimize.h>
 
-static inline void lmk_opt_optimizeDirective(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+static inline void lmk_opt_optimizeReturn(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Extract the directive first.
+	LmkStatement* directive = ast->value.asDirective;
 
+	// This value sha...
+	LmkAst* value = directive->arg1;
+
+	// Let us retrieve the function it comes from.
+	LmkAst* fn = lmk_ast_getParentFunction(ast);
+	LmkString* typename = fn->value.asFunction->returnType->alias;
+
+	//? If this is not defined...
+	if(is_undefined(fn)) {
+		__lmkPrintError(ast->source, "Cannot have a return statement outside of a function.", ast->line, ast->column, true);
+	}
+
+	//? If this is an empty return statement and the function has a return type.
+	if(is_undefined(value) && !str_equals(typename, "std::lmk::base::fn")) {
+		char buffer[512];
+		snprintf(buffer, 512, "This function is must return a value because the return type '%s' expects a value", lmk_str_toCString(typename));
+		__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+	}
+
+	//? If this is not an empty return statement when it should be.
+	if(is_not_undefined(value)) {
+		//? If this warrants no return value...
+		if(str_equals(typename, "std::lmk::base::fn")) {
+			char buffer[512];
+			snprintf(buffer, 512, "This function returns a value when the return type '%s' does not expect a value", lmk_str_toCString(typename));
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
+
+		//? Next, optimize the expression.
+		lmk_opt_optimizeExpression(this, parser, value);
+
+		//* Get the data type.
+		LmkAst* type = lmk_getDataType(this, parser, value);
+
+		//? If this is not defined.
+		if(is_undefined(type)) {
+			__lmkPrintError(value->source, "Unexpected return value. Cannot designate type.", value->line, value->column, true);
+		}
+
+		//? If this return type does not match the one we want to see...
+		if(!lmk_str_equals(type->alias, typename)) {
+			char buffer[512];
+			snprintf(buffer, 512, "Unexpected return value. Expected the value to be of the type '%s' but found '%s'. The problem might be a required generic upcast or downcast. ", lmk_str_toCString(typename), lmk_str_toCString(type->alias));
+			__lmkPrintError(value->source, buffer, value->line, value->column, true);
+		}
+	}
+}
+
+static inline void lmk_opt_optimizeDelete(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 }
 
 static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -14,6 +65,16 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 
 		// Optimize the condition first.
 		lmk_opt_optimizeExpression(this, parser, conditional->condition);
+	
+		// Get the typename
+		LmkString* typename = lmk_getTypename(this, parser, conditional->condition);
+
+		//? If this is not a boolean.
+		if(!str_equals(typename, "std::lmk::base::boolean")) {
+			char buffer[512];
+			snprintf(buffer, 512, "Unexpected type for the condition of a conditional control structure. Expected 'std::lmk::base::boolean' but found '%s'\n", lmk_str_toCString(typename));
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
 
 		// These are our children.
 		for(int i = 0; i < conditional->children->length; i++) {
@@ -49,7 +110,21 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 
 	//? If this is a directive...
 	else if(ast->type == AST_Directive) {
-		lmk_opt_optimizeDirective(this, parser, ast);
+		// Extract the directive first.
+		LmkStatement* directive = ast->value.asDirective;
+
+		//? If this is a return directive.
+		if(directive->dir == ASTDirective_Return) {
+			lmk_opt_optimizeReturn(this, parser, ast);
+		}
+
+		//? If this is a delete statement....
+		else if(directive->dir == ASTDirective_Delete) {
+			lmk_opt_optimizeDelete(this, parser, ast);
+		}
+
+		//? For now, we do nothing.
+		else {}
 	}
 
 	//? If this is something else, just optimize it as an expression. The function would do the rest.

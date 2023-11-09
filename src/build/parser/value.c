@@ -35,8 +35,7 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 		case TokenMultiply:
 		case TokenDivide:
 		case TokenModulus:
-		case TokenDivideFloor:
-		case TokenPow: {
+		case TokenDivideFloor: {
 			return 0;
 		}
 
@@ -113,8 +112,8 @@ static inline boolean lmk_ast_isArithmeticOperation(LmkAst* ast) {
 
 	// Return this fair
 	return op->op == ASTOp_Addition || op->op == ASTOp_Divide || op->op == ASTOp_DivideFloor|| 
-	op->op == ASTOp_Modulo || op->op == ASTOp_Multiply || op->op == ASTOp_RaiseToPower ||
-	op->op == ASTOp_Subtract || op->op == ASTOp_UnaryNegate;
+	op->op == ASTOp_Modulo || op->op == ASTOp_Multiply || op->op == ASTOp_Subtract 
+	|| op->op == ASTOp_UnaryNegate;
 }
 
 static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
@@ -150,20 +149,6 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 		else {
 			op->type = ValueType_Concrete;
 		}		
-	}
-
-	// If this is a numeric operation.
-	else if(lmk_ast_isBitwiseOperation(ast) || lmk_ast_isArithmeticOperation(ast)) {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("int32"));
-		op->typename = op->typeClass->alias;
-		op->type = ValueType_Concrete;
-	}
-
-	// If this is a logical operation.
-	else {
-		op->typeClass = lmk_parser_getClassDeclaration(this, ast->context, str_clone("boolean"));
-		op->typename = op->typeClass->alias;
-		op->type = ValueType_Concrete;
 	}
 }
 
@@ -202,7 +187,7 @@ LmkAst* lmk_parser_parseSubscriptOperator(LmkParser* this, LmkAst* context, LmkA
 	return ast;
 }
 
-static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkAst* parent, LmkToken* token, LmkAst* lhs) {
+static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst* context, LmkAst* parent, LmkToken* token, LmkAst* lhs, int precedence) {
 	// First, build the expression
 	LmkOp opCode = lmk_getMatchingOperator(token->type);
 	LmkAst* ast = lmk_parser_buildExpression(this, context, opCode, lhs, null);
@@ -213,6 +198,12 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 		expr->rhs = lmk_parser_parseTypeIdentifier(this, context, context); // Parse the expression from this context.
 	}
 
+	//? If this has a precedence lower than or equal to the older expression...
+	else if(lmk_getOperatorPrecedence(token) >= precedence) {
+		expr->rhs = lmk_parser_parseExpressionUnit(this, context, parent); // Parse the expression from this context.
+	}
+
+	//? If this has a higher precedence than the older expression.
 	else {
 		expr->rhs = lmk_parser_parseExpression(this, context, parent); // Parse the expression from this context.
 	}
@@ -237,7 +228,7 @@ static LmkAst* lmk_parser_parseExpression_L0(LmkParser* this, LmkAst* context, L
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 0);
 	}
 
 	return lhs;
@@ -256,7 +247,7 @@ static LmkAst* lmk_parser_parseExpression_L1(LmkParser* this, LmkAst* context, L
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 1);
 	}
 
 	return lhs;
@@ -275,7 +266,7 @@ static LmkAst* lmk_parser_parseExpression_L2(LmkParser* this, LmkAst* context, L
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 2);
 	}
 
 	return lhs;
@@ -294,7 +285,7 @@ static LmkAst* lmk_parser_parseExpression_L3(LmkParser* this, LmkAst* context, L
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 3);
 	}
 
 	return lhs;
@@ -313,7 +304,7 @@ static LmkAst* lmk_parser_parseExpression_L4(LmkParser* this, LmkAst* context, L
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 4);
 	}
 
 	return lhs;
@@ -339,10 +330,6 @@ LmkOp lmk_getMatchingOperator(TokenType token_type) {
 
 		case TokenMultiply: {
 			return ASTOp_Multiply;
-		}
-		
-		case TokenPow: {
-			return ASTOp_RaiseToPower;
 		}
 
 		case TokenModulus: {
@@ -497,7 +484,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context, LmkAst* par
 		lhs = lmk_parser_parseExpression_L4(this, context, parent);
 	}
 
-	// Look forward.
+	// Look ahead.
 	token = lmk_parser_peek(this, 0);
 
 	// This is fair enough.
@@ -506,7 +493,7 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context, LmkAst* par
 		token = lmk_parser_eat(this, token->type, "Critical error from " __FILE__);
 
 		// Return this instead.
-		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs);	
+		return lmk_parser_parseExpressionWithLHS(this, context, parent, token, lhs, 99);
 	}
 
 	// This is fair enough.

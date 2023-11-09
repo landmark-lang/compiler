@@ -70,8 +70,7 @@ boolean lmk_isModifierForSymbol(LmkToken* token) {
 boolean lmk_isArithmeticOperator(LmkToken* token) {
 	return token->type == TokenPlus || token->type == TokenMinus 
 		|| token->type == TokenDivide || token->type == TokenDivideFloor 
-		|| token->type == TokenMultiply || token->type == TokenPow 
-		|| token->type == TokenModulus;
+		|| token->type == TokenMultiply || token->type == TokenModulus;
 }
 
 boolean lmk_isBitwiseOperator(LmkToken* token) {

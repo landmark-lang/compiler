@@ -190,7 +190,7 @@ LmkToken *lmk_token_init(TokenType type, size_t line, size_t column, LmkString *
 	return token;
 }
 
-inline void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
+static void terminate_unexpected_end_of_file(char* path, size_t line, size_t column) {
 	__lmkPrintError(str_clone(path), "Unexpected end of file", line, column, true);
 }
 
@@ -785,13 +785,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 			if(next == '=') {
 				lmk_vec_push(tokens, lmk_token_init(TokenAssignMultiply, line, column, str_clone("*=")));
-
-				++i;
-				column += 2;
-			}
-
-			else if(next == '*') {
-				lmk_vec_push(tokens, lmk_token_init(TokenPow, line, column, str_clone("**")));
 
 				++i;
 				column += 2;

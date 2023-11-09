@@ -725,37 +725,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		lmk_parser_parseEndOfStatement(this);
 	}
 
-	else if(token->type == TokenAsync) {
-		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenAsync, "block statement while parsing function body.");
-
-		// The directive we pass at the end.
-		LmkDirective dir = ASTDirective_Async;
-
-		//? If this is an asterisk...
-		if(lmk_parser_peek(this, 0)->type == TokenMultiply) {
-			// This is wonderful.
-			lmk_parser_eat(this, TokenMultiply, "a '*' to complete an async-void utilization.");
-
-			// Yeah, we pass this here.
-			dir = ASTDirective_AsyncVoid;
-		}
-
-		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
-
-		//? If this AST is not a function call...
-		if(lhs->type != AST_FunctionCall || (lhs->type == AST_FunctionCall && !((lhs->flags & ASTFlag_Async) == ASTFlag_Async || (lhs->flags & ASTFlag_AsyncStream) == ASTFlag_AsyncStream))) {
-			__lmkPrintError(this->file, "The right hand side of a block expression must be a function call with a Runnable<T> result.", token->line, token->column, true);
-		}
-
-		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, parent, dir, lhs, null);
-
-		// We are at the end of the statement so you can eat it up.
-		lmk_parser_parseEndOfStatement(this);
-	}
-
 	else if(token->type == TokenBreak) {
 		// First, eat the lock instruction.
 		lmk_parser_eat(this, TokenBreak, "break statement while parsing function body.");

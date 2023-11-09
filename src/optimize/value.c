@@ -3,6 +3,15 @@
 #include <lmc/optimize.h>
 #include <lmk/alloc_tracker.h>
 
+inline static LmkTemplate* lmk_template_init() {
+	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
+	template->isDeclaration = true;
+	template->list = lmk_vec_init(TypePointer);
+	template->unsatisfiedEntries = 0;
+	template->value = lmk_str_init(null, true);
+	return template;
+}
+
 static inline boolean lmk_isNumberType(LmkAst* ast) {
 	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint16", "uint32", "uint64", "uint128"}, 13);
 }
@@ -18,7 +27,8 @@ static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 	// Return this fair
 	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
 		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
-		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf || op->op == ASTOp_UnaryIsNull;
+		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf 
+		|| op->op == ASTOp_UnaryIsNull;
 }
 
 static inline void lmk_opt_optimizeArrayLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -92,6 +102,36 @@ static inline void lmk_opt_optimizeIdentifier(LmkASTOptimizer* this, LmkParser* 
 	identifier->typename = is_undefined(identifier->typeClass) ? null : identifier->typeClass->alias;
 }
 
+static inline void lmk_opt_optimizeValueFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// Throw the initial value to the namespace in question.
+	LmkAst* namespace = lmk_parser_getParentNamespace(parser, ast->parent);
+
+	// Keep the value function in one side.
+	LmkAst* valueFn =  lmk_ast_init(AST_FunctionDeclaration, ast->parent, ast->context, ast->line, ast->column);
+	valueFn->id = ast->id;
+	valueFn->alias = ast->alias;
+	valueFn->attributes = ast->attributes;
+	valueFn->flags = ast->flags;
+	valueFn->scope = ast->scope;
+	valueFn->value.asFunction = ast->value.asFunction;
+
+	// Change the initial value.
+	ast->alias = ast->id;
+	ast->id = null;
+	ast->type = ast->resolvedType = AST_Identifier;
+	ast->value.asIdentifier = lmk_alloc_alloc(__arena, sizeof(LmkIdentifier));
+	ast->value.asIdentifier->type = ValueType_Functional;
+	ast->value.asIdentifier->tagged = valueFn;
+	ast->value.asIdentifier->typeClass = lmk_getDataType(this, parser, valueFn);
+	ast->value.asIdentifier->typename = ast->value.asIdentifier->typeClass->alias;
+
+	// Add this anonymous function to its parent namespace. So that it gets organized in context correctly.
+	lmk_ast_addChild(namespace, valueFn);
+
+	// Optimize the value function as a function
+	lmk_opt_optimizeFunction(this, parser, valueFn);
+}
+
 static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	//? If this is an object reference.
 	if(ast->type == AST_ObjectReference) {
@@ -121,11 +161,6 @@ static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkPars
 	//? If this is a literal... we do nothing.
 	else if(ast->symbolType == ASTSymbol_Literal) {}
 
-	//? If this is a function as value...
-	else if(ast->type == AST_FunctionDeclaration) {
-		lmk_opt_optimizeFunction(this, parser, ast);
-	}
-
 	//? Optimize this function call
 	else if(ast->type == AST_FunctionCall) {
 		lmk_opt_optimizeFunctionCall(this, parser, ast);
@@ -141,26 +176,14 @@ static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkPars
 		lmk_opt_optimizeExpression(this, parser, ast->value.asArgument);
 	}
 
+	//? If this is a value function declaration
+	else if(ast->type == AST_FunctionDeclaration && (ast->scope & ASTScope_Local) == ASTScope_Local) {
+		lmk_opt_optimizeValueFunction(this, parser, ast);
+	}
+
 	//! If this does not make sense in an expression...
 	else {
 		__lmkPrintError(ast->source, "Unexpected expression.", ast->line, ast->column, true);
-	}
-}
-
-static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	LmkExpression* expr = ast->value.asExpression;
-
-	if(expr->op == ASTOp_InlineAssign) {
-		LmkString* lhsType = lmk_getTypename(this, parser, expr->lhs);
-		LmkString* rhsType = lmk_getTypename(this, parser, expr->rhs);
-
-		//? If the type on the left hand side is not the type on the right hand side...
-		if(!lmk_str_equals(lhsType, rhsType)) {
-			char buffer[512];
-			snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
-			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
-		}
-		return; // We do nothing.
 	}
 }
 
@@ -284,82 +307,6 @@ static inline void lmk_opt_optimizeTupleDereference(LmkASTOptimizer* this, LmkPa
 	}
 }
 
-static inline void lmk_opt_optimizeSubscriptGet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	// TODO| In any subscript operation, we are really only checking one thing. That is IF the type of the
-	// TODO| expression on the left hand side implements the IndexedCollection<T> base for the given type.
-	// TODO| What we actually invoke here is the IndexedCollection<K, V>::this.get(index, value).
-
-	// First, retrieve the expression and its parts
-	LmkExpression* expr = ast->value.asExpression;
-	LmkAst* lhs = expr->lhs;
-	LmkAst* rhs = expr->rhs;
-
-	//* Next, optimize the parts of the expression.
-	lmk_opt_optimizeExpression(this, parser, lhs);
-	lmk_opt_optimizeExpression(this, parser, rhs);
-
-	//! Free this up.
-	lmk_alloc_free(__arena, expr);
-
-	//* Change this to a function call
-	ast->type = ast->resolvedType = AST_FunctionCall;
-	ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
-	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
-
-	//! Now after we have created this subscript get operation... we check to see if our left hand side works.
-	
-}
-
-static inline void lmk_opt_optimizeSubscriptSet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
-	// TODO| In any subscript operation, we are really only checking one thing. That is IF the type of the
-	// TODO| expression on the left hand side implements the IndexedCollection<K, V> base for the given type.
-	// TODO| What we actually invoke here is the IndexedCollection<K, V>::this.set(index, value)
-
-	// First, retrieve the expression and its parts
-	LmkExpression* expr = ast->value.asExpression;
-	LmkAst* lhs = expr->lhs;
-	LmkAst* rhs = expr->rhs;
-
-	//* Next, optimize the right hand side of the expression.
-	lmk_opt_optimizeExpression(this, parser, rhs);
-
-	//! Free this up.
-	lmk_alloc_free(__arena, expr);
-
-	//* Change this to a function call
-	ast->type = ast->resolvedType = AST_FunctionCall;
-	ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
-	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
-}
-
-static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
-
-}
-
-static inline Vec(LmkAst*)* lmk_opt_getChildren(LmkAst* ast) {
-	if(ast->type == AST_Namespace) {
-		return ast->value.asNamespace->children;
-	}
-
-	else if(ast->type == AST_BaseDeclaration) {
-		return ast->value.asBase->functions;
-	}
-
-	else if(ast->type == AST_ClassDeclaration) {
-		return ast->value.asClass->children;
-	}
-
-	else if(ast->type == AST_EnumDeclaration) {
-		return ast->value.asEnum->children;
-	}
-
-	else if(ast->type == AST_AttributeDeclaration) {
-		return ast->value.children;
-	}
-
-	return null;
-}
-
 static inline boolean lmk_opt_notPublic(LmkAst* rhs) {
 	return (rhs->scope & ASTScope_Classified) == ASTScope_Classified || (rhs->scope  & ASTScope_Exclusive) == ASTScope_Exclusive;
 }
@@ -399,6 +346,30 @@ static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser
 		);
 		__lmkPrintError(objectRef->source, buffer, objectRef->line, objectRef->column, true);
 	}
+}
+
+static inline Vec(LmkAst*)* lmk_opt_getChildren(LmkAst* ast) {
+	if(ast->type == AST_Namespace) {
+		return ast->value.asNamespace->children;
+	}
+
+	else if(ast->type == AST_BaseDeclaration) {
+		return ast->value.asBase->functions;
+	}
+
+	else if(ast->type == AST_ClassDeclaration) {
+		return ast->value.asClass->children;
+	}
+
+	else if(ast->type == AST_EnumDeclaration) {
+		return ast->value.asEnum->children;
+	}
+
+	else if(ast->type == AST_AttributeDeclaration) {
+		return ast->value.children;
+	}
+
+	return null;
 }
 
 static inline LmkAst* lmk_opt_locateFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* context, LmkFunctionId* id) {
@@ -446,6 +417,334 @@ static inline LmkAst* lmk_opt_locateFunction(LmkASTOptimizer* this, LmkParser* p
 	}
 
 	return null;
+}
+
+static inline void lmk_opt_optimizeSubscriptGet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// First, retrieve the expression and its parts
+	LmkExpression* expr = ast->value.asExpression;
+	LmkAst* lhs = expr->lhs;
+	LmkAst* rhs = expr->rhs;
+
+	//* Change this to an object reference...
+	ast->type = AST_ObjectReference;
+	ast->resolvedType = AST_FunctionCall;
+	expr->op = ASTOp_ObjectReference;
+
+	//* Next, optimize the parts of the expression.
+	lmk_opt_optimizeExpression(this, parser, lhs);
+	lmk_opt_optimizeExpression(this, parser, rhs);
+
+	//* The new right hand side of this expression.
+	LmkAst* newRhs = lmk_ast_init(AST_FunctionCall, ast->parent, ast->context, ast->line, ast->column);
+
+	//* Change this to a function call
+	LmkFunctionCall* fnCall = newRhs->value.asFunctionCall;
+	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+
+	// Update the function ID of this function call.
+	fnId->tag = str_clone("get");
+	fnId->constructor = false;
+	fnId->template = null;
+	fnId->params = fnCall->params;
+
+	// This is the ID of the function call.
+	fnCall->id = fnId;
+
+	//* Push this to the parameters.
+	lmk_vec_push(fnCall->params, rhs);
+
+	// Fix the function call.
+	lmk_opt_fixFunctionCall(this, parser, newRhs);
+
+	//* Retrieve the base.
+	LmkAst* base = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("IndexedCollection"));
+
+	//? If there is no base to even implement...
+	if(is_undefined(base)) {
+		__lmkPrintError(lhs->source, "There is no implementation of the IndexedCollection base.", lhs->line, lhs->column, true);
+	}
+
+	//! Now after we have created this subscript get operation... we check to see if our left hand side works.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+	LmkAst* rhsType = lmk_getDataType(this, parser, rhs); 
+
+	// This is fine.
+	LmkString* search = lmk_str_cloneString(base->alias);
+
+	//? If this is not defined.
+	if(is_undefined(lhsType)) {
+		__lmkPrintError(lhs->source, "Cannot perform the subscript operation on this expression because the type of the left hand side is unknown.", lhs->line, lhs->column, true);
+	}
+
+	//? If the type of the right hand side is not defined.
+	if(is_undefined(rhsType)) {
+		__lmkPrintError(rhs->source, "Cannot perform the subscript operation on this expression because the type of the index is unknown.", rhs->line, rhs->column, true);
+	}
+
+	//? This is fine.
+	lmk_str_push_char(search, '<');
+	lmk_str_pushString(search, rhsType->alias);
+	lmk_str_push_char(search, '>');
+
+	//? If this does not implement the right class for this...
+	if(!lmk_parser_classImplements(lhsType, search)) {
+		char buffer[512];
+		snprintf(buffer, 512, "Cannot perform the subscript operation on this expression because the type '%s' does not implement '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(search));
+		__lmkPrintError(lhs->source, buffer, lhs->line, lhs->column, true);
+	}
+
+	//? Since we know it implements the base in question, we find the function in question. It should be get(rhsType)
+	LmkAst* found = lmk_opt_locateFunction(this, parser, lhsType, fnId);
+
+	//? If we did not find the right method...
+	if(is_undefined(found)) {
+		char buffer[512];
+		snprintf(buffer, 512, "There is no method in the context '%s' with the identifier '%s' that matches the signature '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
+		__lmkPrintError(rhs->source, buffer, rhs->line, rhs->column, true);
+	}
+
+	//? Since we are good... update the type information here.
+	fnCall->returnType = lmk_getDataType(this, parser, found);
+	fnCall->typename = fnCall->returnType->alias;
+
+	//* When you optimize it... the type of this expression is the type of that one.
+	expr->type = lmk_getValueType(this, parser, found);
+	expr->typename = fnCall->typename;
+	expr->typeClass = fnCall->returnType;
+	expr->rhs = newRhs;
+}
+
+static inline void lmk_opt_optimizeSubscriptSet(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// First, retrieve the expression and its parts
+	LmkExpression* expr = ast->value.asExpression;
+	LmkAst* get = expr->lhs;
+	LmkAst* value = expr->rhs;
+
+	//* Get the left hand side 
+	if(get->type != AST_Expression || (get->value.asExpression->op != ASTOp_SubscriptGet)) {
+		__lmkPrintError(get->source, "Unexpected left hand side of a [=] expression", get->line, get->column, true);
+	}
+
+	//* Change this to an object reference...
+	ast->type = AST_ObjectReference;
+	ast->resolvedType = AST_FunctionCall;
+	expr->op = ASTOp_ObjectReference;
+
+	// Retrieve the value and index from the left hand side Subscript Get Expression.
+	LmkAst* lhs = get->value.asExpression->lhs;
+	LmkAst* index = get->value.asExpression->rhs;
+
+	//* Next, optimize everything that requires optimization
+	lmk_opt_optimizeExpression(this, parser, lhs);
+	lmk_opt_optimizeExpression(this, parser, index);
+	lmk_opt_optimizeExpression(this, parser, value);
+
+	//* The new right hand side of this expression.
+	LmkAst* newRhs = lmk_ast_init(AST_FunctionCall, ast->parent, ast->context, ast->line, ast->column);
+
+	//* Change this to a function call
+	LmkFunctionCall* fnCall = newRhs->value.asFunctionCall;
+	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+
+	// Update the function ID of this function call.
+	fnId->tag = str_clone("set");
+	fnId->constructor = false;
+	fnId->template = null;
+	fnId->params = fnCall->params;
+
+	// This is the ID of the function call.
+	fnCall->id = fnId;
+
+	//* Push this to the parameters.
+	lmk_vec_push(fnCall->params, index);
+	lmk_vec_push(fnCall->params, value);
+
+	// Fix the function call.
+	lmk_opt_fixFunctionCall(this, parser, newRhs);
+
+	//* Retrieve the base.
+	LmkAst* base = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("IndexedCollection"));
+
+	//? If there is no base to even implement...
+	if(is_undefined(base)) {
+		__lmkPrintError(get->source, "There is no implementation of the IndexedCollection base.", get->line, get->column, true);
+	}
+
+	//! Now after we have created this subscript get operation... we check to see if our left hand side works.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+	LmkAst* indexType = lmk_getDataType(this, parser, index);
+
+	// This is fine.
+	LmkString* search = lmk_str_cloneString(base->alias);
+
+	//? If this is not defined.
+	if(is_undefined(lhsType)) {
+		__lmkPrintError(get->source, "Cannot perform the subscript operation on this expression because the type of the left hand side is unknown.", get->line, get->column, true);
+	}
+
+	//? If the type of the right hand side is not defined.
+	if(is_undefined(indexType)) {
+		__lmkPrintError(value->source, "Cannot perform the subscript operation on this expression because the type of the index is unknown.", value->line, value->column, true);
+	}
+
+	//? This is fine.
+	lmk_str_push_char(search, '<');
+	lmk_str_pushString(search, indexType->alias);
+	lmk_str_push_char(search, '>');
+
+	//? If this does not implement the right class for this...
+	if(!lmk_parser_classImplements(lhsType, search)) {
+		char buffer[512];
+		snprintf(buffer, 512, "Cannot perform the subscript operation on this expression because the type '%s' does not implement '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(search));
+		__lmkPrintError(get->source, buffer, get->line, get->column, true);
+	}
+
+	//? Since we know it implements the base in question, we find the function in question. It should be get(rhsType)
+	LmkAst* found = lmk_opt_locateFunction(this, parser, lhsType, fnId);
+
+	//? If we did not find the right method...
+	if(is_undefined(found)) {
+		char buffer[512];
+		snprintf(buffer, 512, "There is no method in the context '%s' with the identifier '%s' that matches the signature '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
+		__lmkPrintError(value->source, buffer, value->line, value->column, true);
+	}
+
+	//? Since we are good... update the type information here.
+	fnCall->returnType = lmk_getDataType(this, parser, found);
+	fnCall->typename = fnCall->returnType->alias;
+
+	//* When you optimize it... the type of this expression is the type of that one.
+	expr->type = lmk_getValueType(this, parser, found);
+	expr->typename = fnCall->typename;
+	expr->typeClass = fnCall->returnType;
+	expr->rhs = newRhs;
+}
+
+static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+	LmkAst* ast  = expr->lhs;
+	LmkAst* type = expr->rhs;
+	LmkAst* astDataType = lmk_getDataType(this, parser, ast);
+
+	//! If this is a functional type...
+	if(type->type == AST_FunctionalType)
+		return false;
+
+	// You are not allowed to cast.
+	if(str_equals(lmk_getTypename(this, parser, ast), "std::lmk::base::Nullable"))
+		return false;
+
+	//? First, we check for number types.
+	if(lmk_isNumberType(astDataType) && lmk_isNumberType(type)) {
+		return true;
+	}
+
+	//? Second, the strange condition with 'any' type.
+	if(str_equals(astDataType->alias, "std::lmk::base::any") || str_equals(type->alias, "std::lmk::base::any")) {
+		return true;
+	}
+
+	//! If this is not a class declaration... it's impossible to move forward.
+	if(astDataType->type != AST_ClassDeclaration || type->type != AST_ClassDeclaration) {
+		return false;
+	}
+
+	//? Third, check for generic downcasting (from the base generic model to a substituted type).		
+	if(astDataType == type->value.asClass->original) {
+		//* Generic down-casting is detected when the type of the expression is discovered to be the generic base
+		//* of the type on the right hand side.
+		return true;
+	}
+
+	//? Fourth, check for generic up-casting (from a derived generic substitution to the base model)
+	if(astDataType->type == AST_ClassDeclaration && astDataType->value.asClass->original == type) {
+		//* Generic up-casting is detected when the type of the expression is discovered to be a substitution of 
+		//* the parent type on the right hand side.
+		return true;
+	}
+
+	//? Fifth, check for the implementation of the To<?> base.
+	LmkString* alias = lmk_str_init(null, true);
+	lmk_str_push(alias, "std::lmk::base::To<");
+	lmk_str_pushString(alias, astDataType->alias);
+	lmk_str_push_char(alias, '>');
+
+	// This is fair.	
+	if(lmk_parser_classImplements(type, alias))
+		return true;
+
+	//! Then it is not a compatible typecast.
+	return false;
+}
+
+static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+	LmkAst* value = expr->lhs;
+	LmkAst* type = expr->rhs;
+
+	//? First, optimize the left hand side.
+	lmk_opt_optimizeExpression(this, parser, value);
+
+	//* Get the value type.
+	LmkString* valueType = lmk_getTypename(this, parser, value);
+
+	//? If this is not a compatible typecast
+	if(!lmk_isCompatibleTypecast(this, parser, expr)) {
+		char buffer[512];
+		snprintf(
+			buffer, 512, "Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `To<%s, %s>` for the type '%s'.",
+			valueType->raw,
+			type->alias->raw,
+			valueType->raw,
+			type->alias->raw,
+			valueType->raw
+		);
+		__lmkPrintError(value->source, buffer, value->line, value->column, true);
+	}
+}
+
+static inline boolean lmk_isNumberComparison(LmkExpression* expr) {
+	return expr->op == ASTOp_Greater || expr->op == ASTOp_GreaterOrEqual || expr->op == ASTOp_Lesser
+		|| expr->op == ASTOp_LesserOrEqual;
+}
+
+static inline boolean lmk_isConditionalComparison(LmkExpression* expr) {
+	return expr->op == ASTOp_ConditionalAnd || expr->op == ASTOp_ConditionalOr;
+}
+
+static inline void lmk_opt_validateLogicalExpression(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+	// Retrieve both sides.
+	LmkAst* lhs = expr->lhs;
+	LmkAst* rhs = expr->rhs;
+
+	// Retrieve the types on both sides.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+	LmkAst* rhsType = lmk_getDataType(this, parser, rhs);
+
+	//? If the both of 'em ain't number types.
+	if(lmk_isNumberComparison(expr)) {
+		//? If the two ends are not number types.
+		if(!(lmk_isNumberType(lhsType) && lmk_isNumberType(rhsType))) __lmkPrintError(lhs->source, "Unable to compare the operands because the left and the right hand sides are not mathematical types.", lhs->line, lhs->column, true);
+
+		// We have nothing more to do here so we should return at this point.
+		return;
+	}
+
+	//? If this is a conditional comparison...
+	if(lmk_isConditionalComparison(expr)) {
+		if(!(str_equals(lhsType->alias, "std::lmk::base::boolean") && str_equals(rhsType->alias, "std::lmk::base::boolean"))) 
+			__lmkPrintError(lhs->source, "The left and right hand sides do not evaluate to be of the boolean type. Therefore, this statement is invalid.", lhs->line, lhs->column, true);
+		return;
+	}
+}
+
+static inline void lmk_opt_validateMathExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* lhs, LmkAst* rhs) {
+	// Retrieve the types on both sides.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+	LmkAst* rhsType = lmk_getDataType(this, parser, rhs);
+
+	// If the both of 'em ain't number types.
+	if(!(lmk_isNumberType(lhsType) && lmk_isNumberType(rhsType))) {
+		__lmkPrintError(lhs->source, "Invalid operation because the left hand side and the right hand side are not mathematical types.", lhs->line, lhs->column, true);
+	}
 }
 
 static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -513,6 +812,229 @@ static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkPar
 	else {
 		__lmkPrintError(ast->source, "Unexpected expression. This expression is not a valid unary expression.", ast->line, ast->column, true);
 	}
+}
+
+static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkExpression* expr = ast->value.asExpression;
+	LmkAst* lhs = expr->lhs;
+	LmkAst* rhs = expr->rhs;
+
+	if(expr->op == ASTOp_InlineAssign) {
+		LmkString* lhsType = lmk_getTypename(this, parser, lhs);
+		LmkString* rhsType = lmk_getTypename(this, parser, rhs);
+
+		//? If the type on the left hand side is not the type on the right hand side...
+		if(!lmk_str_equals(lhsType, rhsType)) {
+			char buffer[512];
+			snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
+			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		}
+
+		// Break
+		return;
+	}
+
+	//* Since this is something else, optimize the parts of the expression.
+	lmk_opt_optimizeExpression(this, parser, lhs);
+	lmk_opt_optimizeExpression(this, parser, rhs);
+
+	//* The new right hand side of this expression.
+	LmkAst* newRhs = lmk_ast_init(AST_FunctionCall, ast->parent, ast->context, ast->line, ast->column);
+
+	//* Change this to a function call
+	LmkFunctionCall* fnCall = newRhs->value.asFunctionCall;
+	LmkFunctionId* fnId = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+
+	// Now it is time to help with the assignment function...
+	if(expr->op == ASTOp_AssignAdd) {
+		fnId->tag = str_clone("assignAdd");
+	}
+
+	else if(expr->op == ASTOp_AssignConstruct) {
+		fnId->tag = str_clone("assignInline");
+	}
+
+	else if(expr->op == ASTOp_AssignDivide) {
+		fnId->tag = str_clone("assignDivide");
+	}
+	
+	else if(expr->op == ASTOp_AssignMultiply) {
+		fnId->tag = str_clone("assignMultiply");
+	}
+	
+	else if(expr->op == ASTOp_AssignRemainder) {
+		fnId->tag = str_clone("assignRemainder");
+	}
+
+	else if(expr->op == ASTOp_AssignSubtract) {
+		fnId->tag = str_clone("assignSubtract");
+	}
+	
+	else {
+		__lmkPrintError(ast->source, "Unsupported operator override by this version of the Landmark compiler", ast->line, ast->column, true);
+	}
+
+	// Update the function ID of this function call.
+	fnId->constructor = false;
+	fnId->template = null;
+	fnId->params = fnCall->params;
+
+	// This is the ID of the function call.
+	fnCall->id = fnId;
+
+	//* Push this to the parameters.
+	lmk_vec_push(fnCall->params, rhs);
+
+	// Fix the function call.
+	lmk_opt_fixFunctionCall(this, parser, newRhs);
+
+	//* Retrieve the base.
+	LmkAst* base = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("Assignable"));
+
+	//? If there is no base to even implement...
+	if(is_undefined(base)) {
+		__lmkPrintError(lhs->source, "There is no implementation of the Assignable base.", lhs->line, lhs->column, true);
+	}
+
+	//! Now after we have created this subscript get operation... we check to see if our left hand side works.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+	LmkAst* rhsType = lmk_getDataType(this, parser, rhs); 
+
+	// This is fine.
+	LmkString* search = lmk_str_cloneString(base->alias);
+
+	//? If this is not defined.
+	if(is_undefined(lhsType)) {
+		__lmkPrintError(lhs->source, "Cannot perform the overridable assignment operation on this expression because the type of the left hand side is unknown.", lhs->line, lhs->column, true);
+	}
+
+	//? If the type of the right hand side is not defined.
+	if(is_undefined(rhsType)) {
+		__lmkPrintError(rhs->source, "Cannot perform the overridable assignment operation on this expression because the type of the index is unknown.", rhs->line, rhs->column, true);
+	}
+
+	//? This is fine.
+	lmk_str_push_char(search, '<');
+	lmk_str_pushString(search, rhsType->alias);
+	lmk_str_push_char(search, '>');
+
+	//? If this does not implement the right class for this...
+	if(!lmk_parser_classImplements(lhsType, search)) {
+		char buffer[512];
+		snprintf(buffer, 512, "Cannot perform the overridable assignment operation on this expression because the type '%s' does not implement '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(search));
+		__lmkPrintError(lhs->source, buffer, lhs->line, lhs->column, true);
+	}
+
+	//? Since we know it implements the base in question, we find the function in question. It should be get(rhsType)
+	LmkAst* found = lmk_opt_locateFunction(this, parser, lhsType, fnId);
+
+	//? If we did not find the right method...
+	if(is_undefined(found)) {
+		char buffer[512];
+		snprintf(buffer, 512, "There is no method in the context '%s' with the identifier '%s' that matches the signature '%s'", lmk_str_toCString(lhsType->alias), lmk_str_toCString(fnId->tag), lmk_str_toCString(fnId->signature));
+		__lmkPrintError(rhs->source, buffer, rhs->line, rhs->column, true);
+	}
+
+	//? Since we are good... update the type information here.
+	fnCall->returnType = lmk_getDataType(this, parser, found);
+	fnCall->typename = fnCall->returnType->alias;
+
+	//* When you optimize it... the type of this expression is the type of that one.
+	expr->type = lmk_getValueType(this, parser, found);
+	expr->typename = fnCall->typename;
+	expr->typeClass = fnCall->returnType;
+	expr->rhs = newRhs;
+
+	//* Update the type information finally.
+	expr->op = ASTOp_ObjectReference;
+	ast->type = AST_ObjectReference;
+	ast->resolvedType = AST_FunctionCall;
+}
+
+static inline void lmk_opt_optimizeAsync(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {	
+	// This is fair enough.
+	LmkAst* function = ast->value.asExpression->lhs;
+	LmkExpression* expr = ast->value.asExpression;
+
+	// Let's optimize the expression first...
+	lmk_opt_optimizeExpression(this, parser, function);
+
+	// Next, get the data type.
+	LmkAst* type = lmk_getDataType(this, parser, function);
+
+	//? If we do not know the type of this expression.
+	if(is_undefined(type)) {
+		__lmkPrintError(ast->source, "Unable to identify the type of this expression. Failed to build an async expression.", ast->line, ast->column, true);
+	}
+
+	// Next, we retrieve the typename
+	LmkString* typename = type->alias;
+
+	//* Retrieve the base.
+	LmkAst* runnable = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("IndexedCollection"));
+
+	//? If there is no base to even implement...
+	if(is_undefined(runnable)) {
+		__lmkPrintError(ast->source, "There is no implementation of the Runnable base to handle this expression.", ast->line, ast->column, true);
+	}
+
+	//? If this is a void function...
+	if(str_equals(typename, "std::lmk::base::fn")) {
+
+		// This is fine.
+		expr->type = ValueType_Concrete;
+		expr->typeClass = runnable;
+		expr->typename = runnable->alias;
+		return;
+	}
+
+	//* Create the template and correct the information in it.
+	LmkTemplate* template = lmk_template_init();
+	lmk_str_push_char(template->value, '<');
+	lmk_str_pushString(template->value, typename);
+	lmk_str_push_char(template->value, '>');
+
+	//* Build the type ID of this AST.
+	LmkString* typeId = lmk_str_init("Runnable", true);
+	lmk_str_pushString(typeId, template->value);
+
+	//? Try to look for this.
+	LmkAst* found = lmk_parser_getSymbol(parser, ast->context, typeId);
+
+	//? If we have not found this.
+	if(is_undefined(found)) {
+		found = lmk_parser_substituteTypeTemplate(parser, ast->context, runnable, template);
+	}
+
+	//? If this is the way things are...
+	expr->type = ValueType_Concrete;
+	expr->typeClass = found;
+	expr->typename = found->alias;
+}
+
+static inline void lmk_opt_optimizeAsyncVoid(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	// This is fair enough.
+	LmkAst* function = ast->value.asExpression->lhs;
+	LmkExpression* expr = ast->value.asExpression;
+
+	// Let's optimize the expression first...
+	lmk_opt_optimizeExpression(this, parser, function);
+
+	// Next, we retrieve the typename
+	LmkString* typename = lmk_getTypename(this, parser, function);
+	LmkAst* type = lmk_getDataType(this, parser, function);
+
+	//? If this is not a void function...
+	if(!str_equals(typename, "std::lmk::base::fn")) {
+		char buffer[512];
+		snprintf(buffer, 512, "Unexpected return type for an independent thread (an 'async*' function call). Expected to see 'std::lmk::base::fn' but got '%s'", lmk_str_toCString(typename));
+		__lmkPrintError(function->source, buffer, function->line, function->column, true);
+	}
+
+	// This is fine.
+	expr->type = ValueType_Concrete;
+	expr->typeClass = type;
+	expr->typename = typename; 	
 }
 
 void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -755,6 +1277,11 @@ void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, L
 }
 
 void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//? If there is nothing to validate... 
+	if(is_undefined(ast)) {
+		return;
+	}
+
 	//? If this is not an expression but an expression unit...
 	if(ast->type != AST_Expression) {
 		lmk_opt_optimizeExpressionUnit(this, parser, ast); 
@@ -764,8 +1291,14 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	//? If this works... we can start pushing forward.
 	LmkExpression* expression = ast->value.asExpression;
 
+	//? If this is something else...
 	if(expression->op == ASTOp_UnaryIsNull || expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not) {
 		lmk_opt_optimizeUnaryExpression(this, parser, ast);
+	}
+
+	//? If this is a typecast...
+	else if(expression->op == ASTOp_Typecast) {
+		lmk_opt_optimizeTypecast(this, parser, expression);
 	}
 
 	//? If the type of this expression is already defined...
@@ -795,17 +1328,42 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 		lmk_opt_optimizeSubscriptSet(this, parser, ast);
 	}
 
-	//? If this is a typecast...
-	else if(expression->op == ASTOp_Typecast) {
-		lmk_opt_optimizeTypecast(this, parser, expression);
+	//? If this is an async expression.
+	else if(expression->op == ASTOp_Async) {
+		lmk_opt_optimizeAsync(this, parser, ast);
 	}
 
-	//? This is fair.
-	else if(is_undefined(expression->typename)) {
-		printf("\nUninitialized expression from %s at [%d, %d] as (%d)\n", ast->source->raw, ast->line, ast->column, expression->op);
+	//? Else if this is an async* expression
+	else if(expression->op == ASTOp_AsyncVoid) {
+		lmk_opt_optimizeAsyncVoid(this, parser, ast);
 	}
 
-	// TODO: Validate that the left and right hand sides are what we expect to see.
+	//? If this is a mathematical expression 
+	else {
+		// Optimize both sides of this expression.
+		lmk_opt_optimizeExpression(this, parser, expression->lhs);
+		lmk_opt_optimizeExpression(this, parser, expression->rhs);
+		
+		//? if this is a logical operation..
+		if(lmk_ast_isLogicalOperation(ast)) {
+			lmk_opt_validateLogicalExpression(this, parser, expression);
+
+			// If this did not fail... then this is now a boolean.			
+			expression->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("boolean"));
+			expression->typename = expression->typeClass->alias;
+			expression->type = ValueType_Concrete;
+		}
+
+		//? If this is a mathematical operation...
+		else {
+			lmk_opt_validateMathExpression(this, parser, expression->lhs, expression->rhs);
+
+			// If this did not fail... then this is now an integer.
+			expression->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("int32"));
+			expression->typename = expression->typeClass->alias;
+			expression->type = ValueType_Concrete;
+		}
+	}
 }
 
 LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -822,9 +1380,15 @@ LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* pa
 
 		//* If the type of the left hand side is not set.
 		if(is_not_undefined(var->typeClass)) {
-			// TODO| Check if the declared type of the variable matches what we uncovered on the right hand
-			// TODO| side. If it does not, throw a compiler error.
+			LmkString* lhsType = var->typename;
+			LmkString* rhsType = type->alias;
 
+			//? If the type on the left hand side is not the type on the right hand side...
+			if(!lmk_str_equals(lhsType, rhsType)) {
+				char buffer[512];
+				snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
+				__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+			}
 		}
 
 		//? If this is not defined...
