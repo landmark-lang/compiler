@@ -607,8 +607,10 @@ void lmk_parser_parseInclude(LmkParser* this, LmkAst* context) {
 		lmk_ast_addChild(context, namespace);
 	}
 
-	//* Push this AST to the list of namespaces we have come across.
-	lmk_parser_addImport(this, namespace);
+	else {
+		//* Push this AST to the list of namespaces we have come across.
+		lmk_parser_addImport(this, namespace);
+	}
 
 	// When you are done, dispose of the import job.
 	lmk_parser_closeImportJob(this, jobId);

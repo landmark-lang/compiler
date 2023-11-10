@@ -55,6 +55,48 @@ static inline void lmk_opt_optimizeReturn(LmkASTOptimizer* this, LmkParser* pars
 }
 
 static inline void lmk_opt_optimizeDelete(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkStatement* directive = ast->value.asDirective;
+
+	// This value sha...
+	LmkAst* value = directive->arg1;
+
+	//? If this is not defined...
+	if(is_undefined(value)) {
+		__lmkPrintError(ast->source, "Cannot have a delete expression without a value.", ast->line, ast->column, true);
+	}
+
+	// Let us retrieve the function it comes from.
+	LmkAst* fn = lmk_ast_getParentFunction(ast);
+
+	//? If this is not defined...
+	if(is_undefined(fn)) {
+		__lmkPrintError(ast->source, "Cannot have a delete expression outside of a function.", ast->line, ast->column, true);
+	}
+
+	//? Next, optimize the expression.
+	lmk_opt_optimizeExpression(this, parser, value);
+
+	//* Get the data type.
+	LmkAst* type = lmk_getDataType(this, parser, value);
+
+	//? If this is not defined.
+	if(is_undefined(type)) {
+		__lmkPrintError(value->source, "Unexpected delete value. Cannot designate type.", value->line, value->column, true);
+	}
+
+	//? If the type is scalar during runtime...
+	if(lmk_isNumberType(type) || type->type == AST_EnumDeclaration) {
+		char buffer[512];
+		snprintf(buffer, 512, "The type '%s' is a scalar type. Cannot delete this variable.", lmk_str_toCString(type->alias));
+		__lmkPrintError(value->source, buffer, value->line, value->column, true);
+	}
+
+	//? If this has a functional type.
+	if(type->type == AST_FunctionalType || type->type == AST_TupleType) {
+		char buffer[512];
+		snprintf(buffer, 512, "The type '%s' is a functional or tuple type. Cannot delete this variable.", lmk_str_toCString(type->alias));
+		__lmkPrintError(value->source, buffer, value->line, value->column, true);
+	}
 }
 
 static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {

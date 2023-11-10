@@ -326,7 +326,9 @@ LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parse
 		}
 
 		//? If this is an import skip it.
-		else if(current->type == AST_Namespace) {}
+		else if(current->type == AST_Namespace) {
+			lmk_vec_push(result->types, lmk_opt_optimizeNamespace(this, parser, current));
+		}
 
 		//? Address this unexpected development.
 		else {

@@ -296,6 +296,7 @@ char* lmk_str_toCString(LmkString* this) {
 	}
 
 	char* value = (char*)lmk_alloc_alloc(__arena, (this->length + 1) * sizeof(char));
+	
 	for(int i = 0; i < this->length; ++i) {
 		value[i] = this->raw[i];
 	}
@@ -334,7 +335,7 @@ LmkString* lmk_str_substring(LmkString* this, int start, int pos) {
 }
 
 size_t lmk_str_firstIndexOf(LmkString *this, LmkString *search) {
-	if(is_undefined(search)) {
+	if(is_undefined(search) || is_undefined(this)) {
 		return -1;
 	}
 

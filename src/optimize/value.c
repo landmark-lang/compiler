@@ -12,7 +12,7 @@ inline static LmkTemplate* lmk_template_init() {
 	return template;
 }
 
-static inline boolean lmk_isNumberType(LmkAst* ast) {
+boolean lmk_isNumberType(LmkAst* ast) {
 	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint16", "uint32", "uint64", "uint128"}, 13);
 }
 
@@ -133,8 +133,13 @@ static inline void lmk_opt_optimizeValueFunction(LmkASTOptimizer* this, LmkParse
 }
 
 static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	//? If this is a value function declaration
+	if(ast->type == AST_FunctionDeclaration) {
+		lmk_opt_optimizeValueFunction(this, parser, ast);
+	}
+
 	//? If this is an object reference.
-	if(ast->type == AST_ObjectReference) {
+	else if(ast->type == AST_ObjectReference) {
 		lmk_opt_optimizeObjectReference(this, parser, ast);
 	}
 
@@ -174,11 +179,6 @@ static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkPars
 	//? If this is a function parameter
 	else if(ast->type == AST_FunctionArgument) {
 		lmk_opt_optimizeExpression(this, parser, ast->value.asArgument);
-	}
-
-	//? If this is a value function declaration
-	else if(ast->type == AST_FunctionDeclaration && (ast->scope & ASTScope_Local) == ASTScope_Local) {
-		lmk_opt_optimizeValueFunction(this, parser, ast);
 	}
 
 	//! If this does not make sense in an expression...
