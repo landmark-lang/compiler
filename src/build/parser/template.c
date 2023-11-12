@@ -33,6 +33,23 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asValue->typename = lmk_str_cloneString(this->value.asValue->typename);
 		}	break;
 
+		case AST_FunctionCall: {
+			ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
+			ast->value.asFunctionCall->params = lmk_vec_init(TypePointer);
+			ast->value.asFunctionCall->parent = this->value.asFunctionCall->parent;
+			ast->value.asFunctionCall->returnType = this->value.asFunctionCall->returnType;
+			ast->value.asFunctionCall->template = this->value.asFunctionCall->template;
+			ast->value.asFunctionCall->typename = ast->value.asFunctionCall->typename;
+
+			// Now for the function ID.			
+			ast->value.asFunctionCall->id = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
+			ast->value.asFunctionCall->id->constructor = this->value.asFunctionCall->id->constructor;
+			ast->value.asFunctionCall->id->params = this->value.asFunctionCall->params;
+			ast->value.asFunctionCall->id->signature = lmk_str_cloneString(this->value.asFunctionCall->id->signature);
+			ast->value.asFunctionCall->id->tag = lmk_str_cloneString(this->value.asFunctionCall->id->tag);
+			ast->value.asFunctionCall->id->template = null;
+		}	break;
+
 		case AST_FunctionDeclaration: {
 			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
 			ast->value.asFunction->children = lmk_vec_init(TypePointer);
@@ -268,13 +285,28 @@ inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAs
 		return original; //* Just return it as is.
 	}
 
+	// Copy this.
+	LmkAst* ast = lmk_ast_copy(original);
+	fnCall = ast->value.asFunctionCall;
+
 	//* So... there is work that needs to be done on this one... first, clean the signature of the function call.
 	lmk_str_replace(fnCall->id->signature, generic->alias, substitute->alias);
 
 	//* Next we fetch the template and operate upon it.
-	LmkTemplate* template = fnCall->template;
+	LmkTemplate* template = original->value.asFunctionCall->template;
 	LmkTemplate* values = lmk_template_init();
 	lmk_str_pushString(values->value, template->value);
+
+	//* Fetch the original function call.
+	LmkFunctionCall* originalCall = original->value.asFunctionCall;
+
+	//? Add all the right parameters
+	for(int i = 0; i < originalCall->params->length; i++) {
+		LmkAst* param = lmk_vec_itemAt(originalCall->params, i);
+
+		//* Add this parameter.
+		lmk_vec_push(fnCall->params, param);
+	}
 
 	// This is how we do... 
 	LmkAst* single = lmk_vec_next(template->list);
@@ -310,6 +342,9 @@ inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAs
 
 	// Replace the function call's generics with this.
 	fnCall->template = fnCall->id->template = values;
+
+	//* Return the substituted function call.
+	return ast;
 }
 
 inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {

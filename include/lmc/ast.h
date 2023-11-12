@@ -227,9 +227,6 @@ typedef enum {
 
 
 typedef enum {
-	/// This represents an object that can have a null value.
-	ASTFlag_Nullable = (1 << 30),
-
 	/// This represents an unsafe operation.
 	ASTFlag_Unsafe = (1 << 29),
 
@@ -330,14 +327,6 @@ typedef enum {
 
 	/// This is the `as` keyword which is used to cast an object from a given type to another.
 	ASTOp_Typecast,
-
-	/// This is the operator used to check if a given field or function is defined in a given object. You see, this is
-	/// equivalent to the JS `!` expression and is denoted be a prefixed '??'
-	ASTOp_UnaryIsNull,
-
-	/// This is the operator that is used as a shorthand for when a value is required when null. If the left hand side is null,
-	/// it would return the right hand side.
-	ASTOp_TernaryWhenNull,
 
 	/// This is an operation that represents the '.' subscripting of a tuple item.
 	ASTOp_TupleDereference,

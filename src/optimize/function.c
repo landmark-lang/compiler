@@ -269,6 +269,11 @@ void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* a
 }
 
 LmkAst* lmk_opt_matchPureFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
+	//? If this is not a function declaration
+	if(ast->type != AST_FunctionDeclaration) {
+		return null; // Fail.
+	}
+
 	// Let's get this function out.
 	LmkFunction* fn = ast->value.asFunction;
 	LmkAst* found = null;
@@ -326,7 +331,12 @@ LmkAst* lmk_opt_matchPureFunction(LmkASTOptimizer* this, LmkParser* parser, LmkA
 	return found;
 }
 
-LmkAst* lmk_opt_matchVariadicFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {
+LmkAst* lmk_opt_matchVariadicFunction(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkFunctionId* id) {	
+	//? If this is not a function declaration
+	if(ast->type != AST_VariableDeclaration && ast->type != AST_Identifier) {
+		return null; // Fail.
+	}
+
 	// First, we check the type.
 	LmkAst* type = lmk_getDataType(this, parser, ast);
 
@@ -419,17 +429,50 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 	// The function declaration that this function call was made in.
 	LmkAst* parentFunction = lmk_ast_getParentFunction(ast);
 
+	//? If this is not yet defined.
+	if(is_undefined(parentFunction)) {
+		// We start looking for the parent.
+		parentFunction = ast->parent;
+
+		while(is_not_undefined(parentFunction) && parentFunction->type != AST_Identifier)
+			parentFunction = parentFunction->parent;
+
+		//? If we found the parent function as a value function...
+		if(is_not_undefined(parentFunction) && parentFunction->value.asIdentifier->type == ValueType_Functional) {
+			parentFunction = parentFunction->value.asIdentifier->tagged;
+		}
+
+		//? If we did not...
+		else {
+			parentFunction = null; // Then we found nothing at all.
+		}
+	}
+
 	//? If this is not inside of a function declaration...
 	if(is_undefined(parentFunction)) {
 		__lmkPrintError(ast->source, "A function call cannot be outside the body of a function. This version of the Landmark compiler does not have support for top-level function declarations.", ast->line, ast->column, true);
 	}
 
 	//? Try looking for this in its current scope...
-	LmkAst* found = lmk_ast_getChild(ast->parent, fnId->tag, true);;
+	LmkAst* found = lmk_ast_getChild(ast->parent->type == AST_Identifier ? parentFunction : ast->parent, fnId->tag, true);;
 
 	// If we find this...
 	if(is_not_undefined(found)) {
-		found = lmk_opt_matchVariadicFunction(this, parser, found, fnId);
+		LmkAst* older = found;
+
+		// This is fine.
+		found = lmk_opt_matchPureFunction(this, parser, older, fnId);
+
+		// If this does not particularly tally...
+		if(is_not_undefined(found)) {
+			fnCall->parent = found;
+			fnCall->returnType = found->value.asFunction->returnType;
+			fnCall->typename = found->value.asFunction->typename;
+			return;
+		}
+
+		// Look for it as a variadic function.
+		found = lmk_opt_matchVariadicFunction(this, parser, older, fnId);
 
 		// If this does not particularly tally...
 		if(is_not_undefined(found)) {

@@ -28,6 +28,10 @@ boolean lmk_isBoolean(LmkAst* ast) {
 	}
 }
 
+static inline void lmk_reportNullValue(LmkAst* ast) {
+	__lmkPrintError(ast->source, "Found 'null' or 'undefined' as one side of an expression.", ast->line, ast->column, true);
+}
+
 static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 	switch(token->type) {
 		// For the product type operators.
@@ -78,8 +82,7 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 		case TokenAssignMinus:
 		case TokenAssignModulus:
 		case TokenAssignMultiply:
-		case TokenAssignPlus:
-		case TokenAssignWhenNull: {
+		case TokenAssignPlus: {
 			return 5;
 		}
 
@@ -87,33 +90,6 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 			return 99;
 		}
 	}
-}
-
-static inline boolean lmk_ast_isBitwiseOperation(LmkAst* ast) {
-	if(ast->type != AST_Expression) {
-		return false;
-	}
-
-	// Fetch the operation directly
-	LmkExpression* op = ast->value.asExpression;
-
-	// Return this fair
-	return op->op == ASTOp_Not || op->op == ASTOp_And || op->op == ASTOp_Or || op->op == ASTOp_Xor ||
-	op->op == ASTOp_LeftShift || op->op == ASTOp_RightShift;
-}
-
-static inline boolean lmk_ast_isArithmeticOperation(LmkAst* ast) {
-	if(ast->type != AST_Expression) {
-		return false;
-	}
-
-	// Fetch the operation directly
-	LmkExpression* op = ast->value.asExpression;
-
-	// Return this fair
-	return op->op == ASTOp_Addition || op->op == ASTOp_Divide || op->op == ASTOp_DivideFloor|| 
-	op->op == ASTOp_Modulo || op->op == ASTOp_Multiply || op->op == ASTOp_Subtract 
-	|| op->op == ASTOp_UnaryNegate;
 }
 
 static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
@@ -206,6 +182,16 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 	//? If this has a higher precedence than the older expression.
 	else {
 		expr->rhs = lmk_parser_parseExpression(this, context, parent); // Parse the expression from this context.
+	}
+
+	//? Let's check if any side is a 'null' or 'undefined'
+	if(expr->lhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
+		lmk_reportNullValue(expr->lhs);
+	}
+
+	//? Let's check if any side is a 'null' or 'undefined'
+	if(expr->lhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
+		lmk_reportNullValue(expr->rhs);
 	}
 
 	// Adjust the type information of the expression
@@ -438,10 +424,6 @@ LmkOp lmk_getMatchingOperator(TokenType token_type) {
 			return ASTOp_AssignMultiply;
 		}
 
-		case TokenAssignWhenNull: {
-			return ASTOp_TernaryWhenNull;
-		}
-
 		default: {
 			return 0;
 		}
@@ -465,15 +447,6 @@ LmkAst* lmk_parser_parseExpression(LmkParser* this, LmkAst* context, LmkAst* par
 	else if(token->type == TokenMinus) {
 		lmk_parser_eat(this, TokenMinus, "the '-' token. From " __FILE__);
 		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryNegate, lmk_parser_parseExpression(this, context, parent), null);
-
-		// Fix this.
-		lmk_adjustExpressionType(this, lhs);
-	}
-
-	//? If this is a unary not expression.
-	else if(token->type == TokenQuestionMark) {
-		lmk_parser_eat(this, TokenQuestionMark, "the '?' token. From " __FILE__);
-		lhs = lmk_parser_buildExpression(this, context, ASTOp_UnaryIsNull, lmk_parser_parseExpressionUnit(this, context, parent), null);
 
 		// Fix this.
 		lmk_adjustExpressionType(this, lhs);
@@ -517,11 +490,6 @@ LmkAst* lmk_parser_parseAssignmentOperator(LmkParser* this, LmkAst* context, Lmk
 
 	// Parse the right hand side.
 	LmkAst* rhs = lmk_parser_parseExpression(this, context, parent);
-
-	// If you want to assign a null value to a non null type...
-	if(rhs->type == AST_NullLiteral && (lhs->flags & ASTFlag_Nullable) != ASTFlag_Nullable) {
-		__lmkPrintError(this->file, "The left hand side cannot be assigned the value on the right hand side. Attempted to assign a null value to a non-nullable variable.", token->line, token->column, true);
-	}
 
 	// Return the built expression.
 	return lmk_parser_buildExpression(this, context, op, lhs, rhs);
@@ -590,17 +558,6 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 
 		// Check what is next.
 		token = lmk_parser_peek(this, 0);
-
-		//? If this was declared nullable...
-		if(token->type == TokenQuestionMark) {
-			ast->flags |= ASTFlag_Nullable;
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenQuestionMark, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
 
 		// This is fair enough.
 		LmkAst* type = lmk_parser_parseTypeIdentifier(this, ast->context, context);

@@ -114,17 +114,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 			// Set the alias of this parameter.
 			lmk_parser_setAliasFromContext(this, ast, param);
 
-			//? If this was declared nullable...
-			if(token->type == TokenQuestionMark) {
-				param->flags |= ASTFlag_Nullable;
-
-				// Eat the mutable token
-				lmk_parser_eat(this, TokenQuestionMark, "???");
-
-				// Advance.
-				token = lmk_parser_peek(this, 0);
-			}
-
 			// If this all just happens to be fine...
 			if(token->type == TokenMutable) {
 				// Eat the mutable token
@@ -174,17 +163,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenMove, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		//? If this was declared nullable...
-		if(token->type == TokenQuestionMark) {
-			param->flags |= ASTFlag_Nullable;
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenQuestionMark, "???");
 
 			// Advance.
 			token = lmk_parser_peek(this, 0);
@@ -841,17 +819,6 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context, LmkAst
 
 			// Eat the mutable token
 			lmk_parser_eat(this, TokenMove, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		//? If this was declared nullable...
-		if(token->type == TokenQuestionMark) {
-			param->flags |= ASTFlag_Nullable;
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenQuestionMark, "???");
 
 			// Advance.
 			token = lmk_parser_peek(this, 0);

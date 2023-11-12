@@ -16,6 +16,66 @@ boolean lmk_isNumberType(LmkAst* ast) {
 	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint16", "uint32", "uint64", "uint128"}, 13);
 }
 
+static inline void lmk_reportNullValue(LmkASTOptimizer* this, LmkParser* parser, LmkAst* lhs, LmkAst* rhs) {
+	//? If this is not a null literal at all
+	if(rhs->type != AST_NullLiteral) {
+		return; // Leave
+	}
+	
+	// Get the type of the left hand side.
+	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
+
+	//? If this is not a class declaration
+	if(is_not_undefined(lhsType) && lhsType->type == AST_ClassDeclaration) {
+		LmkClass* class = lhsType->value.asClass;
+		
+
+		//? If we found what we expected to see...
+		if(str_equals(class->original->alias, "std::lmk::base::Nullable")) {
+			return;
+		}
+	}
+
+	//* Since all has failed, report this null value.
+	__lmkPrintError(lhs->source, "Found 'null' or 'undefined' on one side of an assignment expression that does not represent a nullable type.", lhs->line, lhs->column, true);
+}
+
+static inline void lmk_reportInvalidAssignment(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkAst* lhs, LmkAst* rhs) {
+	LmkString* lhsType = lmk_getTypename(this, parser, lhs);
+	LmkString* rhsType = lmk_getTypename(this, parser, rhs);
+
+	//? Check if the types on both sides correspond. 
+	if(lmk_str_equals(lhsType, rhsType)) {
+		return;
+	}
+
+	//! If all else fails, report the error.
+	char buffer[512];
+	snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
+	__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+}
+
+static inline boolean lmk_isVoidType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
+	LmkAst* type = lmk_getDataType(this, parser, ast);
+
+	//? If this is undefined... tell them.
+	if(is_undefined(type)) {
+		return false;
+	}
+
+	//? If the type of this thing is the function class declaration...
+	if(type->type == AST_ClassDeclaration && str_equals(type->id, "fn")) {
+		return true;
+	}
+
+
+	return false;
+}
+
+static inline void lmk_failVoidType(LmkAst* ast) {
+	__lmkPrintError(ast->source, "The type 'std::lmk::base::fn' is not assignable. This means that no variable or value can be assigned to this given type.", ast->line, ast->column, true);
+}
+
 static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 	if(ast->type != AST_Expression) {
 		return false;
@@ -27,8 +87,7 @@ static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 	// Return this fair
 	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
 		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
-		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf 
-		|| op->op == ASTOp_UnaryIsNull;
+		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf;
 }
 
 static inline void lmk_opt_optimizeArrayLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -106,6 +165,9 @@ static inline void lmk_opt_optimizeValueFunction(LmkASTOptimizer* this, LmkParse
 	// Throw the initial value to the namespace in question.
 	LmkAst* namespace = lmk_parser_getParentNamespace(parser, ast->parent);
 
+	// Optimize the value function as a function
+	lmk_opt_optimizeFunction(this, parser, ast);
+
 	// Keep the value function in one side.
 	LmkAst* valueFn =  lmk_ast_init(AST_FunctionDeclaration, ast->parent, ast->context, ast->line, ast->column);
 	valueFn->id = ast->id;
@@ -127,9 +189,6 @@ static inline void lmk_opt_optimizeValueFunction(LmkASTOptimizer* this, LmkParse
 
 	// Add this anonymous function to its parent namespace. So that it gets organized in context correctly.
 	lmk_ast_addChild(namespace, valueFn);
-
-	// Optimize the value function as a function
-	lmk_opt_optimizeFunction(this, parser, valueFn);
 }
 
 static inline void lmk_opt_optimizeExpressionUnit(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -778,16 +837,6 @@ static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkPar
 		}
 	}
 
-	else if(expr->op == ASTOp_UnaryIsNull) {
-		// Optimize the left hand side of this expression.
-		lmk_opt_optimizeExpression(this, parser, expr->lhs);
-
-		// This is fair enough.
-		expr->type = ValueType_Concrete;
-		expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("boolean"));
-		expr->typename = expr->typeClass->alias;
-	}
-
 	else if(expr->op == ASTOp_UnaryNegate) {
 		// Optimize the left hand side of this expression.
 		lmk_opt_optimizeExpression(this, parser, expr->lhs);
@@ -820,14 +869,23 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	LmkAst* rhs = expr->rhs;
 
 	if(expr->op == ASTOp_InlineAssign) {
-		LmkString* lhsType = lmk_getTypename(this, parser, lhs);
-		LmkString* rhsType = lmk_getTypename(this, parser, rhs);
+		//? If any of these expressions should fail...
+		if(lmk_isVoidType(this, parser, lhs)) {
+			lmk_failVoidType(lhs);
+		}
+
+		if(lmk_isVoidType(this, parser, rhs)) {
+			lmk_failVoidType(rhs);
+		}
+
+		//! Be sure to report for incorrect null value assignments
+		if(rhs->type == AST_NullLiteral) {
+			lmk_reportNullValue(this, parser, lhs, rhs);
+		}
 
 		//? If the type on the left hand side is not the type on the right hand side...
-		if(!lmk_str_equals(lhsType, rhsType)) {
-			char buffer[512];
-			snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
-			__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+		else {
+			lmk_reportInvalidAssignment(this, parser, ast, lhs, rhs);
 		}
 
 		// Break
@@ -837,6 +895,18 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	//* Since this is something else, optimize the parts of the expression.
 	lmk_opt_optimizeExpression(this, parser, lhs);
 	lmk_opt_optimizeExpression(this, parser, rhs);
+
+	//? If any of these expressions should fail...
+	if(lmk_isVoidType(this, parser, lhs)) {
+		lmk_failVoidType(lhs);
+	}
+
+	if(lmk_isVoidType(this, parser, rhs)) {
+		lmk_failVoidType(rhs);
+	}
+
+	//! Be sure to report for incorrect null value assignments
+	lmk_reportNullValue(this, parser, lhs, rhs);
 
 	//* The new right hand side of this expression.
 	LmkAst* newRhs = lmk_ast_init(AST_FunctionCall, ast->parent, ast->context, ast->line, ast->column);
@@ -1292,7 +1362,7 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	LmkExpression* expression = ast->value.asExpression;
 
 	//? If this is something else...
-	if(expression->op == ASTOp_UnaryIsNull || expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not) {
+	if(expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not) {
 		lmk_opt_optimizeUnaryExpression(this, parser, ast);
 	}
 
@@ -1343,7 +1413,16 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 		// Optimize both sides of this expression.
 		lmk_opt_optimizeExpression(this, parser, expression->lhs);
 		lmk_opt_optimizeExpression(this, parser, expression->rhs);
-		
+
+		//? If any side is an expression that cannot be assigned.
+		if(lmk_isVoidType(this, parser, expression->lhs)) {
+			lmk_failVoidType(expression->lhs);
+		}
+
+		if(lmk_isVoidType(this, parser, expression->rhs)) {
+			lmk_failVoidType(expression->rhs);
+		}
+
 		//? if this is a logical operation..
 		if(lmk_ast_isLogicalOperation(ast)) {
 			lmk_opt_validateLogicalExpression(this, parser, expression);
@@ -1372,22 +1451,21 @@ LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* pa
 
 	// If this has a default value...
 	if(is_not_undefined(var->initialValue)) {
-		//? First, optimize the expression.
-		lmk_opt_optimizeExpression(this, parser, var->initialValue);
-
-		//* Next, check its data type.
-		LmkAst* type = lmk_getDataType(this, parser, var->initialValue);
+		//? First, if this is not a function declaration, optimize the expression.
+		if(var->initialValue->type != AST_FunctionDeclaration) {
+			lmk_opt_optimizeExpression(this, parser, var->initialValue);
+		}
 
 		//* If the type of the left hand side is not set.
 		if(is_not_undefined(var->typeClass)) {
-			LmkString* lhsType = var->typename;
-			LmkString* rhsType = type->alias;
+			//! Be sure to report for incorrect null value assignments
+			if(var->initialValue->type == AST_NullLiteral) {
+				lmk_reportNullValue(this, parser, ast, var->initialValue);
+			}
 
 			//? If the type on the left hand side is not the type on the right hand side...
-			if(!lmk_str_equals(lhsType, rhsType)) {
-				char buffer[512];
-				snprintf(buffer, 512, "The type on the left hand side '%s' does not match the type on the right hand side '%s'", lmk_str_toCString(lhsType), lmk_str_toCString(rhsType));
-				__lmkPrintError(ast->source, buffer, ast->line, ast->column, true);
+			else {
+				lmk_reportInvalidAssignment(this, parser, ast, ast, var->initialValue);
 			}
 		}
 
@@ -1396,6 +1474,11 @@ LmkAst* lmk_opt_optimizeVariableDeclaration(LmkASTOptimizer* this, LmkParser* pa
 			var->type = lmk_getValueType(this, parser, var->initialValue);
 			var->typeClass = lmk_getDataType(this, parser, var->initialValue);
 			var->typename = is_not_undefined(var->typeClass) ? var->typeClass->alias : null;
+		}
+
+		//? Last, if this is a function declaration, optimize the expression.
+		if(var->initialValue->type == AST_FunctionDeclaration) {
+			lmk_opt_optimizeValueFunction(this, parser, var->initialValue);
 		}
 	}
 

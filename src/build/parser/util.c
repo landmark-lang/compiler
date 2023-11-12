@@ -33,16 +33,7 @@ LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context) {
 
 	//? While this is not the end of the argument list.
 	while(token->type != TokenRParen) {
-		//? If this was declared nullable...
-		if(token->type == TokenQuestionMark) {
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenQuestionMark, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
-		// This is fine.
+		//? This is fine.
 		if(token->type == TokenMutable) {
 			// First, eat the mutable token.
 			lmk_parser_eat(this, TokenMutable, "Failed to eat `mut` keyword in '" __FILE__ "'. Fix this.");

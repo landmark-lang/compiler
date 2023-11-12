@@ -733,22 +733,6 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			lmk_vec_push(tokens, lmk_token_init(TokenDotClass, line, column++, str_clone(".")));
 		}
 
-		else if(c == '?') {
-			char next = i < (size - 2) ? arr[i + 1] : '\0';
-
-			if(next == '=') {
-				lmk_vec_push(tokens, lmk_token_init(TokenAssignWhenNull, line, column, str_clone("?=")));
-
-				++i;
-				column += 2; 
-			}
-
-			else {
-				lmk_vec_push(tokens, lmk_token_init(TokenQuestionMark, line, column++, str_clone("?")));			
-			}
-		}
-
-
 		// For the mathematical operators
 		else if(c == '+') {
 			char next = i < (size - 2) ? arr[i + 1] : '\0';

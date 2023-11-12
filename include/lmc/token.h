@@ -24,11 +24,6 @@ typedef enum __LMK_TokenType {
 	TokenAssignModulus,
 	TokenAssignConstruct,
 
-	/**
-	 * This is the `??=` operator which is used to assign a value to a variable only if it was previously null.
-	 */
-	TokenAssignWhenNull,
-
 
 	// Logical operators.
 	TokenLesser,
@@ -82,9 +77,6 @@ typedef enum __LMK_TokenType {
 	/// This is the annotation type in Landmark.
 	/// `#` Starts with a hashtag.
 	TokenAnnotation,
-
-	/// This looks like `?`
-	TokenQuestionMark,
  
 	/// This looks like '$0' or '$55'
 	TokenTupleItem,

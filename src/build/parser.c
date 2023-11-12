@@ -89,8 +89,8 @@ boolean lmk_isLogicalOperator(LmkToken* token)  {
 boolean lmk_isAssignmentOperator(LmkToken* token) {
 	return token->type == TokenAssignDivide || token->type == TokenAssignEqual 
 	  || token->type == TokenAssignMinus || token->type == TokenAssignModulus 
-	  || token->type == TokenAssignMultiply || token->type == TokenAssignPlus
-	  || token->type == TokenAssignWhenNull || token->type == TokenAssignConstruct;
+	  || token->type == TokenAssignMultiply || token->type == TokenAssignPlus 
+	  || token->type == TokenAssignConstruct;
 }
 
 boolean lmk_isOperator(LmkToken* token) {
@@ -619,152 +619,6 @@ void lmk_parser_parseInclude(LmkParser* this, LmkAst* context) {
 	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
 }
 
-void lmk_parser_parseSpecificImport(LmkParser* this, LmkAst* context) {
-	// First, eat the include token.
-	lmk_parser_eat(this, TokenFrom, "the 'from' symbol to indicate the start of a relative import");
-
-	// Next, we fetch the URI of the imported namespace.
-	LmkToken* token = lmk_parser_eat(this, TokenLiteralString, "a string literal that denotes the URI or path of the imported namespace.");
-
-	// This is this token's path.
-	LmkString* path = token->value;
-
-	// The identifier of the import job we are running
-	int jobId = 0;
-
-	//? If this is the main namespace....
-	if(str_equals(path, "self://main")) {
-		__lmkPrintError(this->file, "Illegal import instruction. No namespace is authorized to import the main namespace.", token->line, token->column, true);
-	}
-
-	//? If there is an import job running for this particular dude
-	if(lmk_parser_hasImportJob(this, path)) {
-		__lmkPrintInternalWarning(lmk_str_toCString(path), "Found an infinitely recursive dependency. This means that this was imported while an import job was already runnning for it.");
-	}
-
-	//* Now we can add the import job.
-	jobId = lmk_parser_addImportJob(this, path);
-
-	// The namespace we've imported.
-	LmkAst* namespace = null;
-
-	//? If this is an import form the standard library...
-	if(lmk_str_startsWith(path, str_clone("std:"))) {
-		namespace = lmk_parser_parseIncludeFromStd(this, context, path);
-	}
-
-	// If this is an import from the same project...
-	else if(lmk_str_startsWith(path, str_clone("self:"))) {
-		namespace = lmk_parser_parseIncludeFromSelf(this, context, path);
-	}
-
-	// If this is an import from a dependency...
-	else if(lmk_str_contains(path, str_clone(":"))) {
-		namespace = lmk_parser_parseIncludeFromLibrary(this, context, path);
-	}
-
-	// Treat this like a relative import.
-	else {
-		namespace = lmk_parser_parseRelativeImport(this, context, path);
-	}
-
-	//! Eat the import token.
-	lmk_parser_eat(this, TokenInclude, "the 'import' token to start the import");
-
-	//! Next, consume the left parenthesis token.
-	lmk_parser_eat(this, TokenLParen, "a left parenthesis '(' to indicate the start of the import lists for this from ... import (...) expression.");
-
-	// Look ahead of the curve.
-	token = lmk_parser_peek(this, 0);
-
-	//* While this is not the end of the import list
-	while(token->type != TokenRParen) {
-		LmkToken* ahead = lmk_parser_peek(this, 1);
-
-		//* If what comes next is a template or a parenthesis...
-		if(ahead->type == TokenLesser || ahead->type == TokenLParen) {
-			//* First, parse the function identifier.
-			LmkFunctionId* fnId = lmk_parser_parseFunctionId(this, context);
-
-			//* Next... use this to look for a function with the ID given in the specified namespace.
-			LmkAst* ast = lmk_getFunctionById(namespace, fnId);
-
-			//! If this was not found...
-			if(is_undefined(ast)) {
-				char buffer[512];
-				snprintf(buffer, 512, "The namespace '%s' has no member function with the UID '%s'.", namespace->alias->raw, fnId->tag->raw);
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				return;
-			}
-
-			//! Assert that this function can be imported.
-			if(ast->scope & ASTScope_Internal) {
-				char buffer[512];
-				snprintf(buffer, 512, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
-				printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
-					ast->scope & ASTScope_Internal ? 'i' : 'd',
-					ast->scope & ASTScope_Public ? 'p' : ast->scope & ASTScope_Classified ? 'c' : ast->scope & ASTScope_Exclusive? 'e' : '?',
-					lmk_str_toCString(ast->context->alias), "<anonymous>", lmk_str_toCString(ast->alias)
-				);
-				LmkToken* token = lmk_parser_peek(this, 0);
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-			}
-
-			//* If you found it, push this AST to the top of the namespace.
-			lmk_ast_addChild(context, ast);
-		}
-
-		//* Since this is not a function, look for something else.
-		else {
-			token = lmk_parser_eat(this, TokenIdentifier, "an identifier denoting the name of the class, enum, attribute, or global you wish to import from this namespace");
-			LmkAst* ast = lmk_ast_getChild(namespace, token->value, false);
-
-			//! If this was not found...
-			if(is_undefined(ast)) {
-				char buffer[512];
-				snprintf(buffer, 512, "The namespace '%s' has no member class, enum, attribute, or global with the UID '%s'.", namespace->alias->raw, token->value->raw);
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-				return;
-			}
-
-			//! Assert that this symbol can be imported.
-			if(ast->scope & ASTScope_Internal) {
-				char buffer[512];
-				snprintf(buffer, 512, "The namespace '%s' has no static member named '%s'. This might be because the namespace either contains no such definitions or this member is private. Are you a Pervert? 👀", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
-				printf("Failed: '%c%c' && ('%s' === '%s') from  %s\n",
-					ast->scope & ASTScope_Internal ? 'i' : 'd',
-					ast->scope & ASTScope_Public ? 'p' : ast->scope & ASTScope_Classified ? 'c' : ast->scope & ASTScope_Exclusive? 'e' : '?',
-					lmk_str_toCString(ast->context->alias), "<anonymous>", lmk_str_toCString(ast->alias)
-				);
-				LmkToken* token = lmk_parser_peek(this, 0);
-				__lmkPrintError(this->file, buffer, token->line, token->column, true);
-			}
-
-			//* If you found it, push this AST to the top of the namespace.
-			lmk_ast_addChild(context, ast);
-		}
-
-		//* Look at the next token.
-		token = lmk_parser_peek(this, 0);
-
-		//* If this is not a right parenthesis...
-		if(token->type != TokenRParen) {
-			//* Then it shall be a comma
-			lmk_parser_eat(this, TokenComma, "a comma to separate the symbols you are importing from the namespace");
-			token = lmk_parser_peek(this, 0); // Advance once more.
-		}
-	}
-
-	// Something like this.
-	lmk_parser_eat(this, TokenRParen, "a right parenthesis to end this lad.");
-
-	// When you are done, dispose of the import job.
-	lmk_parser_closeImportJob(this, jobId);
-
-	// This is fine.
-	lmk_parser_parseEndOfStatement(this); // Throw away the semicolon as well.
-}
-
 // Parse a namespace.
 LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	// This is the current directory.
@@ -785,10 +639,6 @@ LmkAst* lmk_parser_parse(LmkParser* this, LmkString* id) {
 	while(token->type != TokenEof) {
 		if(token->type == TokenInclude) {
 			lmk_parser_parseInclude(this, ast);
-		}
-
-		else if(token->type == TokenFrom) {
-			lmk_parser_parseSpecificImport(this, ast);
 		}
 
 		else if(token->type == TokenImplement) {
