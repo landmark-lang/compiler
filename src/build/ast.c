@@ -107,7 +107,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		return str_clone("std::lmk::base");
 	}
 
-	else if(str_equals_any(id, (char*[]){ "Iterable", "Sliceable" }, 2)) {
+	else if(str_equals_any(id, (char*[]){ "Iterable"}, 1)) {
 		return str_clone("std::lmk::iterable");
 	}
 
@@ -115,7 +115,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		return str_clone("std::lmk::result");
 	}
 
-	else if(str_equals_any(id, (char*[]){ "Collection", "IndexedCollection"}, 2)) {
+	else if(str_equals_any(id, (char*[]){ "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible"}, 5)) {
 		return str_clone("std::lmk::collection");
 	}
 
@@ -233,6 +233,7 @@ LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t 
 			ast->value.asFunctionalType->flags = 0;
 			ast->value.asFunctionalType->signature = lmk_str_init("fn", true);
 			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
+			ast->value.asFunctionalType->returnType = null;
 		}	break;
 
 		case AST_If:

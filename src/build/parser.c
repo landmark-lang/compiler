@@ -44,24 +44,6 @@ static inline void terminate_unexpected_end_of_file(LmkString* path, size_t line
 	__lmkPrintError(path, "Unexpected end of file", line, column, true);
 }
 
-static inline LmkAst* lmk_getFunctionById(LmkAst* this, LmkFunctionId* id) {
-	LmkNamespace* namespace = this->value.asNamespace;
-
-	//
-	for(int i = 0; i < namespace->children->length; i++) {
-		// Get the current child.
-		LmkAst* child = lmk_vec_itemAt(namespace->children, i);
-
-		// Let's check something then.
-		if(child->type == AST_FunctionDeclaration && lmk_str_equals(id->tag, child->id) && lmk_str_equals(id->signature, child->value.asFunction->signature)) {
-			return child;
-		}
-	}
-
-	// Sha just return null.
-	return null;
-} 
-
 boolean lmk_isModifierForSymbol(LmkToken* token) {
 	return token->type == TokenScopeClass || token->type == TokenScopeNamespace 
 		|| token->type == TokenUnsafe || token->type == TokenExternal;

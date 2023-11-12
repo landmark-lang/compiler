@@ -262,6 +262,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 
 		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, ast);
 		function->returnType = type;
+		function->typeClass = type;
 		function->typename = type->alias;
 
 		// This is fair.
@@ -288,6 +289,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	else {
 		// If this is still undefined...
 		function->returnType = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
+		function->typeClass = function->returnType;
 		function->typename = function->returnType->alias;
 		function->type = ValueType_Concrete;
 	}
@@ -392,6 +394,43 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 	// Push the closing parenthesis.
 	lmk_str_push_char(fnType->signature, ')'); // Push the closing parenthesis here.
 	ast->alias = fnType->signature; // The alias of this functional type IS its signature.
+
+	token = lmk_parser_peek(this, 0);
+
+	if(token->type == TokenArrow) {
+		lmk_parser_eat(this, TokenArrow, "a arrow to start the type declaration of for a functional type's return type");
+
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, ast);
+		fnType->returnType = type;
+		fnType->typename = type->alias;
+
+		// This is fair.
+		if(type->resolvedType == AST_TupleType) {
+			fnType->type = ValueType_Tuple;
+		}
+
+		else if(type->resolvedType == AST_FunctionalType) {
+			fnType->type = ValueType_Functional;
+		}
+
+		else if(type->resolvedType == AST_GenericType) {
+			fnType->type = ValueType_Template;
+		}
+
+		else {
+			fnType->type = ValueType_Concrete;
+		}
+
+		// Move forward.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	else {
+		// If this is still undefined...
+		fnType->returnType = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
+		fnType->typename = fnType->returnType->alias;
+		fnType->type = ValueType_Concrete;
+	}
 
 	//* Insert this type to the type table
 	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
@@ -897,6 +936,42 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context, LmkAst
 
 	// Look ahead to sync the state.
 	token = lmk_parser_peek(this, 0);
+
+	//? Is this a colon that signals for a type declaration?
+	if(token->type == TokenColon) {
+		lmk_parser_eat(this, TokenColon, "a colon to start the type declaration of a function.");
+
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, ast);
+		fnType->returnType = function->typeClass = type;
+		fnType->typename = function->typename = type->alias;
+
+		// This is fair.
+		if(type->resolvedType == AST_TupleType) {
+			function->type = ValueType_Tuple;
+		}
+
+		else if(type->resolvedType == AST_FunctionalType) {
+			function->type = ValueType_Functional;
+		}
+
+		else if(type->resolvedType == AST_GenericType) {
+			function->type = ValueType_Template;
+		}
+
+		else {
+			function->type = ValueType_Concrete;
+		}
+
+		// Move forward.
+		token = lmk_parser_peek(this, 0);
+	}
+
+	else {
+		// If this is still undefined...
+		fnType->returnType = function->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("fn"));
+		fnType->typename = function->typename = fnType->returnType->alias;
+		function->type = ValueType_Concrete;
+	}
 
 	// This is fair.
 	// After that, it is time to parse the body of the function declaration.

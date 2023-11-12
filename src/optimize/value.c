@@ -1205,9 +1205,23 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		//! Check if this field CAN be accessed.
 		lmk_opt_inspectObjectContext(this, parser, ast, found);
 
+		//? Update the parent.
+		fnCall->parent = found;
+
 		//? Since we are good... update the type information here.
-		fnCall->returnType = lmk_getDataType(this, parser, found);
-		fnCall->typename = fnCall->returnType->alias;
+		if(found->type == AST_VariableDeclaration || (found->scope & ASTScope_Local) == ASTScope_Local) {
+			LmkAst* fnTypeAst = found->value.asValue->typeClass;
+			LmkFunctionalType* fnType = fnTypeAst->value.asFunctionalType;
+			
+			// Assign the right type information.
+			fnCall->returnType = fnType->returnType;
+			fnCall->typename = fnType->typename;
+		}
+
+		else {
+			fnCall->returnType = found->value.asFunction->returnType;
+			fnCall->typename = fnCall->returnType->alias;
+		}
 
 		//* When you optimize it... the type of this expression is the type of that one.
 		ref->type = lmk_getValueType(this, parser, found);
@@ -1330,9 +1344,23 @@ void lmk_opt_optimizeStaticReference(LmkASTOptimizer* this, LmkParser* parser, L
 			__lmkPrintError(rhs->source, buffer, rhs->line, rhs->column, true);
 		}
 
+		//? Update the parent.
+		fnCall->parent = found;
+
 		//? Since we are good... update the type information here.
-		fnCall->returnType = lmk_getDataType(this, parser, found);
-		fnCall->typename = fnCall->returnType->alias;
+		if(found->type == AST_VariableDeclaration || (found->scope & ASTScope_Local) == ASTScope_Local) {
+			LmkAst* fnTypeAst = found->value.asValue->typeClass;
+			LmkFunctionalType* fnType = fnTypeAst->value.asFunctionalType;
+			
+			// Assign the right type information.
+			fnCall->returnType = fnType->returnType;
+			fnCall->typename = fnType->typename;
+		}
+
+		else {
+			fnCall->returnType = found->value.asFunction->returnType;
+			fnCall->typename = fnCall->returnType->alias;
+		}
 	}
 
 	//* We optimize this one for the sake of doing it right.

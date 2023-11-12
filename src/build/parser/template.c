@@ -56,6 +56,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asFunction->locals = this->value.asFunction->locals;
 			ast->value.asFunction->params = lmk_vec_init(TypePointer);
 			ast->value.asFunction->returnType = this->value.asFunction->returnType;
+			ast->value.asFunction->typeClass = this->value.asFunction->typeClass;
 			ast->value.asFunction->signature = lmk_str_cloneString(this->value.asFunction->signature);
 			ast->value.asFunction->tag = lmk_str_cloneString(this->value.asFunction->tag);
 			ast->value.asFunction->template = this->value.asFunction->template;

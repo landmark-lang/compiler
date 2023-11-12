@@ -11,12 +11,33 @@ static inline void lmk_opt_optimizeReturn(LmkASTOptimizer* this, LmkParser* pars
 
 	// Let us retrieve the function it comes from.
 	LmkAst* fn = lmk_ast_getParentFunction(ast);
-	LmkString* typename = fn->value.asFunction->returnType->alias;
+
+	//? If this is not yet defined.
+	if(is_undefined(fn)) {
+		// We start looking for the parent.
+		fn = ast->parent;
+
+		while(is_not_undefined(fn) && fn->type != AST_Identifier)
+			fn = fn->parent;
+
+		//? If we found the parent function as a value function...
+		if(is_not_undefined(fn) && fn->value.asIdentifier->type == ValueType_Functional) {
+			fn = fn->value.asIdentifier->tagged;
+		}
+
+		//? If we did not...
+		else {
+			fn = null; // Then we found nothing at all.
+		}
+	}
 
 	//? If this is not defined...
 	if(is_undefined(fn)) {
 		__lmkPrintError(ast->source, "Cannot have a return statement outside of a function.", ast->line, ast->column, true);
 	}
+
+	// This is fair.
+	LmkString* typename = (fn->scope & ASTScope_Local) == ASTScope_Local ? fn->value.asFunction->typeClass->alias : fn->value.asFunction->returnType->alias;
 
 	//? If this is an empty return statement and the function has a return type.
 	if(is_undefined(value) && !str_equals(typename, "std::lmk::base::fn")) {
@@ -476,9 +497,13 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 
 		// If this does not particularly tally...
 		if(is_not_undefined(found)) {
+			LmkAst* fnTypeAst = found->value.asValue->typeClass;
+			LmkFunctionalType* fnType = fnTypeAst->value.asFunctionalType;
+			
+			// Assign the right type information.
 			fnCall->parent = found;
-			fnCall->returnType = found->value.asFunction->returnType;
-			fnCall->typename = found->value.asFunction->typename;
+			fnCall->returnType = fnType->returnType;
+			fnCall->typename = fnType->typename;
 			return;
 		}
 	}
@@ -497,8 +522,20 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 		// If we find this...
 		if(is_not_undefined(found)) {
 			fnCall->parent = found;
-			fnCall->returnType = found->value.asFunction->returnType;
-			fnCall->typename = found->value.asFunction->typename;
+			
+			if(found->type == AST_VariableDeclaration || (found->scope & ASTScope_Local) == ASTScope_Local) {
+				LmkAst* fnTypeAst = found->value.asValue->typeClass;
+				LmkFunctionalType* fnType = fnTypeAst->value.asFunctionalType;
+				
+				// Assign the right type information.
+				fnCall->returnType = fnType->returnType;
+				fnCall->typename = fnType->typename;
+			}
+
+			else {
+				fnCall->returnType = found->value.asFunction->returnType;
+				fnCall->typename = fnCall->returnType->alias;
+			}
 			return;
 		}
 	}

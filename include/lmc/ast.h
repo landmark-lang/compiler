@@ -473,6 +473,9 @@ typedef struct {
 	LmkString* signature;
 	Vec(LmkAst<LmkType T>*)* params;
 	uint32_t flags;
+	struct __LMK_AST* returnType;
+	LmkValueType type;
+	LmkString* typename;
 }	LmkFunctionalType;
 
 
@@ -515,6 +518,11 @@ typedef struct {
 	 * @brief This is the abstract syntax tree that denotes the return type of this function.
 	 */
 	struct __LMK_AST* returnType;
+
+	/**
+	 * @brief This is the return type of a local function.
+	 */
+	struct __LMK_AST* typeClass;
 
 	/**
 	 * @brief These is the template on this function.
