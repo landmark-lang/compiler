@@ -594,6 +594,17 @@ void lmk_parser_parseInclude(LmkParser* this, LmkAst* context) {
 		lmk_parser_addImport(this, namespace);
 	}
 
+	// Retrieve the namespace in question...
+	LmkNamespace* rawNamespace = context->value.asNamespace;
+
+	//? If this is undefined....
+	if(is_undefined(rawNamespace->imports)) {
+		rawNamespace->imports = lmk_vec_init(TypePointer);
+	}
+
+	//* Push this import to this namespace.
+	lmk_vec_push(rawNamespace->imports, namespace);
+
 	// When you are done, dispose of the import job.
 	lmk_parser_closeImportJob(this, jobId);
 

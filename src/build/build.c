@@ -2,6 +2,7 @@
 #include <lmc/parser.h>
 #include <lmk/system.h>
 #include <lmc/optimize.h>
+#include <lmc/emit.h>
 
 typedef struct {
 	/**
@@ -49,7 +50,16 @@ static void updateProgressBar(LmkBuildTarget* target) {
 
 	// Print more of this to the screen and increase the amount of progress by 1.
 	printf("  %u of %u objects built", target->current++, target->total);
-	fflush(stdout); // Flush this to the standard output stream.
+
+	//? If the current amount is equal to the total amount we expect to see...
+	if(target->current > target->total) {
+		printf("\n"); // Flush this to the standard output stream using the newline character.
+	}
+
+	//? Since this is not the last entry...
+	else {
+		fflush(stdout); // Flush this to the standard output stream.
+	}
 }
 
 static void updateOptimizationProgress(int current, int total) {
@@ -115,7 +125,7 @@ void lmk_compilePackage() {
 	__compiler->parser = parser;
 
 	// Import the standard utility files.
-	lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std"));
+	lmk_vec_push(parser->namespaces, lmk_parser_parseIncludeFromStd(parser, null, str_clone("std:std")));
 
 	// Parse the main namespace.
 	LmkAst* main = lmk_parser_parse(parser, mainID);
@@ -142,15 +152,16 @@ void lmk_compilePackage() {
 	target.total = parser->namespaces->length;
 
 	// While this still can go on...
-	for(LmkAst* namespace = lmk_vec_next(parser->namespaces);
+	for(LmkAstContext* namespace = lmk_vec_next(optimizer->contexts);
 		is_not_undefined(namespace);
-		namespace = lmk_vec_next(parser->namespaces)
+		namespace = lmk_vec_next(optimizer->contexts)
 	) {
+		// Now... emit each namespace in the correct order.
+		lmk_emit_namespace(optimizer, namespace);
+
+		// Update the progress bar 
 		updateProgressBar(&target);
 	}
-
-	// Emit the end result.
-	printf("\n");
 
 	// This is fair.
 	long double end = (long double)lmk_getCurrentTimestamp();

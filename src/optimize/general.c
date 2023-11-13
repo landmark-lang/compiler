@@ -289,6 +289,7 @@ LmkAstContext* lmk_opt_optimizeNamespace(LmkASTOptimizer* this, LmkParser* parse
 	result->functions = lmk_vec_init(TypePointer);
 	result->types = lmk_vec_init(TypePointer);
 	result->values = lmk_vec_init(TypePointer);
+	result->raw = ast;
 
 	// Let us iterate on each 
 	for(int i = 0; i < ast->value.asNamespace->children->length; i++) {

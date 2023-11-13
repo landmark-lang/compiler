@@ -648,6 +648,7 @@ typedef struct {
 typedef struct {
 	Vec(LmkAst*)* children;
 	uint32_t globals;
+	Vec(LmkAst*)* imports;
 }	LmkNamespace;
 
 

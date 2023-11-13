@@ -5,6 +5,7 @@
 LmkAstContext* lmk_opt_optimizeAttribute(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	LmkAstContext* result = lmk_context_init();
 	result->functions = lmk_vec_init(TypePointer);
+	result->raw = ast;
 
 	Vec(LmkAst*)* children = ast->value.children; // Get the children here.
 
@@ -22,6 +23,7 @@ LmkAstContext* lmk_opt_optimizeAttribute(LmkASTOptimizer* this, LmkParser* parse
 LmkAstContext* lmk_opt_optimizeBase(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	LmkAstContext* result = lmk_context_init();
 	result->functions = lmk_vec_init(TypePointer);
+	result->raw = ast;
 
 	Vec(LmkAst*)* children = ast->value.asBase->functions; // Get the children here.
 
@@ -40,6 +42,7 @@ LmkAstContext* lmk_opt_optimizeClass(LmkASTOptimizer* this, LmkParser* parser, L
 	LmkAstContext* result = lmk_context_init();
 	result->functions = lmk_vec_init(TypePointer);
 	result->values = lmk_vec_init(TypePointer);
+	result->raw = ast;
 
 	Vec(LmkAst*)* children = ast->value.asClass->children; // Get the children here.
 
@@ -69,6 +72,7 @@ LmkAstContext* lmk_opt_optimizeEnum(LmkASTOptimizer* this, LmkParser* parser, Lm
 	LmkAstContext* result = lmk_context_init();
 	result->functions = lmk_vec_init(TypePointer);
 	result->values = lmk_vec_init(TypePointer);
+	result->raw = ast;
 
 	Vec(LmkAst*)* children = ast->value.asEnum->children; // Get the children here.
 
