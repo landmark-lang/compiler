@@ -305,7 +305,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	//* After everything, close the if guard inside the header.
 	lmk_str_push(header, "#endif //__");
 	lmk_str_pushString(header, filename);
-	lmk_str_push_char(header, '\n\n');
+	lmk_str_push(header, "\n\n");
 
 	//* Just add more trailing whitespace to the content.
 	lmk_str_push_char(content, '\n');
