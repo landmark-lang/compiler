@@ -22,6 +22,12 @@ typedef struct {
 	LmkString* filename;
 }	LmkEmissionPair;
 
+/**
+ * @brief This is the section of the code that is typically where we initialize all static entities
+ * including but not limited to global variables.
+ */
+extern LmkString* statics;
+
 LmkEmissionPair lmk_emit_base(LmkASTOptimizer* this, LmkAstContext* base);
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class);
 LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast);

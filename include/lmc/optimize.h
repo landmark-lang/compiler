@@ -24,7 +24,7 @@ typedef struct __LMK_AST_CTX {
 	/**
 	 * @brief This is the list of types declared in a given namespace. Classes, bases, attributes, and enums.
 	 */
-	Vec(LmkAst*)* types;
+	Vec(LmkAstContext*)* types;
 
 	/**
 	 * @brief This is the ACTUAL value of this context as an abstract syntax tree.

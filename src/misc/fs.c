@@ -49,13 +49,16 @@ void lmk_makeDirectory(char* file_path, int mode) {
 }
 
 void lmk_makeFile(LmkString* target, LmkString* content) {
+	// Clear the error first.
+	errno = 0;
+
 	// This is the file we open
 	int file = open(target->raw, O_WRONLY | O_CREAT | O_TRUNC, 0777);
 
 	// If we could not open the symbol table cache, shit on it.
 	if(file == -1) {
-		printf("Bail.\n");
-		return;
+		printf("❌  \e[31mError (%s): Unable to emit the target code for a namespace '%s'\n\e[0m", errno == EACCES ? "Permission Denied" : "Unknown", target->raw);
+		exit(1);
 	}
 
 	// Write this into the file.
