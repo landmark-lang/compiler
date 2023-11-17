@@ -34,6 +34,14 @@ LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast);
 LmkEmissionPair lmk_emit_function(LmkASTOptimizer* this, LmkAstContext* function);
 LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* namespace);
 
+/**
+ * @since 0.0.1
+ * @brief This function is used to emit the target representation of a given data type. It is worth noting that 
+ * for tuple, struct, class, base and enum, we emit a C-style stub in the header file to make sure they are declared
+ * ahead of whatever time they might be used.
+ */
+LmkEmissionPair lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAstContext* ast);
+LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast);
 LmkString* lmk_emit_getIdentifier(LmkAst* ast);
 LmkString* lmk_emit_addressOf(LmkAst* ast);
 

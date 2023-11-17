@@ -15,4 +15,28 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 	}
 
 	return null;
-} 
+}
+
+LmkEmissionPair lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAstContext* ast) {
+	LmkString* header = lmk_str_init(null, true);
+	LmkString* content = lmk_str_init(null, true);
+
+	// Return this emission pair as is.
+	return (LmkEmissionPair) {
+		.header = header,
+		.content = content,
+		.filename = null
+	};
+}
+
+LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast) {
+	LmkString* header = lmk_str_init(null, true);
+	LmkString* content = lmk_str_init(null, true);
+
+	// Return this emission pair as is.
+	return (LmkEmissionPair) {
+		.header = header,
+		.content = content,
+		.filename = null
+	};
+}
