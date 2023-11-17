@@ -3,6 +3,8 @@
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
 
+static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute);
+
 static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* context, LmkAst* type, LmkAst* generic, LmkAst* substitute);
 
 static LmkAst* lmk_groupType_substitute(LmkParser* this, LmkAst* context, LmkAst* type, LmkAst* generic, LmkAst* substitute);
@@ -44,7 +46,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			// Now for the function ID.			
 			ast->value.asFunctionCall->id = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
 			ast->value.asFunctionCall->id->constructor = this->value.asFunctionCall->id->constructor;
-			ast->value.asFunctionCall->id->params = this->value.asFunctionCall->params;
+			ast->value.asFunctionCall->id->params = ast->value.asFunctionCall->params;
 			ast->value.asFunctionCall->id->signature = lmk_str_cloneString(this->value.asFunctionCall->id->signature);
 			ast->value.asFunctionCall->id->tag = lmk_str_cloneString(this->value.asFunctionCall->id->tag);
 			ast->value.asFunctionCall->id->template = null;
@@ -89,6 +91,10 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
 		}	break;
 
+		case AST_FunctionArgument: {
+			ast->value.asArgument = this->value.asArgument;
+		}	break;
+
 		case AST_If:
 		case AST_While:
 		case AST_When: {
@@ -96,6 +102,25 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asIf->children = lmk_vec_init(TypePointer);
 			ast->value.asIf->elseBranch = null;
 			ast->value.asIf->condition = this->value.asIf->condition;
+		}	break;
+
+		case AST_Directive: {
+			ast->value.asDirective = lmk_alloc_alloc(__arena, sizeof(LmkStatement));
+			ast->value.asDirective->arg1 = this->value.asDirective->arg1;
+			ast->value.asDirective->arg2 = this->value.asDirective->arg2;
+			ast->value.asDirective->dir = this->value.asDirective->dir;
+		}	break;
+
+		case AST_ObjectReference:
+		case AST_StaticReference:
+		case AST_Expression: {
+			ast->value.asExpression = lmk_alloc_alloc(__arena, sizeof(LmkExpression));
+			ast->value.asExpression->lhs = this->value.asExpression->lhs;
+			ast->value.asExpression->rhs = this->value.asExpression->rhs;
+			ast->value.asExpression->op = this->value.asExpression->op;
+			ast->value.asExpression->type = this->value.asExpression->type;
+			ast->value.asExpression->typeClass = this->value.asExpression->typeClass;
+			ast->value.asExpression->typename = this->value.asExpression->typename;
 		}	break;
 
 		case AST_Else:
@@ -278,13 +303,101 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 		return found;
 }
 
+inline static LmkAst* lmk_template_substituteExpression(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
+	if(original->type != AST_Expression) {
+		return original;
+	}
+
+	LmkExpression* expr = original->value.asExpression;
+
+	if(expr->op == ASTOp_Typecast) {
+		LmkAst* lhs = expr->lhs;
+		LmkAst* type = expr->rhs;
+
+		//? If this type is not a generic type AND/OR not the one we are looking for...
+		if(!(type->type == AST_GenericType && lmk_str_equals(type->alias, generic->alias))) {
+			return original; //! Return this since it needs no changing.
+		}
+
+		// Let us check if this is a generic type...
+		LmkAst* ast = lmk_ast_copy(original);
+		LmkExpression* newExpr = ast->value.asExpression;
+		newExpr->lhs = lmk_template_substitute(this, context, lhs, generic, substitute);
+		newExpr->rhs = substitute;
+
+		// This is the new expression.
+		return ast;
+	}
+
+	else if(expr->op == ASTOp_SizeOf) {
+		// Extract the type from this expression..
+		LmkAst* type = expr->lhs;
+
+		//? If this type is not a generic type AND/OR not the one we are looking for...
+		if(!(type->type == AST_GenericType && lmk_str_equals(type->alias, generic->alias))) {
+			return original; //! Return this since it needs no changing.
+		}
+
+		LmkAst* ast = lmk_ast_copy(original);
+		LmkExpression* newExpr = ast->value.asExpression;
+		newExpr->lhs = substitute;
+		return ast;
+	}
+
+	// Then clone the expression.
+	LmkAst* clone = lmk_ast_copy(original);
+	expr = clone->value.asExpression;
+
+	//? If the left hand side is not undefined and it is something worth substituting...
+	if(is_not_undefined(expr->lhs)) {
+		expr->lhs = lmk_template_substitute(this, context, expr->lhs, generic, substitute);
+	}
+
+	//? If the left hand side is not undefined and it is something worth substituting...
+	if(is_not_undefined(expr->rhs)) {
+		expr->rhs = lmk_template_substitute(this, context, expr->rhs, generic, substitute);
+	}
+
+	return clone;
+}
+
+inline static LmkAst* lmk_template_substituteDirective(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
+	if(original->type != AST_Directive) {
+		return original;
+	}
+
+	LmkStatement* directive = original->value.asDirective;
+
+	if(directive->dir == ASTDirective_Return) {
+		if(is_not_undefined(directive->arg1)) {
+			directive->arg1 = lmk_template_substituteExpression(this, context, directive->arg1, generic, substitute);
+		}
+	}
+	
+	return original;
+}
+
+inline static LmkAst* lmk_template_substituteReference(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
+	LmkAst* clone = lmk_ast_copy(original);
+	LmkExpression* ref = clone->value.asExpression;
+	LmkAst* rhs = ref->rhs;
+
+	//? If this is a static or object reference...
+	if(rhs->type == AST_ObjectReference || rhs->type == AST_StaticReference) {
+		ref->rhs = lmk_template_substituteReference(this, context, rhs, generic, substitute);
+	}
+
+	//? If the right hand side is a function call...
+	if(rhs->type == AST_FunctionCall) {
+		ref->rhs = lmk_template_substitute(this, context, rhs, generic, substitute);
+	}
+
+	//? Return what we have cloned.
+	return clone;
+}
+
 inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
 	LmkFunctionCall* fnCall = original->value.asFunctionCall;
-
-	//? If this has not generics worth taking note of...
-	if(is_undefined(fnCall->template) || fnCall->template->unsatisfiedEntries == 0) {
-		return original; //* Just return it as is.
-	}
 
 	// Copy this.
 	LmkAst* ast = lmk_ast_copy(original);
@@ -292,11 +405,6 @@ inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAs
 
 	//* So... there is work that needs to be done on this one... first, clean the signature of the function call.
 	lmk_str_replace(fnCall->id->signature, generic->alias, substitute->alias);
-
-	//* Next we fetch the template and operate upon it.
-	LmkTemplate* template = original->value.asFunctionCall->template;
-	LmkTemplate* values = lmk_template_init();
-	lmk_str_pushString(values->value, template->value);
 
 	//* Fetch the original function call.
 	LmkFunctionCall* originalCall = original->value.asFunctionCall;
@@ -306,52 +414,71 @@ inline static LmkAst* lmk_template_substituteFunctionCall(LmkParser* this, LmkAs
 		LmkAst* param = lmk_vec_itemAt(originalCall->params, i);
 
 		//* Add this parameter.
-		lmk_vec_push(fnCall->params, param);
+		lmk_vec_push(fnCall->params, lmk_template_substitute(this, context, param, generic, substitute));
 	}
 
-	// This is how we do... 
-	LmkAst* single = lmk_vec_next(template->list);
+	//? If this has generics worth substituting...
+	if(is_not_undefined(originalCall->template) && originalCall->template->unsatisfiedEntries > 0) {	
+		//* Next we fetch the template and operate upon it.
+		LmkTemplate* template = originalCall->template;
+		LmkTemplate* values = lmk_template_init();
+		lmk_str_pushString(values->value, template->value);
 
-	// This is fair.
-	while(is_not_undefined(single)) {
-		// If this is a group type...
-		if(single->type == AST_FunctionalType || single->type == AST_TupleType) {
-			lmk_vec_push(values->list, lmk_groupType_substitute(this, context, single, generic, substitute));
-		}
-	
-		// If this is the right generic type...
-		else if(single->type == AST_GenericType && lmk_str_equals(generic->id, single->id)) {
-			lmk_vec_push(values->list, substitute);
+		// This is how we do... 
+		LmkAst* single = lmk_vec_next(template->list);
+
+		// This is fair.
+		while(is_not_undefined(single)) {
+			// If this is a group type...
+			if(single->type == AST_FunctionalType || single->type == AST_TupleType) {
+				lmk_vec_push(values->list, lmk_groupType_substitute(this, context, single, generic, substitute));
+			}
+		
+			// If this is the right generic type...
+			else if(single->type == AST_GenericType && lmk_str_equals(generic->id, single->id)) {
+				lmk_vec_push(values->list, substitute);
+			}
+
+			// If this is something that might be generic.
+			else if(single->type == AST_ClassDeclaration && is_not_undefined(single->value.asClass->template)) {
+				lmk_vec_push(values->list, lmk_genericType_substitute(this, context, single, generic, substitute));
+			}
+
+			//* On the off-chance, just put whatever was there back.
+			else {
+				lmk_vec_push(values->list, single);
+			}
+
+			// Move to the next.
+			single = lmk_vec_next(template->list);
 		}
 
-		// If this is something that might be generic.
-		else if(single->type == AST_ClassDeclaration && is_not_undefined(single->value.asClass->template)) {
-			lmk_vec_push(values->list, lmk_genericType_substitute(this, context, single, generic, substitute));
-		}
+		// Replace the literal value of the template with our concerned data type.
+		lmk_str_replace(values->value, generic->alias, substitute->alias);
 
-		//* On the off-chance, just put whatever was there back.
-		else {
-			lmk_vec_push(values->list, single);
-		}
-
-		// Move to the next.
-		single = lmk_vec_next(template->list);
+		// Replace the function call's generics with this.
+		fnCall->template = fnCall->id->template = values;
 	}
-
-	// Replace the literal value of the template with our concerned data type.
-	lmk_str_replace(values->value, generic->alias, substitute->alias);
-
-	// Replace the function call's generics with this.
-	fnCall->template = fnCall->id->template = values;
 
 	//* Return the substituted function call.
 	return ast;
 }
 
+inline static LmkAst* lmk_template_substituteFunctionArgument(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
+	LmkAst* clone = lmk_ast_copy(original);
+	clone->value.asArgument = lmk_template_substitute(this, context, original->value.asArgument, generic, substitute);
+	return clone;
+}
+
 inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
 	if(original->type == AST_VariableDeclaration) {
 		if(is_undefined(original->value.asValue->typeClass)) {
-			return original;
+			LmkAst* ast = lmk_ast_copy(original);
+			LmkVariable* var = ast->value.asValue;
+
+			// If the type of this variable is not identified...
+			var->initialValue = lmk_template_substitute(this, context, var->initialValue, generic, substitute);
+			return ast;
 		}
 
 		LmkAst* ast = lmk_ast_copy(original);
@@ -406,7 +533,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		// If this is defined...
 		if(is_not_undefined(var->initialValue)) {
 			//? This is fair enough.
-			lmk_template_substitute(this, context, var->initialValue, generic, substitute);
+			var->initialValue = lmk_template_substitute(this, context, var->initialValue, generic, substitute);
 		}
 
 		// Return this edited version
@@ -414,10 +541,6 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 	}
 
 	else if(original->type == AST_FunctionDeclaration) {		
-		if(is_undefined(original->value.asFunction->returnType)) {
-			return original;
-		}
-
 		LmkAst* ast = lmk_ast_copy(original);
 		LmkFunction* fn = ast->value.asFunction;
 
@@ -595,7 +718,23 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 
 	else if(original->type == AST_FunctionCall) {
 		return lmk_template_substituteFunctionCall(this, context, original, generic, substitute);
-	} 
+	}
+
+	else if(original->type == AST_FunctionArgument) {
+		return lmk_template_substituteFunctionArgument(this, context, original, generic, substitute);
+	}
+
+	else if(original->type == AST_Directive) {
+		return lmk_template_substituteDirective(this, context, original, generic, substitute);
+	}
+
+	else if(original->type == AST_Expression) {
+		return lmk_template_substituteExpression(this, context, original, generic, substitute);
+	}
+
+	else if(original->type == AST_StaticReference || original->type == AST_ObjectReference) {
+		return lmk_template_substituteReference(this, context, original, generic, substitute);
+	}
 
 	else {
 		return original;

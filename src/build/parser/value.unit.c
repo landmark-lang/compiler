@@ -55,14 +55,6 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 	lmk_parser_eat(this, TokenLParen, "left parenthesis '(' to start the list of arguments.");
 	token = lmk_parser_peek(this, 0);
 
-	// Push the left hand side to where you need it.
-	{
-		LmkAst* thisRef = lmk_ast_init(AST_FunctionArgument, parent, context, lhs->line, lhs->column);
-		thisRef->value.asArgument = lhs;
-		lmk_vec_push(fnCall->params, thisRef);
-		lmk_vec_push(fnId->params, thisRef);
-	}
-
 	//? While this is not the end of the argument list.
 	while(token->type != TokenRParen) {
 		//* The flags of this abstract syntax tree.
@@ -306,7 +298,7 @@ LmkAst* lmk_parser_parseStaticReference(LmkParser* this, LmkAst* context, LmkAst
 	//? If there is no such member.
 	if(is_undefined(rhs)) {
 		char buffer[512];
-		sprintf(buffer, "The type or namespace '%s' has no static member named '%s'. This might be because the class or namespace either contains no such definitions or this member is private.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
+		snprintf(buffer, 512, "The type or namespace '%s' has no static member named '%s'. This might be because the class or namespace either contains no such definitions or this member is private.", lmk_str_toCString(lhs->alias), lmk_str_toCString(token->value));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
 	}
 
@@ -687,6 +679,23 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			// Since we found the variable...
 			ast = lmk_parser_buildIdentifierFor(this, parent, var);
 		}
+	}
+
+	else if(token->type == TokenSizeOf) {
+		// Check the size of this one.
+		lmk_parser_eat(this, TokenSizeOf, "the 'sizeof' expression to get the size of a given type");
+
+		// This is fair.
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis before the identifier of the type we are trying to parse.");
+
+		// After that, parse the type.
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, parent);
+
+		// This is closed.
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis after the identifier of the type we are trying to parse.");
+
+		// This is fair.
+		ast = lmk_parser_buildExpression(this, parent, ASTOp_SizeOf, type, null);
 	}
 
 	else if(token->type == TokenAsync) {

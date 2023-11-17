@@ -467,6 +467,10 @@ boolean lmk_str_contains(LmkString* this, LmkString* other) {
 }
 
 void lmk_str_replace(LmkString* this, LmkString* needle, LmkString* replacement) {
+	if(is_undefined(this)) {
+		return;
+	}
+	
 	// First, make variables we would use
 	char* temp = lmk_str_toCString(this);
 	size_t length = this->length;

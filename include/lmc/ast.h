@@ -354,6 +354,9 @@ typedef enum {
 	/// to take note of.
 	ASTOp_AsyncVoid,
 
+	/// This is the sizeof(T) operator used to get the size of a data type.
+	ASTOp_SizeOf,
+
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
 

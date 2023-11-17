@@ -86,6 +86,8 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"tuple",
 		"fn",
 		"List",
+		"Arena",
+		"Vector",
 
 		// Third, the Box types.
 		"Pointer",
@@ -103,7 +105,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"To",
 		"Assignable",
 		"Box",
-	}, 30)) {
+	}, 32)) {
 		return str_clone("std::lmk::base");
 	}
 

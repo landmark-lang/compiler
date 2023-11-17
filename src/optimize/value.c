@@ -858,6 +858,12 @@ static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkPar
 		}
 	}
 
+	else if(expr->op == ASTOp_SizeOf) {
+		expr->type = ValueType_Concrete;
+		expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("int32"));
+		expr->typename = expr->typeClass->alias;
+	}
+
 	else {
 		__lmkPrintError(ast->source, "Unexpected expression. This expression is not a valid unary expression.", ast->line, ast->column, true);
 	}
@@ -1125,6 +1131,18 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 	// Optimize the left hand side first.
 	lmk_opt_optimizeExpression(this, parser, lhs);
 
+	{
+		LmkAst* tagged = lhs->value.asIdentifier->tagged;
+
+		if(
+			tagged->type == AST_ClassDeclaration || tagged->type == AST_AttributeDeclaration ||
+			tagged->type == AST_BaseDeclaration || tagged->type == AST_EnumDeclaration || 
+			tagged->type == AST_FunctionalType || tagged->type == AST_TupleType
+		) {
+			__lmkPrintError(lhs->source, "Unexpected left hand side value. Found a value that denotes a type. Perhaps instead of the '.' operator, you meant to use the '::' operator here.", lhs->line, lhs->column, true);
+		}
+	}
+
 	// Let's check the left hand side. The left hand side MUST be set.
 	LmkAst* type = lmk_getDataType(this, parser, lhs);
 
@@ -1390,7 +1408,7 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	LmkExpression* expression = ast->value.asExpression;
 
 	//? If this is something else...
-	if(expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not) {
+	if(expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not || expression->op == ASTOp_SizeOf) {
 		lmk_opt_optimizeUnaryExpression(this, parser, ast);
 	}
 

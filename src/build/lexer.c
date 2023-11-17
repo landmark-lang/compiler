@@ -19,6 +19,10 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	if(str_equals(value, "tuple")) {
 		token_type = TokenTuple;
 	}
+
+	else if(str_equals(value, "sizeof")) {
+		token_type = TokenSizeOf;
+	}
 	
 	// We first check if it is a boolean literal.
 	else if(str_equals_any(value, (char*[]){"true", "false"}, 2)) {

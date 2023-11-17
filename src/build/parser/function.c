@@ -294,7 +294,7 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 		function->type = ValueType_Concrete;
 	}
 
-	if(!foundObject && (context->type == AST_BaseDeclaration || context->type == AST_EnumDeclaration || context->type == AST_ClassDeclaration)) {
+	if(!foundObject && (parent->type == AST_BaseDeclaration || parent->type == AST_EnumDeclaration || parent->type == AST_ClassDeclaration)) {
 		flags |= ASTFlag_Static;
 	}
 
@@ -304,6 +304,9 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 	// First check if this is what we want to see.
 	if((ast->flags & ASTFlag_External) == ASTFlag_External) {
 		lmk_parser_parseEndOfStatement(this);
+
+		// Just return the AST at this point.
+		return ast;
 	}
 
 	// After that, it is time to parse the body of the function declaration.
@@ -1035,8 +1038,7 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 
 		// If this class has a template
 		if(is_not_undefined(class->template)) {
-			// Assign the right function template.
-			fnId->template = class->template;
+			fnCall->template = fnId->template = class->template;
 			fnId->constructor = true;
 		}
 	}
@@ -1088,12 +1090,12 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		param->value.asArgument = arg;
 
 		// If this is not a variable declaration
-		if(arg->resolvedType != AST_VariableDeclaration 
+		if((arg->resolvedType != AST_VariableDeclaration 
 			&& arg->resolvedType != AST_Identifier
 			&& arg->resolvedType != AST_FunctionCall 
 			&& arg->resolvedType != AST_FunctionDeclaration 
 			&& arg->symbolType != ASTSymbol_Literal
-			&& arg->resolvedType != AST_Expression) {
+			&& arg->resolvedType != AST_Expression) || arg->resolvedType == AST_NullLiteral) {
 			__lmkPrintError(this->file, "Invalid parameter value type. Expected a variable, field, function call, or function declaration.", token->line, token->column, true);
 		}
 
