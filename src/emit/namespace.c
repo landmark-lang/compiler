@@ -17,7 +17,7 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 	Vec(LmkAstContext*)* children = context->types;
 
 	// This is fair.
-	lmk_str_push(header, "// Forward declaration of types and global variables to just play safe");
+	lmk_str_push(header, "// Forward declaration of types and global variables to just play safe\n");
 
 	//? For each child here...
 	for(int i = 0; i < children->length; i++) {
@@ -66,7 +66,7 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 
 		//? If this is an enum declaration...
 		else if(child->raw->type == AST_EnumDeclaration) {
-			LmkEmissionPair returned = lmk_emit_base(this, child);
+			LmkEmissionPair returned = lmk_emit_enum(this, child);
 
 			if(is_not_undefined(returned.header)) {
 				lmk_str_pushString(header, returned.header);
@@ -127,6 +127,15 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 		lmk_str_push_char(header, ' ');
 		lmk_str_pushString(header, lmk_emit_getIdentifier(global));
 		lmk_str_push(header, ";\n");
+
+		// Emit the variable declaration in the content itself.
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(globalType, true));
+		lmk_str_push_char(content, ' ');
+		lmk_str_pushString(content, lmk_emit_getIdentifier(global));
+		lmk_str_push(content, ";\n");
+
+		// If this has an initial value...
+		// TODO: Add the initial value to the statics initializer section.
 	}
 }
 
@@ -164,6 +173,15 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	//? If this is the base namespace...
 	if(str_equals(filename, "std_lmk_base")) {
 		lmk_str_push(header, "#include <stdint.h>\n");
+
+		// After the include guard... we begin to define our constants.
+		lmk_str_push(header, "#define null ((void*)0)\n");
+		lmk_str_push(header, "#define undefined null\n");
+		lmk_str_push(header, "#define is_undefined(p) (p == null)\n");
+		lmk_str_push(header, "#define is_not_undefined(p) (p != null)\n");
+		lmk_str_push(header, "#define true (1)\n");
+		lmk_str_push(header, "#define false (0)\n");
+		lmk_str_push(header, "#define LmkReflection std_lmk_int64 $type;\\\n    struct std_lmk_ObjectLifecycle* $lifetime;\\\n    std_lmk_int64 $id;\\");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....

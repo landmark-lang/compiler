@@ -90,6 +90,11 @@ LmkAst* lmk_parser_parseEnumDeclaration(LmkParser* this, LmkAst* context) {
 		}
 	}
 
+	// If this has no variants...
+	if(ast->value.asEnum->children->length < 1) {
+		__lmkPrintError(this->file, "An enum must have at least 1 variant.", ast->line, ast->column, true);
+	}
+
 	// Eat up the right parenthesis for this enum's declaration 
 	lmk_parser_eat(this, TokenRBrace, "an opening brace '}' to end the body of this enum declaration");
 

@@ -26,6 +26,13 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 	return null;
 }
 
+static inline LmkString* lmk_str_toString(int64_t i) {
+	char buffer[512];
+	memset(buffer, 0, 512);
+	snprintf(buffer, 512, "%ld", i);
+	return str_clone(buffer);
+}
+
 boolean lmk_emit_isReferenceType(LmkAst* ast) {
 	return ast->type == AST_ClassDeclaration 
 		&& !lmk_isNumberType(ast)
@@ -72,6 +79,25 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 		return id;
 	}
 
+	else if(ast->type == AST_EnumDeclaration) {
+		// Get the internal type identifier....
+		LmkString* id = lmk_emit_getInternalIdentifer(ast);
+
+		//? If this is undefined.
+		if(is_undefined(id)) {
+			id = lmk_str_init("enum_", true);
+			lmk_str_pushString(id, lmk_emit_addressOf(ast->context));
+			lmk_str_push_char(id, '_');
+			lmk_str_pushString(id, ast->id);
+		}
+
+		return id;
+	}
+
+	else if(ast->type == AST_GenericType) {
+		return str_clone("std_lmk_any");
+	}
+
 	else if(ast->type == AST_FunctionalType) {
 		LmkString* id = lmk_str_init(null, true);
 
@@ -94,8 +120,16 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 
 		//? If this is in a namespace...
 		if(ast->parent->type == AST_Namespace) {
-			// Create a global identifier to make sure we do not mix it up with some other function.
+			// Create a global identifier to make sure we do not mix it up with some other variable.
 			lmk_str_push(id, "global_");
+			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
+			lmk_str_push_char(id, '_');
+		}
+
+		//? If this comes from an enum
+		if(ast->symbolType == ASTSymbol_Literal) {
+			// Create a global identifier to make sure we do not mix it up with some other value or enum variant.
+			lmk_str_push(id, "var_");
 			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
 			lmk_str_push_char(id, '_');
 		}
@@ -128,8 +162,9 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 
 	// If this is a reference type...
 	if(
-		ast->type == AST_ClassDeclaration 
-		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn"}, 3)) {
+		canReference && ast->type == AST_ClassDeclaration && !lmk_isNumberType(ast) 
+		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn"}, 3)
+	) {
 		lmk_str_push_char(id, '*'); // Ad the pointer symbol
 	}
 
@@ -138,7 +173,6 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 
 void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* target = pair.header;
-	LmkString* content = pair.content;
 
 	// Extract the functional type...
 	LmkFunctionalType* fnType = ast->value.asFunctionalType;
@@ -148,7 +182,7 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 
 	// Next, push the functional type identifier to it.
 	lmk_str_pushString(header, lmk_emit_getIdentifier(fnType->returnType));
-	lmk_str_push(header, " (Fn_");
+	lmk_str_push(header, " (*Fn_");
 	lmk_str_pushString(header, lmk_emit_addressOf(ast));
 	lmk_str_push(header, ")(");
 
@@ -184,12 +218,12 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 
 void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* header = pair.header;
-	LmkString* content = pair.content;
 
+	// For the declaration of this tuple...
 	LmkString* value = lmk_str_init(null, true);
 	lmk_str_push(value, "\n");
 	lmk_str_pushString(value, lmk_emit_typeIdentifier(ast, true));
-	lmk_str_push(value, ";\n");
+	lmk_str_push(value, " {\n");
 
 	for(int i = 0; i < ast->value.children->length; i++) {
 		LmkAst* type = lmk_vec_itemAt(ast->value.children, i);
@@ -202,9 +236,19 @@ void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
 		else if(type->type == AST_FunctionalType) {
 			lmk_emit_functionalType(pair, type);
 		}
+
+		// Emit the type of this declaration.
+		lmk_str_push(value, "    ");
+		lmk_str_pushString(value, lmk_emit_typeIdentifier(type, true));
+		lmk_str_push(value, " $");
+		lmk_str_pushString(value, lmk_str_toString(i));
+		lmk_str_push(value, ";\n");
 	}
 
-	// Push this to our target...
+	// Push this to our declaration
+	lmk_str_push(value, "};\n");
+
+	// Push the declaration to our header.
 	lmk_str_pushString(header, value);
 }
 

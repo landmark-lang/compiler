@@ -2,18 +2,58 @@
 
 static inline void lmk_emit_objectClass(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
 	LmkString* header = pair.header;
-	LmkString* content = pair.content;
+	LmkString* extra = pair.filename;
 
-	//* First, emit the forward declaration in the headers.
-	lmk_str_push(header, "struct ");
-	lmk_str_pushString(header, lmk_emit_getIdentifier(class->raw));
-	lmk_str_push(header, ";\n");
+	// FOr the declaration of it in advance.
+	LmkString* value = lmk_str_init(null, true);
+	lmk_str_pushString(value, lmk_emit_typeIdentifier(class->raw, false));
+	lmk_str_push(value, ";\n");
 
+	// For the declaration of this tuple...
+	LmkString* body = lmk_str_init(null, true);
+	lmk_str_push(body, "\n");
+	lmk_str_pushString(body, lmk_emit_typeIdentifier(class->raw, false));
+	lmk_str_push(body, " {\n");
+
+	// Next, emit the placeholder parts of everything here only if this is not the ObjectLifetime class itself.
+	if(!str_equals(class->raw->id, "ObjectLifecycle"))
+		lmk_str_push(body, "    LmkReflection\n");
+
+	for(int i = 0; i < class->values->length; i++) {
+		LmkAst* item = lmk_vec_itemAt(class->values, i);
+		LmkAst* type = lmk_getDataType(this, this->parser, item);
+
+		// If this is a tuple...
+		if(type->type == AST_TupleType) {
+			lmk_emit_tupleType(pair, type);
+		}
+
+		else if(type->type == AST_FunctionalType) {
+			lmk_emit_functionalType(pair, type);
+		}
+
+		// Emit the type of this declaration.
+		lmk_str_push(body, "    ");
+		lmk_str_pushString(body, lmk_emit_typeIdentifier(type, false));
+		lmk_str_push_char(body, ' ');
+		lmk_str_pushString(body, lmk_emit_getIdentifier(item));
+		lmk_str_push(body, ";\n");
+	}
+
+	// Push this to our declaration
+	lmk_str_push(body, "};\n");
+
+	// Push the declaration to our header.
+	lmk_str_pushString(header, value);
+
+	// Push the definition to our extra side.
+	lmk_str_pushString(extra, body);
 }
 
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	LmkString* header = lmk_str_init(null, true);
 	LmkString* content = lmk_str_init(null, true);
+	LmkString* extra = lmk_str_init(null, true);
 
 	// First, get the raw class.
 	LmkAst* rawClass = class->raw;
@@ -133,7 +173,7 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	//? If this is nothing that we need to take extra caution about...
 	else {
 		lmk_emit_objectClass(this, class, (LmkEmissionPair) {
-			.filename = null,
+			.filename = extra,
 			.header = header,
 			.content = content
 		});
@@ -141,7 +181,7 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 
 	// Return the emission pair.
 	return (LmkEmissionPair) {
-		.filename = null,
+		.filename = extra,
 		.header = header,
 		.content = content
 	};
