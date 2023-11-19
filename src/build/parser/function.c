@@ -389,6 +389,9 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 			// Look forward once more.
 			token = lmk_parser_peek(this, 0);
 		}
+
+		// Push this parameter to the list of types.
+		lmk_vec_push(fnType->params, param);
 	}
 
 	// Eat the closing parenthesis.

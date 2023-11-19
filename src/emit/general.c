@@ -110,7 +110,7 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 	return null;
 }
 
-LmkString* lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAst* ast) {
+LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 	LmkString* id = lmk_str_init(null, true);
 
 	if(ast->type == AST_EnumDeclaration) {
@@ -134,6 +134,78 @@ LmkString* lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAst* ast) {
 	}
 
 	return id;
+}
+
+void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
+	LmkString* target = pair.header;
+	LmkString* content = pair.content;
+
+	// Extract the functional type...
+	LmkFunctionalType* fnType = ast->value.asFunctionalType;
+
+	// First, push the typedef keyword.
+	LmkString* header = lmk_str_init("\ntypedef ", true);
+
+	// Next, push the functional type identifier to it.
+	lmk_str_pushString(header, lmk_emit_getIdentifier(fnType->returnType));
+	lmk_str_push(header, " (Fn_");
+	lmk_str_pushString(header, lmk_emit_addressOf(ast));
+	lmk_str_push(header, ")(");
+
+	// Let's do this.
+	for(int i = 0; i < fnType->params->length; i++) {
+		LmkAst* type = lmk_vec_itemAt(fnType->params, i);
+
+		//? If this is a tuple type
+		if(type->type == AST_TupleType) {
+			lmk_emit_tupleType(pair, type);
+		}
+
+		//? If this is a functional type.
+		else if(type->type == AST_FunctionalType) {
+			lmk_emit_functionalType(pair, type);
+		}
+
+		//? This is fair...
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(type, true));
+
+		//? If this is not the end...
+		if(i + 1 < fnType->params->length) {
+			lmk_str_push(header, ", "); // Throw in a comma.
+		}
+	}
+
+	// Close it up.
+	lmk_str_push(header, ");\n");
+
+	// Commit this to our target.
+	lmk_str_pushString(target, header);
+}
+
+void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
+	LmkString* header = pair.header;
+	LmkString* content = pair.content;
+
+	LmkString* value = lmk_str_init(null, true);
+	lmk_str_push(value, "\n");
+	lmk_str_pushString(value, lmk_emit_typeIdentifier(ast, true));
+	lmk_str_push(value, ";\n");
+
+	for(int i = 0; i < ast->value.children->length; i++) {
+		LmkAst* type = lmk_vec_itemAt(ast->value.children, i);
+
+		// If this is a tuple...
+		if(type->type == AST_TupleType) {
+			lmk_emit_tupleType(pair, type);
+		}
+
+		else if(type->type == AST_FunctionalType) {
+			lmk_emit_functionalType(pair, type);
+		}
+	}
+
+	// Push this to our target...
+	lmk_str_pushString(header, value);
 }
 
 LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast) {

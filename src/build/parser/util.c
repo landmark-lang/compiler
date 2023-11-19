@@ -123,6 +123,9 @@ LmkAst* lmk_parser_parseTupleAsType(LmkParser* this, LmkAst* context, LmkAst* pa
 			// Look forward once more.
 			token = lmk_parser_peek(this, 0);
 		}
+
+		// Push this tuple parameter.
+		lmk_vec_push(ast->value.children, param);
 	}
 
 	// Eat the closing parenthesis.

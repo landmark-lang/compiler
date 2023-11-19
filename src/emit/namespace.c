@@ -11,9 +11,13 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
 	LmkString* filename = pair.filename;
+	LmkString* extra = lmk_str_init(null, true);
 
 	// Retrieve the scope of our focus...
 	Vec(LmkAstContext*)* children = context->types;
+
+	// This is fair.
+	lmk_str_push(header, "// Forward declaration of types and global variables to just play safe");
 
 	//? For each child here...
 	for(int i = 0; i < children->length; i++) {
@@ -29,39 +33,51 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 		//? If this is a base declaration...
 		else if(child->raw->type == AST_BaseDeclaration) {
 			LmkEmissionPair returned = lmk_emit_base(this, child);
-			
-			if(is_not_undefined(pair.header)) {
+
+			if(is_not_undefined(returned.header)) {
 				lmk_str_pushString(header, returned.header);
 			}
 
-			if(is_not_undefined(pair.content)) {
+			if(is_not_undefined(returned.content)) {
 				lmk_str_pushString(content, returned.content);
+			}
+
+			if(is_not_undefined(returned.filename)) {
+				lmk_str_pushString(extra, returned.filename);
 			}
 		}
 
 		//? If this is a class declaration...
 		else if(child->raw->type == AST_ClassDeclaration) {
 			LmkEmissionPair returned = lmk_emit_class(this, child);
-			
-			if(is_not_undefined(pair.header)) {
+
+			if(is_not_undefined(returned.header)) {
 				lmk_str_pushString(header, returned.header);
 			}
 
-			if(is_not_undefined(pair.content)) {
+			if(is_not_undefined(returned.content)) {
 				lmk_str_pushString(content, returned.content);
+			}
+
+			if(is_not_undefined(returned.filename)) {
+				lmk_str_pushString(extra, returned.filename);
 			}
 		}
 
 		//? If this is an enum declaration...
 		else if(child->raw->type == AST_EnumDeclaration) {
 			LmkEmissionPair returned = lmk_emit_base(this, child);
-			
-			if(is_not_undefined(pair.header)) {
+
+			if(is_not_undefined(returned.header)) {
 				lmk_str_pushString(header, returned.header);
 			}
 
-			if(is_not_undefined(pair.content)) {
+			if(is_not_undefined(returned.content)) {
 				lmk_str_pushString(content, returned.content);
+			}
+
+			if(is_not_undefined(returned.filename)) {
+				lmk_str_pushString(extra, returned.filename);
 			}
 		}
 
@@ -69,7 +85,11 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 		else {
 			__lmkPrintError(child->raw->source, "Unexpected entity inside a namespace type.\n", child->raw->line, child->raw->column, true);
 		}
-	}	
+	}
+
+	// Say this again...
+	lmk_str_push(header, "\n\n// Definition types to play safe with any file that might include this header\n");
+	lmk_str_pushString(header, extra);
 }
 
 static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
@@ -91,42 +111,19 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 
 		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 		if(globalType->type == AST_TupleType) {
-			//! First, push the tuple identifier to this one. We NEED to declare the tuple ahead of its use.
-			lmk_str_push(header, "\n");
-			lmk_str_pushString(header, lmk_emit_typeIdentifier(this, globalType));
-			lmk_str_push(header, ";\n");
+			// Emit the tuple type declaration
+			lmk_emit_tupleType(pair, globalType);
 		}
 
 		//? If this is a functional type... we NEED to declare the type first.
 		else if(globalType->type == AST_FunctionalType) {
-			// Extract the functional type...
-			LmkFunctionalType* fnType = globalType->value.asFunctionalType;
-
-			// First, push the typedef keyword.
-			lmk_str_push(header, "\ntypedef ");
-
-			// Next, push the functional type identifier to it.
-			lmk_str_pushString(header, lmk_emit_getIdentifier(fnType->returnType));
-			lmk_str_push(header, " (Fn_");
-			lmk_str_pushString(header, lmk_emit_addressOf(globalType));
-			lmk_str_push(header, ")(");
-
-			// Let's do this.
-			for(int i = 0; i < fnType->params->length; i++) {
-				lmk_str_pushString(header, lmk_emit_typeIdentifier(null, lmk_vec_itemAt(fnType->params, i)));
-
-				if(i + 1 < fnType->params->length) {
-					lmk_str_push(header, ", ");
-				}
-			}
-
-			// Close it up.
-			lmk_str_push(header, ");\n");
+			// Emit the functional type declaration. 
+			lmk_emit_functionalType(pair, globalType);
 		}
 
 		// Emit extern variable declaration to the header.
 		lmk_str_push(header, "extern ");
-		lmk_str_pushString(header, lmk_emit_typeIdentifier(this, globalType));
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(globalType, true));
 		lmk_str_push_char(header, ' ');
 		lmk_str_pushString(header, lmk_emit_getIdentifier(global));
 		lmk_str_push(header, ";\n");
@@ -393,3 +390,4 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		.filename = filename
 	};
 }
+
