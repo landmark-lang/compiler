@@ -40,9 +40,10 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* namespa
  * for tuple, struct, class, base and enum, we emit a C-style stub in the header file to make sure they are declared
  * ahead of whatever time they might be used.
  */
-LmkEmissionPair lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAstContext* ast);
+LmkString* lmk_emit_typeIdentifier(LmkASTOptimizer* this, LmkAst* ast);
 LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast);
 LmkString* lmk_emit_getIdentifier(LmkAst* ast);
 LmkString* lmk_emit_addressOf(LmkAst* ast);
+boolean lmk_emit_isReferenceType(LmkAst* ast);
 
 #endif

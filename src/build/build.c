@@ -133,6 +133,7 @@ void lmk_compilePackage() {
 
 	// Next, it is time to optimize all the AST's inside of this project.
 	LmkASTOptimizer* optimizer = lmk_opt_init();
+	optimizer->parser = parser;
 
 	//? Keep iterating onward.
 	for(int i = 0; i < parser->namespaces->length; i++) {

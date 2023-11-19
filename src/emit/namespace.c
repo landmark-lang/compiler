@@ -4,6 +4,8 @@
 
 #include <lmk/fs.h>
 
+LmkString* statics = null;
+
 static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
@@ -84,7 +86,50 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 		// Get the next global variable...
 		LmkAst* global = lmk_vec_itemAt(globals, i);
 
-		// 
+		// Let's emit the first part of this which is the return type.
+		LmkAst* globalType = lmk_getDataType(this, this->parser, global);
+
+		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
+		if(globalType->type == AST_TupleType) {
+			//! First, push the tuple identifier to this one. We NEED to declare the tuple ahead of its use.
+			lmk_str_push(header, "\n");
+			lmk_str_pushString(header, lmk_emit_typeIdentifier(this, globalType));
+			lmk_str_push(header, ";\n");
+		}
+
+		//? If this is a functional type... we NEED to declare the type first.
+		else if(globalType->type == AST_FunctionalType) {
+			// Extract the functional type...
+			LmkFunctionalType* fnType = globalType->value.asFunctionalType;
+
+			// First, push the typedef keyword.
+			lmk_str_push(header, "\ntypedef ");
+
+			// Next, push the functional type identifier to it.
+			lmk_str_pushString(header, lmk_emit_getIdentifier(fnType->returnType));
+			lmk_str_push(header, " (Fn_");
+			lmk_str_pushString(header, lmk_emit_addressOf(globalType));
+			lmk_str_push(header, ")(");
+
+			// Let's do this.
+			for(int i = 0; i < fnType->params->length; i++) {
+				lmk_str_pushString(header, lmk_emit_typeIdentifier(null, lmk_vec_itemAt(fnType->params, i)));
+
+				if(i + 1 < fnType->params->length) {
+					lmk_str_push(header, ", ");
+				}
+			}
+
+			// Close it up.
+			lmk_str_push(header, ");\n");
+		}
+
+		// Emit extern variable declaration to the header.
+		lmk_str_push(header, "extern ");
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(this, globalType));
+		lmk_str_push_char(header, ' ');
+		lmk_str_pushString(header, lmk_emit_getIdentifier(global));
+		lmk_str_push(header, ";\n");
 	}
 }
 
@@ -121,7 +166,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 
 	//? If this is the base namespace...
 	if(str_equals(filename, "std_lmk_base")) {
-		lmk_str_push(header, "#include <lmk/const.lmk.h>\n");
+		lmk_str_push(header, "#include <stdint.h>\n");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
@@ -309,7 +354,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	); // Third, emit the functions.
 
 	//* After everything, close the if guard inside the header.
-	lmk_str_push(header, "#endif //__");
+	lmk_str_push(header, "\n\n#endif //__");
 	lmk_str_pushString(header, filename);
 	lmk_str_push(header, "\n\n");
 

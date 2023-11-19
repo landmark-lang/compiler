@@ -1,6 +1,7 @@
 #include <lmc/parser.h>
 #include <lmc/console.h>
 #include <lmc/build.h>
+#include <lmc/optimize.h>
 
 static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, LmkAst* class) {
 	// First, eat the `Self` token.
@@ -199,6 +200,13 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context, LmkAst* class) {
 	// Now, for the next token in the token stream...
 	LmkToken* token = lmk_parser_peek(this, 0);
+
+	//? If this should never have any fields.
+	if(lmk_isNumberType(class) || str_equals_any(class->id, (char*[]){"any", "boolean", "fn", "tuple"}, 4)) {	
+		char buffer[512];
+		snprintf(buffer, 512, "The classs '%s' is not allowed to have any fields. If you need fields for this, consider creating a wrapper class with one of the fields being an instance of '%s'.", lmk_str_toCString(class->alias), lmk_str_toCString(class->alias));
+		__lmkPrintError(this->file, buffer, token->line, token->column, true);
+	}
 
 	// This is a variable declaration.
 	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, class, context, token->line, token->column);

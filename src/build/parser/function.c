@@ -426,6 +426,10 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 
 		// Move forward.
 		token = lmk_parser_peek(this, 0);
+
+		// Append the functional arrow to the signature...
+		lmk_str_push(fnType->signature, " -> ");
+		lmk_str_pushString(fnType->signature, type->alias);
 	}
 
 	else {
@@ -967,6 +971,10 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context, LmkAst
 
 		// Move forward.
 		token = lmk_parser_peek(this, 0);
+
+		// Append the functional arrow to the signature...
+		lmk_str_push(fnType->signature, " -> ");
+		lmk_str_pushString(fnType->signature, type->alias);
 	}
 
 	else {

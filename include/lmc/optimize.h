@@ -40,19 +40,10 @@ typedef struct __LMK_AST_OPTIMIZER {
 	Vec(LmkAstContext*)* contexts;
 
 	/**
-	 * @since 0.0.1
-	 * @brief This is where we keep the identifiers of all tuple types and anonymous struct types so we avoid
-	 * repeating their declarations.
+	 *@brief The parser associated with this optimizer. 
 	 */
-	HashTable(LmkString*, LmkString*)* targetNames;
+	LmkParser* parser;
 }	LmkASTOptimizer;
-
-/**
- * @since 0.0.1
- * @brief This is used to retrieve the runtime ID of a given context or type. It is helpful to we can encode all
- * the information we want to see there inside the runtime identifier of anything.
- */
-LmkString* lmk_opt_getRuntimeId(LmkASTOptimizer* this, LmkAst* ast);
 
 /**
  * @brief This is used to initialize an instance of an optimizer.
