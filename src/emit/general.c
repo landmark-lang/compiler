@@ -127,9 +127,27 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 		}
 
 		//? If this comes from an enum
-		if(ast->symbolType == ASTSymbol_Literal) {
+		if(ast->symbolType == ASTSymbol_Literal && ast->parent->type == AST_EnumDeclaration) {
 			// Create a global identifier to make sure we do not mix it up with some other value or enum variant.
 			lmk_str_push(id, "var_");
+			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
+			lmk_str_push_char(id, '_');
+		}
+
+		// Push this out.
+		lmk_str_pushString(id, ast->id);
+
+		// Return what we have build.
+		return id;
+	}
+
+	else if(ast->type == AST_FunctionDeclaration) {
+		LmkString* id = lmk_str_init(null,true);
+
+		//? If this is in a namespace...
+		if(ast->parent->type == AST_Namespace && (ast->scope & ASTScope_Local) != ASTScope_Local) {
+			// Create a global identifier to make sure we do not mix it up with some other variable.
+			lmk_str_push(id, "__fn_");
 			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
 			lmk_str_push_char(id, '_');
 		}

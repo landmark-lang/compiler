@@ -31,7 +31,7 @@ extern LmkString* statics;
 LmkEmissionPair lmk_emit_base(LmkASTOptimizer* this, LmkAstContext* base);
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class);
 LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast);
-LmkEmissionPair lmk_emit_function(LmkASTOptimizer* this, LmkAstContext* function);
+void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair);
 LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* namespace);
 
 /**

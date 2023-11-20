@@ -1,9 +1,7 @@
 #include <lmc/emit.h>
 
-LmkEmissionPair lmk_emit_function(LmkASTOptimizer* this, LmkAstContext* function) {
-	return (LmkEmissionPair) {
-		.filename = null,
-		.header = null,
-		.content = null
-	};
+void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* header = pair.header;
+	LmkString* content = pair.content;
+
 }

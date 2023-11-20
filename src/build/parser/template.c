@@ -1015,7 +1015,7 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 			}
 
 			// If this is a class declaration...
-			if(typeId->type == AST_ClassDeclaration && is_not_undefined(typeId->value.asClass->template) && typeId->value.asClass->template->unsatisfiedEntries > 0) {
+			if(typeId->resolvedType == AST_GenericType || (typeId->type == AST_ClassDeclaration && is_not_undefined(typeId->value.asClass->template) && typeId->value.asClass->template->unsatisfiedEntries > 0)) {
 				template->unsatisfiedEntries++;
 			}
 
