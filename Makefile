@@ -1,12 +1,6 @@
 # define the C compiler to use
 CC = zig cc
 
-# The Windows target
-TARGET_WINDOWS=x86_64-windows
-
-# The Linux target
-TARGET_LINUX=x86_64-linux-musl
-
 # define any compile-time flags
 CFLAGS = -Wall -g
 

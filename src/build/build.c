@@ -3,6 +3,12 @@
 #include <lmk/system.h>
 #include <lmc/optimize.h>
 #include <lmc/emit.h>
+#include <lmc/console.h>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 
 typedef struct {
 	/**
@@ -17,7 +23,7 @@ typedef struct {
 }	LmkBuildTarget;
 
 // This utility function is used to help us print the progress bar.
-static void updateProgressBar(LmkBuildTarget* target) {
+static inline void updateProgressBar(LmkBuildTarget* target) {
 	const int bars = 50;
 
 	// Push the gray text color modifier...
@@ -62,7 +68,7 @@ static void updateProgressBar(LmkBuildTarget* target) {
 	}
 }
 
-static void updateOptimizationProgress(int current, int total) {
+static inline void updateOptimizationProgress(int current, int total) {
 	printf("\r%s  ", "⚙️");
 	printf("Optimized %u of %u objects            ", current, total);
 
@@ -75,6 +81,20 @@ static void updateOptimizationProgress(int current, int total) {
 	}
 }
 
+static inline int lmk_compiler_makeFile(LmkString* path) {
+	// Make this one.
+	int file = open(path->raw, O_WRONLY | O_CREAT | O_TRUNC, 0777);
+
+	// If we could not open the symbol table cache, shit on it.
+	if(file == -1) {
+		printf("❌  \e[31mError (%s): Unable to emit the target code for a namespace '%s'\n\e[0m", errno == EACCES ? "Permission Denied" : "Unknown", path->raw);
+		exit(1);
+	}
+
+	// Return this one.
+	return file;
+}
+
 void lmk_compilePackage() {
 	LmkString* manFile = lmk_str_init_sized(__compiler->workingDirectory->raw, true, __compiler->workingDirectory->length);
 	LmkPackageManifest* manifest = lmk_manifest_parse(manFile);
@@ -85,6 +105,24 @@ void lmk_compilePackage() {
 
 	// After reading this as is..
 	__compiler->manifest = manifest; // This is the compilers global manifest file.
+	__compiler->targetFiles = lmk_vec_init(TypePointer); // Initialze all the static files.
+
+	LmkString* zigCc = lmk_str_init(lmk_getRoot(null), true);
+	lmk_str_push(zigCc, "/util/zig");
+
+	lmk_vec_push(__compiler->targetFiles, zigCc->raw);
+	lmk_vec_push(__compiler->targetFiles, "cc");
+
+	//? If this is a debug build...
+	if(__compiler->debug) {
+		lmk_vec_push(__compiler->targetFiles, "-Wall");
+		lmk_vec_push(__compiler->targetFiles, "-DNDEBUG");
+		lmk_vec_push(__compiler->targetFiles, "-D_GLIBCXX_DEBUG");
+	}
+
+	else {
+		lmk_vec_push(__compiler->targetFiles, "-O3");
+	}
 
 	// If this is a private build...
 	if(manifest->private) {
@@ -164,7 +202,43 @@ void lmk_compilePackage() {
 		updateProgressBar(&target);
 	}
 
-	// This is fair.
-	long double end = (long double)lmk_getCurrentTimestamp();
-    printf("✅ \e[32;3mBuilt %s successfully\e[0m (%u LOC in %.3Lf seconds)\n", lmk_str_toCString(manifest->name), __compiler->lines, (end - start)/1000);
+	// Generate the static object and that is the last thing we have to make.
+	pid_t assembler = fork();
+
+	// If we failed to spawn the new process.
+	if(assembler < 0) {
+		__lmkPrintInternalWarning(__compiler->workingDirectory->raw, "Unable to spawn a new process for compiler");
+		exit(1);
+	}
+
+	//? If this is the child process, we provision this to run zig cc
+	if(assembler != 0) {
+		LmkString* logPath = lmk_str_init(lmk_getRoot(parser), true);
+		lmk_str_push(logPath, "/debug.log");
+
+		// Create the log file.
+		int logFile = lmk_compiler_makeFile(logPath);
+
+		// Reroute it here.
+		dup2(STDERR_FILENO, STDOUT_FILENO);
+		dup2(STDOUT_FILENO, logFile);
+
+		// Push the compilation target
+		lmk_vec_push(__compiler->targetFiles, "-o");
+		lmk_vec_push(__compiler->targetFiles, __compiler->manifest->name->raw);
+		lmk_vec_push(__compiler->targetFiles, "--target=" "x86_64-linux-musl");
+
+		// Start the compilation.
+		int status = execv(
+			zigCc->raw,
+			(char**) __compiler->targetFiles->raw
+		);
+
+		// Fair enough.
+		if(status == 0) {
+			// This is fair.
+			long double end = (long double)lmk_getCurrentTimestamp();
+			printf("✅ \e[32;3mBuilt %s successfully\e[0m (%u LOC in %.3Lf seconds)\n", lmk_str_toCString(manifest->name), __compiler->lines, (end - start)/1000);
+		}
+	}
 }

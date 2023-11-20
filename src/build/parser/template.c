@@ -14,6 +14,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->type = this->type;
 	ast->resolvedType = this->resolvedType;
 	ast->line = this->line;
+	ast->emitted = this->emitted;
 	ast->column = this->column;
 	ast->source = this->source;
 	ast->context = this->context;

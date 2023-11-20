@@ -140,6 +140,7 @@ static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t line, uint32_t column) {
 	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
 	ast->type = type;
+	ast->emitted = false;
 	ast->resolvedType = type;
 	ast->line = line;
 	ast->column = column;

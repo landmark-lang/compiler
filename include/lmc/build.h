@@ -32,6 +32,9 @@ typedef struct __LMK_COMPILER_RUNTIME {
 	/// @brief The path the compiler is currently working inside of.
 	LmkString* workingDirectory;
 
+	/// @brief The paths of all the executables we shall be building.
+	Vec(LmkString*)* targetFiles;
+
 	/// @brief The parser the compiler is currently focusing on.
 	LmkParser* parser;
 

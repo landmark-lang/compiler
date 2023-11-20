@@ -60,6 +60,7 @@ LmkToken* lmk_parser_peek(LmkParser* this, size_t ahead);
 LmkAst* lmk_parser_getImport(LmkParser* this, LmkString* id);
 LmkAst* lmk_parser_getSymbol(LmkParser* this, LmkAst* context, LmkString* id);
 void lmk_parser_parseEndOfStatement(LmkParser* this);
+char* lmk_getRoot(LmkParser* this);
 LmkFunctionId* lmk_parser_parseFunctionId(LmkParser* this, LmkAst* context);
 LmkAst* lmk_parser_getClassDeclaration(LmkParser* this, LmkAst* context, LmkString* id);
 LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context, LmkAst* parent);

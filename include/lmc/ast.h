@@ -671,6 +671,16 @@ typedef struct __LMK_AST {
 	uint32_t flags;
 
 	/**
+	 * @brief Has this AST been emitted?
+	*/
+	boolean emitted;
+
+	/**
+	 * This AST as a context.
+	*/
+	void* asContext;
+
+	/**
 	 * @brief The attributes of this parameter, class, enum, or whatever.
 	 */
 	Vec(LmkAst*)* attributes;

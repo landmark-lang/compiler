@@ -4,11 +4,6 @@ static inline void lmk_emit_enumVariant(LmkASTOptimizer* this, LmkAstContext* en
 	LmkString* header = pair.header;
 	LmkString* extra = pair.filename;
 
-	// For the declaration of it in advance.
-	LmkString* value = lmk_str_init(null, true);
-	lmk_str_pushString(value, lmk_emit_typeIdentifier(enumeration->raw, false));
-	lmk_str_push(value, ";\n");
-
 	// For the declaration of this tuple...
 	LmkString* body = lmk_str_init(null, true);
 	lmk_str_push(body, "\n");
@@ -29,11 +24,10 @@ static inline void lmk_emit_enumVariant(LmkASTOptimizer* this, LmkAstContext* en
 	// Push this to our declaration
 	lmk_str_push(body, "};\n");
 
-	// Push the declaration to our header.
-	lmk_str_pushString(header, value);
-
 	// Push the definition to our extra side.
-	lmk_str_pushString(extra, body);
+	lmk_str_pushString(header, body);
+
+
 }
 
 static inline void lmk_emit_enumFunctions(LmkASTOptimizer* this, LmkAstContext* enumeration, LmkEmissionPair pair) {
@@ -45,6 +39,10 @@ static inline void lmk_emit_enumFunctions(LmkASTOptimizer* this, LmkAstContext* 
 }
 
 LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast) {
+	if(ast->raw->emitted) {
+		return (LmkEmissionPair) {0};
+	}
+
 	LmkString* header = lmk_str_init(null, true);
 	LmkString* content = lmk_str_init(null, true);
 	LmkString* extra = lmk_str_init(null, true);	
@@ -54,6 +52,9 @@ LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast) {
 
 	//* Second, emit the enum functions.
 	lmk_emit_enumFunctions(this, ast, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
+
+	//! This has now been emitted.
+	ast->raw->emitted = true;
 
 	// Return this emission par as is.
 	return (LmkEmissionPair) {

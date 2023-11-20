@@ -10,7 +10,6 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
-	LmkString* filename = pair.filename;
 	LmkString* extra = lmk_str_init(null, true);
 
 	// Retrieve the scope of our focus...
@@ -96,7 +95,6 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
-	LmkString* filename = pair.filename;
 
 	//? Retrieve the global variables...
 	Vec(LmkAst*)* globals = context->values;
@@ -143,9 +141,10 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
-	LmkString* filename = pair.filename;
 
 	// This is fair enough.
+	lmk_str_push(header, "   ");
+	lmk_str_push(content, "   ");
 }
 
 LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context) {
@@ -172,7 +171,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 
 	//? If this is the base namespace...
 	if(str_equals(filename, "std_lmk_base")) {
-		lmk_str_push(header, "#include <stdint.h>\n");
+		lmk_str_push(header, "#include <stdint.h>\n\n");
 
 		// After the include guard... we begin to define our constants.
 		lmk_str_push(header, "#define null ((void*)0)\n");
@@ -181,7 +180,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		lmk_str_push(header, "#define is_not_undefined(p) (p != null)\n");
 		lmk_str_push(header, "#define true (1)\n");
 		lmk_str_push(header, "#define false (0)\n");
-		lmk_str_push(header, "#define LmkReflection std_lmk_int64 $type;\\\n    struct std_lmk_ObjectLifecycle* $lifetime;\\\n    std_lmk_int64 $id;\\");
+		lmk_str_push(header, "#define LmkReflection std_lmk_int64 $type;\\\n    struct std_lmk_ObjectLifecycle* $lifetime;\\\n    std_lmk_int64 $id;\\\n");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
@@ -400,6 +399,9 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	//* Create the header files and populate them with content.
 	lmk_makeFile(headerFile, header);
 	lmk_makeFile(mainFile, content);
+
+	// Concatenate this to the list of target files followed by a space.
+	lmk_vec_push(__compiler->targetFiles, mainFile->raw);
 
 	// Return the emission pair we have created.
 	return (LmkEmissionPair) {

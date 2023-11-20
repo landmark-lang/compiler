@@ -1,13 +1,9 @@
 #include <lmc/emit.h>
 
-static inline void lmk_emit_objectClass(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
+static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
 	LmkString* header = pair.header;
 	LmkString* extra = pair.filename;
-
-	// FOr the declaration of it in advance.
-	LmkString* value = lmk_str_init(null, true);
-	lmk_str_pushString(value, lmk_emit_typeIdentifier(class->raw, false));
-	lmk_str_push(value, ";\n");
+	LmkString* content = pair.content;
 
 	// For the declaration of this tuple...
 	LmkString* body = lmk_str_init(null, true);
@@ -32,6 +28,41 @@ static inline void lmk_emit_objectClass(LmkASTOptimizer* this, LmkAstContext* cl
 			lmk_emit_functionalType(pair, type);
 		}
 
+		//? If this is in the same namespace as this one...
+		else if(type->context == class->raw->context) {
+			if(type->type == AST_EnumDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
+				}
+			}
+
+			else if(type->type == AST_ClassDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
+				}
+			}
+		}
+
 		// Emit the type of this declaration.
 		lmk_str_push(body, "    ");
 		lmk_str_pushString(body, lmk_emit_typeIdentifier(type, false));
@@ -43,14 +74,20 @@ static inline void lmk_emit_objectClass(LmkASTOptimizer* this, LmkAstContext* cl
 	// Push this to our declaration
 	lmk_str_push(body, "};\n");
 
-	// Push the declaration to our header.
-	lmk_str_pushString(header, value);
-
 	// Push the definition to our extra side.
-	lmk_str_pushString(extra, body);
+	lmk_str_pushString(header, body);
+}
+
+static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
+
 }
 
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
+	//? If this has been emitted, just return.
+	if(class->raw->emitted) {
+		return (LmkEmissionPair) {0};
+	}
+	
 	LmkString* header = lmk_str_init(null, true);
 	LmkString* content = lmk_str_init(null, true);
 	LmkString* extra = lmk_str_init(null, true);
@@ -172,12 +209,15 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 
 	//? If this is nothing that we need to take extra caution about...
 	else {
-		lmk_emit_objectClass(this, class, (LmkEmissionPair) {
-			.filename = extra,
-			.header = header,
-			.content = content
-		});
+		//* First, emit the fields in this class.
+		lmk_emit_classFields(this, class, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
 	}
+
+	//* First, emit the fields in this class.
+	lmk_emit_classMethods(this, class, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
+
+	// This has been emitted.
+	rawClass->emitted = true;
 
 	// Return the emission pair.
 	return (LmkEmissionPair) {

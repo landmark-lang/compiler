@@ -7,7 +7,7 @@
 #include <lmc/console.h>
 #include <lmk/fs.h>
 
-inline static char* get_lmk_root(LmkParser* this) {
+char* lmk_getRoot(LmkParser* this) {
 	LmkString* path = lmk_str_init(__executablePath, true);
 	size_t ending = lmk_str_lastIndexOf(path, lmk_str_init("/bin/lmc", false));
 
@@ -23,14 +23,14 @@ inline static char* get_lmk_root(LmkParser* this) {
 }
 
 inline static char* get_lib_path(LmkParser* this) {
-	char* _root = get_lmk_root(this);
+	char* _root = lmk_getRoot(this);
 	LmkString* root =  lmk_str_init(_root, true);
 	lmk_str_push(root, "/lib");
 	return lmk_str_toCString(root);
 }
 
 inline static char* get_std_path(LmkParser* this) {
-	char* _root = get_lmk_root(this);
+	char* _root = lmk_getRoot(this);
 	LmkString* root =  lmk_str_init(_root, true);
 	lmk_str_push(root, "/std");
 	return lmk_str_toCString(root);
