@@ -48,5 +48,6 @@ boolean lmk_emit_isReferenceType(LmkAst* ast);
 
 void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast);
 void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast);
+void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkEmissionPair pair);
 
 #endif

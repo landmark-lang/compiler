@@ -145,15 +145,28 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 		LmkString* id = lmk_str_init(null,true);
 
 		//? If this is in a namespace...
-		if(ast->parent->type == AST_Namespace && (ast->scope & ASTScope_Local) != ASTScope_Local) {
+		if(ast->parent->type == AST_Namespace && (ast->scope & ASTScope_Local) != ASTScope_Local && (ast->flags & ASTFlag_External) != ASTFlag_External) {
 			// Create a global identifier to make sure we do not mix it up with some other variable.
 			lmk_str_push(id, "__fn_");
 			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
 			lmk_str_push_char(id, '_');
 		}
 
+		//? If this function is the child of a class declaration...
+		if(ast->parent->type == AST_ClassDeclaration) {
+			lmk_str_pushString(id, ast->parent->value.asClass->original->id);
+			lmk_str_push_char(id, '_');
+			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
+			lmk_str_push_char(id, '_');
+		}
+
 		// Push this out.
 		lmk_str_pushString(id, ast->id);
+
+		if(ast->parent->type == AST_ClassDeclaration) {
+			lmk_str_push_char(id, '_');
+			lmk_str_pushString(id, lmk_emit_addressOf(ast));
+		}
 
 		// Return what we have build.
 		return id;
@@ -199,7 +212,7 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* header = lmk_str_init("\ntypedef ", true);
 
 	// Next, push the functional type identifier to it.
-	lmk_str_pushString(header, lmk_emit_getIdentifier(fnType->returnType));
+	lmk_str_pushString(header, lmk_emit_typeIdentifier(fnType->returnType, true));
 	lmk_str_push(header, " (*Fn_");
 	lmk_str_pushString(header, lmk_emit_addressOf(ast));
 	lmk_str_push(header, ")(");
@@ -280,4 +293,32 @@ LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast) {
 		.content = content,
 		.filename = null
 	};
+}
+
+void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkEmissionPair pair) {
+	LmkString* content = pair.content;
+
+	// Let's emit the first part of this which is the return type.
+	LmkAst* varType = lmk_getDataType(this, this->parser, variable);
+
+	//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
+	if(varType->type == AST_TupleType) {
+		// Emit the tuple type declaration
+		lmk_emit_tupleType(pair, varType);
+	}
+
+	//? If this is a functional type... we NEED to declare the type first.
+	else if(varType->type == AST_FunctionalType) {
+		// Emit the functional type declaration. 
+		lmk_emit_functionalType(pair, varType);
+	}
+
+	// Emit the variable declaration in the content itself.
+	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType, true));
+	lmk_str_push_char(content, ' ');
+	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
+	lmk_str_push(content, ";\n");
+
+	// If this has an initial value...
+	// TODO: Add the initial value to somewhere of corresponding logic.
 }

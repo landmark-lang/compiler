@@ -79,7 +79,96 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 }
 
 static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
+	LmkString* extra = pair.filename;
+	LmkString* content = pair.content;
 
+	//? Retrieve the functions that exist at global scope..
+	Vec(LmkAst*)* functions = class->functions;
+
+	//? Let us... make magic happen.
+	for(int i = 0; i < functions->length; i++) {
+		// Get the next global variable...
+		LmkAst* function = lmk_vec_itemAt(functions, i);
+		LmkFunction* fn = function->value.asFunction;
+
+		// Get the function itself.
+		LmkAst* type = lmk_getDataType(this, this->parser, function);
+
+		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
+		if(type->type == AST_TupleType) {
+			// Emit the tuple type declaration
+			lmk_emit_tupleType(pair, type);
+		}
+
+		//? If this is a functional type... we NEED to declare the type first.
+		else if(type->type == AST_FunctionalType) {
+			// Emit the functional type declaration.
+			lmk_emit_functionalType(pair, type);
+		}
+
+		//* First, identify the declaration.
+		LmkString* declaration = lmk_str_init("\n", true);
+		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type, true));
+		lmk_str_push_char(declaration, ' ');
+		lmk_str_pushString(declaration, lmk_emit_getIdentifier(function));
+		lmk_str_push(declaration, "(");
+
+		// Now, it is time to push the parameters bros.
+		for(int j = 0; j < fn->params->length; j++) {
+			// For each parameter bro...
+			LmkAst* param = lmk_vec_itemAt(fn->params, j);
+			LmkAst* paramType = lmk_getDataType(this, this->parser, param);
+
+			//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
+			if(paramType->type == AST_TupleType) {
+				// Emit the tuple type declaration
+				lmk_emit_tupleType(pair, paramType);
+			}
+
+			//? If this is a functional type... we NEED to declare the type first.
+			else if(paramType->type == AST_FunctionalType) {
+				// Emit the functional type declaration.
+				lmk_emit_functionalType(pair, paramType);
+			}
+
+			// Next, emit the parameters type
+			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType, true));
+			lmk_str_push_char(declaration, ' ');
+			lmk_str_pushString(declaration, lmk_emit_getIdentifier(param));
+
+			//? If this is not the end...
+			if(j + 1 < fn->params->length) {
+				lmk_str_push(declaration, ", "); // Throw in a comma.
+			}
+		}
+
+		lmk_str_push_char(declaration, ')');
+
+		//* Now, we can define the definition.
+		LmkString* definition = lmk_str_cloneString(declaration);
+
+		//! To the declaration, emit the semicolon and the newline.
+		lmk_str_push(declaration, ";\n");
+
+		//! To the definition, emit the opening brace and the newline.
+		lmk_str_push(definition, " {\n");
+
+		//* Emit the body of the function.
+		lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
+			.content = definition,
+			.header = declaration,
+			.filename = null
+		});
+
+		//! To the definition, emit the closing brace.
+		lmk_str_push(definition, "}\n");
+
+		//* We push the declaration to the header.
+		lmk_str_pushString(content, definition);
+
+		//* We push the definition to the content...
+		lmk_str_pushString(extra, declaration);
+	}
 }
 
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {

@@ -90,6 +90,9 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 			ast->value.asFunctionalType->flags = this->value.asFunctionalType->flags;
 			ast->value.asFunctionalType->signature = lmk_str_cloneString(this->value.asFunctionalType->signature);
 			ast->value.asFunctionalType->params = lmk_vec_init(TypePointer);
+			ast->value.asFunctionalType->returnType = this->value.asFunctionalType->returnType;
+			ast->value.asFunctionalType->type = this->value.asFunctionalType->type;
+			ast->value.asFunctionalType->typename = lmk_str_cloneString(this->value.asFunctionalType->typename);
 		}	break;
 
 		case AST_FunctionArgument: {
@@ -227,6 +230,12 @@ inline static LmkAst* lmk_groupType_substitute(LmkParser* this, LmkAst* context,
 	// If this is a functional type...
 	if(modified->resolvedType == AST_FunctionalType) {
 		lmk_str_replace(modified->value.asFunctionalType->signature, generic->alias, substitute->alias);
+		lmk_str_replace(modified->alias, generic->alias, substitute->alias);
+
+		// If the return type of this function is shaky
+		if(lmk_str_equals(modified->value.asFunctionalType->returnType->alias, generic->alias)) {
+			modified->value.asFunctionalType->returnType = substitute;	
+		}
 	}
 
 	// Return what we have modified.

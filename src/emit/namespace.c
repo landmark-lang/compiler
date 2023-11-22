@@ -16,7 +16,9 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 	Vec(LmkAstContext*)* children = context->types;
 
 	// This is fair.
-	lmk_str_push(header, "// Forward declaration of types and global variables to just play safe\n");
+	if(context->types->length > 0) {
+		lmk_str_push(header, "// Forward declaration of types and global variables to just play safe\n");
+	}
 
 	//? For each child here...
 	for(int i = 0; i < children->length; i++) {
@@ -87,8 +89,10 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 	}
 
 	// Say this again...
-	lmk_str_push(header, "\n\n// Definition types to play safe with any file that might include this header\n");
-	lmk_str_pushString(header, extra);
+	if(context->types->length > 0) {
+		lmk_str_push(header, "\n\n// Definition types to play safe with any file that might include this header\n");
+		lmk_str_pushString(header, extra);
+	}
 }
 
 static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
