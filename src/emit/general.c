@@ -284,18 +284,6 @@ void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
 	lmk_str_pushString(header, value);
 }
 
-LmkEmissionPair lmk_emit_expression(LmkASTOptimizer* this, LmkAstContext* ast) {
-	LmkString* header = lmk_str_init(null, true);
-	LmkString* content = lmk_str_init(null, true);
-
-	// Return this emission pair as is.
-	return (LmkEmissionPair) {
-		.header = header,
-		.content = content,
-		.filename = null
-	};
-}
-
 void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkEmissionPair pair) {
 	LmkString* content = pair.content;
 

@@ -151,7 +151,7 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 
 	//? Let us... make magic happen.
 	for(int i = 0; i < functions->length; i++) {
-		// Get the next global variable...
+		// Get the next global function...
 		LmkAst* function = lmk_vec_itemAt(functions, i);
 		LmkFunction* fn = function->value.asFunction;
 
