@@ -175,10 +175,6 @@ typedef enum __LMK_TokenType {
 	/// this variable CAN change.
 	TokenMutable,
 
-	/// This is the `final` keyword which is used to tell the compiler that a given memory location cannot
-	/// be associated with any other variable but this one.
-	TokenFinal,
-
 	/// This is the `delete` keyword used to deallocate all memory used by a variable. It is
 	/// an asynchronous operation which does not block the execution of other tasks.
 	TokenDelete,

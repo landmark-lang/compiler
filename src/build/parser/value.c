@@ -506,13 +506,6 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	LmkAst* ast = lmk_ast_init(AST_VariableDeclaration, context, context->type == AST_Namespace ? context : context->context, token->line, token->column);
 	LmkVariable* var = ast->value.asValue;
 
-	// If the next token is a final modifier...
-	if(token->type == TokenFinal) {
-		lmk_parser_eat(this, TokenFinal, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat the `final` token.");
-		ast->flags |= ASTFlag_Final; // This is now final.
-		token = lmk_parser_peek(this, 0); // Look ahead again.
-	}
-
 	// If the next token is the mutable modifier.
 	if(token->type == TokenMutable) {
 		lmk_parser_eat(this, TokenMutable, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat the `mut` token.");
@@ -591,7 +584,7 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 		lmk_parser_eat(this, TokenAssignEqual, "ERROR in lmk_parseVariableDeclaration(LmkParser *, LmkAst *). Failed to eat a '=' token.");
 
 		// This is what the rhs is.
-		rhs = lmk_parser_parseExpression(this, ast->context, context);
+		rhs = lmk_parser_parseExpression(this, ast->context, ast->parent);
 
 		//! First, we do this in case the right hand side has its own unique flags.
 		ast->flags |= rhs->flags;

@@ -134,10 +134,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenMutable;
 	}
 
-	else if(str_equals(value, "final")) {
-		token_type = TokenFinal;
-	}
-
 	else if(str_equals(value, "delete")) {
 		token_type = TokenDelete;
 	}

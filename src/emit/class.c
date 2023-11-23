@@ -11,9 +11,8 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 	lmk_str_pushString(body, lmk_emit_typeIdentifier(class->raw, false));
 	lmk_str_push(body, " {\n");
 
-	// Next, emit the placeholder parts of everything here only if this is not the ObjectLifetime class itself.
-	if(!str_equals(class->raw->id, "ObjectLifecycle"))
-		lmk_str_push(body, "    LmkReflection\n");
+	// Next, emit the placeholder parts of everything here
+	lmk_str_push(body, "    $LmkReflection\n");
 
 	for(int i = 0; i < class->values->length; i++) {
 		LmkAst* item = lmk_vec_itemAt(class->values, i);
@@ -292,6 +291,20 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	//? For the function types.
 	else if(str_equals(rawClass->id, "fn")) {
 		lmk_str_push(header, "typedef void ");
+		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
+		lmk_str_push(header, ";\n");
+	}
+
+	//? For the char* types.
+	else if(str_equals(rawClass->id, "ByteArray")) {
+		lmk_str_push(header, "typedef std_lmk_byte* ");
+		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
+		lmk_str_push(header, ";\n");
+	}
+
+	//? For the char* types.
+	else if(str_equals(rawClass->id, "CharArray")) {
+		lmk_str_push(header, "typedef char* ");
 		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
 		lmk_str_push(header, ";\n");
 	}

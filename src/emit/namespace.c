@@ -274,16 +274,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 
 	//? If this is the base namespace...
 	if(str_equals(filename, "std_lmk_base")) {
-		lmk_str_push(header, "#include <stdint.h>\n\n");
-
-		// After the include guard... we begin to define our constants.
-		lmk_str_push(header, "#define null ((void*)0)\n");
-		lmk_str_push(header, "#define undefined null\n");
-		lmk_str_push(header, "#define is_undefined(p) (p == null)\n");
-		lmk_str_push(header, "#define is_not_undefined(p) (p != null)\n");
-		lmk_str_push(header, "#define true (1)\n");
-		lmk_str_push(header, "#define false (0)\n");
-		lmk_str_push(header, "#define LmkReflection std_lmk_int64 $type;\\\n    struct std_lmk_ObjectLifecycle* $lifetime;\\\n    std_lmk_int64 $id;\\\n");
+		lmk_str_push(header, "#include <lmk/const.h>\n");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
@@ -448,7 +439,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		context, (LmkEmissionPair) { 
 			.header = header,
 			.content = content,
-			.filename = filename
+			.filename = null
 		}
 	); // First, emit the types.
 
@@ -457,7 +448,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		context, (LmkEmissionPair) { 
 			.header = header,
 			.content = content,
-			.filename = filename
+			.filename = null
 		}
 	); // Second, emit the global variables.
 
@@ -466,7 +457,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		context, (LmkEmissionPair) { 
 			.header = header,
 			.content = content,
-			.filename = filename
+			.filename = null
 		}
 	); // Third, emit the functions.
 

@@ -463,7 +463,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		lmk_parser_eat(this, TokenThis, "the 'this' token to signify a reference to the object at this scope");
 
 		// Get the reference to the THIS object.
-		LmkAst* thisRef = lmk_ast_getChild(context, str_clone("this"), true);
+		LmkAst* thisRef = lmk_ast_getChild(parent, str_clone("this"), true);
 
 		// If you do not find it.
 		if(is_undefined(thisRef)) {

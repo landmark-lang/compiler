@@ -214,7 +214,19 @@ void lmk_compilePackage() {
 	//? If this is the child process, we provision this to run zig cc
 	if(assembler != 0) {
 		LmkString* logPath = lmk_str_init(lmk_getRoot(parser), true);
-		lmk_str_push(logPath, "/debug.log");
+		lmk_str_push(logPath, "/util/debug.log");
+
+		// Let's craft the runtime incude path.
+		LmkString* runtimeInclude = lmk_str_init("-I", true);
+		lmk_str_push(runtimeInclude, lmk_getRoot(parser));
+		lmk_str_push(runtimeInclude, "/util/lmk_rt");
+
+		// Let's craft the runtime library path.
+		LmkString* runtimeLib = lmk_str_cloneString(runtimeInclude);
+		lmk_str_replace(runtimeLib, str_clone("-I"), str_clone("-L"));
+	
+		// Let's craft more of the include path...
+		lmk_str_push(runtimeInclude, "/include");
 
 		// Create the log file.
 		int logFile = lmk_compiler_makeFile(logPath);
@@ -227,6 +239,9 @@ void lmk_compilePackage() {
 		lmk_vec_push(__compiler->targetFiles, "-o");
 		lmk_vec_push(__compiler->targetFiles, __compiler->manifest->name->raw);
 		lmk_vec_push(__compiler->targetFiles, "--target=" "x86_64-linux-musl");
+		lmk_vec_push(__compiler->targetFiles, lmk_str_toCString(runtimeInclude));
+		lmk_vec_push(__compiler->targetFiles, lmk_str_toCString(runtimeLib));
+		lmk_vec_push(__compiler->targetFiles, "-lrt_lmk." "x86_64-linux-musl");
 
 		// Start the compilation.
 		int status = execv(

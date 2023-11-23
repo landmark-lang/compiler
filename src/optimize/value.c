@@ -702,6 +702,10 @@ static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser*
 		return true;
 	}
 
+	//? If these are the same data type...
+	if(lmk_str_equals(astDataType->alias, type->alias))
+		return true; // Then this is a valid type cast.
+
 	//! If this is not a class declaration... it's impossible to move forward.
 	if(astDataType->type != AST_ClassDeclaration || type->type != AST_ClassDeclaration) {
 		return false;

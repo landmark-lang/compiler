@@ -390,17 +390,10 @@ inline static LmkAst* lmk_template_substituteDirective(LmkParser* this, LmkAst* 
 inline static LmkAst* lmk_template_substituteReference(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
 	LmkAst* clone = lmk_ast_copy(original);
 	LmkExpression* ref = clone->value.asExpression;
-	LmkAst* rhs = ref->rhs;
 
-	//? If this is a static or object reference...
-	if(rhs->type == AST_ObjectReference || rhs->type == AST_StaticReference) {
-		ref->rhs = lmk_template_substituteReference(this, context, rhs, generic, substitute);
-	}
-
-	//? If the right hand side is a function call...
-	if(rhs->type == AST_FunctionCall) {
-		ref->rhs = lmk_template_substitute(this, context, rhs, generic, substitute);
-	}
+	// First substitute the left and righ hand sides.
+	ref->rhs = lmk_template_substitute(this, context, ref->rhs, generic, substitute);
+	ref->lhs = lmk_template_substitute(this, context, ref->lhs, generic, substitute);
 
 	//? Return what we have cloned.
 	return clone;
@@ -501,7 +494,7 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		}
 
 		//? If the type of our copy is this generic type...
-		else if(var->typeClass == generic && lmk_str_equals(var->typeClass->alias, generic->alias)) {
+		else if(var->typeClass == generic || lmk_str_equals(var->typeClass->alias, generic->alias)) {
 			var->typeClass = substitute;
 			var->typename = substitute->alias;
 
@@ -639,29 +632,21 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 		// First, make a copy of this class.
 		LmkAst* ast = lmk_ast_copy(original);
 
-		// First, the dependencies.
-		LmkAst* child = lmk_vec_next(original->value.asClass->dependencies);
+		for(int i = 0; i < original->value.asClass->dependencies->length; i++) {
+			// Get the child and fix it.
+			LmkAst* child = lmk_vec_itemAt(original->value.asClass->dependencies, i);
 
-		// This is fair enough.
-		while(is_not_undefined(child)) {
 			// Fix all generic dependencies we MIGHT have. For instance Iterable<T> and so on.
 			// The reason we do this is that there is a requirement that everything lines up properly.
 			lmk_vec_push(ast->value.asClass->dependencies, lmk_genericType_substitute(this, context, child, generic, substitute));
-
-			// Move forward.
-			child = lmk_vec_next(original->value.asClass->dependencies);
 		}
 
-		// Next, handle the children.
-		child = lmk_vec_next(original->value.asClass->children);
+		for(int i = 0; i < original->value.asClass->children->length; i++) {
+			// Get the child and fix it.
+			LmkAst* child = lmk_vec_itemAt(original->value.asClass->children, i);
 
-		// This is fair enough.
-		while(is_not_undefined(child)) {
-			// This is fine.
+			// Fix the children then.
 			lmk_vec_push(ast->value.asClass->children, lmk_template_substitute(this, original, child, generic, substitute));
-
-			// Move forward.
-			child = lmk_vec_next(original->value.asClass->children);
 		}
 
 		// Return this AST as we have it.
@@ -752,17 +737,21 @@ inline static LmkAst* lmk_template_substitute(LmkParser* this, LmkAst* context, 
 }
 
 inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child, LmkAst* modified) {
-	//? If this is a constructor or has this as its return type...
-	if(child->resolvedType == AST_FunctionDeclaration && child->value.asFunction->returnType == originalSymbol) {
-		child->value.asFunction->returnType = modified; // Update the return type.
-		child->value.asFunction->typename = modified->alias;
+	//? If this is a function...
+	if(child->resolvedType == AST_FunctionDeclaration) {
+		//? If this is a constructor or has this as its return type...
+		if(child->value.asFunction->returnType == originalSymbol) {
+			child->value.asFunction->returnType = modified; // Update the return type.
+			child->value.asFunction->typename = modified->alias;
+		}
+	
+		// Extract the function
 		LmkFunction* fn = child->value.asFunction;
 
 		// This is fair
-		LmkAst* single = lmk_vec_next(fn->params);
+		for(int i = 0; i < fn->params->length; i++) {
+			LmkAst* single = lmk_vec_itemAt(fn->params, i);
 
-		// While there is still more to work with...
-		while(is_not_undefined(single)) {
 			// This works pretty well.
 			lmk_template_fixBroken(originalSymbol, single, modified);
 
@@ -770,10 +759,10 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 			single = lmk_vec_next(fn->params);
 		}
 
-		single = lmk_vec_next(fn->children);
 
-		// While there is still more to work with...
-		while(is_not_undefined(single)) {
+		for(int i = 0; i < fn->children->length; i++) {
+			LmkAst* single = lmk_vec_itemAt(fn->children, i);
+
 			// This works pretty well.
 			lmk_template_fixBroken(originalSymbol, single, modified);
 

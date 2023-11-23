@@ -42,7 +42,9 @@ boolean lmk_ast_isValidId(LmkString* id) {
 
 		// Fifth, the reflection oriented things
 		"LmkSymbol",
-		"ObjectLifecycle",
+		"ByteArray",
+		"CharArray",
+		"LmkSymbolType",
 
 		// Sixth, the standard behavior implementations
 		"To",
@@ -57,7 +59,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"Error",
 		"Result",
 		"ErrorKind",
-	}, 37);
+	}, 39);
 }
 
 LmkString* lmk_ast_expectedLocation(LmkString* id) {
@@ -88,6 +90,8 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"List",
 		"Arena",
 		"Vector",
+		"ByteArray",
+		"CharArray",
 
 		// Third, the Box types.
 		"Pointer",
@@ -99,13 +103,13 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 
 		// Fifth, the reflection oriented things
 		"LmkSymbol",
-		"ObjectLifecycle",
+		"LmkSymbolType",
 
 		// Sixth, the standard behavior implementations
 		"To",
 		"Assignable",
 		"Box",
-	}, 32)) {
+	}, 34)) {
 		return str_clone("std::lmk::base");
 	}
 
@@ -317,9 +321,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		LmkVector* children = this->value.asNamespace->children;
 
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -329,9 +334,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		LmkVector* children = this->value.asBase->functions;
 
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -341,9 +347,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		LmkVector* children = this->value.asClass->children;
 
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -353,9 +360,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		LmkVector* children = this->value.asEnum->children;
 
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -365,9 +373,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		LmkVector* children = this->value.asFunction->children;
 
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -376,9 +385,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		children = this->value.asFunction->params;
 
 		//* Now, look through all function parameters.
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -388,9 +398,10 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 		// This is fair.
 		LmkVector* children = this->value.asIf->children;
 
-		for(LmkAst* child = lmk_vec_next(children); is_not_undefined(child); child = lmk_vec_next(children)) {
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				children->cursor = 0;
 				return child;
 			}
 		}
@@ -398,9 +409,13 @@ LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive) {
 
 	else {
 		// For each child in this namespace.
-		for(LmkAst* child = lmk_vec_next(this->value.children); is_not_undefined(child); child = lmk_vec_next(this->value.children)) {
+		Vec(LmkAst*)* children = this->value.children;
+
+		// Something like this.
+		for(int i = 0; i < children->length; i++) {
+			LmkAst* child = lmk_vec_itemAt(children, i);
+
 			if(lmk_str_equals(child->id, id)) {
-				this->value.children->cursor = 0;
 				return child;
 			}
 		}

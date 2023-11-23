@@ -9,7 +9,8 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"Vector",
 		"KeyPair",
 		"Map",
-		"ObjectLifecycle",
+		"ByteArray",
+		"CharArray",
 		"Pointer",
 		"Nullable",
 		"Arena",
@@ -17,7 +18,7 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"Stream",
 		"fn",
 		"boolean"
-	}, 15)) {
+	}, 16)) {
 		LmkString* id = lmk_str_init("std_lmk_", true);
 		lmk_str_pushString(id, ast->id);
 		return id;
@@ -184,7 +185,7 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 
 	else if(
 		(ast->type == AST_ClassDeclaration || ast->type == AST_TupleType) 
-		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn"}, 3)) {
+		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5)) {
 		lmk_str_push(id, "struct ");
 	}
 
@@ -194,7 +195,7 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 	// If this is a reference type...
 	if(
 		canReference && ast->type == AST_ClassDeclaration && !lmk_isNumberType(ast) 
-		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn"}, 3)
+		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5)
 	) {
 		lmk_str_push_char(id, '*'); // Ad the pointer symbol
 	}
