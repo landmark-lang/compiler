@@ -749,6 +749,12 @@ LmkString* lmk_ast_expectedLocation(LmkString* id);
 
 /**
  * @since 0.0.1
+ * @brief This function is used to clone an abstract syntax tree.
+ */
+LmkAst* lmk_ast_clone(LmkAst* this);
+
+/**
+ * @since 0.0.1
  * @brief This is a function used to initialize an abstract syntax tree.
  */
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t line, uint32_t column);

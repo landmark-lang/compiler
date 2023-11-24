@@ -141,6 +141,226 @@ static inline void lmk_terminateDuplicateUseInScope(LmkAst* this, LmkAst* ast) {
 	__lmkPrintError(this->source, buffer, ast->line, ast->column, true);
 }
 
+static inline Vec(LmkAst*)* lmk_ast_cloneChildren(Vec(LmkAst*)* children) {
+	if(is_undefined(children)) {
+		return null;
+	}
+	
+	Vec(LmkAst*)* value = lmk_vec_init_sized(TypePointer, children->length);
+
+	for(int i = 0; i < children->length; i++) {
+		LmkAst* child = lmk_vec_itemAt(children, i);
+		lmk_vec_push(value, lmk_ast_clone(child));
+	}
+
+	return value;
+}
+
+LmkAst* lmk_ast_clone(LmkAst* this) {
+	if(is_undefined(this)) {
+		return null;
+	}
+
+	//? If this is a class declaration and it has no template.
+	if(this->type == AST_ClassDeclaration && is_undefined(this->value.asClass->template)) {
+		return this;
+	}
+
+	//? If this is a base declaration and it has no template.
+	if(this->type == AST_BaseDeclaration && is_undefined(this->value.asBase->template)) {
+		return this;
+	}
+
+	//? If this is a generic type...
+	if(this->type == AST_GenericType) {
+		return this;
+	}
+
+	//? If this is a namespace...
+	if(this->type == AST_Namespace) {
+		return this; // There is never a reason to clone a namespace. AFAIK.
+	}
+
+	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
+	ast->type = this->type;
+	ast->emitted = this->emitted;
+	ast->resolvedType = this->resolvedType;
+	ast->line = this->line;
+	ast->column = this->column;
+	ast->source = this->source;
+	ast->context = this->context;
+	ast->parent = this->parent;
+	ast->id = lmk_str_cloneString(this->id);
+	ast->attributes = lmk_ast_cloneChildren(this->attributes);
+	ast->flags = this->flags;
+	ast->scope = this->scope;
+	ast->alias = lmk_str_cloneString(this->alias);
+	ast->symbolType = this->symbolType;
+
+	switch(this->type) {
+		case AST_Annotation:
+		case AST_FunctionCall: {
+			ast->value.asFunctionCall = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
+			ast->value.asFunctionCall->params = lmk_ast_cloneChildren(this->value.asFunctionCall->params);
+			ast->value.asFunctionCall->parent = this->value.asFunctionCall->parent;
+			ast->value.asFunctionCall->returnType = this->value.asFunctionCall->returnType;
+			ast->value.asFunctionCall->template = this->value.asFunctionCall->template;
+			ast->value.asFunctionCall->typename = lmk_str_cloneString(this->value.asFunctionCall->typename);
+		}	break;
+
+		case AST_Expression:
+		case AST_StaticReference:
+		case AST_ObjectReference: {
+			ast->value.asExpression = lmk_alloc_alloc(__arena, sizeof(LmkExpression));
+			
+			// If the left hand side is a type... 
+			if(
+				this->value.asExpression->lhs->type == AST_ClassDeclaration ||
+				this->value.asExpression->lhs->type == AST_EnumDeclaration  ||
+				this->value.asExpression->lhs->type == AST_TupleType ||
+				this->value.asExpression->lhs->type == AST_GenericType ||
+				this->value.asExpression->lhs->type == AST_FunctionalType
+			) {
+				// We cannot clone types themselves..
+				ast->value.asExpression->lhs = this->value.asExpression->lhs;
+			}
+
+			// We can clone this.
+			else {
+				ast->value.asExpression->lhs = lmk_ast_clone(this->value.asExpression->lhs);
+			}
+
+			// If the right hand side is a type... 
+			if(
+				this->value.asExpression->rhs->type == AST_ClassDeclaration ||
+				this->value.asExpression->rhs->type == AST_EnumDeclaration  ||
+				this->value.asExpression->rhs->type == AST_TupleType ||
+				this->value.asExpression->rhs->type == AST_GenericType ||
+				this->value.asExpression->rhs->type == AST_FunctionalType
+			) {
+				// We cannot clone types themselves..
+				ast->value.asExpression->rhs = this->value.asExpression->rhs;
+			}
+
+			// We can clone this.
+			else {
+				ast->value.asExpression->rhs = lmk_ast_clone(this->value.asExpression->rhs);
+			}
+
+			ast->value.asExpression->op = this->value.asExpression->op;
+			ast->value.asExpression->type = this->value.asExpression->type;
+			ast->value.asExpression->typeClass = this->value.asExpression->typeClass;
+			ast->value.asExpression->typename = lmk_str_cloneString(this->value.asExpression->typename);
+		}	break;
+
+		case AST_BooleanLiteral:
+		case AST_FloatLiteral:
+		case AST_NullLiteral:
+		case AST_StringLiteral:
+		case AST_IntLiteral:
+		case AST_LongLiteral: {
+			ast->symbolType = this->symbolType;
+		}
+		case AST_VariableDeclaration: {
+			ast->value.asValue = lmk_alloc_alloc(__arena, sizeof(LmkVariable));
+			ast->value.asValue->type = this->value.asValue->type;
+			ast->value.asValue->location = this->value.asValue->location;
+			ast->value.asValue->typeClass = this->value.asValue->typeClass;
+			ast->value.asValue->locker = this->value.asValue->locker;
+			ast->value.asValue->initialValue = lmk_ast_clone(this->value.asValue->initialValue);
+			ast->value.asValue->typename = lmk_str_cloneString(this->value.asValue->typename);
+		}	break;
+
+		case AST_FunctionDeclaration: {
+			ast->value.asFunction = lmk_alloc_alloc(__arena, sizeof(LmkFunction));
+			ast->value.asFunction->children = lmk_ast_cloneChildren(this->value.asFunction->children);
+			ast->value.asFunction->locals = this->value.asFunction->locals;
+			ast->value.asFunction->params = lmk_ast_cloneChildren(this->value.asFunction->params);
+			ast->value.asFunction->returnType = this->value.asFunction->returnType;
+			ast->value.asFunction->signature = lmk_str_cloneString(this->value.asFunction->signature);
+			ast->value.asFunction->tag = lmk_str_cloneString(this->value.asFunction->tag);
+			ast->value.asFunction->template = this->value.asFunction->template;
+			ast->value.asFunction->type = this->value.asFunction->type;
+			ast->value.asFunction->typename = lmk_str_cloneString(this->value.asFunction->typename);
+		}	break;
+
+		case AST_BaseDeclaration: {
+			ast->value.asBase = lmk_alloc_alloc(__arena, sizeof(LmkBase));
+			ast->value.asBase->functions = lmk_ast_cloneChildren(this->value.asBase->functions);
+			ast->value.asBase->template = this->value.asBase->template;
+			ast->value.asBase->tag = lmk_str_cloneString(this->value.asBase->tag);
+		}	break;
+
+		case AST_ClassDeclaration: {
+			ast->value.asClass = lmk_alloc_alloc(__arena, sizeof(LmkClass));
+			ast->value.asClass->children = lmk_ast_cloneChildren(this->value.asClass->children);
+			ast->value.asClass->dependencies = lmk_ast_cloneChildren(this->value.asClass->dependencies);
+			ast->value.asClass->fields = this->value.asClass->fields;
+			ast->value.asClass->template = this->value.asClass->template;
+			ast->value.asClass->original = this->value.asClass->original;
+		}	break;
+
+		case AST_FunctionalType: {
+			ast->value.asFunctionalType = lmk_alloc_alloc(__arena, sizeof(LmkFunctionalType));
+			ast->value.asFunctionalType->flags = this->value.asFunctionalType->flags;
+			ast->value.asFunctionalType->signature = lmk_str_cloneString(this->value.asFunctionalType->signature);
+			ast->value.asFunctionalType->params = lmk_ast_cloneChildren(this->value.asFunctionalType->params);
+			ast->value.asFunctionalType->returnType = this->value.asFunctionalType->returnType;
+		}	break;
+
+		case AST_If:
+		case AST_While:
+		case AST_When: {
+			ast->value.asIf = lmk_alloc_alloc(__arena, sizeof(LmkIf));
+			ast->value.asIf->children = lmk_ast_cloneChildren(this->value.asIf->children);
+			ast->value.asIf->elseBranch = lmk_ast_clone(this->value.asIf->elseBranch);
+			ast->value.asIf->condition = lmk_ast_clone(this->value.asIf->condition);
+		}	break;
+
+		case AST_ArrayLiteral:
+		case AST_AttributeDeclaration:
+		case AST_Else:
+		case AST_Forever: 
+		case AST_TupleLiteral:
+		case AST_TupleType: {
+			ast->alias = lmk_str_cloneString(this->alias);
+			ast->value.children = lmk_ast_cloneChildren(this->value.children);
+		}	break;
+
+		case AST_EnumDeclaration: {
+			ast->value.asEnum = lmk_alloc_alloc(__arena, sizeof(LmkEnum));
+			ast->value.asEnum->variants = this->value.asEnum->variants;
+			ast->value.asEnum->children = lmk_ast_cloneChildren(this->value.asEnum->children);
+		}	break;
+
+		case AST_Directive: {
+			ast->value.asDirective = lmk_alloc_alloc(__arena, sizeof(LmkStatement));
+			ast->value.asDirective->arg1 = lmk_ast_clone(this->value.asDirective->arg1);
+			ast->value.asDirective->arg2 = lmk_ast_clone(this->value.asDirective->arg2);
+			ast->value.asDirective->dir = this->value.asDirective->dir;
+		}	break;
+
+		case AST_FunctionArgument: {
+			ast->value.asArgument = lmk_ast_clone(this->value.asArgument);
+		}	break;
+
+		case AST_Identifier: {
+			ast->value.asIdentifier = lmk_alloc_alloc(__arena, sizeof(LmkIdentifier));
+			ast->value.asIdentifier->type = this->value.asIdentifier->type;
+			ast->value.asIdentifier->tagged = this->value.asIdentifier->tagged;
+			ast->value.asIdentifier->typeClass = this->value.asIdentifier->typeClass;
+			ast->value.asIdentifier->typename = lmk_str_cloneString(this->value.asIdentifier->typename);
+		}	break;
+
+		default: {
+			printf("Cause: %d\n", this->type);
+			__lmkPrintError(this->source, "Unknown AST type.", this->line, this->column, true);
+		}	break;
+	}
+
+	return ast;
+}
+
 LmkAst* lmk_ast_init(LmkAstType type, LmkAst* parent, LmkAst* context, uint32_t line, uint32_t column) {
 	LmkAst* ast = lmk_alloc_alloc(__arena, sizeof(LmkAst));
 	ast->type = type;

@@ -275,7 +275,21 @@ void lmk_parser_parseBaseImplementation(LmkParser* this, LmkAst* context) {
 					__lmkPrintError(this->file, buffer, basic->line, basic->column, true);
 				}
 
-				// TODO: We might need to promote this one.
+				// Clone this AST first!
+				basic = lmk_ast_clone(basic);
+
+				// Let's inspect it as a function.
+				LmkFunction* baseFn = basic->value.asFunction;
+				LmkAst* param0 = lmk_vec_itemAt(baseFn->params, 0);
+
+				//? If the identifier of the first parameter is a 'this'
+				if(is_not_undefined(param0) && str_equals(param0->id, "this")) {
+					param0->value.asValue->typeClass = class;
+					param0->value.asValue->type = ValueType_Concrete;
+					param0->value.asValue->typename = lmk_str_cloneString(class->alias);
+				}
+
+				// After cloning the AST... 
 				lmk_ast_addChild(class, basic);
 			}
 

@@ -218,15 +218,16 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			}
 		}
 
-		lmk_str_push_char(declaration, ')');
-
 		// If this is a foreign function...
 		if((function->flags & ASTFlag_External) != ASTFlag_External) {
 			//* Now, we can define the definition.
 			LmkString* definition = lmk_str_cloneString(declaration);
 
+			// We just close this off.
+			lmk_str_push(declaration, ");\n");
+
 			//! To the definition, emit the opening brace and the newline.
-			lmk_str_push(definition, " {\n");
+			lmk_str_push(definition, ") {\n");
 
 			//* Emit the body of the function.
 			lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
@@ -236,14 +237,16 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			});
 
 			//! To the definition, emit the closing brace.
-			lmk_str_push(definition, "}\n");
+			lmk_str_push(definition, "\n}\n");
 
 			//* We push the declaration to the header.
 			lmk_str_pushString(content, definition);
 		}
 
-		//! To the declaration, emit the semicolon and the newline.
-		lmk_str_push(declaration, ";\n");
+		else {
+			// We just close this off.
+			lmk_str_push(declaration, ");\n");
+		}
 
 		//* We push the definition to the content...
 		lmk_str_pushString(header, declaration);
