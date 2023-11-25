@@ -307,7 +307,4 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 	lmk_str_push_char(content, ' ');
 	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
 	lmk_str_push(content, ";\n");
-
-	// If this has an initial value...
-	// TODO: Add the initial value to somewhere of corresponding logic.
 }

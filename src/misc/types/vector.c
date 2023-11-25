@@ -87,14 +87,14 @@ inline void lmk_vec_push(LmkVector *this, void *item) {
 		printf("[Lmk::Debug] Reallocated the size of vector from %ld bytes to %ld bytes\n", this->size * this->single, (this->size + 32) * this->single);
 #endif
 		// Create the new array.
-		void** new = lmk_alloc_alloc(__arena, (this->size + 32) * this->single);
+		void** new = lmk_alloc_alloc(__arena, (this->size * 2) * this->single);
 
 		// Copy this much...
 		memcpy(new, this->raw, this->single * this->size);
 
 		// Then we remap.
 		this->raw = new; // The new raw pointer is the new vector we just initialized.
-		this->size += 32; // Increase the number of elements therein by 32
+		this->size *= 2; // Increase the number of elements therein by 32
 	}
 
 	// Now, if this is far enough

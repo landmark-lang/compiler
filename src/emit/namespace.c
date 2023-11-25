@@ -107,6 +107,7 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 	for(int i = 0; i < globals->length; i++) {
 		// Get the next global variable...
 		LmkAst* global = lmk_vec_itemAt(globals, i);
+		LmkVariable* var = global->value.asValue;
 
 		// Let's emit the first part of this which is the return type.
 		LmkAst* globalType = lmk_getDataType(this, this->parser, global);
@@ -136,8 +137,22 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 		lmk_str_pushString(content, lmk_emit_getIdentifier(global));
 		lmk_str_push(content, ";\n");
 
-		// If this has an initial value...
-		// TODO: Add the initial value to the statics initializer section.
+		//? If this has an initial value, emit it forward.
+		if(is_not_undefined(var->initialValue)) {
+			if(is_undefined(statics)) {
+				statics = lmk_str_init(null, true);
+			}
+			
+			lmk_str_push(statics, "\t");
+			lmk_str_pushString(statics, lmk_emit_getIdentifier(global));
+			lmk_str_push(statics, " = ");
+			lmk_emit_expression(this, var->initialValue, (LmkEmissionPair) {
+				.content = statics,
+				.header = header,
+				.filename = null
+			});
+			lmk_str_push(statics, ";\n");
+		}
 	}
 }
 
@@ -229,12 +244,18 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			//! To the definition, emit the opening brace and the newline.
 			lmk_str_push(definition, ") {\n");
 
+			//! Push the lifetime declaration.
+			lmk_str_push(definition, "\t$new_Lifetime;\n");
+
 			//* Emit the body of the function.
 			lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
 				.content = definition,
 				.header = declaration,
 				.filename = null
 			});
+
+			//! Push the lifetime declaration.
+			lmk_str_push(definition, "\t$destroy_Lifetime;\n");
 
 			//! To the definition, emit the closing brace.
 			lmk_str_push(definition, "\n}\n");

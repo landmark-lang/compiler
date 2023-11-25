@@ -147,18 +147,18 @@ void lmk_str_push_char(LmkString* this, char item) {
 		printf("[Lmk::Debug] reallocated the size of a string from %ld bytes to %ld bytes\n", this->size * sizeof(char), (this->size + 32) * sizeof(char));
 #endif
 		// Create the new array.
-		char* new = lmk_alloc_alloc(__arena, (this->size + 32) * sizeof(char));
+		char* new = lmk_alloc_alloc(__arena, (this->size * 2) * sizeof(char));
 
 		// Copy this much...
 		memcpy(new, this->raw, sizeof(char) * this->length);
 
 		// Then we remap.
 		this->raw = new; // The new raw pointer is the new vector we just initialized.
-		this->size += 32; // Increase the number of elements therein by 32
+		this->size *= 2; // Increase the number of elements therein by 32
 	}
 
 	// Now, if this is far enough
-	this->raw[this->length++] = item;
+	*(this->raw + (this->length++ * sizeof(char))) = item;
 }
 
 LmkString *lmk_str_init(char *str, boolean mutable) {

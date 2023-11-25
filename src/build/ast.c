@@ -206,6 +206,14 @@ LmkAst* lmk_ast_clone(LmkAst* this) {
 			ast->value.asFunctionCall->returnType = this->value.asFunctionCall->returnType;
 			ast->value.asFunctionCall->template = this->value.asFunctionCall->template;
 			ast->value.asFunctionCall->typename = lmk_str_cloneString(this->value.asFunctionCall->typename);
+
+			// Now, we clone the function's ID.
+			ast->value.asFunctionCall->id = lmk_alloc_alloc(__arena, sizeof(LmkFunctionCall));
+			ast->value.asFunctionCall->id->params = ast->value.asFunctionCall->params;
+			ast->value.asFunctionCall->id->constructor = this->value.asFunctionCall->id->constructor;
+			ast->value.asFunctionCall->id->signature = lmk_str_cloneString(this->value.asFunctionCall->id->signature);
+			ast->value.asFunctionCall->id->tag = lmk_str_cloneString(this->value.asFunctionCall->id->tag);
+			ast->value.asFunctionCall->id->template = ast->value.asFunctionCall->template;
 		}	break;
 
 		case AST_Expression:
