@@ -1,4 +1,5 @@
 #include <lmc/emit.h>
+#include <lmc/console.h>
 
 static inline void lmk_emit_lineIndentation(LmkASTOptimizer* this, LmkString* content, int previous) {
 	int indents = previous;
@@ -31,11 +32,193 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 
 }
 
-void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+
+}
+
+void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
 
-	
+	//? If this is an identifier...
+	if(ast->type == AST_Identifier) {
+		lmk_str_pushString(content, lmk_emit_getIdentifier(ast->value.asIdentifier->tagged));
+	}
+
+	//? If this is a type name...
+	else if(
+		ast->type == AST_BaseDeclaration ||
+		ast->type == AST_ClassDeclaration ||
+		ast->type == AST_EnumDeclaration ||
+		ast->type == AST_FunctionalType ||
+		ast->type == AST_TupleType
+	) {
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(ast, false));
+	}
+
+	//? If this is an integer literal.
+	else if(ast->type == AST_IntLiteral) {
+		lmk_str_pushString(content, ast->alias);
+	}
+
+	//? If this is a literal.
+	else if(
+		ast->type == AST_IntLiteral || ast->type == AST_LongLiteral || 
+		ast->type == AST_NullLiteral || ast->type == AST_FloatLiteral ||
+		ast->type == AST_StringLiteral || ast->type == AST_BooleanLiteral
+	) {
+		if(ast->type == AST_StringLiteral) {
+			lmk_str_push_char(content, '\"');
+		}
+
+		lmk_str_pushString(content, ast->alias);
+
+		if(ast->type == AST_StringLiteral) {
+			lmk_str_push_char(content, '\"');
+		}
+	}
+
+}
+
+void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	if(ast->type != AST_Expression) {
+		lmk_emit_expressionUnit(this, ast, pair);
+		return;
+	}
+
+	LmkString* header = pair.header;
+	LmkString* content = pair.content;
+
+	// Retrieve this expression.
+	LmkExpression* expr = ast->value.asExpression;
+
+	//? If this is a not operation...
+	if(expr->op == ASTOp_Not) {
+		lmk_str_push_char(content, '!');
+	}
+
+	//? If this is a unary negation operation...
+	else if(expr->op == ASTOp_UnaryNegate) {
+		lmk_str_push_char(content, '-');
+	}
+
+	//? If this is a sizeof(t) expression...
+	else if(expr->op == ASTOp_SizeOf) {
+		lmk_str_push(content, "sizeof");
+	}
+
+	//? If this is a typecast expression...
+	else if(expr->op == ASTOp_Typecast) {
+		lmk_emit_typecastExpression(this, ast, pair);
+		return;
+	}
+
+	//! First, emit the opening parenthesis for he right grouping behavior.
+	lmk_str_push_char(content,  '(');
+
+	//? If the left hand side is not null...
+	if(is_not_undefined(expr->lhs)) {
+		lmk_emit_expression(this, expr->lhs, pair);
+	}
+
+	//? Now... we check the operator here.
+	switch(expr->op) {
+		case ASTOp_UnaryNegate:
+		case ASTOp_Not:
+		case ASTOp_SizeOf: break;
+
+		case ASTOp_Addition: {
+			lmk_str_push(content, " + ");
+		}	break;
+
+		case ASTOp_And: {
+			lmk_str_push(content, " & ");
+		}	break;
+
+		case ASTOp_ConditionalAnd: {
+			lmk_str_push(content, " && ");
+		}	break;
+
+		case ASTOp_ConditionalOr: {
+			lmk_str_push(content, " || ");
+		}	break;
+
+		case ASTOp_Divide: {
+			lmk_str_push(content, " / ");
+		}	break;
+
+		case ASTOp_DivideFloor: {
+			lmk_str_push(content, " / ");
+		}	break;
+
+		case ASTOp_Equals: {
+			lmk_str_push(content, " == ");
+		}	break;
+
+		case ASTOp_Greater: {
+			lmk_str_push(content, " > ");
+		}	break;
+
+		case ASTOp_GreaterOrEqual: {
+			lmk_str_push(content, " >= ");
+		}	break;
+
+		case ASTOp_InlineAssign: {
+			lmk_str_push(content, " = ");
+		}	break;
+
+		case ASTOp_InstanceOf: {
+			lmk_str_push(content, "->$type == ");
+		}	break;
+
+		case ASTOp_LeftShift: {
+			lmk_str_push(content, " << ");
+		}	break;
+
+		case ASTOp_Lesser: {
+			lmk_str_push(content, " < ");
+		}	break;
+
+		case ASTOp_LesserOrEqual: {
+			lmk_str_push(content, " <= ");
+		}	break;
+
+		case ASTOp_Modulo: {
+			lmk_str_push(content, " % ");
+		}	break;
+
+		case ASTOp_Multiply: {
+			lmk_str_push(content, " * ");
+		}	break;
+
+		case ASTOp_NotEquals: {
+			lmk_str_push(content, " != ");
+		}	break;
+
+		case ASTOp_Or: {
+			lmk_str_push(content, " ! ");
+		}	break;
+
+		case ASTOp_RightShift: {
+			lmk_str_push(content, " >> ");
+		}	break;
+
+		case ASTOp_Subtract: {
+			lmk_str_push(content, " - ");
+		}	break;
+
+		default: {
+			__lmkPrintError(ast->source, "Unexpected operation", ast->line, ast->column, true);
+		}	break;
+	}
+
+	//? If the right hand side is not null...
+	if(is_not_undefined(expr->rhs)) {
+		lmk_emit_expression(this, expr->rhs, pair);
+	}
+
+	//! Second, emit the closing parenthesis for the right grouping behavior.
+	lmk_str_push_char(content,  ')');
 }
 
 void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {

@@ -74,7 +74,7 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 
 		// If this even happens...
 		LmkAst* param = lmk_ast_init(AST_FunctionArgument, parent, context, token->line, token->column);
-		LmkAst* arg = lmk_parser_parseExpression(this, context, context);
+		LmkAst* arg = lmk_parser_parseExpression(this, context, parent);
 
 		// The flags of this argument should be passed to it.
 		param->flags |= flags;

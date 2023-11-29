@@ -122,6 +122,7 @@ void lmk_compilePackage() {
 
 	else {
 		lmk_vec_push(__compiler->targetFiles, "-O3");
+		lmk_vec_push(__compiler->targetFiles, "-w");
 	}
 
 	// If this is a private build...

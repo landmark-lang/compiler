@@ -509,6 +509,11 @@ static inline void lmk_opt_optimizeSubscriptGet(LmkASTOptimizer* this, LmkParser
 	// This is the ID of the function call.
 	fnCall->id = fnId;
 
+	// The new function argument wraps the old one inside of a function argument.
+	LmkAst* $_old = rhs;
+	rhs = lmk_ast_init(AST_FunctionArgument, ast->parent, ast->context, ast->line, ast->column);
+	rhs->value.asArgument = $_old;
+
 	//* Push this to the parameters.
 	lmk_vec_push(fnCall->params, rhs);
 
@@ -613,6 +618,16 @@ static inline void lmk_opt_optimizeSubscriptSet(LmkASTOptimizer* this, LmkParser
 
 	// This is the ID of the function call.
 	fnCall->id = fnId;
+
+	// The new function argument wraps the old one inside of a function argument.
+	LmkAst* $_old = index;
+	index = lmk_ast_init(AST_FunctionArgument, ast->parent, ast->context, ast->line, ast->column);
+	index->value.asArgument = $_old;
+
+	// The new function argument wraps the old one inside of a function argument.
+	$_old = value;
+	value = lmk_ast_init(AST_FunctionArgument, ast->parent, ast->context, ast->line, ast->column);
+	value->value.asArgument = $_old;
 
 	//* Push this to the parameters.
 	lmk_vec_push(fnCall->params, index);
@@ -962,6 +977,11 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	// This is the ID of the function call.
 	fnCall->id = fnId;
 
+	// The new function argument wraps the old one inside of a function argument.
+	LmkAst* $_old = rhs;
+	rhs = lmk_ast_init(AST_FunctionArgument, ast->parent, ast->context, ast->line, ast->column);
+	rhs->value.asArgument = $_old;
+
 	//* Push this to the parameters.
 	lmk_vec_push(fnCall->params, rhs);
 
@@ -1139,9 +1159,10 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		LmkAst* tagged = lhs->value.asIdentifier->tagged;
 
 		if(
-			tagged->type == AST_ClassDeclaration || tagged->type == AST_AttributeDeclaration ||
-			tagged->type == AST_BaseDeclaration || tagged->type == AST_EnumDeclaration || 
-			tagged->type == AST_FunctionalType || tagged->type == AST_TupleType
+			is_undefined(tagged) || tagged->type == AST_ClassDeclaration ||
+			tagged->type == AST_AttributeDeclaration || tagged->type == AST_BaseDeclaration || 
+			tagged->type == AST_EnumDeclaration || tagged->type == AST_FunctionalType ||
+			tagged->type == AST_TupleType
 		) {
 			__lmkPrintError(lhs->source, "Unexpected left hand side value. Found a value that denotes a type. Perhaps instead of the '.' operator, you meant to use the '::' operator here.", lhs->line, lhs->column, true);
 		}
@@ -1185,13 +1206,14 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		lmk_opt_inspectObjectContext(this, parser, ast, found);
 
 		//* Else we move the type forward
+		LmkAst* prop = found;
 		found = lmk_getDataType(this, parser, found);
 
 		//* Retrieve the identifier of the property
 		LmkIdentifier* propId = item->value.asIdentifier;
 
 		//* Modify the type information for the property identifier.
-		propId->tagged = null;
+		propId->tagged = prop;
 		propId->typeClass = found;
 		propId->type = lmk_opt_getItemValueType(propId->typeClass);
 		propId->typename = propId->typeClass->alias;

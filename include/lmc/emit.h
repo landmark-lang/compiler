@@ -42,6 +42,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* namespa
  */
 LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference);
 void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair);
+void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair);
 LmkString* lmk_emit_getIdentifier(LmkAst* ast);
 LmkString* lmk_emit_addressOf(LmkAst* ast);
 boolean lmk_emit_isReferenceType(LmkAst* ast);
