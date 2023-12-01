@@ -37,7 +37,7 @@ static inline LmkString* lmk_str_toString(int64_t i) {
 boolean lmk_emit_isReferenceType(LmkAst* ast) {
 	return ast->type == AST_ClassDeclaration 
 		&& !lmk_isNumberType(ast)
-		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn"}, 3);
+		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5);
 }
 
 LmkString* lmk_emit_addressOf(LmkAst* ast) {
@@ -146,7 +146,9 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 		LmkString* id = lmk_str_init(null,true);
 
 		//? If this is in a namespace...
-		if(ast->parent->type == AST_Namespace && (ast->scope & ASTScope_Local) != ASTScope_Local && (ast->flags & ASTFlag_External) != ASTFlag_External) {
+		if(
+			ast->parent->type == AST_Namespace && (ast->scope & ASTScope_Local) != ASTScope_Local 
+			&& (ast->flags & ASTFlag_External) != ASTFlag_External && (ast->flags & ASTFlag_Exported) != ASTFlag_Exported) {
 			// Create a global identifier to make sure we do not mix it up with some other variable.
 			lmk_str_push(id, "__fn_");
 			lmk_str_pushString(id, lmk_emit_addressOf(ast->parent));
@@ -176,7 +178,7 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 	return null;
 }
 
-LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
+LmkString* lmk_emit_typeIdentifier(LmkAst* ast) {
 	LmkString* id = lmk_str_init(null, true);
 
 	if(ast->type == AST_EnumDeclaration) {
@@ -192,19 +194,14 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast, boolean canReference) {
 	// Push this.
 	lmk_str_pushString(id, lmk_emit_getIdentifier(ast));
 
-	// If this is a reference type...
-	if(
-		canReference && ast->type == AST_ClassDeclaration && !lmk_isNumberType(ast) 
-		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5)
-	) {
-		lmk_str_push_char(id, '*'); // Ad the pointer symbol
-	}
-
 	return id;
 }
 
-void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
+void lmk_emit_functionalType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* target = pair.header;
+	LmkString* oHeader = target;
+	LmkString* oContent = pair.content;
+	LmkString* oExtra = pair.filename;
 
 	// Extract the functional type...
 	LmkFunctionalType* fnType = ast->value.asFunctionalType;
@@ -213,7 +210,7 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* header = lmk_str_init("\ntypedef ", true);
 
 	// Next, push the functional type identifier to it.
-	lmk_str_pushString(header, lmk_emit_typeIdentifier(fnType->returnType, true));
+	lmk_str_pushString(header, lmk_emit_typeIdentifier(fnType->returnType));
 	lmk_str_push(header, " (*Fn_");
 	lmk_str_pushString(header, lmk_emit_addressOf(ast));
 	lmk_str_push(header, ")(");
@@ -224,16 +221,51 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 
 		//? If this is a tuple type
 		if(type->type == AST_TupleType) {
-			lmk_emit_tupleType(pair, type);
+			lmk_emit_tupleType(this, pair, type);
 		}
 
 		//? If this is a functional type.
 		else if(type->type == AST_FunctionalType) {
-			lmk_emit_functionalType(pair, type);
+			lmk_emit_functionalType(this, pair, type);
+		}
+
+		//? If this is in the same namespace as this one...
+		else if(type->context == ast->context) {
+			if(type->type == AST_EnumDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(oHeader, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(oContent, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(oExtra, emitted.filename);
+				}
+			}
+
+			else if(type->type == AST_ClassDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(oHeader, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(oContent, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(oExtra, emitted.filename);
+				}
+			}
 		}
 
 		//? This is fair...
-		lmk_str_pushString(header, lmk_emit_typeIdentifier(type, true));
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(type));
 
 		//? If this is not the end...
 		if(i + 1 < fnType->params->length) {
@@ -248,13 +280,16 @@ void lmk_emit_functionalType(LmkEmissionPair pair, LmkAst* ast) {
 	lmk_str_pushString(target, header);
 }
 
-void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
+void lmk_emit_tupleType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast) {
 	LmkString* header = pair.header;
+	LmkString* oHeader = header;
+	LmkString* oContent = pair.content;
+	LmkString* oExtra = pair.filename;
 
 	// For the declaration of this tuple...
 	LmkString* value = lmk_str_init(null, true);
 	lmk_str_push(value, "\n");
-	lmk_str_pushString(value, lmk_emit_typeIdentifier(ast, true));
+	lmk_str_pushString(value, lmk_emit_typeIdentifier(ast));
 	lmk_str_push(value, " {\n");
 
 	for(int i = 0; i < ast->value.children->length; i++) {
@@ -262,16 +297,51 @@ void lmk_emit_tupleType(LmkEmissionPair pair, LmkAst* ast) {
 
 		// If this is a tuple...
 		if(type->type == AST_TupleType) {
-			lmk_emit_tupleType(pair, type);
+			lmk_emit_tupleType(this, pair, type);
 		}
 
 		else if(type->type == AST_FunctionalType) {
-			lmk_emit_functionalType(pair, type);
+			lmk_emit_functionalType(this, pair, type);
+		}
+
+		//? If this is in the same namespace as this one...
+		else if(type->context == ast->context) {
+			if(type->type == AST_EnumDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(oHeader, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(oContent, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(oExtra, emitted.filename);
+				}
+			}
+
+			else if(type->type == AST_ClassDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(oHeader, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(oContent, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(oExtra, emitted.filename);
+				}
+			}
 		}
 
 		// Emit the type of this declaration.
 		lmk_str_push(value, "    ");
-		lmk_str_pushString(value, lmk_emit_typeIdentifier(type, true));
+		lmk_str_pushString(value, lmk_emit_typeIdentifier(type));
 		lmk_str_push(value, " $");
 		lmk_str_pushString(value, lmk_str_toString(i));
 		lmk_str_push(value, ";\n");
@@ -293,17 +363,17 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 	//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 	if(varType->type == AST_TupleType) {
 		// Emit the tuple type declaration
-		lmk_emit_tupleType(pair, varType);
+		lmk_emit_tupleType(this, pair, varType);
 	}
 
 	//? If this is a functional type... we NEED to declare the type first.
 	else if(varType->type == AST_FunctionalType) {
 		// Emit the functional type declaration. 
-		lmk_emit_functionalType(pair, varType);
+		lmk_emit_functionalType(this, pair, varType);
 	}
 
 	// Emit the variable declaration in the content itself.
-	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType, true));
+	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
 	lmk_str_push_char(content, ' ');
 	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
 	lmk_str_push(content, ";\n");

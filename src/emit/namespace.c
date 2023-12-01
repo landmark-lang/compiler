@@ -115,24 +115,24 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 		if(globalType->type == AST_TupleType) {
 			// Emit the tuple type declaration
-			lmk_emit_tupleType(pair, globalType);
+			lmk_emit_tupleType(this, pair, globalType);
 		}
 
 		//? If this is a functional type... we NEED to declare the type first.
 		else if(globalType->type == AST_FunctionalType) {
 			// Emit the functional type declaration. 
-			lmk_emit_functionalType(pair, globalType);
+			lmk_emit_functionalType(this, pair, globalType);
 		}
 
 		// Emit extern variable declaration to the header.
 		lmk_str_push(header, "extern ");
-		lmk_str_pushString(header, lmk_emit_typeIdentifier(globalType, true));
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(globalType));
 		lmk_str_push_char(header, ' ');
 		lmk_str_pushString(header, lmk_emit_getIdentifier(global));
 		lmk_str_push(header, ";\n");
 
 		// Emit the variable declaration in the content itself.
-		lmk_str_pushString(content, lmk_emit_typeIdentifier(globalType, true));
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(globalType));
 		lmk_str_push_char(content, ' ');
 		lmk_str_pushString(content, lmk_emit_getIdentifier(global));
 		lmk_str_push(content, ";\n");
@@ -176,13 +176,13 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 		if(type->type == AST_TupleType) {
 			// Emit the tuple type declaration
-			lmk_emit_tupleType(pair, type);
+			lmk_emit_tupleType(this, pair, type);
 		}
 
 		//? If this is a functional type... we NEED to declare the type first.
 		else if(type->type == AST_FunctionalType) {
 			// Emit the functional type declaration. 
-			lmk_emit_functionalType(pair, type);
+			lmk_emit_functionalType(this, pair, type);
 		}
 
 		//* First, identify the declaration.
@@ -199,7 +199,7 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			lmk_str_push(declaration, "extern ");
 		}
 
-		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type, true));
+		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type));
 		lmk_str_push_char(declaration, ' ');
 		lmk_str_pushString(declaration, lmk_emit_getIdentifier(function));
 		lmk_str_push(declaration, "(");
@@ -213,17 +213,17 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 			if(paramType->type == AST_TupleType) {
 				// Emit the tuple type declaration
-				lmk_emit_tupleType(pair, paramType);
+				lmk_emit_tupleType(this, pair, paramType);
 			}
 
 			//? If this is a functional type... we NEED to declare the type first.
 			else if(paramType->type == AST_FunctionalType) {
 				// Emit the functional type declaration. 
-				lmk_emit_functionalType(pair, paramType);
+				lmk_emit_functionalType(this, pair, paramType);
 			}
 
 			// Next, emit the parameters type
-			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType, true));
+			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType));
 			lmk_str_push_char(declaration, ' ');
 			lmk_str_pushString(declaration, lmk_emit_getIdentifier(param));
 
@@ -254,11 +254,13 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 				.filename = null
 			});
 
-			//! Push the lifetime declaration.
-			lmk_str_push(definition, "\t$destroy_Lifetime;\n");
+			//? If this does not return a value...
+			if(str_equals(type->id, "fn")) {
+				lmk_str_push(definition, "\t$destroy_Lifetime;\n");
+			}
 
 			//! To the definition, emit the closing brace.
-			lmk_str_push(definition, "\n}\n");
+			lmk_str_push(definition, "}\n");
 
 			//* We push the declaration to the header.
 			lmk_str_pushString(content, definition);

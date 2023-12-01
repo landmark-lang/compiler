@@ -44,6 +44,17 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 		flags |= ASTFlag_External;
 	}
 
+	else if(token->type == TokenExport) {
+		// Eat the binding token.
+		lmk_parser_eat(this, TokenExport, "the 'export' keyword while parsing a function.");
+
+		// Look forward.
+		token = lmk_parser_peek(this, 0);
+
+		// This is exported.
+		flags |= ASTFlag_Exported;
+	}
+
 	// Let's eat the function keyword next.
 	lmk_parser_eat(this, TokenFunction, "the 'fn' keyword to start the declaration of a function");
 

@@ -86,7 +86,7 @@ LmkAst* lmk_parse_statementInNamespace(LmkParser* this, LmkAst* context) {
 		ast = lmk_parser_parseEnumDeclaration(this, context);
 	}
 
-	else if(token->type == TokenFunction || token->type == TokenExternal) {
+	else if(token->type == TokenFunction || token->type == TokenExternal || token->type == TokenExport) {
 		ast = lmk_parser_parseFunctionDeclaration(this, context, context);
 	}
 

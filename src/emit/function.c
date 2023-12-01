@@ -1,5 +1,6 @@
 #include <lmc/emit.h>
 #include <lmc/console.h>
+#include <strings.h>
 
 static inline void lmk_emit_lineIndentation(LmkASTOptimizer* this, LmkString* content, int previous) {
 	int indents = previous;
@@ -30,10 +31,39 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 		}
 	}
 
+	//? If this is an expression in itself...
+	else if(ast->type == AST_Expression) {
+		lmk_emit_expression(this, ast, pair);
+		lmk_str_push(content, ";\n");
+	}
 }
 
 static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* header = pair.header;
+	LmkString* content = pair.content;
 
+	LmkExpression* expr = ast->value.asExpression;
+	LmkAst* value = expr->lhs;
+	LmkAst* valueType = lmk_getDataType(this, this->parser, value);
+	LmkAst* type = expr->rhs;
+
+	//? If the both sides are number types...
+	if(lmk_isNumberType(valueType) && lmk_isNumberType(type)) {
+		lmk_str_push(content, "((");
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(type));
+		lmk_str_push_char(content, ')');
+		lmk_emit_expression(this, value, pair);
+		lmk_str_push_char(content, ')');
+	}
+
+	//? Else, if one of both sides is the 'any' type...
+	else if(str_equals(valueType->id, "any") || str_equals(type->id, "any")) {
+		lmk_str_push(content, "((");
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(type));
+		lmk_str_push_char(content, ')');
+		lmk_emit_expression(this, value, pair);
+		lmk_str_push_char(content, ')');
+	}
 }
 
 void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
@@ -42,7 +72,21 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 
 	//? If this is an identifier...
 	if(ast->type == AST_Identifier) {
-		lmk_str_pushString(content, lmk_emit_getIdentifier(ast->value.asIdentifier->tagged));
+		//? If this maps to a function declaration
+		if(ast->value.asIdentifier->tagged->type == AST_FunctionDeclaration) {
+			lmk_str_push_char(content, '&'); // Add the reference character
+		}
+
+		//? Fair enough.
+		if(str_equals(ast->alias, "this")) {
+			lmk_str_push(content, "(*");
+			lmk_str_pushString(content, lmk_emit_getIdentifier(ast->value.asIdentifier->tagged));
+			lmk_str_push_char(content, ')');
+		}
+
+		else {
+			lmk_str_pushString(content, lmk_emit_getIdentifier(ast->value.asIdentifier->tagged));
+		}
 	}
 
 	//? If this is a type name...
@@ -53,7 +97,7 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 		ast->type == AST_FunctionalType ||
 		ast->type == AST_TupleType
 	) {
-		lmk_str_pushString(content, lmk_emit_typeIdentifier(ast, false));
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(ast));
 	}
 
 	//? If this is an integer literal.
@@ -68,16 +112,73 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 		ast->type == AST_StringLiteral || ast->type == AST_BooleanLiteral
 	) {
 		if(ast->type == AST_StringLiteral) {
-			lmk_str_push_char(content, '\"');
+			lmk_str_push(content, "lmk_str_new(\"");
 		}
 
 		lmk_str_pushString(content, ast->alias);
 
 		if(ast->type == AST_StringLiteral) {
-			lmk_str_push_char(content, '\"');
+			lmk_str_push(content, "\", ");
+			lmk_str_pushString(content, str_fromInt(ast->alias->length, 10));
+			lmk_str_push_char(content, ')');
 		}
 	}
 
+	//? If this is a function call...
+	else if(ast->type == AST_FunctionCall) {
+		LmkFunctionCall* fnCall = ast->value.asFunctionCall;
+		LmkAst* function = fnCall->parent;
+		LmkFunction* fn = function->value.asFunction;
+
+		//? First, emit the function identifier.
+		lmk_str_pushString(content, lmk_emit_getIdentifier(function));
+		lmk_str_push_char(content, '(');
+
+		//? If this is a constructor...
+		if(function->symbolType == ASTSymbol_Constructor) {
+			lmk_str_push(content, "$lifetime, ");
+
+			//? Now, let us check inside of the 
+			if(fnCall->id->constructor) {
+				lmk_str_push(content, "this");
+			}
+
+			//? This is fair enough.
+			else {
+				lmk_str_push(content, "null");
+			}
+
+			//? If this still has more parameters to pay attention too...
+			if(fnCall->params->length > 0) {
+				lmk_str_push(content, ", ");
+			}
+		}
+
+		for(int i = 0; i < fnCall->params->length; i++) {
+			LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
+
+			//? If args is not undefined, advance it.
+			if(is_not_undefined(args)) {
+				args = args->value.asArgument;
+				lmk_emit_expression(this, args, pair);
+			}
+
+			//? If this still has more parameters to pay attention too...
+			if(i + 1 < fnCall->params->length) {
+				lmk_str_push(content, ", ");
+			}
+		}
+
+		//? Emit the closing 
+		lmk_str_push_char(content, ')');
+	}
+
+	//? If this is a static reference...
+	else if(ast->type == AST_StaticReference) {
+		LmkExpression* ref = ast->value.asExpression; 
+		LmkAst* rhs = ref->rhs;
+		lmk_emit_expression(this, rhs, pair);
+	}
 }
 
 void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
@@ -104,7 +205,15 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 
 	//? If this is a sizeof(t) expression...
 	else if(expr->op == ASTOp_SizeOf) {
-		lmk_str_push(content, "sizeof");
+		lmk_str_push(content, "sizeof(");
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(expr->lhs));
+		lmk_str_push_char(content, ')');
+		return;
+	}
+
+	//? If this is an async operation...
+	else if(expr->op == ASTOp_Async) {
+		return;
 	}
 
 	//? If this is a typecast expression...
@@ -113,8 +222,9 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		return;
 	}
 
-	//! First, emit the opening parenthesis for he right grouping behavior.
-	lmk_str_push_char(content,  '(');
+	//? First, emit the opening parenthesis for he right grouping behavior, if this is not an assignment.
+	if(expr->op != ASTOp_InlineAssign)
+		lmk_str_push_char(content,  '(');
 
 	//? If the left hand side is not null...
 	if(is_not_undefined(expr->lhs)) {
@@ -125,6 +235,7 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 	switch(expr->op) {
 		case ASTOp_UnaryNegate:
 		case ASTOp_Not:
+		case ASTOp_Async: 
 		case ASTOp_SizeOf: break;
 
 		case ASTOp_Addition: {
@@ -208,6 +319,7 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		}	break;
 
 		default: {
+			printf("Cause: %d\n", expr->op);
 			__lmkPrintError(ast->source, "Unexpected operation", ast->line, ast->column, true);
 		}	break;
 	}
@@ -217,8 +329,9 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		lmk_emit_expression(this, expr->rhs, pair);
 	}
 
-	//! Second, emit the closing parenthesis for the right grouping behavior.
-	lmk_str_push_char(content,  ')');
+	//? Last, emit the closing parenthesis for the right grouping behavior.
+	if(expr->op != ASTOp_InlineAssign)
+		lmk_str_push_char(content,  ')');
 }
 
 void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
@@ -232,10 +345,8 @@ void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair p
 	for(int i = 0; i < children->length; i++) {
 		LmkAst* child = lmk_vec_itemAt(children, i);
 
-		if(i + 1 < children->length) {
-			// First, emit the indentation.
-			lmk_emit_lineIndentation(this, content, indentation);
-		}
+		// First, emit the indentation.
+		lmk_emit_lineIndentation(this, content, indentation);
 
 		// Emit this statment in function.
 		lmk_emit_statementInFunction(this, child, pair, &indentation);

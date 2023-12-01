@@ -252,6 +252,10 @@ typedef enum {
 	/// more than likely — a native language. 
 	ASTFlag_External = (1 << 23),
 
+	/// This means that this is something that should not get name spoofed. Essentially, it is something that the name
+	/// should be emitted as is.
+	ASTFlag_Exported = (1 << 22),
+
 	/// A native class. This is used to understand how to emit the C code for a given class.
 	ASTFlag_Native = (1 << 19),
 }	LmkAstFlag;

@@ -7,7 +7,7 @@ static inline void lmk_emit_enumVariant(LmkASTOptimizer* this, LmkAstContext* en
 	// For the declaration of this tuple...
 	LmkString* body = lmk_str_init(null, true);
 	lmk_str_push(body, "\n");
-	lmk_str_pushString(body, lmk_emit_typeIdentifier(enumeration->raw, false));
+	lmk_str_pushString(body, lmk_emit_typeIdentifier(enumeration->raw));
 	lmk_str_push(body, " {\n");
 
 	// Next, emit the placeholder parts of everything here only if this is not the ObjectLifetime class itself.

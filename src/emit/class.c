@@ -8,11 +8,11 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 	// For the declaration of this tuple...
 	LmkString* body = lmk_str_init(null, true);
 	lmk_str_push(body, "\n");
-	lmk_str_pushString(body, lmk_emit_typeIdentifier(class->raw, false));
+	lmk_str_pushString(body, lmk_emit_typeIdentifier(class->raw));
 	lmk_str_push(body, " {\n");
 
 	// Next, emit the placeholder parts of everything here
-	lmk_str_push(body, "    $LmkReflection\n");
+	lmk_str_push(body, "\t$LmkReflection\n");
 
 	for(int i = 0; i < class->values->length; i++) {
 		LmkAst* item = lmk_vec_itemAt(class->values, i);
@@ -20,11 +20,11 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 
 		// If this is a tuple...
 		if(type->type == AST_TupleType) {
-			lmk_emit_tupleType(pair, type);
+			lmk_emit_tupleType(this, pair, type);
 		}
 
 		else if(type->type == AST_FunctionalType) {
-			lmk_emit_functionalType(pair, type);
+			lmk_emit_functionalType(this, pair, type);
 		}
 
 		//? If this is in the same namespace as this one...
@@ -64,7 +64,7 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 
 		// Emit the type of this declaration.
 		lmk_str_push(body, "    ");
-		lmk_str_pushString(body, lmk_emit_typeIdentifier(type, false));
+		lmk_str_pushString(body, lmk_emit_typeIdentifier(type));
 		lmk_str_push_char(body, ' ');
 		lmk_str_pushString(body, lmk_emit_getIdentifier(item));
 		lmk_str_push(body, ";\n");
@@ -78,6 +78,7 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 }
 
 static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* class, LmkEmissionPair pair) {
+	LmkString* header = pair.header;
 	LmkString* extra = pair.filename;
 	LmkString* content = pair.content;
 
@@ -96,21 +97,65 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 		if(type->type == AST_TupleType) {
 			// Emit the tuple type declaration
-			lmk_emit_tupleType(pair, type);
+			lmk_emit_tupleType(this, pair, type);
 		}
 
 		//? If this is a functional type... we NEED to declare the type first.
 		else if(type->type == AST_FunctionalType) {
 			// Emit the functional type declaration.
-			lmk_emit_functionalType(pair, type);
+			lmk_emit_functionalType(this, pair, type);
+		}
+
+		//? If this is in the same namespace as this one...
+		else if(type->context == class->raw->context) {
+			if(type->type == AST_EnumDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
+				}
+			}
+
+			else if(type->type == AST_ClassDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
+				}
+			}
 		}
 
 		//* First, identify the declaration.
 		LmkString* declaration = lmk_str_init("\n", true);
-		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type, true));
+		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type));
 		lmk_str_push_char(declaration, ' ');
 		lmk_str_pushString(declaration, lmk_emit_getIdentifier(function));
 		lmk_str_push(declaration, "(");
+
+		//? If this is a construtor...
+		if(function->symbolType == ASTSymbol_Constructor) {
+			lmk_str_push(declaration, "LmkLifetime* $lifetime");
+
+			if(fn->params->length > 0) {
+				lmk_str_push(declaration, ", ");
+			}
+		}
 
 		// Now, it is time to push the parameters bros.
 		for(int j = 0; j < fn->params->length; j++) {
@@ -121,17 +166,58 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 			//? If this is a tuple type... we NEED to declare the type of this tuple ahead of time.
 			if(paramType->type == AST_TupleType) {
 				// Emit the tuple type declaration
-				lmk_emit_tupleType(pair, paramType);
+				lmk_emit_tupleType(this, pair, paramType);
 			}
 
 			//? If this is a functional type... we NEED to declare the type first.
 			else if(paramType->type == AST_FunctionalType) {
 				// Emit the functional type declaration.
-				lmk_emit_functionalType(pair, paramType);
+				lmk_emit_functionalType(this, pair, paramType);
+			}
+
+			//? If this is in the same namespace as this one...
+			else if(paramType->context == class->raw->context) {
+				if(paramType->type == AST_EnumDeclaration) {
+					LmkEmissionPair emitted = lmk_emit_enum(this, paramType->asContext);
+
+					if(is_not_undefined(emitted.header)) {
+						lmk_str_pushString(header, emitted.header);
+					}
+
+					if(is_not_undefined(emitted.content)) {
+						lmk_str_pushString(content, emitted.content);
+					}
+
+					if(is_not_undefined(emitted.filename)) {
+						lmk_str_pushString(extra, emitted.filename);
+					}
+				}
+
+				else if(paramType->type == AST_ClassDeclaration) {
+					LmkEmissionPair emitted = lmk_emit_class(this, paramType->asContext);
+
+					if(is_not_undefined(emitted.header)) {
+						lmk_str_pushString(header, emitted.header);
+					}
+
+					if(is_not_undefined(emitted.content)) {
+						lmk_str_pushString(content, emitted.content);
+					}
+
+					if(is_not_undefined(emitted.filename)) {
+						lmk_str_pushString(extra, emitted.filename);
+					}
+				}
 			}
 
 			// Next, emit the parameters type
-			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType, true));
+			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType));
+			
+			//? If this is not a reference type...
+			if(str_equals(param->id, "this")) {
+				lmk_str_push_char(declaration, '*');
+			}
+			
 			lmk_str_push_char(declaration, ' ');
 			lmk_str_pushString(declaration, lmk_emit_getIdentifier(param));
 
@@ -182,6 +268,9 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 
 	// First, get the raw class.
 	LmkAst* rawClass = class->raw;
+
+	// This has been emitted.
+	rawClass->emitted = true;
 
 	//? For the any class....
 	if(str_equals(rawClass->id, "any")) {
@@ -317,9 +406,6 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 
 	//* First, emit the fields in this class.
 	lmk_emit_classMethods(this, class, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
-
-	// This has been emitted.
-	rawClass->emitted = true;
 
 	// Return the emission pair.
 	return (LmkEmissionPair) {

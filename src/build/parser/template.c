@@ -17,6 +17,7 @@ static inline LmkAst* lmk_ast_copy(LmkAst* this) {
 	ast->emitted = this->emitted;
 	ast->column = this->column;
 	ast->source = this->source;
+	ast->symbolType = this->symbolType;
 	ast->context = this->context;
 	ast->parent = this->parent;
 	ast->id = lmk_str_cloneString(this->id);
