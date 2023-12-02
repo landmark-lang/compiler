@@ -11,6 +11,22 @@ static inline void lmk_emit_lineIndentation(LmkASTOptimizer* this, LmkString* co
 	}
 }
 
+static inline void lmk_emit_expressionStatement(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* content = pair.content;
+
+	// Fetch these ones.	
+	LmkStatement* stmt = ast->value.asDirective;
+	LmkAst* arg1 = stmt->arg1;
+	LmkAst* arg2 = stmt->arg2;
+
+	//? If this is a return directive...
+	if(stmt->dir == ASTDirective_Return) {
+		lmk_str_push(content, "return ");
+		lmk_emit_expression(this, arg1, pair);
+		lmk_str_push(content, ";\n");
+	}
+}
+
 static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair, int* pIndent) {
 	LmkString* content = pair.content;
 
@@ -31,8 +47,13 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 		}
 	}
 
+	//? If this is a directive type statement...
+	else if(ast->type == AST_Directive) {
+		lmk_emit_expressionStatement(this, ast, pair);
+	}
+
 	//? If this is an expression in itself...
-	else if(ast->type == AST_Expression) {
+	else {
 		lmk_emit_expression(this, ast, pair);
 		lmk_str_push(content, ";\n");
 	}
@@ -58,12 +79,86 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 
 	//? Else, if one of both sides is the 'any' type...
 	else if(str_equals(valueType->id, "any") || str_equals(type->id, "any")) {
-		lmk_str_push(content, "((");
+		lmk_str_push(content, "*((");
 		lmk_str_pushString(content, lmk_emit_typeIdentifier(type));
-		lmk_str_push_char(content, ')');
+		lmk_str_push(content, "*) &");
 		lmk_emit_expression(this, value, pair);
 		lmk_str_push_char(content, ')');
 	}
+}
+
+static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	// Create the value of the string.
+	LmkString* value = lmk_str_init(null, true);
+
+	// This is fair.
+	LmkExpression* ref = ast->value.asExpression;
+	LmkAst* lhs = ref->lhs;
+	LmkAst* rhs = ref->rhs;
+
+	LmkEmissionPair used = (LmkEmissionPair){ .content = value, .header = pair.header, .filename = pair.content};
+
+	//* Second, if this is a function call on the right hand side.
+	if(rhs->type == AST_FunctionCall) {
+		LmkFunctionCall* fnCall = rhs->value.asFunctionCall;	
+		LmkAst* function = fnCall->parent;
+		LmkFunction* fn = function->value.asFunction;
+
+		//? First, emit the function identifier.
+		lmk_str_pushString(value, lmk_emit_getIdentifier(function));
+		lmk_str_push_char(value, '(');
+
+		// Get the type of the left hand side.
+		LmkAst* lhsType = lmk_getDataType(this, this->parser, lhs);
+
+		// If this is something that is a reference that stands on its own...
+		if(!str_equals_any(lhsType->id, (char*[]){ "any", "CharArray", "ByteArray" }, 3)) {
+			lmk_str_push_char(value, '&');
+		}
+
+		//* Next, we push the instance objects.
+		lmk_emit_expression(this, lhs, used);
+
+		//? If this is not the end of things...
+		if(fnCall->params->length > 0) {
+			lmk_str_push(value, ", ");
+		}
+
+		//* Finally, the arguments are pushed.
+		for(int i = 0; i < fnCall->params->length; i++) {
+			LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
+
+			//? If args is not undefined, advance it.
+			if(is_not_undefined(args)) {
+				args = args->value.asArgument;
+				lmk_emit_expression(this, args, used);
+			}
+
+			//? If this still has more parameters to pay attention too...
+			if(i + 1 < fnCall->params->length) {
+				lmk_str_push(value, ", ");
+			}
+		}
+
+		//? Emit the closing 
+		lmk_str_push_char(value, ')');
+	}
+
+	//* Possibly, second, if this is an identifier...
+	else if(rhs->type == AST_Identifier) {
+		//* First, emit the value of the left hand side.
+		lmk_emit_expression(this, lhs, used);
+		lmk_str_push_char(value, '.');
+		lmk_emit_expression(this, rhs, used);
+	}
+
+	//* If this is another object reference.
+	else {
+		
+	}
+
+	// Return the value of this object reference.
+	return value;
 }
 
 void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
@@ -100,11 +195,6 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 		lmk_str_pushString(content, lmk_emit_typeIdentifier(ast));
 	}
 
-	//? If this is an integer literal.
-	else if(ast->type == AST_IntLiteral) {
-		lmk_str_pushString(content, ast->alias);
-	}
-
 	//? If this is a literal.
 	else if(
 		ast->type == AST_IntLiteral || ast->type == AST_LongLiteral || 
@@ -136,8 +226,6 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 
 		//? If this is a constructor...
 		if(function->symbolType == ASTSymbol_Constructor) {
-			lmk_str_push(content, "$lifetime, ");
-
 			//? Now, let us check inside of the 
 			if(fnCall->id->constructor) {
 				lmk_str_push(content, "this");
@@ -179,6 +267,14 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 		LmkAst* rhs = ref->rhs;
 		lmk_emit_expression(this, rhs, pair);
 	}
+
+	//? If this is an object reference...
+	else if(ast->type == AST_ObjectReference) {
+		LmkString* value = lmk_emit_objectReference(this, ast, pair);
+		lmk_str_pushString(content, value);
+	}
+
+	else {}
 }
 
 void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {

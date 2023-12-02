@@ -18,26 +18,9 @@ boolean lmk_isNumberType(LmkAst* ast) {
 
 static inline void lmk_reportNullValue(LmkASTOptimizer* this, LmkParser* parser, LmkAst* lhs, LmkAst* rhs) {
 	//? If this is not a null literal at all
-	if(rhs->type != AST_NullLiteral) {
-		return; // Leave
-	}
-	
-	// Get the type of the left hand side.
-	LmkAst* lhsType = lmk_getDataType(this, parser, lhs);
-
-	//? If this is not a class declaration
-	if(is_not_undefined(lhsType) && lhsType->type == AST_ClassDeclaration) {
-		LmkClass* class = lhsType->value.asClass;
-		
-
-		//? If we found what we expected to see...
-		if(str_equals(class->original->alias, "std::lmk::base::Nullable")) {
-			return;
-		}
-	}
-
-	//* Since all has failed, report this null value.
-	__lmkPrintError(lhs->source, "Found 'null' or 'undefined' on one side of an assignment expression that does not represent a nullable type.", lhs->line, lhs->column, true);
+	if(rhs->type == AST_NullLiteral)
+		//* Since all has failed, report this null value.
+		__lmkPrintError(lhs->source, "Found 'null' or 'undefined' on one side of an assignment expression that does not represent a nullable type.", lhs->line, lhs->column, true);
 }
 
 static inline void lmk_reportInvalidAssignment(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast, LmkAst* lhs, LmkAst* rhs) {
@@ -570,6 +553,7 @@ static inline void lmk_opt_optimizeSubscriptGet(LmkASTOptimizer* this, LmkParser
 	//? Since we are good... update the type information here.
 	fnCall->returnType = lmk_getDataType(this, parser, found);
 	fnCall->typename = fnCall->returnType->alias;
+	fnCall->parent = found;
 
 	//* When you optimize it... the type of this expression is the type of that one.
 	expr->type = lmk_getValueType(this, parser, found);
@@ -686,12 +670,14 @@ static inline void lmk_opt_optimizeSubscriptSet(LmkASTOptimizer* this, LmkParser
 	//? Since we are good... update the type information here.
 	fnCall->returnType = lmk_getDataType(this, parser, found);
 	fnCall->typename = fnCall->returnType->alias;
+	fnCall->parent = found;
 
 	//* When you optimize it... the type of this expression is the type of that one.
 	expr->type = lmk_getValueType(this, parser, found);
 	expr->typename = fnCall->typename;
 	expr->typeClass = fnCall->returnType;
 	expr->rhs = newRhs;
+	expr->lhs = lhs;
 }
 
 static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
@@ -1038,6 +1024,7 @@ static inline void lmk_opt_optimizeAssignmentExpression(LmkASTOptimizer* this, L
 	//? Since we are good... update the type information here.
 	fnCall->returnType = lmk_getDataType(this, parser, found);
 	fnCall->typename = fnCall->returnType->alias;
+	fnCall->parent = found;
 
 	//* When you optimize it... the type of this expression is the type of that one.
 	expr->type = lmk_getValueType(this, parser, found);
@@ -1300,13 +1287,14 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		lmk_opt_optimizeVariableDeclaration(this, parser, found);
 
 		//* Else we move the type forward
+		LmkAst* prop = found;
 		found = lmk_getDataType(this, parser, found);
 
 		//* Retrieve the identifier of the property
 		LmkIdentifier* propId = item->value.asIdentifier;
 
 		//* Modify the type information for the property identifier.
-		propId->tagged = null;
+		propId->tagged = prop;
 		propId->typeClass = found;
 		propId->type = lmk_opt_getItemValueType(propId->typeClass);
 		propId->typename = propId->typeClass->alias;

@@ -148,15 +148,6 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		lmk_str_pushString(declaration, lmk_emit_getIdentifier(function));
 		lmk_str_push(declaration, "(");
 
-		//? If this is a construtor...
-		if(function->symbolType == ASTSymbol_Constructor) {
-			lmk_str_push(declaration, "LmkLifetime* $lifetime");
-
-			if(fn->params->length > 0) {
-				lmk_str_push(declaration, ", ");
-			}
-		}
-
 		// Now, it is time to push the parameters bros.
 		for(int j = 0; j < fn->params->length; j++) {
 			// For each parameter bro...

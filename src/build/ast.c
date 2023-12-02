@@ -223,7 +223,9 @@ LmkAst* lmk_ast_clone(LmkAst* this) {
 			
 			// If the left hand side is a type... 
 			if(
+				is_undefined(this->value.asExpression->lhs) ||
 				this->value.asExpression->lhs->type == AST_ClassDeclaration ||
+				this->value.asExpression->lhs->type == AST_BaseDeclaration ||
 				this->value.asExpression->lhs->type == AST_EnumDeclaration  ||
 				this->value.asExpression->lhs->type == AST_TupleType ||
 				this->value.asExpression->lhs->type == AST_GenericType ||
@@ -240,7 +242,9 @@ LmkAst* lmk_ast_clone(LmkAst* this) {
 
 			// If the right hand side is a type... 
 			if(
+				is_undefined(this->value.asExpression->rhs) ||
 				this->value.asExpression->rhs->type == AST_ClassDeclaration ||
+				this->value.asExpression->lhs->type == AST_BaseDeclaration ||
 				this->value.asExpression->rhs->type == AST_EnumDeclaration  ||
 				this->value.asExpression->rhs->type == AST_TupleType ||
 				this->value.asExpression->rhs->type == AST_GenericType ||

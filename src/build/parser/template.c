@@ -373,19 +373,20 @@ inline static LmkAst* lmk_template_substituteExpression(LmkParser* this, LmkAst*
 }
 
 inline static LmkAst* lmk_template_substituteDirective(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
-	if(original->type != AST_Directive) {
-		return original;
-	}
-
-	LmkStatement* directive = original->value.asDirective;
+	LmkAst* cloned = lmk_ast_copy(original);
+	LmkStatement* directive = cloned->value.asDirective;
 
 	if(directive->dir == ASTDirective_Return) {
 		if(is_not_undefined(directive->arg1)) {
 			directive->arg1 = lmk_template_substituteExpression(this, context, directive->arg1, generic, substitute);
 		}
+		
+		if(is_not_undefined(directive->arg2)) {
+			directive->arg2 = lmk_template_substituteExpression(this, context, directive->arg2, generic, substitute);
+		}
 	}
 	
-	return original;
+	return cloned;
 }
 
 inline static LmkAst* lmk_template_substituteReference(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute) {
@@ -394,7 +395,14 @@ inline static LmkAst* lmk_template_substituteReference(LmkParser* this, LmkAst* 
 
 	// First substitute the left and righ hand sides.
 	ref->rhs = lmk_template_substitute(this, context, ref->rhs, generic, substitute);
-	ref->lhs = lmk_template_substitute(this, context, ref->lhs, generic, substitute);
+
+	if(clone->type == AST_StaticReference) {
+		ref->lhs = original->value.asExpression->lhs;
+	}
+
+	else {
+		ref->lhs = lmk_template_substitute(this, context, ref->lhs, generic, substitute);
+	}
 
 	//? Return what we have cloned.
 	return clone;
@@ -788,6 +796,9 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 
 		// This is fair.
 		while(is_not_undefined(current)) {
+			// This is the right parent
+			current->parent = child;
+
 			// Push this to the top.
 			lmk_template_fixBroken(originalSymbol, current, modified);
 
@@ -811,6 +822,9 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 
 		// This is fair.
 		while(is_not_undefined(current)) {
+			// This is the right parent
+			current->parent = child;
+
 			// Push this to the top.
 			lmk_template_fixBroken(originalSymbol, current, modified);
 
@@ -819,10 +833,6 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 		}
 	}
 
-	//? If this has the original symbol as its context...
-	if(child->parent == originalSymbol) {
-		child->parent = modified;
-	}
 }
 
 LmkAst* lmk_parser_getGenericType(LmkParser* this, LmkAst* context, LmkString* id) {
@@ -1056,6 +1066,7 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	// What we return at the end of this operation.
 	LmkAst* modified = originalSymbol;
 	LmkTemplate* original;
+	LmkAst* modified2 = lmk_ast_clone(originalSymbol);
 
 	//* Set the original template, depending on whatever kind of generic AST this is.
 	if(originalSymbol->resolvedType == AST_FunctionDeclaration) {
@@ -1155,6 +1166,9 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		while(is_not_undefined(child)) {
 			// Fix this one when applicable.
 			lmk_template_fixBroken(originalSymbol, child, modified);
+
+			// Move forward.
+			child->parent = modified;
 
 			// Move forward.
 			child = lmk_vec_next(modified->value.asClass->children);
