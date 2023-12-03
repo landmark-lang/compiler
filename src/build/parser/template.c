@@ -1063,10 +1063,8 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	// The token we would consider using when reporting errors.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
-	// What we return at the end of this operation.
-	LmkAst* modified = originalSymbol;
+	// The original template we use here.
 	LmkTemplate* original;
-	LmkAst* modified2 = lmk_ast_clone(originalSymbol);
 
 	//* Set the original template, depending on whatever kind of generic AST this is.
 	if(originalSymbol->resolvedType == AST_FunctionDeclaration) {
@@ -1080,6 +1078,18 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 	else {
 		original = originalSymbol->value.asBase->template;
 	}
+
+	//? If there is no need to perform a substitution...
+	if(
+		is_undefined(original) || 
+		original->unsatisfiedEntries == 0 || 
+		lmk_str_equals(original->value, template->value)
+	) {
+		return originalSymbol;
+	}
+
+	// What we return at the end of this operation.
+	LmkAst* modified = originalSymbol;
 
 	// This is fair enough.
 	int i = 0;
@@ -1141,14 +1151,14 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		generic = lmk_vec_itemAt(original->list, i);
 	}
 
-	//? If the end result is still what we gave it in the first place...
-	if(modified == originalSymbol) {
-		return modified; // Just return early
-	}
-
 	// Update the identifier and alias of this template.
 	lmk_str_pushString(modified->id, template->value);
 	lmk_str_pushString(modified->alias, template->value);
+
+	//? If the end result is still what we gave it in the first place...
+	if(modified == originalSymbol) {
+		return originalSymbol; // Just return early
+	}
 
 	//* Update the template of the modified end result to reflect the new changes we have made.
 	if(modified->resolvedType == AST_FunctionDeclaration) {
