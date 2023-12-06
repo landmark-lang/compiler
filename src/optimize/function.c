@@ -69,7 +69,7 @@ static inline void lmk_opt_optimizeReturn(LmkASTOptimizer* this, LmkParser* pars
 		//? If this return type does not match the one we want to see...
 		if(!lmk_str_equals(type->alias, typename)) {
 			char buffer[512];
-			snprintf(buffer, 512, "Unexpected return value. Expected the value to be of the type '%s' but found '%s'. The problem might be a required generic upcast or downcast. ", lmk_str_toCString(typename), lmk_str_toCString(type->alias));
+			snprintf(buffer, 512, "Unexpected return value. Expected the value to be of the type '%s' but found '%s'. The problem might be a required generic upcast or downcast.", lmk_str_toCString(typename), lmk_str_toCString(type->alias));
 			__lmkPrintError(value->source, buffer, value->line, value->column, true);
 		}
 	}
@@ -362,7 +362,7 @@ LmkAst* lmk_opt_matchVariadicFunction(LmkASTOptimizer* this, LmkParser* parser, 
 	}
 
 	// Let's do this.
-	if(!lmk_str_equals(id->signature, type->alias)) {
+	if(!lmk_str_equals(id->signature, type->alias) && !lmk_str_equals(id->signature, type->value.asFunctionalType->signature)) {
 		return null;
 	}
 
@@ -470,7 +470,18 @@ void lmk_opt_optimizeFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkA
 	}
 
 	//? Try looking for this in its current scope...
-	LmkAst* found = lmk_ast_getChild(ast->parent->type == AST_Identifier ? parentFunction : ast->parent, fnId->tag, true);;
+	LmkAst* usedParent = ast->parent;
+
+	while(
+		is_not_undefined(usedParent) && usedParent->type != AST_Identifier && 
+		usedParent->type != AST_FunctionDeclaration && usedParent->type != AST_If && 
+		usedParent->type != AST_While && usedParent->type != AST_Else 
+		&& usedParent->type != AST_When && usedParent->type != AST_Forever
+	) {
+		usedParent = usedParent->parent;
+	}
+
+	LmkAst* found = lmk_ast_getChild(usedParent, fnId->tag, true);
 
 	// If we find this...
 	if(is_not_undefined(found)) {

@@ -777,6 +777,12 @@ LmkAst* lmk_ast_getParentFunction(LmkAst* this);
 
 /**
  * @since 0.0.1
+ * @brief This is used to visualize the AST that represents something.
+ */
+void lmk_ast_dumpTree(LmkAst* value);
+
+/**
+ * @since 0.0.1
  * @brief Look for a given child in an AST with this as a value.
  */
 LmkAst* lmk_ast_getChild(LmkAst* this, LmkString* id, boolean recursive);
