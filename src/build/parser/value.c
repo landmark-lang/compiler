@@ -124,7 +124,7 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 
 		else {
 			op->type = ValueType_Concrete;
-		}		
+		}
 	}
 }
 
@@ -190,7 +190,7 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 	}
 
 	//? Let's check if any side is a 'null' or 'undefined'
-	if(expr->lhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
+	if(expr->rhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
 		lmk_reportNullValue(expr->rhs);
 	}
 

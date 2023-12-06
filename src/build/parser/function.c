@@ -410,7 +410,7 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 
 	// Push the closing parenthesis.
 	lmk_str_push_char(fnType->signature, ')'); // Push the closing parenthesis here.
-	ast->alias = fnType->signature; // The alias of this functional type IS its signature.
+	ast->alias = lmk_str_cloneString(fnType->signature); // The alias of this functional type IS its signature.
 
 	token = lmk_parser_peek(this, 0);
 

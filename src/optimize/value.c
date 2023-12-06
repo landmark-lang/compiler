@@ -359,7 +359,12 @@ static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser
 
 	// Parent class
 	LmkAst* parentClass = lmk_parser_getParentClass(parser, objectRef);
-	LmkAst* astType = ast->parent;
+
+	if(is_not_undefined(parentClass)) {
+		parentClass = parentClass->value.asClass->original;
+	}
+	
+	LmkAst* astType = ast->parent->value.asClass->original;
 
 	// The namespace information
 	LmkAst* correctNamespace = lmk_parser_getParentNamespace(parser, ast);
