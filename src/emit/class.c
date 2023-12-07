@@ -229,6 +229,13 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		//! To the definition, emit the opening brace and the newline.
 		lmk_str_push(definition, " {\n");
 
+		//? I fthis is a constructor, push the instance managment to this place.
+		if(function->symbolType == ASTSymbol_Constructor) {
+			lmk_str_push(definition, "\t$initInstance(");
+			lmk_str_pushString(definition, lmk_emit_typeIdentifier(lmk_getDataType(this, this->parser, function)));
+			lmk_str_push(definition, ")\n");
+		}
+
 		//* Emit the body of the function.
 		lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
 			.content = definition,
@@ -284,9 +291,9 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 		lmk_str_push(header, ";\n");
 	}
 
-	//? For the char class.
-	else if(str_equals(rawClass->id, "char")) {
-		lmk_str_push(header, "typedef uint32_t ");
+	//? For the platform int types.
+	else if(str_equals(rawClass->id, "intptr")) {
+		lmk_str_push(header, "typedef intptr_t ");
 		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
 		lmk_str_push(header, ";\n");
 	}
@@ -294,6 +301,13 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	//? For the 16-bit integer class.
 	else if(str_equals(rawClass->id, "int16")) {
 		lmk_str_push(header, "typedef int16_t ");
+		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
+		lmk_str_push(header, ";\n");
+	}
+
+	//? For the unsigned platform int types.
+	else if(str_equals(rawClass->id, "uintptr")) {
+		lmk_str_push(header, "typedef uintptr_t ");
 		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
 		lmk_str_push(header, ";\n");
 	}
@@ -378,13 +392,6 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	//? For the char* types.
 	else if(str_equals(rawClass->id, "ByteArray")) {
 		lmk_str_push(header, "typedef std_lmk_byte* ");
-		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
-		lmk_str_push(header, ";\n");
-	}
-
-	//? For the char* types.
-	else if(str_equals(rawClass->id, "CharArray")) {
-		lmk_str_push(header, "typedef char* ");
 		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
 		lmk_str_push(header, ";\n");
 	}

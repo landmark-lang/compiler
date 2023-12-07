@@ -104,6 +104,12 @@ static inline void lmk_adjustExpressionType(LmkParser* this, LmkAst* ast) {
 	// if this is a typecast...
 	if(op->op == ASTOp_Typecast) {
 		LmkAst* type = op->rhs;
+		LmkAst* value = op->lhs;
+
+		// We cannot do this.
+		if(value->resolvedType == AST_FunctionCall) {
+			__lmkPrintError(value->source, "Unexpected left hand side for a typecast operation. Please store this inside a temporary variable before using it.", value->line, value->column, true);
+		}
 
 		// Since this is a compatible typecast...
 		op->typeClass = type;

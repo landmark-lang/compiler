@@ -244,8 +244,8 @@ LmkAst* lmk_parser_parseObjectReference(LmkParser* this, LmkAst* context, LmkAst
 
 	// Append the flags.
 	ast->flags |= expr->rhs->flags;
-	ast->resolvedType = expr->rhs->resolvedType;
 	expr->rhs = lmk_parser_parseObjectReference(this, context, parent, expr->rhs);
+	ast->resolvedType = expr->rhs->type;
 
 	// For now just return null
 	return ast;

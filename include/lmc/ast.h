@@ -747,6 +747,20 @@ boolean lmk_ast_isValidId(LmkString* id);
 
 /**
  * @since 0.0.1
+ * @brief This is used to check if this is a valid number type in Landmark. A number type is something that is one of
+ * the 8-bit, 16-bit, 32-bit, 64-bit, or 128-bit integers or floating-point numbers (as applicable).
+ */
+boolean lmk_isNumberType(LmkAst* ast);
+
+/**
+ * @since 0.0.1
+ * @brief This is used to check if this is a valid object type in Landmark. An object type is something that
+ * represents an instance of a landmark class (which is technically just a C struct).
+ */
+boolean lmk_isObjectType(LmkAst* ast);
+
+/**
+ * @since 0.0.1
  * @brief This returns the expected location of a symbol by its identifier.
  */
 LmkString* lmk_ast_expectedLocation(LmkString* id);

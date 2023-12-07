@@ -66,7 +66,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 	return !str_equals_any(id, (char*[]) { 
 		// First the numeric types.
 		"byte",
-		"char",
+		"intptr",
 		"int16",
 		"int32",
 		"int64",
@@ -74,6 +74,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"float32",
 		"float64",
 		"float128",
+		"uintptr",
 		"uint16",
 		"uint32",
 		"uint64",
@@ -100,7 +101,6 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		// Fifth, the reflection oriented things
 		"LmkSymbol",
 		"ByteArray",
-		"CharArray",
 		"LmkSymbolType",
 
 		// Sixth, the standard behavior implementations
@@ -119,11 +119,21 @@ boolean lmk_ast_isValidId(LmkString* id) {
 	}, 39);
 }
 
+boolean lmk_isNumberType(LmkAst* ast) {
+	return str_equals_any(ast->id, (char*[]){ "byte", "intptr", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uintptr", "uint16", "uint32", "uint64", "uint128"}, 14);
+}
+
+boolean lmk_isObjectType(LmkAst* ast) {
+	return ast->type == AST_ClassDeclaration 
+		&& !lmk_isNumberType(ast)
+		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "ByteArray"}, 4);
+}
+
 LmkString* lmk_ast_expectedLocation(LmkString* id) {
 	if(str_equals_any(id, (char*[]) { 
 		// First the numeric types.
 		"byte",
-		"char",
+		"intptr",
 		"int16",
 		"int32",
 		"int64",
@@ -131,6 +141,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"float32",
 		"float64",
 		"float128",
+		"uintptr",
 		"uint16",
 		"uint32",
 		"uint64",
@@ -148,7 +159,6 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"Arena",
 		"Vector",
 		"ByteArray",
-		"CharArray",
 
 		// Third, the Box types.
 		"Pointer",

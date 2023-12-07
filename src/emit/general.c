@@ -10,7 +10,6 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"KeyPair",
 		"Map",
 		"ByteArray",
-		"CharArray",
 		"Pointer",
 		"Nullable",
 		"Arena",
@@ -18,7 +17,7 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"Stream",
 		"fn",
 		"boolean"
-	}, 16)) {
+	}, 15)) {
 		LmkString* id = lmk_str_init("std_lmk_", true);
 		lmk_str_pushString(id, ast->id);
 		return id;
@@ -32,12 +31,6 @@ static inline LmkString* lmk_str_toString(int64_t i) {
 	memset(buffer, 0, 512);
 	snprintf(buffer, 512, "%ld", i);
 	return str_clone(buffer);
-}
-
-boolean lmk_emit_isReferenceType(LmkAst* ast) {
-	return ast->type == AST_ClassDeclaration 
-		&& !lmk_isNumberType(ast)
-		&& !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5);
 }
 
 LmkString* lmk_emit_addressOf(LmkAst* ast) {
@@ -187,7 +180,7 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast) {
 
 	else if(
 		(ast->type == AST_ClassDeclaration || ast->type == AST_TupleType) 
-		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "CharArray", "ByteArray"}, 5)) {
+		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "ByteArray"}, 4)) {
 		lmk_str_push(id, "struct ");
 	}
 

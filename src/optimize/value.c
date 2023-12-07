@@ -12,10 +12,6 @@ inline static LmkTemplate* lmk_template_init() {
 	return template;
 }
 
-boolean lmk_isNumberType(LmkAst* ast) {
-	return str_equals_any(ast->id, (char*[]){ "byte", "char", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint16", "uint32", "uint64", "uint128"}, 13);
-}
-
 static inline void lmk_reportNullValue(LmkASTOptimizer* this, LmkParser* parser, LmkAst* lhs, LmkAst* rhs) {
 	//? If this is not a null literal at all
 	if(rhs->type == AST_NullLiteral)

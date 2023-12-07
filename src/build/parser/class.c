@@ -148,19 +148,13 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 		// Create a return expression since it is just syntactic sugar for a return statement.
 		LmkAst* result = lmk_parser_parseExpression(this, context, class);
 
-		// What we tie into it.
-		LmkAst* returnExpr;
-
 		//! If this is not undefined and the expression is a function...
-		if(is_not_undefined(result)) {
-			// This is fair enough.
-			returnExpr = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, result, null);
+		if(is_undefined(result)) {
+			__lmkPrintError(this->file, "Unable to generate the return expression from an arrow constructor.", token->line, token->column, true);
 		}
 
-		// This if fair.
-		else {
-			returnExpr = result;
-		}
+		// This is fair enough.
+		LmkAst* returnExpr = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, result, null);
 
 		// This is fair enough.
 		lmk_ast_addChild(ast, returnExpr);
@@ -171,6 +165,12 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 
 	else if(token->type == TokenSemicolon) {
 		lmk_parser_eat(this, TokenSemicolon, "????");
+
+		// This is fair enough.
+		LmkAst* returnExpr = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, lmk_parser_buildIdentifierFor(this, context, thisRef), null);
+
+		// This is fair enough.
+		lmk_ast_addChild(ast, returnExpr);
 	}
 
 	else {
@@ -190,7 +190,13 @@ static LmkAst* lmk_parser_parseConstructor(LmkParser* this, LmkAst* context, Lmk
 		}
 
 		// Eat the closing brace after we are done.
-		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");
+		lmk_parser_eat(this, TokenRBrace, "a right brace '}' to close the body of this constructor");;
+
+		// This is fair enough.
+		LmkAst* returnExpr = lmk_parser_makeDirectiveStatement(this, ast, ASTDirective_Return, lmk_parser_buildIdentifierFor(this, context, thisRef), null);
+
+		// This is fair enough.
+		lmk_ast_addChild(ast, returnExpr);
 	}
 
 	// Return the constructor.
@@ -202,7 +208,7 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	//? If this should never have any fields.
-	if(lmk_isNumberType(class) || str_equals_any(class->id, (char*[]){"any", "boolean", "fn", "tuple"}, 4)) {	
+	if(lmk_isNumberType(class) || str_equals_any(class->id, (char*[]){"any", "boolean", "fn", "tuple", "ByteArray"}, 5)) {	
 		char buffer[512];
 		snprintf(buffer, 512, "The classs '%s' is not allowed to have any fields. If you need fields for this, consider creating a wrapper class with one of the fields being an instance of '%s'.", lmk_str_toCString(class->alias), lmk_str_toCString(class->alias));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);

@@ -45,7 +45,6 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair);
 LmkString* lmk_emit_getIdentifier(LmkAst* ast);
 LmkString* lmk_emit_addressOf(LmkAst* ast);
-boolean lmk_emit_isReferenceType(LmkAst* ast);
 
 void lmk_emit_functionalType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast);
 void lmk_emit_tupleType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast);
