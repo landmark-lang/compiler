@@ -45,7 +45,7 @@ static inline LmkAst* lmk_type_intern(LmkString* type, LmkAst* original) {
 	//? If we did not find anything that matches our specified type
 	if(is_undefined(pair)) {
 		LmkTypeMetadata* typeMeta = lmk_type_init();
-		typeMeta->alias = type;
+		typeMeta->alias = original->type == AST_FunctionalType ? original->value.asFunctionalType->signature : type;
 		typeMeta->ast = original;
 
 		// Next, push this type to our list of types.
@@ -481,7 +481,7 @@ int64_t lmk_emit_typeId(LmkAst* ast) {
 	//? If we did not find anything that matches our specified type
 	if(is_undefined(pair)) {
 		LmkTypeMetadata* typeMeta = lmk_type_init();
-		typeMeta->alias = ast->alias;
+		typeMeta->alias = ast->type == AST_FunctionalType ? ast->value.asFunctionalType->signature : ast->alias;
 		typeMeta->ast = ast;
 
 		// Next, push this type to our list of types.
