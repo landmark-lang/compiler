@@ -453,9 +453,6 @@ LmkAst* lmk_parser_parseFunctionalType(LmkParser* this, LmkAst* context, LmkAst*
 		fnType->type = ValueType_Concrete;
 	}
 
-	//* Insert this type to the type table
-	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
-
 	// Return this AST
 	return ast;
 }
@@ -738,28 +735,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Return, value, null);
 
 		// The end of a statement is gone.
-		lmk_parser_parseEndOfStatement(this);
-	}
-
-	else if(token->type == TokenDelete) {
-		// First, eat the lock instruction.
-		lmk_parser_eat(this, TokenDelete, "delete statement while parsing function body.");
-
-		// Next, err... parse the identifier we are supposed to lock.
-		LmkAst* lhs = lmk_parser_parseExpressionUnit(this, context, parent);
-
-		//? If this AST is not an identifier...
-		if(lhs->type != AST_Identifier) {
-			__lmkPrintError(this->file, "The right hand side of a delete expression must be a variable or field identifier", token->line, token->column, true);
-		}
-
-		// After that, we put the lock statement in there.
-		ast = lmk_parser_makeDirectiveStatement(this, parent, ASTDirective_Delete, lhs, null);
-
-		//? Now we can modify the variable.
-		lhs->flags |= ASTFlag_Moved;
-
-		// We are at the end of the statement so you can eat it up.
 		lmk_parser_parseEndOfStatement(this);
 	}
 

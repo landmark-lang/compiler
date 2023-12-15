@@ -175,10 +175,6 @@ typedef enum __LMK_TokenType {
 	/// this variable CAN change.
 	TokenMutable,
 
-	/// This is the `delete` keyword used to deallocate all memory used by a variable. It is
-	/// an asynchronous operation which does not block the execution of other tasks.
-	TokenDelete,
-
 	/// This is a class declaration using the `class` keyword.
 	TokenClass,
 

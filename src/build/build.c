@@ -10,6 +10,8 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 
+#include <lmk/fs.h>
+
 typedef struct {
 	/**
 	 * @brief The total number of files the compiler needs to emit code for.
@@ -202,6 +204,21 @@ void lmk_compilePackage() {
 		// Update the progress bar 
 		updateProgressBar(&target);
 	}
+
+	//* Create the header files and populate them with content.
+
+	lmk_str_push(std_lmk_base.header, "\n\n#endif //__std_lmk_base\n");
+	lmk_makeFile(std_lmk_base_header, std_lmk_base.header);
+	lmk_makeFile(std_lmk_base_content, std_lmk_base.content);
+
+	//* First, emit the static initializers
+	lmk_emit_staticInitializers(main);
+
+	//* Second, emit the type table information
+	lmk_emit_typeTable(main);
+
+	//* Next, emit the main function.
+	lmk_emit_mainFunction(optimizer, main);
 
 	// Generate the static object and that is the last thing we have to make.
 	pid_t assembler = fork();

@@ -1,4 +1,63 @@
 #include <lmc/emit.h>
+#include <lmk/alloc_tracker.h>
+
+static int64_t $__typeCode = -1;
+static HashTable(LmkString*, LmkTypeMetadata*)* $_savedTypes = null;
+LmkEmissionPair std_lmk_base;
+LmkString* std_lmk_base_header;
+LmkString* std_lmk_base_content;
+
+static inline LmkTypeMetadata* lmk_type_init() {
+	LmkTypeMetadata* type = lmk_alloc_alloc(__arena, sizeof(LmkTypeMetadata));
+	type->alias = null;
+	type->ast = null;
+	type->code = ++($__typeCode);
+	return type;
+}
+
+static inline LmkAst* lmk_type_intern(LmkString* type, LmkAst* original) {
+	if(is_undefined($_savedTypes)) {
+		// First, initialize the saved types list.
+		$_savedTypes = lmk_table_init(1024 * 1024, TypePointer);
+
+		LmkTypeMetadata* typeMeta = lmk_type_init();
+		typeMeta->alias = type;
+		typeMeta->ast = original;
+
+		// Next, push this type to our list of types.
+		lmk_table_insert($_savedTypes, original->type == AST_FunctionalType ? original->value.asFunctionalType->signature : type, TypePointer, (LmkMapValue){ .as_ref = typeMeta});
+
+		// Finally, return the original type we received
+		return original;
+	}
+
+	/// This is the string we use to filter it out
+	LmkString* filter = type;
+
+	// If this is a functional type...
+	if(original->type == AST_FunctionalType) {
+		filter = original->value.asFunctionalType->signature;
+	}
+
+	// Now... we look for this one...
+	LmkKeyPair* pair = lmk_table_lookup($_savedTypes, filter);
+
+	//? If we did not find anything that matches our specified type
+	if(is_undefined(pair)) {
+		LmkTypeMetadata* typeMeta = lmk_type_init();
+		typeMeta->alias = type;
+		typeMeta->ast = original;
+
+		// Next, push this type to our list of types.
+		lmk_table_insert($_savedTypes, original->type == AST_FunctionalType ? original->value.asFunctionalType->signature : type, TypePointer, (LmkMapValue){ .as_ref = typeMeta});	
+
+		// Then we return the original
+		return original;
+	}
+
+	//? Return this is fair enough
+	return ((LmkTypeMetadata*)pair->value.as_ref)->ast;
+}
 
 static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 	if(lmk_isNumberType(ast) || str_equals_any(ast->id, (char*[]){ 
@@ -10,6 +69,7 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"KeyPair",
 		"Map",
 		"ByteArray",
+		"Ref",
 		"Pointer",
 		"Nullable",
 		"Arena",
@@ -31,6 +91,10 @@ static inline LmkString* lmk_str_toString(int64_t i) {
 	memset(buffer, 0, 512);
 	snprintf(buffer, 512, "%ld", i);
 	return str_clone(buffer);
+}
+
+LmkHashTable* lmk_emit_getSavedTypes() {
+	return $_savedTypes;
 }
 
 LmkString* lmk_emit_addressOf(LmkAst* ast) {
@@ -171,7 +235,8 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 	return null;
 }
 
-LmkString* lmk_emit_typeIdentifier(LmkAst* ast) {
+LmkString* lmk_emit_typeIdentifier(LmkAst* found) {
+	LmkAst* ast = lmk_type_intern(found->alias, found);
 	LmkString* id = lmk_str_init(null, true);
 
 	if(ast->type == AST_EnumDeclaration) {
@@ -187,13 +252,33 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* ast) {
 	// Push this.
 	lmk_str_pushString(id, lmk_emit_getIdentifier(ast));
 
+	// Return this.
 	return id;
 }
 
 void lmk_emit_functionalType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast) {
-	LmkString* target = pair.header;
+	// If this is already interned...
+	LmkKeyPair* keyPair = lmk_table_lookup($_savedTypes, ast->value.asFunctionalType->signature);
+
+	// 
+	if(is_not_undefined(keyPair)) {
+		// This is nice.
+		LmkAst* internedType = (LmkAst*)keyPair->value.as_ref;
+
+		// This is nice.
+		if(!internedType->emitted) {
+			lmk_emit_functionalType(this, pair, internedType);
+		}
+		return;
+	}
+
+	// First, we say this has been emitted.
+	ast->emitted = true;
+
+	// Fair enough.
+	LmkString* target = std_lmk_base.header;
 	LmkString* oHeader = target;
-	LmkString* oContent = pair.content;
+	LmkString* oContent = std_lmk_base.content;
 	LmkString* oExtra = pair.filename;
 
 	// Extract the functional type...
@@ -274,6 +359,17 @@ void lmk_emit_functionalType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst
 }
 
 void lmk_emit_tupleType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast) {
+	// If this is already interned...
+	LmkKeyPair* keyPair = lmk_table_lookup($_savedTypes, ast->alias);
+
+	//? If this tuple type has already been defined...
+	if(is_not_undefined(keyPair)) {
+		return;
+	}
+
+	// Then this is emitted.
+	ast->emitted = true;
+
 	LmkString* header = pair.header;
 	LmkString* oHeader = header;
 	LmkString* oContent = pair.content;
@@ -299,11 +395,17 @@ void lmk_emit_tupleType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast
 
 		//? If this is in the same namespace as this one...
 		else if(type->context == ast->context) {
+			boolean isBaseContext = str_equals(ast->context->alias, "std::lmk::base");
+
 			if(type->type == AST_EnumDeclaration) {
 				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
 
 				if(is_not_undefined(emitted.header)) {
-					lmk_str_pushString(oHeader, emitted.header);
+					if(!isBaseContext)
+						lmk_str_pushString(oHeader, emitted.header);
+
+					else
+						lmk_str_pushString(oHeader, std_lmk_base.header);
 				}
 
 				if(is_not_undefined(emitted.content)) {
@@ -370,4 +472,25 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 	lmk_str_push_char(content, ' ');
 	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
 	lmk_str_push(content, ";\n");
+}
+
+int64_t lmk_emit_typeId(LmkAst* ast) {
+	// Now... we look for this one...
+	LmkKeyPair* pair = lmk_table_lookup($_savedTypes, ast->type == AST_FunctionalType ? ast->value.asFunctionalType->signature : ast->alias);
+
+	//? If we did not find anything that matches our specified type
+	if(is_undefined(pair)) {
+		LmkTypeMetadata* typeMeta = lmk_type_init();
+		typeMeta->alias = ast->alias;
+		typeMeta->ast = ast;
+
+		// Next, push this type to our list of types.
+		lmk_table_insert($_savedTypes, ast->type == AST_FunctionalType ? ast->value.asFunctionalType->signature : ast->alias, TypePointer, (LmkMapValue){ .as_ref = typeMeta});	
+
+		// Then we return the original
+		return typeMeta->code;
+	}
+
+	//? Return the found typecode.
+	return ((LmkTypeMetadata*)pair->value.as_ref)->code;
 }

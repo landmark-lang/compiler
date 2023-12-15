@@ -1023,11 +1023,6 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 			// Move forward.
 			child = lmk_vec_next(modified->value.asClass->children);
 		}
-
-		// If this has more unsatisfied entries than are practical...
-		if(template->unsatisfiedEntries == 0) {
-			lmk_table_insert(__compiler->typeData, modified->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
-		}
 	}
 
 	else {

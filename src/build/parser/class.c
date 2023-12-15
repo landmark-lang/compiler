@@ -424,9 +424,6 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 		token = lmk_parser_peek(this, 0); // GO ahead one more time
 	}
 
-	//* Insert this type to the type table.
-	lmk_table_insert(__compiler->typeData, ast->alias, TypeInt, (LmkMapValue) {.as_int = __compiler->types++});
-
 	// If this lacks its own body...
 	if(token->type == TokenSemicolon) {
 		lmk_parser_eat(this, TokenSemicolon, "Huh... could not eat the semicolon when declaring a class. How strange.");

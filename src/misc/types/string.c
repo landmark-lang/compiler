@@ -1,7 +1,7 @@
 #include <lmk/string.h>
 #include <lmk/alloc_tracker.h>
 
-LmkString* str_fromInt(int i, int radix) {
+LmkString* str_fromInt(int64_t i, int radix) {
 	LmkString* str = lmk_str_init(null, true);
 	int current = i;
 
@@ -13,9 +13,11 @@ LmkString* str_fromInt(int i, int radix) {
 		current = -current; // This is fair enough.	
 	}
 
+	// This is fair enough.
 	if((current / radix) > 0) {
 		LmkString* value = str_fromInt(current / radix, radix);
 		lmk_str_pushString(str, value);
+		lmk_str_push_char(str, map[current % radix]);
 	}
 
 	else {

@@ -231,9 +231,20 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 
 		//? I fthis is a constructor, push the instance managment to this place.
 		if(function->symbolType == ASTSymbol_Constructor) {
-			lmk_str_push(definition, "\t$initInstance(");
-			lmk_str_pushString(definition, lmk_emit_typeIdentifier(lmk_getDataType(this, this->parser, function)));
-			lmk_str_push(definition, ")\n");
+			LmkAst* dType = lmk_getDataType(this, this->parser, function);
+
+			//? Only if this is not a scalar type.
+			if(!lmk_isNumberType(dType) && !str_equals_any(dType->id, (char*[]){"any", "boolean", "fn", "ByteArray"}, 4)) {
+				// Get the type identifier.
+				int64_t typeId = lmk_emit_typeId(dType);
+
+				// This is fair.
+				lmk_str_push(definition, "\t$initInstance(");
+				lmk_str_pushString(definition, lmk_emit_typeIdentifier(dType));
+				lmk_str_push(definition, ", ");
+				lmk_str_pushString(definition, str_fromInt(typeId, 10));
+				lmk_str_push(definition, ")\n");
+			}
 		}
 
 		//* Emit the body of the function.

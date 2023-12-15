@@ -22,11 +22,20 @@ typedef struct {
 	LmkString* filename;
 }	LmkEmissionPair;
 
+typedef struct {
+	LmkString* alias;
+	int64_t code;
+	LmkAst* ast;
+}	LmkTypeMetadata;
+
 /**
  * @brief This is the section of the code that is typically where we initialize all static entities
  * including but not limited to global variables.
  */
 extern LmkString* statics;
+extern LmkEmissionPair std_lmk_base;
+extern LmkString* std_lmk_base_header;
+extern LmkString* std_lmk_base_content;
 
 LmkEmissionPair lmk_emit_base(LmkASTOptimizer* this, LmkAstContext* base);
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class);
@@ -49,5 +58,12 @@ LmkString* lmk_emit_addressOf(LmkAst* ast);
 void lmk_emit_functionalType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast);
 void lmk_emit_tupleType(LmkASTOptimizer* this, LmkEmissionPair pair, LmkAst* ast);
 void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkEmissionPair pair);
+int64_t lmk_emit_typeId(LmkAst* ast);
+LmkHashTable* lmk_emit_getSavedTypes();
+LmkAst* lmk_emit_locateFunction(LmkASTOptimizer* this, LmkAst* parent, LmkFunctionId* id);
+
+void lmk_emit_staticInitializers(LmkAst* main);
+void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main);
+void lmk_emit_typeTable(LmkAst* main);
 
 #endif

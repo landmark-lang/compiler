@@ -210,6 +210,49 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 	}
 }
 
+static inline void lmk_emit_tupleLiteral(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* content = pair.content;
+
+	// First, get the tuple type.
+	LmkAst* type = lmk_getDataType(this, this->parser, ast);
+
+	// Next, emit the tuple type.
+	lmk_emit_tupleType(this, pair, type);
+
+	// First, push the parenthesis and then the type
+	lmk_str_push_char(content, '(');
+	lmk_str_pushString(content, lmk_emit_typeIdentifier(type));
+	lmk_str_push_char(content, ')');
+	
+	// Emit the guarding left brace.
+	lmk_str_push_char(content, '{');
+
+	// Fetch the list of children
+	Vec(LmkAst*)* children = ast->value.children;
+
+	//? Iterate on each child in this place
+	for(int i = 0 ; i < children->length; i++) {
+		// Get this child.
+		LmkAst* item = lmk_vec_itemAt(children, i);
+
+		// For each of the children... we create an identifier.
+		lmk_str_push(content, ".$");
+		lmk_str_pushString(content, str_fromInt(i, 10));
+		lmk_str_push(content, " = ");
+
+		// After that, emit the pair.
+		lmk_emit_expression(this, item, pair);
+
+		// Now we can push the right things here.
+		if((i + 1) < children->length) {
+			lmk_str_push(content, ", ");
+		}
+	}
+
+	// Emit the guarding right brace.
+	lmk_str_push_char(content, '}');
+}
+
 static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
 	// Create the value of the string.
 	LmkString* value = lmk_str_init(null, true);
@@ -395,6 +438,12 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 		lmk_str_pushString(content, value);
 	}
 
+	//? If this is a tuple literal...
+	else if(ast->type == AST_TupleLiteral) {
+		lmk_emit_tupleLiteral(this, ast, pair);
+	}
+
+	//? If this is something else....
 	else {}
 }
 

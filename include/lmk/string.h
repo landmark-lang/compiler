@@ -234,7 +234,7 @@ void lmk_str_clear(LmkString* this);
  * @since 0.0.1
  * @brief Convert a given number i from a number to a string in base radix.
  */
-LmkString* str_fromInt(int i, int radix);
+LmkString* str_fromInt(int64_t i, int radix);
 
 /**
  * @since 0.0.1
