@@ -230,11 +230,16 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	lmk_str_pushString(mainC, lmk_emit_getIdentifier(mainFn));
 	lmk_str_push(mainC, "(__lmk_prepareEnvironment(argc, args));\n\n");
 
+	// Last, clean out the type table.
+	lmk_str_push(mainC, "\t// Next, deallocate the type table\n");
+	lmk_str_push(mainC, "\tlmk_table_deallocate($typeTable);\n\n");
+
 	// Last, clean out the static lifetime.
-	lmk_str_push(mainC, "\t// Last, clean for the static lifetime\n");
-	lmk_str_push(mainC, "\tlmk_lifetime_deallocate($__static);\n");
+	lmk_str_push(mainC, "\t// In conclusion, clean for the static lifetime\n");
+	lmk_str_push(mainC, "\tlmk_lifetime_deallocate($__static);\n\n");
 
 	// Next, close this up.
+	lmk_str_push(mainC, "\t// Last, if you made it this far, then I suppose we can exit without errors.\n");
 	lmk_str_push(mainC, "\treturn 0;\n");
 	lmk_str_push(mainC, "}\n");
 
