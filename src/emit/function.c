@@ -390,8 +390,10 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 
 		//? If this is a constructor...
 		if(function->symbolType == ASTSymbol_Constructor) {
+			LmkAst* parentFunction = lmk_ast_getParentFunction(ast);
+			
 			//? Now, let us check inside of the 
-			if(fnCall->id->constructor) {
+			if(fnCall->id->constructor && parentFunction->symbolType == ASTSymbol_Constructor) {
 				lmk_str_push(content, "this");
 			}
 

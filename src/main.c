@@ -3,16 +3,42 @@
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
 #include <lmc/console.h>
+#include <signal.h>
+#include <execinfo.h>
 
 char* __executablePath;
 LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
 LmkAllocationTracker* __arena;
 
+void lmc_segfault_handler(int ss) {
+    void* array[64];
+    char** strings;
+    int size;
+
+    size = backtrace(array, 64);
+    strings = backtrace_symbols(array, 64);
+
+    if(is_not_undefined(strings)) {
+        printf("Obtained %d stack frames.\n", size);
+
+        for(int i = 0; i < size; i++) {
+            printf("\n%s", strings[i]);
+            fflush(stdout);
+        }
+    }
+
+    // Deallocate this.
+    free(strings);
+}
+
 int main(int argc, char** args) {
     if(argc < 2) {
         __lmkPrintError(str_clone(args[0]), "Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.", 1, 1, true);
     }
+
+    signal(SIGSEGV, &lmc_segfault_handler);
+    signal(SIGILL, &lmc_segfault_handler);
 
     // First, keep the path of this executable in memory.
     __executablePath = args[0];

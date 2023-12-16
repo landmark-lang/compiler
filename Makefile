@@ -1,5 +1,5 @@
 # define the C compiler to use
-CC = zig cc
+CC = gcc
 
 # define any compile-time flags
 CFLAGS = -Wall -g
@@ -50,19 +50,22 @@ CFLAGS += -O3
 LDFLAGS +=
 endif
 
-.PHONY: depend clean clear win_amd64_d linux_amd64_d win_amd64 linux_amd64
+.PHONY: depend clean clear inspect win_amd64_d linux_amd64_d win_amd64 linux_amd64
 
 all:    $(MAIN)
 	@echo  Landmark compiler has been built
 
 $(MAIN): $(OBJS) 
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) --target=$(TARGET)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) #--target=$(TARGET)
 
 .c.o:
-	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ --target=$(TARGET)
+	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ #--target=$(TARGET)
 
 clean:
 	$(RM) $(OBJS) **~ vgcore.* perf.data* ../**/main.lib ../**/*.pdb
+
+inspect:
+	valgrind -s --leak-check=full ../bin/lmc build --path=../test
 
 clear:
 	clear

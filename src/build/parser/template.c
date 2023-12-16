@@ -576,6 +576,20 @@ inline static void lmk_template_substitute(LmkParser* this, LmkAst* context, Lmk
 	else {}
 }
 
+inline static LmkTemplate* lmk_getTemplate(LmkAst* originalSymbol) {
+	if(originalSymbol->resolvedType == AST_FunctionDeclaration) {
+		return originalSymbol->value.asFunction->template;
+	}
+
+	else if(originalSymbol->resolvedType == AST_ClassDeclaration) {
+		return originalSymbol->value.asClass->template;
+	}
+
+	else {
+		return originalSymbol->value.asBase->template;
+	}
+}
+
 inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child, LmkAst* modified) {
 	if(is_undefined(child)) {
 		return;
@@ -668,6 +682,12 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 	//? If this is a function call...
 	else if(child->type == AST_FunctionCall) {
 		LmkFunctionCall* fnCall = child->value.asFunctionCall;
+
+		//? If this is a constructor call...
+		if(fnCall->id->constructor) {
+			fnCall->template = fnCall->id->template = lmk_getTemplate(modified);
+			fnCall->id->tag = lmk_str_cloneString(modified->id);
+		}
 
 		//? Add all the right parameters
 		for(int i = 0; i < fnCall->params->length; i++) {
@@ -1041,8 +1061,15 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		}
 	}
 
-	// Put this in the symbol table so everything synchronizes small.
-	lmk_ast_addChild(modified->parent, modified); // Add this to the namespace it needs to be.
+	//? If this is a namespace...
+	if(originalSymbol->parent->type == AST_Namespace) {
+		lmk_ast_addChild(originalSymbol->context, modified); // Add this to the namespace it needs to be.
+	}
+
+	//? Else.
+	else {
+		lmk_ast_addChild(originalSymbol->parent, modified); // Add this to the namespace it needs to be.
+	}
 
 	// Return this after we are done tweaking it.
 	return modified;

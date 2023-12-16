@@ -174,7 +174,7 @@ LmkAst* lmk_parser_parseTypeIdentifier(LmkParser* this, LmkAst* context, LmkAst*
 
 	else if(token->type == TokenSelf) {
 		lmk_parser_eat(this, TokenSelf, "the 'Self' token since this type is to be extracted from self.");
-		return lmk_parser_getParentClass(this, context);
+		return lmk_parser_getParentClass(this, parent);
 	}
 
 	else if(token->type == TokenIdentifier) {
