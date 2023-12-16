@@ -15,7 +15,7 @@ static inline LmkString* lmk_compiler_findMainFile(LmkAst* main) {
 	return mainFile;
 }
 
-static inline LmkFunctionId* lmk_fnId_init() {
+LmkFunctionId* lmk_fnId_init() {
 	LmkFunctionId* value = lmk_alloc_alloc(__arena, sizeof(LmkFunctionId));
 	value->constructor = false;
 	value->params = lmk_vec_init(TypePointer);
@@ -198,7 +198,7 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	}
 
 	// Next, we build the type initialization runtime function.
-	LmkString* mainC = lmk_str_init("\nvoid main(int argc, char** args) {\n", true);
+	LmkString* mainC = lmk_str_init("\nint main(int argc, char** args) {\n", true);
 
 	// First, initialize the typeTable and the statics.
 	lmk_str_push(mainC, "\t// First, initialize the runtime necessities in this Landmark app.\n");
@@ -235,6 +235,7 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	lmk_str_push(mainC, "\tlmk_lifetime_deallocate($__static);\n");
 
 	// Next, close this up.
+	lmk_str_push(mainC, "\treturn 0;\n");
 	lmk_str_push(mainC, "}\n");
 
 	// Now, write this out to the file and then close the file.

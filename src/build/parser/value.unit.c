@@ -618,6 +618,11 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 			}
 		}
 
+		//? If this does not have any children...
+		if(ast->value.children->length < 1) {
+			__lmkPrintError(ast->source, "A vector literal must contain at least 1 child. In order to create an empty Vector, consider calling the Vector(0) constructor.", ast->line, ast->column, true);
+		}
+
 		// Eat the closing square bracket.
 		lmk_parser_eat(this, TokenRBracket, "an closing bracket ']' to define the end of this array literal");
 	}

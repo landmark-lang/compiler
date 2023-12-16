@@ -254,6 +254,7 @@ void lmk_compilePackage() {
 		dup2(STDOUT_FILENO, logFile);
 
 		// Push the compilation target
+		lmk_vec_push(__compiler->targetFiles, "-w");
 		lmk_vec_push(__compiler->targetFiles, "-o");
 		lmk_vec_push(__compiler->targetFiles, __compiler->manifest->name->raw);
 		lmk_vec_push(__compiler->targetFiles, "--target=" "x86_64-linux-musl");

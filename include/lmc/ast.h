@@ -178,11 +178,6 @@ typedef enum {
 	/// much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming are blurred even
 	/// more heavily in Landmark.
 	ASTDirective_Defer,
-
-	/// This is a `delete` directive which is used to directly delete an in-place reference of a given variable. It also calls the destructor implementation if it has any. It
-	/// would delete a given reference to a variable if that reference is an alias and if it a direct reference, it deletes it altogether. So... try to avoid calling this one
-	/// the direct reference to a variable when you desire it to be a shared resource between different async function and/or across packages. 
-	ASTDirective_Delete,
 }	LmkDirective;
 
 
@@ -794,6 +789,12 @@ LmkAst* lmk_ast_getParentFunction(LmkAst* this);
  * @brief This is used to visualize the AST that represents something.
  */
 void lmk_ast_dumpTree(LmkAst* value);
+
+/**
+ * @since 0.0.1
+ * @brief This is a function used to create a new functionId. 
+ */
+LmkFunctionId* lmk_fnId_init();
 
 /**
  * @since 0.0.1

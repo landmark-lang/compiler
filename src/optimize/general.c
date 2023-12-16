@@ -126,19 +126,20 @@ static inline LmkAst* lmk_getTupleType(LmkASTOptimizer* this, LmkParser* parser,
 static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	//* First, create the template.
 	LmkTemplate* template = lmk_template_init();
+	template->isDeclaration = false;
 	lmk_str_push_char(template->value, '<');
 
 	// The list of items inside this array literal.
 	Vec(LmkAst*)* items = ast->value.children;
 
 	// The class for lists.
-	LmkAst* original = lmk_parser_getSymbol(parser, ast->context, str_clone("List"));
+	LmkAst* original = lmk_parser_getSymbol(parser, ast->context, str_clone("Vector"));
 
 	//* This is where we keep the current type.
 	LmkAst* type = null;
 
 	//* The alias of this type.
-	LmkString* typeId = lmk_str_init("List", true);
+	LmkString* typeId = lmk_str_init("Vector", true);
 
 	//? For each item in this range.
 	for(int  i = 0; i < items->length; i++) {
@@ -159,7 +160,7 @@ static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser,
 		//? If this is not the same type we expect to see...
 		else if(!lmk_str_equals(type->alias, itemType->alias)) {
 			char buffer[512];
-			snprintf(buffer, 512, "Unexpected type in a static list literal. Expected to see '%s' but got '%s'", lmk_str_toCString(type->alias), lmk_str_toCString(itemType->alias));
+			snprintf(buffer, 512, "Unexpected type in a static Vector literal. Expected to see '%s' but got '%s'", lmk_str_toCString(type->alias), lmk_str_toCString(itemType->alias));
 			__lmkPrintError(item->source, buffer, item->line, item->column, true);
 		}
 	}
@@ -169,7 +170,9 @@ static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser,
 	lmk_str_pushString(template->value, type->alias);
 	lmk_str_push_char(template->value, '>');
 	lmk_str_pushString(typeId, template->value);
-	LmkAst* found = lmk_parser_getSymbol(parser, ast->context, typeId);
+
+	// Keep out what we found.
+	LmkAst* found = lmk_parser_getSymbol(parser, original->context, typeId);
 
 	//? If we found this.
 	if(is_not_undefined(found)) {
@@ -177,7 +180,10 @@ static inline LmkAst* lmk_getArrayType(LmkASTOptimizer* this, LmkParser* parser,
 	}
 
 	//* Since we did not find anything...
-	return lmk_parser_substituteTypeTemplate(parser, ast->context, original, template);
+	found = lmk_parser_substituteTypeTemplate(parser, original->context, original, template);
+
+	// Return this.
+	return found;
 }
 
 LmkString* lmk_getTypename(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -244,6 +250,7 @@ LmkAst* lmk_getDataType(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	}
 
 	else if(ast->type == AST_ArrayLiteral) {
+		
 		return lmk_getArrayType(this, parser, ast);
 	}
 

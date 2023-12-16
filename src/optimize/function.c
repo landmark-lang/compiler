@@ -181,11 +181,6 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 			lmk_opt_optimizeReturn(this, parser, ast);
 		}
 
-		//? If this is a delete statement....
-		else if(directive->dir == ASTDirective_Delete) {
-			lmk_opt_optimizeDelete(this, parser, ast);
-		}
-
 		//? For now, we do nothing.
 		else {}
 	}

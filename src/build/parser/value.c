@@ -612,6 +612,11 @@ LmkAst* lmk_parser_parseVariableDeclaration(LmkParser* this, LmkAst* context) {
 	var->type = valueType;
 	var->initialValue = rhs;
 
+	//? If the right hand side is a Vector literal and the user did not specify the object....
+	if(is_undefined(var->typeClass) && rhs->type == AST_ArrayLiteral) {
+		__lmkPrintError(this->file, "You are required to specify the type of a Vector when initializing a variable with a Vector literal.", rhs->line, rhs->column, true);
+	}
+
 	//* Then you can just return this lad otherwise.
 	return ast;
 }

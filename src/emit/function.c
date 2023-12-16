@@ -253,6 +253,55 @@ static inline void lmk_emit_tupleLiteral(LmkASTOptimizer* this, LmkAst* ast, Lmk
 	lmk_str_push_char(content, '}');
 }
 
+static inline void lmk_emit_arrayLiteral(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* content = pair.content;
+	LmkVector* children = ast->value.children;
+	LmkAst* vectorType = lmk_getDataType(this, this->parser, ast);
+	LmkAst* itemType = lmk_getDataType(this, this->parser, lmk_vec_itemAt(children, 0));
+
+	// Create the function ID.
+	LmkFunctionId* id = lmk_fnId_init();
+	id->tag = str_clone("__new_vector");
+	id->signature = str_clone("fn(std::lmk::base::any, std::lmk::base::int32)");
+
+	// Find the constructor...
+	LmkAst* vCtor = lmk_emit_locateFunction(this, vectorType, id);
+
+	//? If we did not find this constructor...
+	if(is_undefined(vCtor)) {
+		__lmkPrintError(ast->source, "Cannot emit this array literal because it is missing the implementation of the required __new_vector(std::lmk::base::any, std::lmk::base:int32) function.", ast->line, ast->column, true);
+	}
+
+	//? First, emit the identifier of this method.
+	lmk_str_pushString(content, lmk_emit_getIdentifier(vCtor));
+	lmk_str_push(content, "((");
+	lmk_str_pushString(content, lmk_emit_typeIdentifier(itemType));
+	lmk_str_push(content, "[]) { ");
+
+	// This is fair.
+	for(int i = 0; i < children->length; i++) {
+		// Emit this expression
+		LmkAst* item = lmk_vec_itemAt(children, i);
+
+		// Emit this thing immediately.
+		lmk_emit_expression(this, item, pair);
+
+		//? If this is not the end...
+		if(i + 1 < children->length) {
+			lmk_str_push(content, ", ");
+		}
+	}
+
+	// Close up the literal
+	lmk_str_push(content, " }, ");
+
+	// Push the length of this array
+	lmk_str_pushString(content, str_fromInt(children->length, 10));
+
+	// Finally, close this up.
+	lmk_str_push_char(content, ')');
+}
+
 static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
 	// Create the value of the string.
 	LmkString* value = lmk_str_init(null, true);
@@ -390,8 +439,10 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 
 		//? If this is a constructor...
 		if(function->symbolType == ASTSymbol_Constructor) {
+			LmkAst* parentFunction = lmk_ast_getParentFunction(ast);
+			
 			//? Now, let us check inside of the 
-			if(fnCall->id->constructor) {
+			if(fnCall->id->constructor && parentFunction->symbolType == ASTSymbol_Constructor) {
 				lmk_str_push(content, "this");
 			}
 
@@ -441,6 +492,11 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 	//? If this is a tuple literal...
 	else if(ast->type == AST_TupleLiteral) {
 		lmk_emit_tupleLiteral(this, ast, pair);
+	}
+
+	//? If this is an array literal.
+	else if(ast->type == AST_ArrayLiteral) {
+		lmk_emit_arrayLiteral(this, ast, pair);
 	}
 
 	//? If this is something else....
