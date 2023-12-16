@@ -11,7 +11,7 @@ LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
 LmkAllocationTracker* __arena;
 
-void lmc_segfault_handler(int ss) {
+void lmc_segfault_handler(int a) {
     void* array[64];
     char** strings;
     int size;
