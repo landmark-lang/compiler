@@ -39,6 +39,10 @@ int main(int argc, char** args) {
 
     //signal(SIGSEGV, &lmc_segfault_handler);
     //signal(SIGILL, &lmc_segfault_handler);
+
+    // First, keep the path of this executable in memory.
+    __executablePath = args[0];
+    __arena = lmk_alloc_init();
     __commandLineArgs = parseCommandLineArguments(argc, args, true);
 
     // Get the verb...
