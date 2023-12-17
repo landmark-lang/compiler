@@ -100,16 +100,6 @@ typedef enum __LMK_TokenType {
 	/// This is the `fn` keyword that is used to describe an executable body of code in Landmark.
 	TokenFunction, // Implementation declared
 
-	/// This is the `from` keyword which is used to add specificity to import statements. The syntax is generally
-	/// ```lmk
-	/// from "(std://|self://|lib://)/path/to/dependency" include (
-	/// 	Something,
-	/// 	SomethingElse,
-	/// 	TheLastThing
-	/// );
-	/// ```
-	TokenFrom, // Implementation declared
-
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 

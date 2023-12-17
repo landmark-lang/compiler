@@ -230,7 +230,7 @@ void lmk_compilePackage() {
 	}
 
 	//? If this is the child process, we provision this to run zig cc
-	if(assembler != 0) {
+	if(assembler == 0) {
 		LmkString* logPath = lmk_str_init(lmk_getRoot(parser), true);
 		lmk_str_push(logPath, "/util/debug.log");
 
@@ -263,16 +263,27 @@ void lmk_compilePackage() {
 		lmk_vec_push(__compiler->targetFiles, "-lrt_lmk." "x86_64-linux-musl");
 
 		// Start the compilation.
-		int status = execv(
+		execv(
 			zigCc->raw,
 			(char**) __compiler->targetFiles->raw
 		);
+	}
+
+	else {
+		int status;
+		waitpid(assembler, &status, 0);
 
 		// Fair enough.
 		if(status == 0) {
 			// This is fair.
 			long double end = (long double)lmk_getCurrentTimestamp();
 			printf("✅ \e[32;3mBuilt %s successfully\e[0m (%u LOC in %.3Lf seconds)\n", lmk_str_toCString(manifest->name), __compiler->lines, (end - start)/1000);
+		}
+
+		else {
+			char buffer[512];
+			snprintf(buffer, 512, "If you are seeing this, the assembler has failed with the status '%d'. Please create an issue and attach a screenshot of the message that the assembler has given. If you cannot attach a sceenshot, copy the message. That is fine too.", status);
+			__lmkPrintInternalWarning("📢📢📢🚨🚨🚨🪳 Bug Alert", buffer);
 		}
 	}
 }

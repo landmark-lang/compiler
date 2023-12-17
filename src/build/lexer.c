@@ -58,10 +58,6 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 		token_type = TokenImplement;
 	}
 
-	else if(str_equals(value, "from")) {
-		token_type = TokenFrom;
-	}
-
 	else if(str_equals(value, "return")) {
 		token_type = TokenReturn;
 	}

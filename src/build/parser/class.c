@@ -257,6 +257,9 @@ boolean lmk_parser_classImplements(LmkAst* class, LmkString* alias) {
 	// If this is even a class at all...
 	if(class->type == AST_ClassDeclaration && is_not_undefined(class->value.asClass->dependencies)) {
 		int old = class->value.asClass->dependencies->cursor;
+		class->value.asClass->dependencies->cursor = 0;
+
+		// Check each base.
 		LmkAst* base = lmk_vec_next(class->value.asClass->dependencies);
 
 		while(is_not_undefined(base)) {

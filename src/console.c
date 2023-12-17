@@ -25,11 +25,11 @@ void __lmkPrintWarning(char *source, char *error, size_t line, size_t column) {
 }
 
 void __lmkPrintInternalWarning(char* source, char* error) {
-	fprintf(stderr, "⚠️  \e[33,3mReason: %s\n%s\n\e[0m", source, error);
+	fprintf(stderr, "⚠️  \e[33mReason: %s\n%s\n\e[0m", source, error);
 }
 
 void __lmkPrintError(LmkString *source, char *error, size_t line, size_t column, boolean terminate) {
-	fprintf(stderr, "\n❌  \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source->raw, line, column, error);
+	fprintf(stderr, "\n❌ \e[31mFrom: '%s' on line %ld,%ld\nError: %s\n\e[0m", source->raw, line, column, error);
 
 	if(terminate) {
 		if(is_not_undefined(__arena))

@@ -105,7 +105,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"LmkSymbolType",
 
 		// Sixth, the standard behavior implementations
-		"To",
+		"From",
 		"Assignable",
 		"Box",
 		"Collection",
@@ -175,7 +175,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"LmkSymbolType",
 
 		// Sixth, the standard behavior implementations
-		"To",
+		"From",
 		"Assignable",
 		"Box",
 	}, 35)) {

@@ -367,7 +367,7 @@ static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser
 	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(parser, context);
 
 	// First, we test to see if this object is classified and they do NOT come from the same class.
-	if(is_undefined(parentClass) || (lmk_opt_notPublic(ast) && !lmk_str_equals(parentClass->alias, astType->alias))) {
+	if(lmk_opt_notPublic(ast) && (is_undefined(parentClass) && !lmk_str_equals(parentClass->alias, astType->alias))) {
 		char buffer[512];
 		sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
 		printf("Failed: '%c%c' && ('%s' === '%s')\n",
@@ -729,7 +729,7 @@ static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser*
 
 	//? Fifth, check for the implementation of the To<?> base.
 	LmkString* alias = lmk_str_init(null, true);
-	lmk_str_push(alias, "std::lmk::base::To<");
+	lmk_str_push(alias, "std::lmk::base::From<");
 	lmk_str_pushString(alias, astDataType->alias);
 	lmk_str_push_char(alias, '>');
 
@@ -755,12 +755,11 @@ static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* pa
 	if(!lmk_isCompatibleTypecast(this, parser, expr)) {
 		char buffer[512];
 		snprintf(
-			buffer, 512, "Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `To<%s, %s>` for the type '%s'.",
+			buffer, 512, "Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `From<%s>` for the type '%s'.",
 			valueType->raw,
 			type->alias->raw,
 			valueType->raw,
-			type->alias->raw,
-			valueType->raw
+			type->alias->raw
 		);
 		__lmkPrintError(value->source, buffer, value->line, value->column, true);
 	}
