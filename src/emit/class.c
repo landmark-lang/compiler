@@ -71,7 +71,7 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 	}
 
 	// Push this to our declaration
-	lmk_str_push(body, "};\n");
+	lmk_str_push(body, "} __attribute__((packed));\n");
 
 	// Push the definition to our extra side.
 	lmk_str_pushString(header, body);
@@ -247,12 +247,22 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 			}
 		}
 
+		//? If this is not a constructor and it returns a value...
+		else if(str_equals(type->id, "fn")) {
+			lmk_str_push(definition, "\t$new_Lifetime;\n");
+		}
+
 		//* Emit the body of the function.
 		lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
 			.content = definition,
 			.header = declaration,
 			.filename = null
 		});
+
+		//! Push the lifetime declaration.
+		if(str_equals(type->id, "fn")) {
+			lmk_str_push(definition, "\t$destroy_Lifetime;\n");
+		}
 
 		//! To the definition, emit the closing brace.
 		lmk_str_push(definition, "}\n");

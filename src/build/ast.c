@@ -98,6 +98,8 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		// Fourth, the Async Tasks abstractions
 		"Stream",
 		"Runnable", 
+		"Thread",
+		"Event",
 
 		// Fifth, the reflection oriented things
 		"LmkSymbol",
@@ -117,7 +119,12 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"Error",
 		"Result",
 		"ErrorKind",
-	}, 40);
+
+		// Last, the standard functions.
+		"main",
+		"onPanic",
+		"awaitThread"
+	}, 45);
 }
 
 boolean lmk_isNumberType(LmkAst* ast) {
@@ -192,6 +199,20 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 
 	else if(str_equals_any(id, (char*[]){ "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible"}, 5)) {
 		return str_clone("std::lmk::collection");
+	}
+
+	else if(str_equals_any(id, (char*[]){ "onPanic", "awaitThread", "main"}, 3)) {
+		LmkString* value = lmk_str_cloneString(__compiler->manifest->name);
+		lmk_str_push(value, "::main");
+		return value;
+	}
+
+	else if(str_equals(id, "Thread")) {
+		return str_clone("std::task::runnable");		
+	}
+
+	else if(str_equals(id, "Event")) {
+		return str_clone("std::task::event");		
 	}
 
 	return str_clone("<null>");

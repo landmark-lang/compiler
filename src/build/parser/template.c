@@ -9,6 +9,18 @@ static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* context, LmkA
 
 static LmkAst* lmk_groupType_substitute(LmkParser* this, LmkAst* context, LmkAst* type, LmkAst* generic, LmkAst* substitute);
 
+inline static boolean lmk_contains_thisOne(LmkBase* base, LmkAst* generic) {
+	for(int i = 0; i < base->template->list->length; i++) {
+		LmkAst* value = lmk_vec_itemAt(base->template->list, i);
+
+		if(lmk_str_equals(value->alias, generic->alias)) {
+			return true;
+		}
+	}
+	
+	return false;
+}
+
 inline static LmkTemplate* lmk_template_init() {
 	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
 	template->isDeclaration = true;
@@ -24,6 +36,37 @@ static void lmk_vec_setItemAt(Vec(LmkAst*)* this, int index, void* value) {
 	}
 
 	this->raw[index] = value;
+}
+
+inline static LmkTemplate* lmk_template_replace(LmkTemplate* this, LmkAst* generic, LmkAst* substitute) {
+	LmkTemplate* new = lmk_template_init();
+	new->isDeclaration = false;
+	lmk_str_pushString(new->value, this->value);
+
+	for(int i = 0; i < this->list->length; i++) {
+		LmkAst* value = lmk_vec_itemAt(this->list, i);
+
+		if(value->type == AST_GenericType) {
+			if(!lmk_str_equals(value->alias, generic->alias)) {
+				lmk_vec_push(new->list, value);
+				new->unsatisfiedEntries += 1;
+				continue;
+			}
+
+			// Add this to the list.
+			lmk_vec_push(new->list, substitute);
+		}
+
+		else {
+			lmk_vec_push(new->list, value);
+		}
+	}
+
+	// Handle this generic substitution.
+	lmk_str_replace(new->value, generic->alias, substitute->alias);
+
+	// Return the new template.
+	return new;
 }
 
 inline static LmkAst* lmk_groupType_substitute(LmkParser* this, LmkAst* context, LmkAst* type, LmkAst* generic, LmkAst* substitute) {
@@ -148,8 +191,9 @@ inline static LmkAst* lmk_genericType_substitute(LmkParser* this, LmkAst* contex
 		return lmk_parser_substituteTypeTemplate(this, context, type, values);
 	}
 
-	else 
+	else {
 		return found;
+	}
 }
 
 static inline void lmk_terminateDuplicateUseInScope(LmkTemplate* this, LmkAst* ast) {
@@ -1003,6 +1047,29 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 
 					// Move forward!!
 					match = lmk_vec_next(generic->value.asGenericType->filters);
+				}
+			}
+
+			if(modified->type == AST_ClassDeclaration) {
+				// First, fix the dependencies
+				LmkClass* clazz = modified->value.asClass;
+
+				//? If this has dependencies
+				if(is_not_undefined(clazz->dependencies)) {
+					// While we are going on...
+					for(int i = 0; i < clazz->dependencies->length; i++) {
+						// Check this out.
+						LmkAst* base = lmk_vec_itemAt(clazz->dependencies, i);
+
+						// We go one.
+						if(is_not_undefined(base->value.asBase->template) && lmk_contains_thisOne(base->value.asBase, generic)) {
+							// Fetch the new template.
+							LmkTemplate* new = lmk_template_replace(base->value.asBase->template, generic, substitute);
+
+							// First, clone this base.
+							clazz->dependencies->raw[i] = lmk_parser_substituteTypeTemplate(this, context, base, new);
+						}
+					}
 				}
 			}
 

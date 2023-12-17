@@ -77,7 +77,7 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"Stream",
 		"fn",
 		"boolean"
-	}, 15)) {
+	}, 16)) {
 		LmkString* id = lmk_str_init("std_lmk_", true);
 		lmk_str_pushString(id, ast->id);
 		return id;

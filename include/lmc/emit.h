@@ -65,5 +65,7 @@ LmkAst* lmk_emit_locateFunction(LmkASTOptimizer* this, LmkAst* parent, LmkFuncti
 void lmk_emit_staticInitializers(LmkAst* main);
 void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main);
 void lmk_emit_typeTable(LmkAst* main);
+void lmk_emit_onPanicStub(LmkASTOptimizer* this, LmkAst* main);
+void lmk_emit_awaitThreadStub(LmkASTOptimizer* this, LmkAst* main);
 
 #endif

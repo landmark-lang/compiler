@@ -117,14 +117,12 @@ void lmk_compilePackage() {
 
 	//? If this is a debug build...
 	if(__compiler->debug) {
-		lmk_vec_push(__compiler->targetFiles, "-Wall");
 		lmk_vec_push(__compiler->targetFiles, "-DNDEBUG");
 		lmk_vec_push(__compiler->targetFiles, "-D_GLIBCXX_DEBUG");
 	}
 
 	else {
 		lmk_vec_push(__compiler->targetFiles, "-O3");
-		lmk_vec_push(__compiler->targetFiles, "-w");
 	}
 
 	// If this is a private build...
@@ -193,6 +191,9 @@ void lmk_compilePackage() {
 	// Add the symbol table and the tail of the executable.
 	target.total = parser->namespaces->length;
 
+	// Initialize the static bro.
+	statics = lmk_str_init("static inline void $___lmk_rt_initStatic() {\n", true);
+
 	// While this still can go on...
 	for(LmkAstContext* namespace = lmk_vec_next(optimizer->contexts);
 		is_not_undefined(namespace);
@@ -216,6 +217,12 @@ void lmk_compilePackage() {
 
 	//* Second, emit the type table information
 	lmk_emit_typeTable(main);
+
+	//* Third, emit the onPanic function.
+	lmk_emit_onPanicStub(optimizer, main);
+
+	//* Fourth, emit the awaitThread function.
+	lmk_emit_awaitThreadStub(optimizer, main);
 
 	//* Next, emit the main function.
 	lmk_emit_mainFunction(optimizer, main);
@@ -245,13 +252,6 @@ void lmk_compilePackage() {
 	
 		// Let's craft more of the include path...
 		lmk_str_push(runtimeInclude, "/include");
-
-		// Create the log file.
-		int logFile = lmk_compiler_makeFile(logPath);
-
-		// Reroute it here.
-		dup2(STDERR_FILENO, STDOUT_FILENO);
-		dup2(STDOUT_FILENO, logFile);
 
 		// Push the compilation target
 		lmk_vec_push(__compiler->targetFiles, "-w");

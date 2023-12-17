@@ -139,13 +139,6 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 
 		//? If this has an initial value, emit it forward.
 		if(is_not_undefined(var->initialValue)) {
-			if(is_undefined(statics)) {
-				statics = lmk_str_init(null, true);
-
-				// Start with this first.
-				lmk_str_push(statics, "static inline void $___lmk_rt_initStatic() {\n");
-			}
-			
 			lmk_str_push(statics, "\t");
 			lmk_str_pushString(statics, lmk_emit_getIdentifier(global));
 			lmk_str_push(statics, " = ");
@@ -158,13 +151,6 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 		}
 
 		else {
-			if(is_undefined(statics)) {
-				statics = lmk_str_init(null, true);
-
-				// Start with this first.
-				lmk_str_push(statics, "static inline void $___lmk_rt_initStatic() {\n");
-			}
-
 			// Push this then
 			lmk_str_push(statics, "\t");
 			lmk_str_pushString(statics, lmk_emit_getIdentifier(global));
@@ -263,8 +249,10 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			//! To the definition, emit the opening brace and the newline.
 			lmk_str_push(definition, ") {\n");
 
-			//! Push the lifetime declaration.
-			lmk_str_push(definition, "\t$new_Lifetime;\n");
+			//? If this does not return a value...
+			if(!str_equals(function->id, "main") && str_equals(type->id, "fn")) {
+				lmk_str_push(definition, "\t$new_Lifetime;\n");
+			}
 
 			//* Emit the body of the function.
 			lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
@@ -274,7 +262,7 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			});
 
 			//? If this does not return a value...
-			if(str_equals(type->id, "fn")) {
+			if(!str_equals(function->id, "main") && str_equals(type->id, "fn")) {
 				lmk_str_push(definition, "\t$destroy_Lifetime;\n");
 			}
 
@@ -426,7 +414,7 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	//? If this is neither one of the basic things or the namespace itself....
 	else if(str_equals(filename, "std_task_runnable")) {
 		//* Include the base namespace from this one.
-		lmk_str_push(header, "#include \"std_map_base.lmk.h\"\n");
+		lmk_str_push(header, "#include \"std_collection_map_base.lmk.h\"\n");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....

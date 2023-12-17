@@ -137,7 +137,7 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 			//? If this is an identifier... 
 			if(value->type == AST_Identifier) {
 				//! We only want to avoid dereferencing it when it points to 'this' instance.
-				boolean noDeref = str_equals(value->alias, "this");
+				boolean noDeref = str_equals_any(type->id, (char*[]){ "any", "ByteArray"}, 2) || str_equals(value->alias, "this");
 
 				//? If we MUST tag a reference to this expression...
 				if(!noDeref) {
@@ -157,55 +157,26 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 
 	//? If the type we are casting to is the any type.
 	else if(str_equals(type->id, "any")) {
-		//? If the type on the other side is any or ByteArray
-		if(!str_equals_any(type->id, (char*[]) { "any", "ByteArray" }, 2)) {
-			lmk_str_push(content, "*((std_lmk_any)");
+		// This is fair.
+		lmk_str_push(content, "(std_lmk_any)");
 
-			//? If this is an identifier... 
-			if(value->type == AST_Identifier) {
-				//! We only want to avoid dereferencing it when it points to 'this' instance.
-				boolean noDeref = str_equals(value->alias, "this");
+		//? If this is an identifier... 
+		if(value->type == AST_Identifier) {
+			//! We only want to avoid dereferencing it when it points to 'this' instance.
+			boolean noDeref = str_equals_any(valueType->id, (char*[]){ "any", "ByteArray"}, 2) || str_equals(value->alias, "this");
 
-				//? If we MUST tag a reference to this expression...
-				if(!noDeref) {
-					lmk_str_push_char(content, '&');
-				}
-
-				//! Emit the identifier expression.
-				lmk_emit_identifierExpression(this, value, pair, noDeref);
+			//? If we MUST tag a reference to this expression...
+			if(!noDeref) {
+				lmk_str_push_char(content, '&');
 			}
 
-			//? You can emit this expression as it is.
-			else {
-				lmk_emit_expression(this, value, pair);
-			}
-
-			lmk_str_push_char(content, ')');
+			//! Emit the identifier expression.
+			lmk_emit_identifierExpression(this, value, pair, noDeref);
 		}
 
-		//? If this is something of the right type...
+		//? You can emit this expression as it is.
 		else {
-			// This is fair.
-			lmk_str_push(content, "(std_lmk_any)");
-
-			//? If this is an identifier... 
-			if(value->type == AST_Identifier) {
-				//! We only want to avoid dereferencing it when it points to 'this' instance.
-				boolean noDeref = str_equals(value->alias, "this");
-
-				//? If we MUST tag a reference to this expression...
-				if(!noDeref) {
-					lmk_str_push_char(content, '&');
-				}
-
-				//! Emit the identifier expression.
-				lmk_emit_identifierExpression(this, value, pair, noDeref);
-			}
-
-			//? You can emit this expression as it is.
-			else {
-				lmk_emit_expression(this, value, pair);
-			}
+			lmk_emit_expression(this, value, pair);
 		}
 	}
 }

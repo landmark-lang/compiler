@@ -62,7 +62,7 @@ $(MAIN): $(OBJS)
 	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ #--target=$(TARGET)
 
 clean:
-	$(RM) $(OBJS) **~ vgcore.* perf.data* ../**/main.lib ../**/*.pdb
+	$(RM) $(OBJS) **~ vgcore.* perf.data* ../**/main.lib ../**/*.pdb *_test
 
 inspect:
 	valgrind -s --leak-check=full ../bin/lmc build --path=../test

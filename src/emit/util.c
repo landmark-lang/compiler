@@ -29,7 +29,51 @@ static inline LmkAst* lmk_compiler_findMainFunction(LmkASTOptimizer* this, LmkAs
 	LmkFunctionId* id = lmk_fnId_init();
 	id->tag = str_clone("main");
 	id->signature = str_clone("fn(mut std::sys::env::Environment)");
-	return lmk_emit_locateFunction(this, main, id);
+
+	// What we found.
+	LmkAst* found =  lmk_emit_locateFunction(this, main, id);
+
+	//? If what we found is not an exported function...
+	if(is_not_undefined(found) && ((found->flags & ASTFlag_Exported) == ASTFlag_Exported || !str_equals(lmk_getDataType(this, this->parser, found)->id, "fn"))) {
+		return null;
+	}
+
+	// Return this.
+	return found;
+}
+
+static inline LmkAst* lmk_compiler_findOnPanicFunction(LmkASTOptimizer* this, LmkAst* main) {
+	LmkFunctionId* id = lmk_fnId_init();
+	id->tag = str_clone("onPanic");
+	id->signature = str_clone("fn(std::lmk::result::Error)");
+
+	// What we found.
+	LmkAst* found =  lmk_emit_locateFunction(this, main, id);
+
+	//? If what we found is not an exported function...
+	if(is_not_undefined(found) && ((found->flags & ASTFlag_Exported) != ASTFlag_Exported || !str_equals(lmk_getDataType(this, this->parser, found)->id, "boolean"))) {
+		return null;
+	}
+
+	// Return this.
+	return found;
+}
+
+static inline LmkAst* lmk_compiler_findawaitThreadFunction(LmkASTOptimizer* this, LmkAst* main) {
+	LmkFunctionId* id = lmk_fnId_init();
+	id->tag = str_clone("awaitThread");
+	id->signature = str_clone("fn(std::task::runnable::Thread)");
+
+	// What we found.
+	LmkAst* found =  lmk_emit_locateFunction(this, main, id);
+
+	//? If what we found is not an exported function or does not have the type boolean.
+	if(is_not_undefined(found) && ((found->flags & ASTFlag_Exported) != ASTFlag_Exported || !str_equals(lmk_getDataType(this, this->parser, found)->id, "boolean"))) {
+		return null;
+	}
+
+	// Return this.
+	return found;
 }
 
 LmkAst* lmk_emit_locateFunction(LmkASTOptimizer* this, LmkAst* parent, LmkFunctionId* id) {
@@ -184,6 +228,108 @@ void lmk_emit_staticInitializers(LmkAst* main) {
 	close(file);
 }
 
+void lmk_emit_onPanicStub(LmkASTOptimizer* this, LmkAst* main) {
+	//* First, we try to find the original.
+	LmkAst* original = lmk_compiler_findOnPanicFunction(this, main);
+
+	//* If we found it...
+	if(is_not_undefined(original)) {
+		return;
+	}
+
+	//* Now let us add the main function and static initializers
+	LmkString* mainTargetFile = lmk_compiler_findMainFile(main);
+
+	// Open this file in append and write-only
+	int file = open(lmk_str_toCString(mainTargetFile), O_APPEND | O_WRONLY);
+
+	//? If this has not opened.
+	if(!file) {
+		printf("Bruh!\n");
+		exit(1);
+	}
+
+	// Next, we build the type initialization runtime function.
+	LmkString* mainC = lmk_str_init("\nstd_lmk_boolean onPanic(", true);
+
+	// Look for the Error class.
+	LmkAst* errorClass = lmk_parser_getClassDeclaration(this->parser, main, str_clone("Error"));
+
+	//? If we did not find the error class.
+	if(is_undefined(errorClass)) {
+		__lmkPrintError(main->source, "Trying to emit stub onPanic function but could not find the Error class.", 1, 1, true);
+	}
+
+	// Add that there.
+	lmk_str_pushString(mainC, lmk_emit_typeIdentifier(errorClass));
+
+	// Add this to close.
+	lmk_str_push(mainC, " error){\n");
+
+	// Add this to close.
+	lmk_str_push(mainC, "\treturn false;\n");
+
+	// Close this function.
+	lmk_str_push(mainC, "}\n"); 
+
+	// Now, write this out to the file and then close the file.
+	write(file, mainC->raw, mainC->length);
+
+	// Close this file.
+	close(file);
+}
+
+void lmk_emit_awaitThreadStub(LmkASTOptimizer* this, LmkAst* main) {
+	//* First, we try to find the original.
+	LmkAst* original = lmk_compiler_findawaitThreadFunction(this, main);
+
+	//* If we found it...
+	if(is_not_undefined(original)) {
+		return;
+	}
+
+	//* Now let us add the main function and static initializers
+	LmkString* mainTargetFile = lmk_compiler_findMainFile(main);
+
+	// Open this file in append and write-only
+	int file = open(lmk_str_toCString(mainTargetFile), O_APPEND | O_WRONLY);
+
+	//? If this has not opened.
+	if(!file) {
+		printf("Bruh!\n");
+		exit(1);
+	}
+
+	// Next, we build the type initialization runtime function.
+	LmkString* mainC = lmk_str_init("\nstd_lmk_boolean awaitThread(", true);
+
+	// Look for the Error class.
+	LmkAst* threadClass = lmk_parser_getClassDeclaration(this->parser, main, str_clone("Thread"));
+
+	//? If we did not find the error class.
+	if(is_undefined(threadClass)) {
+		__lmkPrintError(main->source, "Trying to emit stub awaitThread function but could not find the Thread class.", 1, 1, true);
+	}
+
+	// Add that there.
+	lmk_str_pushString(mainC, lmk_emit_typeIdentifier(threadClass));
+
+	// Add this to close.
+	lmk_str_push(mainC, " thread){\n");
+
+	// Add this to close.
+	lmk_str_push(mainC, "\treturn false;\n");
+
+	// Close this function.
+	lmk_str_push(mainC, "}\n"); 
+
+	// Now, write this out to the file and then close the file.
+	write(file, mainC->raw, mainC->length);
+
+	// Close this file.
+	close(file);
+}
+
 void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	//* Now let us add the main function and static initializers
 	LmkString* mainTargetFile = lmk_compiler_findMainFile(main);
@@ -223,7 +369,7 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 
 	//? If we could not find the main function...
 	if(is_undefined(mainFn)) {
-		__lmkPrintError(mainTargetFile, "Unable to locate the main function inside the main namespace. The expected signature of the main function should be fn(mut std::sys::env::Environment)", 1, 1, true);
+		__lmkPrintError(mainTargetFile, "Unable to locate the main function inside the main namespace. The expected signature of the main function should be fn(mut std::sys::env::Environment) and it is not allowed to be an exported function.", 1, 1, true);
 	}
 
 	// Now, it is time to emit the push call
