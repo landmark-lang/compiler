@@ -67,16 +67,15 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"List",
 		"Vector",
 		"KeyPair",
-		"Map",
+		"HashTable",
 		"ByteArray",
 		"Ref",
 		"Nullable",
-		"Arena",
 		"Runnable",
 		"Stream",
 		"fn",
 		"boolean"
-	}, 15)) {
+	}, 14)) {
 		LmkString* id = lmk_str_init("std_lmk_", true);
 		lmk_str_pushString(id, ast->id);
 		return id;

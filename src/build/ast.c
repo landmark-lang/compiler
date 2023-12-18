@@ -84,7 +84,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"boolean",
 		"any",
 		"string",
-		"Map",
+		"HashTable",
 		"KeyPair",
 		"tuple",
 		"fn",
@@ -158,12 +158,11 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"boolean",
 		"any",
 		"string",
-		"Map",
+		"HashTable",
 		"KeyPair",
 		"tuple",
 		"fn",
 		"List",
-		"Arena",
 		"Vector",
 		"ByteArray",
 
@@ -183,7 +182,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"From",
 		"Assignable",
 		"Box",
-	}, 34)) {
+	}, 33)) {
 		return str_clone("std::lmk::base");
 	}
 
