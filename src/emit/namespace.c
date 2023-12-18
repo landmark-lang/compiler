@@ -229,6 +229,16 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 
 			// Next, emit the parameters type
 			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType));
+
+			//? If this is a reference type that is not a char* or void*...
+			if(
+				(paramType->flags & ASTFlag_Reference) == ASTFlag_Reference &&
+				!str_equals_any(paramType->id, (char*[]) { "any", "ByteArray"}, 2)
+			) {
+				lmk_str_push_char(declaration, '*');
+			}
+
+			// This is fair enough.
 			lmk_str_push_char(declaration, ' ');
 			lmk_str_pushString(declaration, lmk_emit_getIdentifier(param));
 

@@ -713,19 +713,19 @@ static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser*
 		return false;
 	}
 
-	//? Third, check for generic downcasting (from the base generic model to a substituted type).		
-	if(astDataType == type->value.asClass->original) {
-		//* Generic down-casting is detected when the type of the expression is discovered to be the generic base
-		//* of the type on the right hand side.
-		return true;
-	}
+	// //? Third, check for generic downcasting (from the base generic model to a substituted type).		
+	// if(astDataType == type->value.asClass->original) {
+	// 	//* Generic down-casting is detected when the type of the expression is discovered to be the generic base
+	// 	//* of the type on the right hand side.
+	// 	return true;
+	// }
 
-	//? Fourth, check for generic up-casting (from a derived generic substitution to the base model)
-	if(astDataType->type == AST_ClassDeclaration && astDataType->value.asClass->original == type) {
-		//* Generic up-casting is detected when the type of the expression is discovered to be a substitution of 
-		//* the parent type on the right hand side.
-		return true;
-	}
+	// //? Fourth, check for generic up-casting (from a derived generic substitution to the base model)
+	// if(astDataType->type == AST_ClassDeclaration && astDataType->value.asClass->original == type) {
+	// 	//* Generic up-casting is detected when the type of the expression is discovered to be a substitution of 
+	// 	//* the parent type on the right hand side.
+	// 	return true;
+	// }
 
 	//? Fifth, check for the implementation of the To<?> base.
 	LmkString* alias = lmk_str_init(null, true);
@@ -1142,14 +1142,15 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 	// Optimize the left hand side first.
 	lmk_opt_optimizeExpression(this, parser, lhs);
 
-	{
+	// This is fine.
+	if(lhs->type == AST_Identifier) {
 		LmkAst* tagged = lhs->value.asIdentifier->tagged;
 
 		if(
 			is_undefined(tagged) || tagged->type == AST_ClassDeclaration ||
 			tagged->type == AST_AttributeDeclaration || tagged->type == AST_BaseDeclaration || 
 			tagged->type == AST_EnumDeclaration || tagged->type == AST_FunctionalType ||
-			tagged->type == AST_TupleType
+			tagged->type == AST_TupleType 
 		) {
 			__lmkPrintError(lhs->source, "Unexpected left hand side value. Found a value that denotes a type. Perhaps instead of the '.' operator, you meant to use the '::' operator here.", lhs->line, lhs->column, true);
 		}

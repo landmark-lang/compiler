@@ -72,6 +72,17 @@ static inline LmkAst* lmk_parser_parseObjectMethodCall(LmkParser* this, LmkAst* 
 			token = lmk_parser_peek(this, 0);
 		}
 
+		if(token->type == TokenReference) {
+			// Eat the reference token.
+			lmk_parser_eat(this, TokenReference, "???");
+
+			// This is a pass by reference bithces!!!!
+			flags |= ASTFlag_Reference;
+
+			// This is fair enough.
+			token = lmk_parser_peek(this, 0);
+		}
+
 		// If this even happens...
 		LmkAst* param = lmk_ast_init(AST_FunctionArgument, parent, context, token->line, token->column);
 		LmkAst* arg = lmk_parser_parseExpression(this, context, parent);
@@ -738,5 +749,9 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 	}
 
 	// Return this but parse all the object references associated with it.
-	return lmk_parser_parseSubscriptOperator(this, context, parent, lmk_parser_parseObjectReference(this, context, parent, ast));
+	return lmk_parser_parseSubscriptOperator(this, context, parent, 
+		ast->symbolType == ASTSymbol_Literal ||
+		ast->resolvedType == AST_FunctionCall ? 
+		ast : 
+		lmk_parser_parseObjectReference(this, context, parent, ast));
 }

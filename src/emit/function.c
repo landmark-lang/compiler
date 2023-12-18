@@ -2,6 +2,8 @@
 #include <lmc/console.h>
 #include <strings.h>
 
+static void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair, int* pIndent);
+
 static inline void lmk_emit_lineIndentation(LmkASTOptimizer* this, LmkString* content, int previous) {
 	int indents = previous;
 
@@ -46,6 +48,109 @@ static inline void lmk_emit_expressionStatement(LmkASTOptimizer* this, LmkAst* a
 		lmk_emit_expression(this, arg1, pair);
 		lmk_str_push(content, ";\n");
 	}
+
+	//? If this is a break statement...
+	else if(stmt->dir == ASTDirective_Break) {
+		lmk_str_push(content, "break;\n");
+	}
+
+	//? If this is a continue directive...
+	else if(stmt->dir == ASTDirective_Continue) {
+		lmk_str_push(content, "continue;\n");
+	}
+}
+
+static inline void lmk_emit_controlStatement(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair, int* pIndentation) {
+	// First, retrieve the content of this AST.
+	LmkString* content = pair.content;
+	LmkIf* conditional = ast->value.asIf;
+
+	//? If this is a selective conditional statement.
+	if(ast->type == AST_If || ast->type == AST_When) {
+		lmk_str_push(content, "if(");
+	}
+
+	//? Then it can only be a while loop.
+	else {
+		lmk_str_push(content, "while(");
+	}
+
+	// Next, it is time to emit the conditional expression.
+	lmk_emit_expression(this, conditional->condition, pair);
+
+	// Next, the opening brace.
+	lmk_str_push(content, ") {\n");
+
+	// Increase the amount of indentation by 1.
+	*pIndentation += 1;
+
+	// Now for the contents of the conditional body of code...
+	for(int i = 0; i < conditional->children->length; i++) {
+		// Fetch the current bdy of code to execute.
+		LmkAst* code = lmk_vec_itemAt(conditional->children, i);
+
+		// Meh, just emit it as is.
+		lmk_emit_lineIndentation(this, content, *pIndentation);
+		lmk_emit_statementInFunction(this, code, pair, pIndentation);
+	}
+
+	//? If this is a when though...
+	if(ast->type == AST_When) {
+		lmk_emit_lineIndentation(this, content, *pIndentation);
+		lmk_str_push(content, "lmk_exit(0xFEED);\n");
+	}
+
+	// Push the closing brace...
+	*pIndentation -= 1;
+	lmk_emit_lineIndentation(this, content, *pIndentation);
+	lmk_str_push(content, "}\n\n");
+
+	//? If this has an else branch...
+	if(is_not_undefined(conditional->elseBranch)) {
+		LmkAst* elseBranch = conditional->elseBranch;
+
+		// This is fine.
+		lmk_emit_lineIndentation(this, content, *pIndentation);
+		lmk_str_push(content, "else {\n");
+
+		// Increase the amount of indentation by 1.
+		*pIndentation += 1;
+		for(int i = 0; i < elseBranch->value.children->length; i++) {
+			// Fetch the current bdy of code to execute.
+			LmkAst* code = lmk_vec_itemAt(elseBranch->value.children, i);
+
+			// Meh, just emit it as is.
+			lmk_emit_lineIndentation(this, content, *pIndentation);
+			lmk_emit_statementInFunction(this, code, pair, pIndentation);
+		}
+
+		*pIndentation -= 1;
+		lmk_emit_lineIndentation(this, content, *pIndentation);
+		lmk_str_push(content, "}\n\n");
+	}
+}
+
+static inline void lmk_emit_foreverStatement(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair, int* pIndentation) {
+	LmkString* content = pair.content;
+
+	// This is fine.
+	lmk_emit_lineIndentation(this, content, *pIndentation);
+	lmk_str_push(content, "while(true) {\n");
+
+	// Increase the amount of indentation by 1.
+	*pIndentation += 1;
+	for(int i = 0; i < ast->value.children->length; i++) {
+		// Fetch the current bdy of code to execute.
+		LmkAst* code = lmk_vec_itemAt(ast->value.children, i);
+
+		// Meh, just emit it as is.
+		lmk_emit_lineIndentation(this, content, *pIndentation);
+		lmk_emit_statementInFunction(this, code, pair, pIndentation);
+	}
+
+	*pIndentation -= 1;
+	lmk_emit_lineIndentation(this, content, *pIndentation);
+	lmk_str_push(content, "}\n\n");
 }
 
 static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair, int* pIndent) {
@@ -71,6 +176,16 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 	//? If this is a directive type statement...
 	else if(ast->type == AST_Directive) {
 		lmk_emit_expressionStatement(this, ast, pair);
+	}
+
+	//? If this is a conditional expression...
+	else if(ast->type == AST_If || ast->type == AST_While || ast->type == AST_When) {
+		lmk_emit_controlStatement(this, ast, pair, pIndent);
+	}
+
+	//? If this is a forever loop...
+	else if(ast->type == AST_Forever) {
+		lmk_emit_controlStatement(this, ast, pair, pIndent);
 	}
 
 	//? If this is an expression in itself...
@@ -137,7 +252,7 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 			//? If this is an identifier... 
 			if(value->type == AST_Identifier) {
 				//! We only want to avoid dereferencing it when it points to 'this' instance.
-				boolean noDeref = str_equals_any(type->id, (char*[]){ "any", "ByteArray"}, 2) || str_equals(value->alias, "this");
+				boolean noDeref = (type->flags & ASTFlag_Reference) == ASTFlag_Reference || str_equals(value->alias, "this");
 
 				//? If we MUST tag a reference to this expression...
 				if(!noDeref) {
@@ -163,7 +278,7 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 		//? If this is an identifier... 
 		if(value->type == AST_Identifier) {
 			//! We only want to avoid dereferencing it when it points to 'this' instance.
-			boolean noDeref = str_equals_any(valueType->id, (char*[]){ "any", "ByteArray"}, 2) || str_equals(value->alias, "this");
+			boolean noDeref = (valueType->flags & ASTFlag_Reference) == ASTFlag_Reference || str_equals(value->alias, "this");
 
 			//? If we MUST tag a reference to this expression...
 			if(!noDeref) {
@@ -313,6 +428,11 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 
 		else {
 			//* Next, we push the instance objects.
+			if(!str_equals_any(lhsType->id, (char*[]){ "any", "ByteArray" }, 2)) {
+				lmk_str_push_char(value, '&');
+			}
+
+			// Emit the expression.
 			lmk_emit_expression(this, lhs, used);
 		}
 
@@ -326,8 +446,14 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 			LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
 
 			//? If args is not undefined, advance it.
-			if(is_not_undefined(args)) {
+			if(is_not_undefined(args)) {				
+				if(args->flags & ASTFlag_Reference) {
+					lmk_str_push_char(value, '&');
+				}
+
 				args = args->value.asArgument;
+
+				// This is nice.
 				lmk_emit_expression(this, args, used);
 			}
 
@@ -350,8 +476,8 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 	}
 
 	//* If this is another object reference.
-	else {
-		
+	else if(rhs->type == AST_TupleLiteral || rhs->type == AST_ObjectLiteral) {
+		// TODO: Continuosly concatenate the value on the left hand side until we encounter something with a function on its right hand side. 
 	}
 
 	// Return the value of this object reference.
@@ -402,6 +528,8 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 	else if(ast->type == AST_FunctionCall) {
 		LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 		LmkAst* function = fnCall->parent;
+
+		// This is fine.
 		LmkFunction* fn = function->value.asFunction;
 
 		//? First, emit the function identifier.
@@ -433,7 +561,13 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 
 			//? If args is not undefined, advance it.
 			if(is_not_undefined(args)) {
+				if(args->flags & ASTFlag_Reference) {
+					lmk_str_push_char(content, '&');
+				}
+
 				args = args->value.asArgument;
+
+				// Emit this expression.
 				lmk_emit_expression(this, args, pair);
 			}
 

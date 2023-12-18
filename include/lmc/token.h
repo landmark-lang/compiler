@@ -69,7 +69,7 @@ typedef enum __LMK_TokenType {
 	TokenStaticReference,
 
 	/// Looks like `@`
-	TokenMove,
+	TokenReference,
 
 	/// Looks like `.`	
 	TokenDotClass,

@@ -168,17 +168,6 @@ LmkAst* lmk_parser_parseFunctionDeclaration(LmkParser* this, LmkAst* context, Lm
 		// Look forward.
 		token = lmk_parser_peek(this, 0);
 
-		//? If this is the move token something else.
-		if(token->type == TokenMove) {
-			param->flags |= ASTFlag_Moved; // This moves you inward. Take note.
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenMove, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
 		//? If this is a mutable function parameter.
 		if(token->type == TokenMutable) {
 			// Eat the mutable symbol.
@@ -848,17 +837,6 @@ LmkAst* lmk_parser_parseFunctionAsValue(LmkParser* this, LmkAst* context, LmkAst
 		// Look forward.
 		token = lmk_parser_peek(this, 0);
 
-		//? If this is the move token something else.
-		if(token->type == TokenMove) {
-			param->flags |= ASTFlag_Moved; // This moves you inward. Take note.
-
-			// Eat the mutable token
-			lmk_parser_eat(this, TokenMove, "???");
-
-			// Advance.
-			token = lmk_parser_peek(this, 0);
-		}
-
 		//? If this is a mutable function parameter.
 		if(token->type == TokenMutable) {
 			// Eat the mutable symbol.
@@ -1075,6 +1053,17 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 			flags |= ASTFlag_Mutable;
 
 			// Advance token to the next string.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		if(token->type == TokenReference) {
+			// Eat the reference token.
+			lmk_parser_eat(this, TokenReference, "???");
+
+			// This is a pass by reference bithces!!!!
+			flags |= ASTFlag_Reference;
+
+			// This is fair enough.
 			token = lmk_parser_peek(this, 0);
 		}
 

@@ -203,9 +203,11 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 
 			// Next, emit the parameters type
 			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType));
-			
+
 			//? If this is not a reference type...
-			if(str_equals(param->id, "this")) {
+			if(str_equals(param->id, "this") || 
+				((paramType->flags & ASTFlag_Reference) == ASTFlag_Reference &&
+				!str_equals_any(paramType->id, (char*[]) { "any", "ByteArray"}, 2))) {
 				lmk_str_push_char(declaration, '*');
 			}
 			
@@ -414,6 +416,26 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	else if(str_equals(rawClass->id, "ByteArray")) {
 		lmk_str_push(header, "typedef std_lmk_byte* ");
 		lmk_str_pushString(header, lmk_emit_getIdentifier(rawClass));
+		lmk_str_push(header, ";\n");
+	}
+
+	//? If this is a reference type...
+	else if(str_equals(rawClass->value.asClass->original->id, "Ref")) {
+		LmkAst* innerType = lmk_vec_itemAt(rawClass->value.asClass->template->list, 0);
+		
+		lmk_str_push(header, "typedef ");
+
+		if(str_equals_any(innerType->id, (char*[]) { "any", "ByteArray" }, 2) || innerType->type == AST_GenericType) {
+			lmk_str_push(header, "void*");
+		}
+
+		else {
+			lmk_str_pushString(header, lmk_emit_typeIdentifier(innerType));
+			lmk_str_push_char(header, '*');
+		}
+
+		lmk_str_push_char(header, ' ');
+		lmk_str_pushString(header, lmk_emit_typeIdentifier(rawClass));
 		lmk_str_push(header, ";\n");
 	}
 

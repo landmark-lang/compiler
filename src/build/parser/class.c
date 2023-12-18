@@ -208,7 +208,7 @@ static LmkAst* lmk_parser_parseFieldDeclaration(LmkParser* this, LmkAst* context
 	LmkToken* token = lmk_parser_peek(this, 0);
 
 	//? If this should never have any fields.
-	if(lmk_isNumberType(class) || str_equals_any(class->id, (char*[]){"any", "boolean", "fn", "tuple", "ByteArray"}, 5)) {	
+	if(lmk_isNumberType(class) || str_equals_any(class->id, (char*[]){"any", "boolean", "fn", "tuple", "ByteArray", "Ref"}, 6)) {	
 		char buffer[512];
 		snprintf(buffer, 512, "The classs '%s' is not allowed to have any fields. If you need fields for this, consider creating a wrapper class with one of the fields being an instance of '%s'.", lmk_str_toCString(class->alias), lmk_str_toCString(class->alias));
 		__lmkPrintError(this->file, buffer, token->line, token->column, true);
@@ -412,6 +412,11 @@ LmkAst* lmk_parser_parseClassDeclaration(LmkParser* this, LmkAst* context) {
 
 		// Since this is kind of valid...
 		ast->flags |= ASTFlag_Native; // This is now native.
+
+		//? Make this a reference.
+		if(str_equals_any(ast->id, (char*[]) { "any", "Ref", "ByteArray" }, 3)) {
+			ast->flags |= ASTFlag_Reference;
+		}
 	}
 
 	//* The tag of this class is the value we see next.

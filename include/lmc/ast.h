@@ -241,7 +241,7 @@ typedef enum {
 	/// This is a way of moving a variable into a given scope. This is kind of like the borrow checker semantics
 	/// except you specify WHEN you actually want a value to be moved and not when you don't. I feel like this
 	/// is more convenient.
-	ASTFlag_Moved = (1 << 24),
+	ASTFlag_Reference = (1 << 24),
 
 	/// This means that this is something declared in some library that is written in another — which is 
 	/// more than likely — a native language. 

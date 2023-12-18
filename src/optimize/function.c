@@ -1,6 +1,7 @@
 #include <lmc/parser.h>
 #include <lmc/console.h>
 #include <lmc/optimize.h>
+#include <lmk/alloc_tracker.h>
 
 static inline void lmk_opt_optimizeReturn(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	// Extract the directive first.
@@ -191,6 +192,15 @@ static inline void lmk_opt_optimizeStatement(LmkASTOptimizer* this, LmkParser* p
 	}
 }
 
+inline static LmkTemplate* lmk_template_init() {
+	LmkTemplate* template = lmk_alloc_alloc(__arena, sizeof(LmkTemplate));
+	template->isDeclaration = true;
+	template->list = lmk_vec_init(TypePointer);
+	template->unsatisfiedEntries = 0;
+	template->value = lmk_str_init(null, true);
+	return template;
+}
+
 static inline
 LmkAst* lmk_opt_matchFunctionInNamespace(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ns, LmkFunctionId* id) {
 	// Retrieve the value as a namespace.
@@ -245,6 +255,34 @@ LmkAst* lmk_opt_matchFunctionInNamespace(LmkASTOptimizer* this, LmkParser* parse
 	return null;
 }
 
+static inline
+void lmk_ast_setDataType(LmkAst* this, LmkAst* type) {
+	if(is_undefined(this)) {
+		return;
+	}
+
+	else if(this->type == AST_Identifier) {
+		this->value.asIdentifier->typeClass = type;
+		this->value.asIdentifier->typename = type->alias;
+	}
+
+	else if(this->type == AST_FunctionCall) {
+		this->value.asFunctionCall->returnType = type;
+		this->value.asFunctionCall->typename = type->alias;
+	}
+
+	else if(this->type == AST_Expression || this->type == AST_StaticReference || this->type == AST_ObjectReference) {
+		this->value.asExpression->typeClass = type;
+		this->value.asExpression->typename = type->alias;
+		this->value.asExpression->type = ValueType_Concrete;
+	}
+
+	else {
+		this->value.asValue->typeClass = type;
+		this->value.asValue->typename = type->alias;
+	}
+}
+
 void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
 	LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 	LmkFunctionId* fnId = fnCall->id;
@@ -265,6 +303,62 @@ void lmk_opt_fixFunctionCall(LmkASTOptimizer* this, LmkParser* parser, LmkAst* a
 
 		// Fix the argument.
 		lmk_opt_optimizeExpression(this, parser, argument);
+
+		// Extract the real argument.
+		LmkAst* arg = argument->value.asArgument;
+
+		//? If the argument was kind of a reference thing...
+		if((argument->flags & ASTFlag_Reference) == ASTFlag_Reference) {
+			LmkAst* ref = lmk_parser_getClassDeclaration(parser, argument->context, str_clone("Ref"));
+			LmkAst* type = lmk_getDataType(this, parser, arg);
+
+			//? If this is a wrong kind of literal.
+			if(
+				arg->resolvedType == AST_IntLiteral || 
+				arg->resolvedType == AST_FloatLiteral || 
+				arg->resolvedType == AST_NullLiteral ||
+				arg->resolvedType == AST_LongLiteral ||
+				arg->resolvedType == AST_StringLiteral ||
+				arg->resolvedType == AST_TupleLiteral ||
+				arg->resolvedType == AST_FunctionCall
+			) {
+				__lmkPrintError(parser->file, "You cannot pass this by reference.", arg->line, arg->column, true);
+			}
+
+			//? If we could not find the right reference...
+			if(is_undefined(ref)) {
+				__lmkPrintError(parser->file, "Trust me bro, you cannot pass by reference when the reference class does not exist. Bakattare!!!", argument->line, argument->column, true);
+			}
+
+			//? If this is the wrong kind of something...
+			if(type->type == AST_TupleType || type->type == AST_FunctionalType) {
+				__lmkPrintError(parser->file, "You cannot pass this by reference.", argument->line, argument->column, true);
+			}
+
+			// Type 
+			LmkString* typeId = lmk_str_init("Ref", true);
+			LmkTemplate* template = lmk_template_init();
+			template->isDeclaration = false;
+
+			//
+			lmk_vec_push(template->list, type);
+			lmk_str_push_char(template->value, '<');
+			lmk_str_pushString(template->value, type->alias);
+			lmk_str_push_char(template->value, '>');
+			lmk_str_pushString(typeId, template->value);
+
+			// Keep out what we found.
+			LmkAst* found = lmk_parser_getSymbol(parser, ref->context, typeId);
+
+			//? If we could not find this.
+			if(is_undefined(found)) {
+				// Make it ourselves...
+				found = lmk_parser_substituteTypeTemplate(parser, ref->context, ref, template);
+			}
+
+			//? Switch up the data type.
+			lmk_ast_setDataType(arg, found);
+		}
 
 		// Append the typename of this expression to our signature.
 		lmk_str_pushString(fnId->signature, lmk_getTypename(this, parser, argument));

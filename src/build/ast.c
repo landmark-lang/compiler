@@ -91,7 +91,6 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"List",
 
 		// Third, the Box types.
-		"Pointer",
 		"Nullable",
 		"Ref",
 
@@ -124,7 +123,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"main",
 		"onPanic",
 		"awaitThread"
-	}, 45);
+	}, 44);
 }
 
 boolean lmk_isNumberType(LmkAst* ast) {
@@ -167,10 +166,9 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"Arena",
 		"Vector",
 		"ByteArray",
-		"Ref",
 
 		// Third, the Box types.
-		"Pointer",
+		"Ref",
 		"Nullable",
 
 		// Fourth, the Async Tasks abstractions
@@ -185,7 +183,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 		"From",
 		"Assignable",
 		"Box",
-	}, 35)) {
+	}, 34)) {
 		return str_clone("std::lmk::base");
 	}
 

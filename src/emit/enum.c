@@ -2,7 +2,6 @@
 
 static inline void lmk_emit_enumVariant(LmkASTOptimizer* this, LmkAstContext* enumeration, LmkEmissionPair pair) {
 	LmkString* header = pair.header;
-	LmkString* extra = pair.filename;
 
 	// For the declaration of this tuple...
 	LmkString* body = lmk_str_init(null, true);
@@ -26,8 +25,6 @@ static inline void lmk_emit_enumVariant(LmkASTOptimizer* this, LmkAstContext* en
 
 	// Push the definition to our extra side.
 	lmk_str_pushString(header, body);
-
-
 }
 
 static inline void lmk_emit_enumFunctions(LmkASTOptimizer* this, LmkAstContext* enumeration, LmkEmissionPair pair) {

@@ -70,14 +70,13 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"Map",
 		"ByteArray",
 		"Ref",
-		"Pointer",
 		"Nullable",
 		"Arena",
 		"Runnable",
 		"Stream",
 		"fn",
 		"boolean"
-	}, 16)) {
+	}, 15)) {
 		LmkString* id = lmk_str_init("std_lmk_", true);
 		lmk_str_pushString(id, ast->id);
 		return id;
@@ -243,9 +242,13 @@ LmkString* lmk_emit_typeIdentifier(LmkAst* found) {
 		lmk_str_push(id, "enum ");
 	}
 
+	else if(ast->type == AST_TupleType) {
+		lmk_str_push(id, "struct ");
+	}
+
 	else if(
-		(ast->type == AST_ClassDeclaration || ast->type == AST_TupleType) 
-		&& !lmk_isNumberType(ast) && !str_equals_any(ast->id, (char*[]){"any", "boolean", "fn", "ByteArray"}, 4)) {
+		ast->type == AST_ClassDeclaration
+		&& !lmk_isNumberType(ast) && !str_equals_any(ast->value.asClass->original->id, (char*[]){"any", "boolean", "fn", "ByteArray", "Ref"}, 5)) {
 		lmk_str_push(id, "struct ");
 	}
 
@@ -471,7 +474,9 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
 	lmk_str_push_char(content, ' ');
 	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
-	lmk_str_push(content, ";\n");
+	lmk_str_push(content, " = (");
+	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
+	lmk_str_push(content, ") {0};\n");
 }
 
 int64_t lmk_emit_typeId(LmkAst* ast) {
