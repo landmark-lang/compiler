@@ -33,10 +33,6 @@ void lmc_segfault_handler(int ss) {
 }
 
 int main(int argc, char** args) {
-    if(argc < 2) {
-        __lmkPrintError(str_clone(args[0]), "Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.", 1, 1, true);
-    }
-
     //signal(SIGSEGV, &lmc_segfault_handler);
     //signal(SIGILL, &lmc_segfault_handler);
 
@@ -44,6 +40,11 @@ int main(int argc, char** args) {
     __executablePath = args[0];
     __arena = lmk_alloc_init();
     __commandLineArgs = parseCommandLineArguments(argc, args, true);
+
+    // If the number of arguments is not sufficient...
+    if(argc < 2) {
+        __lmkPrintError(str_clone(args[0]), "Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.", 1, 1, true);
+    }
 
     // Get the verb...
     LmkString* verb = lmk_vec_next(__commandLineArgs);

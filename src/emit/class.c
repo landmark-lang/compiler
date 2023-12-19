@@ -205,9 +205,7 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 			lmk_str_pushString(declaration, lmk_emit_typeIdentifier(paramType));
 
 			//? If this is not a reference type...
-			if(str_equals(param->id, "this") || 
-				((paramType->flags & ASTFlag_Reference) == ASTFlag_Reference &&
-				!str_equals_any(paramType->id, (char*[]) { "any", "ByteArray"}, 2))) {
+			if(str_equals(param->id, "this") && (paramType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
 				lmk_str_push_char(declaration, '*');
 			}
 			

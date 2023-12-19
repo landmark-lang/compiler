@@ -95,7 +95,7 @@ LmkHashTable* lmk_emit_getSavedTypes() {
 	return $_savedTypes;
 }
 
-LmkString* lmk_emit_addressOf(LmkAst* ast) {
+LmkString* lmk_emit_addressOf(void* ast) {
 	char buffer[64];
 	memset(buffer, 0, 64);
 	snprintf(buffer, 64, "%p", ast);
@@ -218,9 +218,16 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 			lmk_str_push_char(id, '_');
 		}
 
-		// Push this out.
-		lmk_str_pushString(id, ast->id);
+		//? If this is generic....
+		if(!is_not_undefined(ast->value.asFunction->template)) {
+			lmk_str_pushString(id, ast->id);
+		}
 
+		else {
+			lmk_str_pushString(id, lmk_emit_addressOf(ast->value.asFunction->template));
+		}
+
+		// Fair enough.
 		if(ast->parent->type == AST_ClassDeclaration) {
 			lmk_str_push_char(id, '_');
 			lmk_str_pushString(id, lmk_emit_addressOf(ast));
@@ -473,9 +480,36 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
 	lmk_str_push_char(content, ' ');
 	lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
-	lmk_str_push(content, " = (");
-	lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
-	lmk_str_push(content, ") {0};\n");
+
+	// Fetch the variable.
+	LmkVariable* var = variable->value.asValue;
+
+	//? If this has an initial value, emit it forward.
+	if(is_not_undefined(var->initialValue)) {
+		lmk_str_push(content, " = ");
+		lmk_emit_expression(this, var->initialValue, pair);
+		lmk_str_push(content, ";\n");
+	}
+
+	//? If this does not, give it some defaults.
+	else {
+		lmk_str_push(content, " = (");
+		lmk_str_pushString(content, lmk_emit_typeIdentifier(varType));
+		lmk_str_push(content, ") {0};");
+
+		//? If this cannot be tagged like this.
+		if(lmk_isNumberType(varType) || (varType->flags & ASTFlag_Reference) == ASTFlag_Reference) {
+			lmk_str_push_char(content, '\n');
+		}
+
+		//? If be type tagged.
+		else {
+			lmk_str_pushString(content, lmk_emit_getIdentifier(variable));
+			lmk_str_push(content, ".$type = ");
+			lmk_str_pushString(content, str_fromInt(lmk_emit_typeId(varType), 10));
+			lmk_str_push(content, ";\n");
+		}
+	}
 }
 
 int64_t lmk_emit_typeId(LmkAst* ast) {

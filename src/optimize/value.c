@@ -287,7 +287,7 @@ static inline void lmk_opt_optimizeTupleDereference(LmkASTOptimizer* this, LmkPa
 		LmkIdentifier* itemId = item->value.asIdentifier;
 
 		//* Modify the type information for the item identifier.
-		itemId->tagged = null;
+		itemId->tagged = item;
 		itemId->typeClass = lmk_vec_itemAt(tupleItems, index);
 		itemId->type = lmk_opt_getItemValueType(itemId->typeClass);
 		itemId->typename = itemId->typeClass->alias;
@@ -367,7 +367,7 @@ static inline void lmk_opt_inspectObjectContext(LmkASTOptimizer* this, LmkParser
 	LmkAst* argumentNamespace = lmk_parser_getParentNamespace(parser, context);
 
 	// First, we test to see if this object is classified and they do NOT come from the same class.
-	if(lmk_opt_notPublic(ast) && (is_undefined(parentClass) && !lmk_str_equals(parentClass->alias, astType->alias))) {
+	if(lmk_opt_notPublic(ast) && (is_undefined(parentClass) || !lmk_str_equals(parentClass->alias, astType->alias))) {
 		char buffer[512];
 		sprintf(buffer, "The class '%s' has no member named '%s'. This might be because the class either contains no such definitions or this member is private. (Pervert 👀)", lmk_str_toCString(ast->context->alias), lmk_str_toCString(ast->id));
 		printf("Failed: '%c%c' && ('%s' === '%s')\n",
@@ -708,6 +708,11 @@ static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser*
 	if(lmk_str_equals(astDataType->alias, type->alias))
 		return true; // Then this is a valid type cast.
 
+	//? Third, check if this is from the reference type.
+	if((astDataType->type == AST_ClassDeclaration && str_equals(astDataType->value.asClass->original->id, "Ref")) || (type->type == AST_ClassDeclaration && str_equals(type->value.asClass->original->id, "Ref"))) {
+		return true;
+	}
+
 	//! If this is not a class declaration... it's impossible to move forward.
 	if(astDataType->type != AST_ClassDeclaration || type->type != AST_ClassDeclaration) {
 		return false;
@@ -765,6 +770,38 @@ static inline void lmk_opt_optimizeTypecast(LmkASTOptimizer* this, LmkParser* pa
 	}
 }
 
+static inline void lmk_opt_optimizeInstanceOf(LmkASTOptimizer* this, LmkParser* parser, LmkExpression* expr) {
+	LmkAst* value = expr->lhs;
+	LmkAst* type = expr->rhs;
+
+	//? If this is not an identifier.
+	if(value->resolvedType != AST_Identifier) {
+		__lmkPrintError(value->source, "The left hand side of a type comparison operation must resolve  be an identifer.", value->line, value->column, true);
+	}
+
+	//? First, optimize the left hand side.
+	lmk_opt_optimizeExpression(this, parser, value);
+
+	//* Get the value type.
+	LmkAst* valueType = lmk_getDataType(this, parser, value);
+
+	//? If this is not a compatible typecast
+	if(lmk_isNumberType(valueType) || lmk_isNumberType(type)) {
+		char buffer[512];
+		snprintf(
+			buffer, 512, "Invalid type comparison. The type on the left hand side '%s' or the type on the right hand side '%s' cannot be compared. It is not possible to compare reference or number types.",
+			lmk_str_toCString(valueType->alias),
+			lmk_str_toCString(type->alias)
+		);
+		__lmkPrintError(value->source, buffer, value->line, value->column, true);
+	}
+
+	// This is a boolean expression.
+	expr->type = ValueType_Concrete;
+	expr->typeClass = lmk_parser_getClassDeclaration(parser, value->context, str_clone("boolean"));
+	expr->typename = expr->typeClass->alias;
+}
+
 static inline boolean lmk_isNumberComparison(LmkExpression* expr) {
 	return expr->op == ASTOp_Greater || expr->op == ASTOp_GreaterOrEqual || expr->op == ASTOp_Lesser
 		|| expr->op == ASTOp_LesserOrEqual;
@@ -786,7 +823,8 @@ static inline void lmk_opt_validateLogicalExpression(LmkASTOptimizer* this, LmkP
 	//? If the both of 'em ain't number types.
 	if(lmk_isNumberComparison(expr)) {
 		//? If the two ends are not number types.
-		if(!(lmk_isNumberType(lhsType) && lmk_isNumberType(rhsType))) __lmkPrintError(lhs->source, "Unable to compare the operands because the left and the right hand sides are not mathematical types.", lhs->line, lhs->column, true);
+		if(!(lmk_isNumberType(lhsType) && lmk_isNumberType(rhsType)))
+			__lmkPrintError(lhs->source, "Unable to compare the operands because the left and the right hand sides are not mathematical types.", lhs->line, lhs->column, true);
 
 		// We have nothing more to do here so we should return at this point.
 		return;
@@ -1147,7 +1185,7 @@ void lmk_opt_optimizeObjectReference(LmkASTOptimizer* this, LmkParser* parser, L
 		LmkAst* tagged = lhs->value.asIdentifier->tagged;
 
 		if(
-			is_undefined(tagged) || tagged->type == AST_ClassDeclaration ||
+			(is_undefined(tagged) && ref->op != ASTOp_TupleDereference) || tagged->type == AST_ClassDeclaration ||
 			tagged->type == AST_AttributeDeclaration || tagged->type == AST_BaseDeclaration || 
 			tagged->type == AST_EnumDeclaration || tagged->type == AST_FunctionalType ||
 			tagged->type == AST_TupleType 
@@ -1430,6 +1468,10 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	//? If this is a typecast...
 	else if(expression->op == ASTOp_Typecast) {
 		lmk_opt_optimizeTypecast(this, parser, expression);
+	}
+
+	else if(expression->op == ASTOp_InstanceOf) {
+		lmk_opt_optimizeInstanceOf(this, parser, expression);
 	}
 
 	//? If the type of this expression is already defined...

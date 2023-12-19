@@ -159,18 +159,6 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 	//? If this is a variable declaration... let us begin to emit this boy.
 	if(ast->type == AST_VariableDeclaration) {
 		lmk_emit_variableDeclaration(this, ast, pair);
-		
-		// Extract its value
-		LmkVariable* var = ast->value.asValue;
-
-		//? If this has an initial value, emit it forward.
-		if(is_not_undefined(var->initialValue)) {
-			lmk_emit_lineIndentation(this, content, *pIndent);
-			lmk_str_pushString(content, lmk_emit_getIdentifier(ast));
-			lmk_str_push(content, " = ");
-			lmk_emit_expression(this, var->initialValue, pair);
-			lmk_str_push(content, ";\n");
-		}
 	}
 
 	//? If this is a directive type statement...
@@ -216,23 +204,15 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 	//? If the type we are casting from is the any type...
 	else if(str_equals(valueType->id, "any")) {
 		//? If the type on the other side is any or ByteArray
-		if(!str_equals_any(type->id, (char*[]) { "any", "ByteArray" }, 2)) {
+		if((type->flags & ASTFlag_Reference) != ASTFlag_Reference) {
 			lmk_str_push(content, "*((");
 			lmk_str_pushString(content, lmk_emit_typeIdentifier(type));
 			lmk_str_push(content, "*)");
 
 			//? If this is an identifier... 
 			if(value->type == AST_Identifier) {
-				//! We only want to avoid dereferencing it when it points to 'this' instance.
-				boolean noDeref = str_equals(value->alias, "this");
-
-				//? If we MUST tag a reference to this expression...
-				if(!noDeref) {
-					lmk_str_push_char(content, '&');
-				}
-
 				//! Emit the identifier expression.
-				lmk_emit_identifierExpression(this, value, pair, noDeref);
+				lmk_emit_identifierExpression(this, value, pair, false);
 			}
 
 			//? You can emit this expression as it is.
@@ -294,6 +274,93 @@ static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* as
 			lmk_emit_expression(this, value, pair);
 		}
 	}
+
+	//? If this is a cast from one type to another...
+	else {
+		LmkFunctionId* id = lmk_fnId_init();
+		id->tag = str_clone("from");
+		id->signature = str_clone("fn(");
+		lmk_str_pushString(id->signature, valueType->alias);
+		lmk_str_push_char(id->signature, ')');
+
+		// What we found.
+		LmkAst* found =  lmk_emit_locateFunction(this, type, id);
+
+		//? If what we found is not an exported function or does not have the type boolean.
+		if(is_undefined(found)) {
+			char buffer[512];
+			snprintf(
+				buffer, 512, "Invalid type cast. The type on the left hand side '%s' cannot be transformed to the type '%s' on the right hand side. Worth noting, it is not allowed to cast to functional types. Consider implementing the `From<%s>` for the type '%s'.",
+				lmk_str_toCString(valueType->alias),
+				lmk_str_toCString(type->alias),
+				lmk_str_toCString(valueType->alias),
+				lmk_str_toCString(type->alias)
+			);
+			__lmkPrintError(value->source, buffer, value->line, value->column, true);
+		}
+
+		//? If this is what we found kind of...
+		lmk_str_pushString(content, lmk_emit_getIdentifier(found));
+		lmk_str_push_char(content, '(');
+		lmk_emit_expression(this, value, pair);
+		lmk_str_push_char(content, ')');
+	}
+}
+
+static inline void lmk_emit_typeComparisonOperation(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
+	LmkString* content = pair.content;
+
+	// This is fair.
+	LmkExpression* expr = ast->value.asExpression;
+	LmkAst* value = expr->lhs;
+	LmkAst* valueType = lmk_getDataType(this, this->parser, value);
+	LmkAst* type = expr->rhs;
+
+	//? If this is an identifier.
+	if(ast->type == AST_Identifier) {
+		// Push the alias.
+		lmk_str_pushString(content, value->alias);
+
+		//* If this is something like a reference bruh...
+		if(str_equals(value->alias, "this") || valueType->flags & ASTFlag_Reference) {
+			lmk_str_push(content, "->");
+		}
+
+		// If this is not a reference type...
+		else {
+			lmk_str_push_char(content, '.');
+		}
+
+		// This is fair.
+		lmk_str_push(content, "$type");
+	}
+
+	else {
+		// Emit the right hand side.
+		lmk_emit_expression(this, value, pair);
+
+		//? If this is a reference type...
+		if(valueType->flags & ASTFlag_Reference) {
+			lmk_str_push(content, "->");
+		}
+
+		// If this is not a reference type...
+		else {
+			lmk_str_push_char(content, '.');
+		}
+
+		// This is fair.
+		lmk_str_push(content, "$type");
+	}
+
+	// Now the right hand side.
+	lmk_str_push(content, " == ");
+
+	// Get the type code.
+	int64_t typeCode = lmk_emit_typeId(type);
+
+	// Push the string as value to the place for us.
+	lmk_str_pushString(content, str_fromInt(typeCode, 10));
 }
 
 static inline void lmk_emit_tupleLiteral(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
@@ -397,6 +464,10 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 	LmkAst* lhs = ref->lhs;
 	LmkAst* rhs = ref->rhs;
 
+	// The data type of the left hand side.
+	LmkAst* lhsDataType = lmk_getDataType(this, this->parser, lhs);
+
+	// The emission we would use.
 	LmkEmissionPair used = (LmkEmissionPair){ .content = value, .header = pair.header, .filename = pair.content};
 
 	//* Second, if this is a function call on the right hand side.
@@ -418,7 +489,7 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 			boolean noDeref = str_equals(lhs->alias, "this");
 
 			//? If we MUST tag a reference to this expression and it is not a reference type.
-			if(!noDeref && !str_equals_any(lhsType->id, (char*[]){ "any", "ByteArray" }, 2)) {
+			if(!noDeref && (lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
 				lmk_str_push_char(value, '&');
 			}
 
@@ -470,14 +541,141 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 	//* Possibly, second, if this is an identifier...
 	else if(rhs->type == AST_Identifier) {
 		//* First, emit the value of the left hand side.
-		lmk_emit_expression(this, lhs, used);
-		lmk_str_push_char(value, '.');
+		lmk_str_pushString(value, lhs->alias);
+
+		//* If this is something like a reference bruh...
+		if(str_equals(lhs->alias, "this") || lhsDataType->flags & ASTFlag_Reference) {
+			lmk_str_push(value, "->");
+		}
+
+		// If this is not a reference type...
+		else {
+			lmk_str_push_char(value, '.');
+		}
+
+		// Emit the right hand side.
 		lmk_emit_expression(this, rhs, used);
 	}
 
 	//* If this is another object reference.
-	else if(rhs->type == AST_TupleLiteral || rhs->type == AST_ObjectLiteral) {
-		// TODO: Continuosly concatenate the value on the left hand side until we encounter something with a function on its right hand side. 
+	else if(rhs->type == AST_ObjectReference) {
+		//* First, emit the value of the left hand side.
+		lmk_str_pushString(value, lhs->alias);
+
+		//* If this is something like a reference bruh...
+		if(str_equals(lhs->alias, "this") || lhsDataType->flags & ASTFlag_Reference) {
+			lmk_str_push(value, "->");
+		}
+
+		// If this is not a reference type...
+		else {
+			lmk_str_push_char(value, '.');
+		}
+
+		// Assign the initial value of the new RHS.
+		LmkAst* reLhs = null;
+		LmkAst* reRhs = rhs;
+		LmkOp reOp = ast->value.asExpression->op;
+
+		//? While there are still more object references to consume...
+		do {
+			// Move the left hand side forward.
+			reLhs = reRhs->value.asExpression->lhs;
+
+			//* First, emit the value of the left hand side.
+			if(reOp == ASTOp_TupleDereference) 
+				lmk_str_push_char(value, '$');
+			lmk_str_pushString(value, reLhs->alias);
+
+			//* Fetching the data type.
+			lhsDataType = lmk_getDataType(this, this->parser, reLhs);
+
+			// Move the expression operation forward.
+			reOp = reRhs->value.asExpression->op;
+
+			// Move the right hand side forward.
+			reRhs = reRhs->value.asExpression->rhs;
+
+			//* If this is something like a reference bruh...
+			if(reRhs->type != AST_FunctionCall) {
+				if((str_equals(reLhs->alias, "this") || lhsDataType->flags & ASTFlag_Reference)) 
+					lmk_str_push(value, "->");
+				else
+					lmk_str_push_char(value, '.'); 
+			}
+		}	while(reRhs->type == AST_ObjectReference);
+
+		//? If the right hand side is an identifier...
+		if(reRhs->type == AST_Identifier) {
+			if(reOp == ASTOp_TupleDereference) 
+				lmk_str_push_char(value, '$');
+			lmk_str_pushString(value, reRhs->alias); // Push the identifier.
+		}
+
+		//? Else, it is a function.
+		else {
+			// Keep the value inside here for a bit.
+			LmkString* newValue = value;
+
+			// Now, update the variable value.
+			value = lmk_str_init(null, true);
+			used.content = value;
+
+			// Set up for the function call.
+			LmkFunctionCall* fnCall = reRhs->value.asFunctionCall;	
+			LmkAst* function = fnCall->parent;
+			LmkFunction* fn = function->value.asFunction;
+
+			// This is fair enough.
+			if(is_undefined(function)) {
+				exit(11);
+			}
+
+			//? First, emit the function identifier.
+			lmk_str_pushString(value, lmk_emit_getIdentifier(function));
+			lmk_str_push_char(value, '(');
+
+			// Get the type of the left hand side.
+			LmkAst* lhsType = lmk_getDataType(this, this->parser, reLhs);
+
+			//* Next, we push the instance objects.
+			if((lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
+				lmk_str_push_char(value, '&');
+			}
+
+			// Emit the expression.
+			lmk_str_pushString(value, newValue);
+
+			//* Finally, the arguments are pushed.
+			for(int i = 0; i < fnCall->params->length; i++) {
+				LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
+
+				// if this does not exist...
+				if(is_undefined(args)) {
+					break;
+				}
+
+				//? If this still has more parameters to pay attention too...
+				if(i < fnCall->params->length) {
+					lmk_str_push(value, ", ");
+				}
+
+				//? If args is not undefined, advance it.
+				if(is_not_undefined(args)) {				
+					if(args->flags & ASTFlag_Reference) {
+						lmk_str_push_char(value, '&');
+					}
+
+					args = args->value.asArgument;
+
+					// This is nice.
+					lmk_emit_expression(this, args, used);
+				}
+			}
+
+			//? Emit the closing 
+			lmk_str_push_char(value, ')');
+		}
 	}
 
 	// Return the value of this object reference.
@@ -649,6 +847,12 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		return;
 	}
 
+	//? If this is a type comparison operation
+	else if(expr->op == ASTOp_InstanceOf) {
+		lmk_emit_typeComparisonOperation(this, ast, pair);
+		return;
+	}
+
 	//? First, emit the opening parenthesis for he right grouping behavior, if this is not an assignment.
 	if(expr->op != ASTOp_InlineAssign)
 		lmk_str_push_char(content,  '(');
@@ -703,10 +907,6 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 
 		case ASTOp_InlineAssign: {
 			lmk_str_push(content, " = ");
-		}	break;
-
-		case ASTOp_InstanceOf: {
-			lmk_str_push(content, "->$type == ");
 		}	break;
 
 		case ASTOp_LeftShift: {

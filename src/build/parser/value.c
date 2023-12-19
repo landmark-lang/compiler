@@ -176,7 +176,7 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 	LmkExpression* expr = ast->value.asExpression;
 
 	// Something like this.
-	if(expr->op == ASTOp_Typecast) {
+	if(expr->op == ASTOp_Typecast || expr->op == ASTOp_InstanceOf) {
 		expr->rhs = lmk_parser_parseTypeIdentifier(this, context, context); // Parse the expression from this context.
 	}
 

@@ -1010,11 +1010,11 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		// This is fine 
 		LmkClass* class = foundClass->value.asClass;
 		fnId->tag = lmk_str_cloneString(foundClass->id);
+		fnId->constructor = true;
 
 		// If this class has a template
 		if(is_not_undefined(class->template)) {
 			fnCall->template = fnId->template = class->template;
-			fnId->constructor = true;
 		}
 	}
 
