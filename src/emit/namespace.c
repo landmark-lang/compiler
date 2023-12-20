@@ -368,15 +368,9 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
-	else if(str_equals(filename, "std_lmk_list")) {
-		//* Include the base namespace from this one.
-		lmk_str_push(header, "#include \"std_lmk_vector.lmk.h\"\n");
-	}
-
-	//? If this is neither one of the basic things or the namespace itself....
 	else if(str_equals(filename, "std_lmk_char")) {
 		//* Include the base namespace from this one.
-		lmk_str_push(header, "#include \"std_lmk_list.lmk.h\"\n");
+		lmk_str_push(header, "#include \"std_lmk_vector.lmk.h\"\n");
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
