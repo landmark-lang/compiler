@@ -3,6 +3,7 @@
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
 #include <lmc/console.h>
+#include <lmc/help.h>
 #include <signal.h>
 #include <execinfo.h>
 
@@ -179,7 +180,7 @@ int main(int argc, char** args) {
     }
 
     else if(str_equals(verb, "help")) {
-        // Show help prompt
+        lmk_printHelp();
     }
 
     else if(str_equals(verb, "version")) {

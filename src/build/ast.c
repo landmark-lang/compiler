@@ -1,7 +1,6 @@
 #include <lmc/ast.h>
 #include <lmk/alloc_tracker.h>
 #include <lmc/console.h>
-#include <lmk/lmia.h>
 #include <lmc/build.h>
 #include <lmc/parser.h>
 
@@ -840,7 +839,7 @@ void lmk_ast_addChild(LmkAst* this, LmkAst* ast) {
 		}
 
 		if(ast->type == AST_VariableDeclaration) {
-			ast->value.asValue->location = this->value.asNamespace->globals++ | LmkRef_Global;
+			ast->value.asValue->location = this->value.asNamespace->globals++;
 		}
 
 		// Now, we can push.
