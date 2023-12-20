@@ -28,37 +28,36 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 		}
 
 		//? If this is in the same namespace as this one...
-		else if(type->context == class->raw->context) {
-			if(type->type == AST_EnumDeclaration) {
-				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+		
+		else if(type->type == AST_EnumDeclaration) {
+			LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
 
-				if(is_not_undefined(emitted.header)) {
-					lmk_str_pushString(header, emitted.header);
-				}
-
-				if(is_not_undefined(emitted.content)) {
-					lmk_str_pushString(content, emitted.content);
-				}
-
-				if(is_not_undefined(emitted.filename)) {
-					lmk_str_pushString(extra, emitted.filename);
-				}
+			if(is_not_undefined(emitted.header)) {
+				lmk_str_pushString(header, emitted.header);
 			}
 
-			else if(type->type == AST_ClassDeclaration) {
-				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+			if(is_not_undefined(emitted.content)) {
+				lmk_str_pushString(content, emitted.content);
+			}
 
-				if(is_not_undefined(emitted.header)) {
-					lmk_str_pushString(header, emitted.header);
-				}
+			if(is_not_undefined(emitted.filename)) {
+				lmk_str_pushString(extra, emitted.filename);
+			}
+		}
 
-				if(is_not_undefined(emitted.content)) {
-					lmk_str_pushString(content, emitted.content);
-				}
+		else if(type->type == AST_ClassDeclaration) {
+			LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
 
-				if(is_not_undefined(emitted.filename)) {
-					lmk_str_pushString(extra, emitted.filename);
-				}
+			if(is_not_undefined(emitted.header)) {
+				lmk_str_pushString(header, emitted.header);
+			}
+
+			if(is_not_undefined(emitted.content)) {
+				lmk_str_pushString(content, emitted.content);
+			}
+
+			if(is_not_undefined(emitted.filename)) {
+				lmk_str_pushString(extra, emitted.filename);
 			}
 		}
 
@@ -142,7 +141,7 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		}
 
 		//* First, identify the declaration.
-		LmkString* declaration = lmk_str_init("\n", true);
+		LmkString* declaration = lmk_str_init(null, true);
 		lmk_str_pushString(declaration, lmk_emit_typeIdentifier(type));
 		lmk_str_push_char(declaration, ' ');
 		lmk_str_pushString(declaration, lmk_emit_getIdentifier(function));
@@ -167,37 +166,35 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 			}
 
 			//? If this is in the same namespace as this one...
-			else if(paramType->context == class->raw->context) {
-				if(paramType->type == AST_EnumDeclaration) {
-					LmkEmissionPair emitted = lmk_emit_enum(this, paramType->asContext);
+			else if(paramType->type == AST_EnumDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_enum(this, paramType->asContext);
 
-					if(is_not_undefined(emitted.header)) {
-						lmk_str_pushString(header, emitted.header);
-					}
-
-					if(is_not_undefined(emitted.content)) {
-						lmk_str_pushString(content, emitted.content);
-					}
-
-					if(is_not_undefined(emitted.filename)) {
-						lmk_str_pushString(extra, emitted.filename);
-					}
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
 				}
 
-				else if(paramType->type == AST_ClassDeclaration) {
-					LmkEmissionPair emitted = lmk_emit_class(this, paramType->asContext);
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
 
-					if(is_not_undefined(emitted.header)) {
-						lmk_str_pushString(header, emitted.header);
-					}
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
+				}
+			}
 
-					if(is_not_undefined(emitted.content)) {
-						lmk_str_pushString(content, emitted.content);
-					}
+			else if(paramType->type == AST_ClassDeclaration) {
+				LmkEmissionPair emitted = lmk_emit_class(this, paramType->asContext);
 
-					if(is_not_undefined(emitted.filename)) {
-						lmk_str_pushString(extra, emitted.filename);
-					}
+				if(is_not_undefined(emitted.header)) {
+					lmk_str_pushString(header, emitted.header);
+				}
+
+				if(is_not_undefined(emitted.content)) {
+					lmk_str_pushString(content, emitted.content);
+				}
+
+				if(is_not_undefined(emitted.filename)) {
+					lmk_str_pushString(extra, emitted.filename);
 				}
 			}
 
@@ -265,7 +262,7 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		}
 
 		//! To the definition, emit the closing brace.
-		lmk_str_push(definition, "}\n");
+		lmk_str_push(definition, "}\n\n");
 
 		//* We push the declaration to the header.
 		lmk_str_pushString(content, definition);
@@ -440,7 +437,7 @@ LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class) {
 	//? If this is nothing that we need to take extra caution about...
 	else {
 		//* First, emit the fields in this class.
-		lmk_emit_classFields(this, class, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
+		lmk_emit_classFields(this, class, (LmkEmissionPair) { .filename = extra, .header = std_lmk_base.header, .content = content });
 	}
 
 	//* First, emit the fields in this class.

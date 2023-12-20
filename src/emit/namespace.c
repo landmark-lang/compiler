@@ -5,6 +5,7 @@
 #include <lmk/fs.h>
 
 LmkString* statics = null;
+LmkAstContext* baseNamespace = null;
 
 static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
 	// Retrieve the 3 properties of a pair.
@@ -14,11 +15,6 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 
 	// Retrieve the scope of our focus...
 	Vec(LmkAstContext*)* children = context->types;
-
-	// This is fair.
-	if(context->types->length > 0) {
-		lmk_str_push(header, "// Forward declaration of types and global variables to just play safe\n");
-	}
 
 	//? For each child here...
 	for(int i = 0; i < children->length; i++) {
@@ -88,14 +84,11 @@ static inline void lmk_emit_namespaceTypes(LmkASTOptimizer* this, LmkAstContext*
 		}
 	}
 
-	// Say this again...
-	if(context->types->length > 0) {
-		lmk_str_push(header, "\n\n// Definition types to play safe with any file that might include this header\n");
-		lmk_str_pushString(header, extra);
-	}
+	// Say this again...	
+	lmk_str_pushString(header, extra);
 }
 
-static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
+void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
@@ -161,7 +154,7 @@ static inline void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContex
 	}
 }
 
-static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
+void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair) {
 	// Retrieve the 3 properties of a pair.
 	LmkString* header = pair.header;
 	LmkString* content = pair.content;
@@ -191,7 +184,7 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 		}
 
 		//* First, identify the declaration.
-		LmkString* declaration = lmk_str_init("\n", true);
+		LmkString* declaration = lmk_str_init(null, true);
 
 		//? If this is an anonymous function....
 		if((function->scope & ASTScope_Local) == ASTScope_Local) {
@@ -269,7 +262,7 @@ static inline void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstCont
 			}
 
 			//! To the definition, emit the closing brace.
-			lmk_str_push(definition, "}\n");
+			lmk_str_push(definition, "}\n\n");
 
 			//* We push the declaration to the header.
 			lmk_str_pushString(content, definition);
@@ -315,6 +308,9 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		std_lmk_base.header = header;
 		std_lmk_base.filename = filename;
 		isBase = true;
+
+		// This is as it should be
+		baseNamespace = context;
 	}
 
 	//? If this is neither one of the basic things or the namespace itself....
@@ -483,25 +479,27 @@ LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* context
 		}
 	); // First, emit the types.
 
-	lmk_emit_namespaceGlobals(
-		this,
-		context, (LmkEmissionPair) { 
-			.header = header,
-			.content = content,
-			.filename = null
-		}
-	); // Second, emit the global variables.
-
-	lmk_emit_namespaceFunctions(
-		this,
-		context, (LmkEmissionPair) { 
-			.header = header,
-			.content = content,
-			.filename = null
-		}
-	); // Third, emit the functions.
-
 	if(!isBase) {
+		//* Second, emit the global variables.
+		lmk_emit_namespaceGlobals(
+			this,
+			context, (LmkEmissionPair) { 
+				.header = header,
+				.content = content,
+				.filename = null
+			}
+		); // Second, emit the global variables.
+
+		//* Third, emit the namespace functions.
+		lmk_emit_namespaceFunctions(
+			this,
+			context, (LmkEmissionPair) { 
+				.header = header,
+				.content = content,
+				.filename = null
+			}
+		); // Third, emit the functions.
+
 		//* After everything, close the if guard inside the header.
 		lmk_str_push(header, "\n\n#endif //__");
 		lmk_str_pushString(header, filename);

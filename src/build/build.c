@@ -206,8 +206,29 @@ void lmk_compilePackage() {
 		updateProgressBar(&target);
 	}
 
-	//* Create the header files and populate them with content.
+	// Now, it is time to complete the base namespace.
 
+	//* First, emit the global variables.
+	lmk_emit_namespaceGlobals(
+		optimizer,
+		baseNamespace, (LmkEmissionPair) { 
+			.header = std_lmk_base.header,
+			.content = std_lmk_base.content,
+			.filename = null
+		}
+	); 
+
+	//* Next, emit the namespace functions.
+	lmk_emit_namespaceFunctions(
+		optimizer,
+		baseNamespace, (LmkEmissionPair) { 
+			.header = std_lmk_base.header,
+			.content = std_lmk_base.content,
+			.filename = null
+		}
+	);
+
+	//* Create the header files and populate them with content.
 	lmk_str_push(std_lmk_base.header, "\n\n#endif //__std_lmk_base\n");
 	lmk_makeFile(std_lmk_base_header, std_lmk_base.header);
 	lmk_makeFile(std_lmk_base_content, std_lmk_base.content);

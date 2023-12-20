@@ -36,12 +36,15 @@ extern LmkString* statics;
 extern LmkEmissionPair std_lmk_base;
 extern LmkString* std_lmk_base_header;
 extern LmkString* std_lmk_base_content;
+extern LmkAstContext* baseNamespace;
 
 LmkEmissionPair lmk_emit_base(LmkASTOptimizer* this, LmkAstContext* base);
 LmkEmissionPair lmk_emit_class(LmkASTOptimizer* this, LmkAstContext* class);
 LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast);
 void lmk_emit_functionBody(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair);
 LmkEmissionPair lmk_emit_namespace(LmkASTOptimizer* this, LmkAstContext* namespace);
+void lmk_emit_namespaceGlobals(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair);
+void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstContext* context, LmkEmissionPair pair);
 
 /**
  * @since 0.0.1

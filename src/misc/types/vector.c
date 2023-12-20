@@ -84,7 +84,7 @@ inline void lmk_vec_push(LmkVector *this, void *item) {
 	// If this vector is filled up...
 	if(this->length >= this->size) {
 #ifdef LMK_DEBUG_ENVIRONMENT
-		printf("[Lmk::Debug] Reallocated the size of vector from %ld bytes to %ld bytes\n", this->size * this->single, (this->size + 32) * this->single);
+		printf("[Lmk::Debug] Reallocated the size of vector from %ld bytes to %ld bytes\n", this->size * this->single, this->size * 2 * this->single);
 #endif
 		// Create the new array.
 		void** new = lmk_alloc_alloc(__arena, this->size * 2 * this->single);

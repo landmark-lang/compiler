@@ -219,11 +219,13 @@ LmkString* lmk_emit_getIdentifier(LmkAst* ast) {
 		}
 
 		//? If this is generic....
-		if(!is_not_undefined(ast->value.asFunction->template)) {
+		if(is_undefined(ast->value.asFunction->template)) {
 			lmk_str_pushString(id, ast->id);
 		}
 
 		else {
+			lmk_str_pushString(id, lmk_str_substring(ast->id, 0, lmk_str_firstIndexOf(ast->id, str_clone("<"))));
+			lmk_str_push_char(id, '_');
 			lmk_str_pushString(id, lmk_emit_addressOf(ast->value.asFunction->template));
 		}
 

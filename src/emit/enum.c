@@ -45,7 +45,7 @@ LmkEmissionPair lmk_emit_enum(LmkASTOptimizer* this, LmkAstContext* ast) {
 	LmkString* extra = lmk_str_init(null, true);	
 
 	//* First, emit the enum variants.
-	lmk_emit_enumVariant(this, ast, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });
+	lmk_emit_enumVariant(this, ast, (LmkEmissionPair) { .filename = extra, .header = std_lmk_base.header, .content = content });
 
 	//* Second, emit the enum functions.
 	lmk_emit_enumFunctions(this, ast, (LmkEmissionPair) { .filename = extra, .header = header, .content = content });

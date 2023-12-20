@@ -969,6 +969,10 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 }
 
 LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkAst* originalSymbol, LmkTemplate* template) {
+	if(originalSymbol->parent->type != AST_Namespace) {
+		__lmkPrintError(originalSymbol->source, "Cannot substitute for a template that does note reside in a namespace", originalSymbol->line, originalSymbol->column, true);
+	}
+
 	// The token we would consider using when reporting errors.
 	LmkToken* token = lmk_parser_peek(this, 0);
 
@@ -1128,15 +1132,8 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		}
 	}
 
-	//? If this is a namespace...
-	if(originalSymbol->parent->type == AST_Namespace) {
-		lmk_ast_addChild(originalSymbol->context, modified); // Add this to the namespace it needs to be.
-	}
-
-	//? Else.
-	else {
-		lmk_ast_addChild(originalSymbol->parent, modified); // Add this to the namespace it needs to be.
-	}
+	// Add this to the context it originated from.
+	lmk_ast_addChild(originalSymbol->context, modified); // Add this to the namespace it needs to be.
 
 	// Return this after we are done tweaking it.
 	return modified;
