@@ -528,6 +528,8 @@ inline static void lmk_template_substitute(LmkParser* this, LmkAst* context, Lmk
 	}
 
 	else if(original->type == AST_ClassDeclaration) {
+		//? If this class has dependencies. 
+		if(is_not_undefined(original->value.asClass->dependencies))
 		for(int i = 0; i < original->value.asClass->dependencies->length; i++) {
 			// Get the child and fix it.
 			LmkAst* child = lmk_vec_itemAt(original->value.asClass->dependencies, i);
@@ -712,8 +714,25 @@ inline static void lmk_template_fixBroken(LmkAst* originalSymbol, LmkAst* child,
 
 	//? If this is an expression.
 	else if(child->type == AST_Expression || child->type == AST_ObjectReference) {
-		lmk_template_fixBroken(originalSymbol, child->value.asExpression->lhs, modified);
-		lmk_template_fixBroken(originalSymbol, child->value.asExpression->rhs, modified);
+		LmkExpression* expr = child->value.asExpression; 
+		LmkOp op = expr->op;
+
+		//? If this is a typecast and the right hand side is something we do not wish to see...
+		if(is_not_undefined(expr->rhs) && op == ASTOp_Typecast && (expr->rhs == originalSymbol || lmk_str_equals(expr->rhs->alias, originalSymbol->alias))) {
+			expr->rhs = modified;
+			expr->typeClass = modified;
+			expr->typename = modified->alias;
+		}
+
+		//? If this is one of the 3 reflection helpers. 
+		else if(is_not_undefined(expr->lhs) && (expr->lhs == originalSymbol || lmk_str_equals(expr->lhs->alias, originalSymbol->alias)) && (op == ASTOp_SizeOf || op == ASTOp_TypeOf || op == ASTOp_Typename)) {
+			expr->lhs = modified;
+		}
+
+		else {
+			lmk_template_fixBroken(originalSymbol, child->value.asExpression->lhs, modified);
+			lmk_template_fixBroken(originalSymbol, child->value.asExpression->rhs, modified);
+		}
 	}
 
 	//? If this is a directive...
