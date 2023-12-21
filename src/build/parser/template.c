@@ -234,31 +234,46 @@ inline static void lmk_template_substituteExpression(LmkParser* this, LmkAst* co
 	if(expr->op == ASTOp_Typecast) {
 		LmkAst* type = expr->rhs;
 
-		//? If this type is not a generic type AND/OR not the one we are looking for...
-		if(!(type->type == AST_GenericType && lmk_str_equals(type->alias, generic->alias))) {
-			return; //! Return this since it needs no changing.
+		//? If this type is a generic type and it is the one we are looking for...
+		if(type->type == AST_GenericType && lmk_str_equals(type->alias, generic->alias)) {
+			// Let us check if this is a generic type...
+			lmk_template_substitute(this, context, expr->lhs, generic, substitute);
+			expr->rhs = substitute;
+
+			// Since this is a compatible typecast...
+			expr->typeClass = substitute;
+			expr->typename = substitute->alias;
+
+			// Exit this one.
+			if(substitute->resolvedType == AST_TupleType) {
+				expr->type = ValueType_Tuple;
+			}
+
+			else if(substitute->resolvedType == AST_FunctionalType) {
+				expr->type = ValueType_Functional;
+			}
+
+			else {
+				expr->type = ValueType_Concrete;
+			}
 		}
 
-		// Let us check if this is a generic type...
-		lmk_template_substitute(this, context, expr->lhs, generic, substitute);
-		expr->rhs = substitute;
+		//? If this is a group type...
+		else if(
+			expr->rhs->type == AST_ClassDeclaration &&
+			is_not_undefined(expr->rhs->value.asClass->template) && 
+			!(expr->rhs == context || lmk_str_equals(expr->rhs->alias, context->alias))
+		) {
+			// Let us check if this is a generic type...
+			lmk_template_substitute(this, context, expr->lhs, generic, substitute);
+			expr->rhs = lmk_genericType_substitute(this, context, expr->rhs, generic, substitute);
 
-		// Since this is a compatible typecast...
-		expr->typeClass = substitute;
-		expr->typename = substitute->alias;
-
-		// Exit this one.
-		if(substitute->resolvedType == AST_TupleType) {
-			expr->type = ValueType_Tuple;
-		}
-
-		else if(substitute->resolvedType == AST_FunctionalType) {
-			expr->type = ValueType_Functional;
-		}
-
-		else {
+			// Since this is a compatible typecast...
+			expr->typeClass = expr->rhs;
+			expr->typename = expr->rhs->alias;
 			expr->type = ValueType_Concrete;
 		}
+
 		return;
 	}
 
