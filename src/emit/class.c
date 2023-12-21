@@ -106,37 +106,35 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 		}
 
 		//? If this is in the same namespace as this one...
-		else if(type->context == class->raw->context) {
-			if(type->type == AST_EnumDeclaration) {
-				LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
+		if(type->type == AST_EnumDeclaration) {
+			LmkEmissionPair emitted = lmk_emit_enum(this, type->asContext);
 
-				if(is_not_undefined(emitted.header)) {
-					lmk_str_pushString(header, emitted.header);
-				}
-
-				if(is_not_undefined(emitted.content)) {
-					lmk_str_pushString(content, emitted.content);
-				}
-
-				if(is_not_undefined(emitted.filename)) {
-					lmk_str_pushString(extra, emitted.filename);
-				}
+			if(is_not_undefined(emitted.header)) {
+				lmk_str_pushString(header, emitted.header);
 			}
 
-			else if(type->type == AST_ClassDeclaration) {
-				LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
+			if(is_not_undefined(emitted.content)) {
+				lmk_str_pushString(content, emitted.content);
+			}
 
-				if(is_not_undefined(emitted.header)) {
-					lmk_str_pushString(header, emitted.header);
-				}
+			if(is_not_undefined(emitted.filename)) {
+				lmk_str_pushString(extra, emitted.filename);
+			}
+		}
 
-				if(is_not_undefined(emitted.content)) {
-					lmk_str_pushString(content, emitted.content);
-				}
+		else if(type->type == AST_ClassDeclaration && !lmk_str_equals(type->alias, class->raw->alias)) {
+			LmkEmissionPair emitted = lmk_emit_class(this, type->asContext);
 
-				if(is_not_undefined(emitted.filename)) {
-					lmk_str_pushString(extra, emitted.filename);
-				}
+			if(is_not_undefined(emitted.header)) {
+				lmk_str_pushString(header, emitted.header);
+			}
+
+			if(is_not_undefined(emitted.content)) {
+				lmk_str_pushString(content, emitted.content);
+			}
+
+			if(is_not_undefined(emitted.filename)) {
+				lmk_str_pushString(extra, emitted.filename);
 			}
 		}
 
@@ -182,7 +180,7 @@ static inline void lmk_emit_classMethods(LmkASTOptimizer* this, LmkAstContext* c
 				}
 			}
 
-			else if(paramType->type == AST_ClassDeclaration) {
+			else if(paramType->type == AST_ClassDeclaration && !lmk_str_equals(paramType->alias, class->raw->alias)) {
 				LmkEmissionPair emitted = lmk_emit_class(this, paramType->asContext);
 
 				if(is_not_undefined(emitted.header)) {

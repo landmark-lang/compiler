@@ -2,6 +2,7 @@
 #include <lmc/console.h>
 #include <lmc/build.h>
 #include <lmk/alloc_tracker.h>
+#include <lmc/optimize.h>
 
 static void lmk_template_substitute(LmkParser* this, LmkAst* context, LmkAst* original, LmkAst* generic, LmkAst* substitute);
 
@@ -1096,8 +1097,14 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 		modified->value.asFunction->template = template;
 		modified->value.asFunction->tag = modified->id;
 
-		// Fix all the broken stuff in this template function too.
+		//* Fix all the broken stuff in this template function too.
 		lmk_template_fixBroken(originalSymbol, modified, modified);
+
+		//? If the context for this has been defined.
+		if(is_not_undefined(originalSymbol->context->asContext)) {
+			// This 
+			lmk_vec_push(((LmkAstContext*)originalSymbol->context->asContext)->functions, lmk_opt_optimizeFunction((LmkASTOptimizer*)this->astOptimizer, this, modified));
+		}
 	}
 
 	else if(modified->resolvedType == AST_ClassDeclaration) {
@@ -1114,6 +1121,12 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 			// Move forward.
 			child = lmk_vec_next(modified->value.asClass->children);
 		}
+
+		//? If the context for this has been defined.
+		if(is_not_undefined(originalSymbol->context->asContext)) {
+			// This 
+			lmk_vec_push(((LmkAstContext*)originalSymbol->context->asContext)->types, lmk_opt_optimizeClass((LmkASTOptimizer*)this->astOptimizer, this, modified));
+		}
 	}
 
 	else {
@@ -1129,6 +1142,12 @@ LmkAst* lmk_parser_substituteTypeTemplate(LmkParser* this, LmkAst* context, LmkA
 
 			// Move forward.
 			child = lmk_vec_next(modified->value.asBase->functions);
+		}
+
+		//? If the context for this has been defined.
+		if(is_not_undefined(originalSymbol->context->asContext)) {
+			// This 
+			lmk_vec_push(((LmkAstContext*)originalSymbol->context->asContext)->types, lmk_opt_optimizeBase((LmkASTOptimizer*)this->astOptimizer, this, modified));
 		}
 	}
 

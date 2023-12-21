@@ -500,7 +500,11 @@ void lmk_emit_variableDeclaration(LmkASTOptimizer* this,  LmkAst* variable, LmkE
 		lmk_str_push(content, ") {0};");
 
 		//? If this cannot be tagged like this.
-		if(lmk_isNumberType(varType) || (varType->flags & ASTFlag_Reference) == ASTFlag_Reference) {
+		if(
+			lmk_isNumberType(varType) || varType->type == AST_FunctionalType ||
+			varType->type == AST_TupleType || varType->type == AST_EnumDeclaration ||
+			(varType->flags & ASTFlag_Reference) == ASTFlag_Reference
+		) {
 			lmk_str_push_char(content, '\n');
 		}
 

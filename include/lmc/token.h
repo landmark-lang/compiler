@@ -103,6 +103,9 @@ typedef enum __LMK_TokenType {
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
 	TokenTypename,
 
+	/// This is used to define a union type. `union`
+	TokenUnion,
+
 	/// This is the sizeof keyword that is used to check the size of a data type.
 	TokenSizeOf,
 

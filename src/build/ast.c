@@ -282,6 +282,7 @@ inline static LmkAst* lmk_ast_cloneWithParent(LmkAst* this, LmkAst* parent) {
 	ast->column = this->column;
 	ast->source = this->source;
 	ast->context = this->context;
+	ast->asContext = this->asContext;
 	ast->parent = parent;
 	ast->id = lmk_str_cloneString(this->id);
 	ast->attributes = lmk_ast_cloneChildren(ast, this->attributes);

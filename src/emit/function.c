@@ -40,7 +40,6 @@ static inline void lmk_emit_expressionStatement(LmkASTOptimizer* this, LmkAst* a
 	// Fetch these ones.	
 	LmkStatement* stmt = ast->value.asDirective;
 	LmkAst* arg1 = stmt->arg1;
-	LmkAst* arg2 = stmt->arg2;
 
 	//? If this is a return directive...
 	if(stmt->dir == ASTDirective_Return) {
@@ -184,7 +183,6 @@ static inline void lmk_emit_statementInFunction(LmkASTOptimizer* this, LmkAst* a
 }
 
 static inline void lmk_emit_typecastExpression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
-	LmkString* header = pair.header;
 	LmkString* content = pair.content;
 
 	LmkExpression* expr = ast->value.asExpression;
@@ -474,7 +472,6 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 	if(rhs->type == AST_FunctionCall) {
 		LmkFunctionCall* fnCall = rhs->value.asFunctionCall;	
 		LmkAst* function = fnCall->parent;
-		LmkFunction* fn = function->value.asFunction;
 
 		//? First, emit the function identifier.
 		lmk_str_pushString(value, lmk_emit_getIdentifier(function));
@@ -624,7 +621,6 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 			// Set up for the function call.
 			LmkFunctionCall* fnCall = reRhs->value.asFunctionCall;	
 			LmkAst* function = fnCall->parent;
-			LmkFunction* fn = function->value.asFunction;
 
 			// This is fair enough.
 			if(is_undefined(function)) {
@@ -683,7 +679,6 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 }
 
 void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pair) {
-	LmkString* header = pair.header;
 	LmkString* content = pair.content;
 
 	//? If this is an identifier...
@@ -726,9 +721,6 @@ void lmk_emit_expressionUnit(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair
 	else if(ast->type == AST_FunctionCall) {
 		LmkFunctionCall* fnCall = ast->value.asFunctionCall;
 		LmkAst* function = fnCall->parent;
-
-		// This is fine.
-		LmkFunction* fn = function->value.asFunction;
 
 		//? First, emit the function identifier.
 		lmk_str_pushString(content, lmk_emit_getIdentifier(function));
@@ -812,7 +804,6 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		return;
 	}
 
-	LmkString* header = pair.header;
 	LmkString* content = pair.content;
 
 	// Retrieve this expression.

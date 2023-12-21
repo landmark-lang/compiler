@@ -46,6 +46,11 @@ typedef struct {
 	 * @brief The files we are currently importing. We use this to keep track of what goes where.
 	 */
 	Vec(char*)* importJobs;
+
+	/**
+	 * Tag the ASTOptimizer for this particular one.
+	 */
+	void* astOptimizer;
 }	LmkParser;
 
 typedef struct {
