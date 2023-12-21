@@ -616,7 +616,9 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 			lmk_vec_push(tokens, get_symbol_token(value, line, column));
 
 			// we are currently finding type identifiers.
-			state = STATE_TYPE_IDENTIFIER;
+			if(arr[i+1] == '<') {
+				state = STATE_TYPE_IDENTIFIER;
+			}
 		}
 
 		// After that, we parse whitespace.

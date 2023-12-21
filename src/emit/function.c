@@ -942,7 +942,7 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		}	break;
 
 		case ASTOp_Or: {
-			lmk_str_push(content, " ! ");
+			lmk_str_push(content, " | ");
 		}	break;
 
 		case ASTOp_RightShift: {

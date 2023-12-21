@@ -39,7 +39,10 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 		case TokenMultiply:
 		case TokenDivide:
 		case TokenModulus:
-		case TokenDivideFloor: {
+		case TokenDivideFloor:
+		case TokenLogicalAnd:
+		case TokenLogicalOr:
+		case TokenInstanceOf: {
 			return 0;
 		}
 
@@ -54,19 +57,16 @@ static inline uint8_t lmk_getOperatorPrecedence(LmkToken* token) {
 
 		// Now... for the comparison operators.
 		case TokenLogicalEquals:
-		case TokenLogicalNot:
-		case TokenGreater:
-		case TokenGreaterOrEqual:
-		case TokenLesser:
-		case TokenLesserOrEqual: {
+		case TokenLogicalNot: {
 			return 2;
 		}
 
 
 		// Now... for the logical relationship operators.
-		case TokenLogicalAnd:
-		case TokenLogicalOr:
-		case TokenInstanceOf: {
+		case TokenGreater:
+		case TokenGreaterOrEqual:
+		case TokenLesser:
+		case TokenLesserOrEqual: {
 			return 3;
 		}
 

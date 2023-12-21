@@ -244,22 +244,12 @@ void lmk_emit_namespaceFunctions(LmkASTOptimizer* this, LmkAstContext* context, 
 			//! To the definition, emit the opening brace and the newline.
 			lmk_str_push(definition, ") {\n");
 
-			//? If this does not return a value...
-			if(!str_equals(function->id, "main") && str_equals(type->id, "fn")) {
-				lmk_str_push(definition, "\t$new_Lifetime;\n");
-			}
-
 			//* Emit the body of the function.
 			lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
 				.content = definition,
 				.header = declaration,
 				.filename = null
 			});
-
-			//? If this does not return a value...
-			if(!str_equals(function->id, "main") && str_equals(type->id, "fn")) {
-				lmk_str_push(definition, "\t$destroy_Lifetime;\n");
-			}
 
 			//! To the definition, emit the closing brace.
 			lmk_str_push(definition, "}\n\n");

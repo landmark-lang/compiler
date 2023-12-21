@@ -61,12 +61,12 @@ static inline boolean lmk_ast_isLogicalOperation(LmkAst* ast) {
 	}
 
 	// Fetch the operation directly
-	LmkExpression* op = ast->value.asExpression;
+	LmkExpression* expr = ast->value.asExpression;
 
 	// Return this fair
-	return op->op == ASTOp_ConditionalAnd || op->op == ASTOp_ConditionalOr || op->op == ASTOp_Equals || 
-		op->op == ASTOp_NotEquals || op->op == ASTOp_Greater || op->op == ASTOp_Lesser || 
-		op->op == ASTOp_GreaterOrEqual || op->op == ASTOp_LesserOrEqual || op->op == ASTOp_InstanceOf;
+	return expr->op == ASTOp_ConditionalAnd || expr->op == ASTOp_ConditionalOr || expr->op == ASTOp_Equals || 
+		expr->op == ASTOp_NotEquals || expr->op == ASTOp_Greater || expr->op == ASTOp_Lesser || 
+		expr->op == ASTOp_GreaterOrEqual || expr->op == ASTOp_LesserOrEqual || expr->op == ASTOp_InstanceOf;
 }
 
 static inline void lmk_opt_optimizeArrayLiteral(LmkASTOptimizer* this, LmkParser* parser, LmkAst* ast) {
@@ -832,8 +832,17 @@ static inline void lmk_opt_validateLogicalExpression(LmkASTOptimizer* this, LmkP
 
 	//? If this is a conditional comparison...
 	if(lmk_isConditionalComparison(expr)) {
-		if(!(str_equals(lhsType->alias, "std::lmk::base::boolean") && str_equals(rhsType->alias, "std::lmk::base::boolean"))) 
+		if(!(str_equals(lhsType->alias, "std::lmk::base::boolean") && str_equals(rhsType->alias, "std::lmk::base::boolean"))) {
+			/*printf(
+				"LHS Type: %s\nRHS Type: %s\nOp Code: %d\nLHS: %s\nRHS: %s\n",
+				lmk_str_toCString(lhsType->alias),
+				lmk_str_toCString(rhsType->alias),
+				expr->op,
+				lmk_str_toCString(lhs->alias),
+				lmk_str_toCString(rhs->alias)
+			);*/
 			__lmkPrintError(lhs->source, "The left and right hand sides do not evaluate to be of the boolean type. Therefore, this statement is invalid.", lhs->line, lhs->column, true);
+		}
 		return;
 	}
 }

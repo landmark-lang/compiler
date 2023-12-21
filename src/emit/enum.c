@@ -177,22 +177,12 @@ static inline void lmk_emit_enumFunctions(LmkASTOptimizer* this, LmkAstContext* 
 		//! To the definition, emit the opening brace and the newline.
 		lmk_str_push(definition, " {\n");
 
-		//? If this is of the type fn
-		if(str_equals(type->id, "fn")) {
-			lmk_str_push(definition, "\t$new_Lifetime;\n");
-		}
-
 		//* Emit the body of the function.
 		lmk_emit_functionBody(this, function, (LmkEmissionPair){ 
 			.content = definition,
 			.header = declaration,
 			.filename = null
 		});
-
-		//! Push the lifetime declaration.
-		if(str_equals(type->id, "fn")) {
-			lmk_str_push(definition, "\t$destroy_Lifetime;\n");
-		}
 
 		//! To the definition, emit the closing brace.
 		lmk_str_push(definition, "}\n\n");
