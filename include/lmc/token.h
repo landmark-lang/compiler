@@ -101,7 +101,7 @@ typedef enum __LMK_TokenType {
 	TokenFunction, // Implementation declared
 
 	/// This is the `type` keyword that is kind of treated like the base class of any and every type in Landmark.
-	TokenTypename,
+	TokenTypeId,
 
 	/// This is used to define a union type. `union`
 	TokenUnion,

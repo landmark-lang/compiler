@@ -797,7 +797,7 @@ LmkTemplate* lmk_parser_parseTemplateDeclaration(LmkParser* this,  LmkAst* conte
 	// While this is not the end of this.
 	while(token->type != TokenGreater) {
 		// First, eat the type token.
-		lmk_parser_eat(this, TokenTypename, "the `type` keyword to start the declaration of this current template parameter");
+		lmk_parser_eat(this, TokenTypeId, "the `type` keyword to start the declaration of this current template parameter");
 
 		// Next, eat the identifier.
 		token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");
@@ -899,8 +899,8 @@ LmkTemplate* lmk_parser_parseTemplateUtilization(LmkParser* this,  LmkAst* conte
 	// While this is not the end of this.
 	while(token->type != TokenGreater) {
 		// First, eat the type token.
-		if(token->type == TokenTypename) {
-			lmk_parser_eat(this, TokenTypename, "the `type` keyword to start the declaration of this current generic type");
+		if(token->type == TokenTypeId) {
+			lmk_parser_eat(this, TokenTypeId, "the `type` keyword to start the declaration of this current generic type");
 
 			// Next, eat the identifier.
 			token = lmk_parser_eat(this, TokenIdentifier, "an identifier for this generic type in the template");

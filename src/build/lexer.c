@@ -43,7 +43,7 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	}
 
 	else if(str_equals(value, "type")) {
-		token_type = TokenTypename;
+		token_type = TokenTypeId;
 	}
 
 	else if(str_equals(value, "is")) {
