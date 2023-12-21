@@ -106,6 +106,12 @@ typedef enum __LMK_TokenType {
 	/// This is used to define a union type. `union`
 	TokenUnion,
 
+	/// This is used to get the typename of a given type.
+	TokenTypename,
+
+	/// This is used to get the typecode of a given type.
+	TokenTypeOf,
+
 	/// This is the sizeof keyword that is used to check the size of a data type.
 	TokenSizeOf,
 

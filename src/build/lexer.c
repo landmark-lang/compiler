@@ -53,6 +53,18 @@ LmkToken* get_symbol_token(LmkString* value, size_t line, size_t column) {
 	else if(str_equals(value, "let")) {
 		token_type = TokenLet;
 	}
+
+	else if(str_equals(value, "union")) {
+		token_type = TokenUnion;
+	}
+
+	else if(str_equals(value, "typeof")) {
+		token_type = TokenTypeOf;
+	}
+
+	else if(str_equals(value, "typename")) {
+		token_type = TokenTypename;
+	}
 	
 	else if(str_equals(value, "impl")) {
 		token_type = TokenImplement;
