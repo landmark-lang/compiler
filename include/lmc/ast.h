@@ -356,6 +356,12 @@ typedef enum {
 	/// This is the sizeof(T) operator used to get the size of a data type.
 	ASTOp_SizeOf,
 
+	/// This is used to get the Type ID of a given type.
+	ASTOp_TypeOf,
+
+	/// This is used to get the typename of a given variable as a string.
+	ASTOp_Typename,
+
 	/// @brief An inline assignment
 	ASTOp_InlineAssign = (1 << 28),
 

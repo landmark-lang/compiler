@@ -263,7 +263,7 @@ inline static void lmk_template_substituteExpression(LmkParser* this, LmkAst* co
 	}
 
 	//? If this is a size-of operation.
-	else if(expr->op == ASTOp_SizeOf) {
+	else if(expr->op == ASTOp_SizeOf || expr->op == ASTOp_TypeOf || expr->op == ASTOp_Typename) {
 		// Extract the type from this expression..
 		LmkAst* type = expr->lhs;
 

@@ -827,6 +827,23 @@ void lmk_emit_expression(LmkASTOptimizer* this, LmkAst* ast, LmkEmissionPair pai
 		return;
 	}
 
+	//? If this is a typeof(t) expression...
+	else if(expr->op == ASTOp_TypeOf) {
+		int64_t typeCode = lmk_emit_typeId(expr->lhs);
+		lmk_str_pushString(content, str_fromInt(typeCode, 10));
+		return;
+	}
+
+	//? This is the typename we are looking for.
+	else if(expr->op == ASTOp_Typename) {
+		lmk_str_push(content, "lmk_str_new(\"");
+		lmk_str_pushString(content, expr->lhs->alias);
+		lmk_str_push(content, "\", ");
+		lmk_str_pushString(content, str_fromInt(expr->lhs->alias->length, 10));
+		lmk_str_push_char(content, ')');
+		return;
+	}
+
 	//? If this is an async operation...
 	else if(expr->op == ASTOp_Async) {
 		return;

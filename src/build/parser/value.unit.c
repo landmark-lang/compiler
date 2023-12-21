@@ -714,6 +714,40 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 		ast = lmk_parser_buildExpression(this, parent, ASTOp_SizeOf, type, null);
 	}
 
+	else if(token->type == TokenTypename) {
+		// Check the size of this one.
+		lmk_parser_eat(this, TokenTypename, "the 'typename' expression to get the runtime identifier of a given type in string format");
+
+		// This is fair.
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis before the identifier of the type we are trying to parse.");
+
+		// After that, parse the type.
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, parent);
+
+		// This is closed.
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis after the identifier of the type we are trying to parse.");
+
+		// This is fair.
+		ast = lmk_parser_buildExpression(this, parent, ASTOp_Typename, type, null);
+	}
+
+	else if(token->type == TokenTypeOf) {
+		// Check the size of this one.
+		lmk_parser_eat(this, TokenTypeOf, "the 'typeof' expression to get the runtime identifier of a given type in number format");
+
+		// This is fair.
+		lmk_parser_eat(this, TokenLParen, "an opening parenthesis before the identifier of the type we are trying to parse.");
+
+		// After that, parse the type.
+		LmkAst* type = lmk_parser_parseTypeIdentifier(this, context, parent);
+
+		// This is closed.
+		lmk_parser_eat(this, TokenRParen, "a closing parenthesis after the identifier of the type we are trying to parse.");
+
+		// This is fair.
+		ast = lmk_parser_buildExpression(this, parent, ASTOp_TypeOf, type, null);
+	}
+
 	else if(token->type == TokenAsync) {
 		// First, eat the lock instruction.
 		lmk_parser_eat(this, TokenAsync, "`async` statement while parsing function body.");

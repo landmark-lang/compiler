@@ -901,9 +901,15 @@ static inline void lmk_opt_optimizeUnaryExpression(LmkASTOptimizer* this, LmkPar
 		}
 	}
 
-	else if(expr->op == ASTOp_SizeOf) {
+	else if(expr->op == ASTOp_SizeOf || expr->op == ASTOp_TypeOf) {
 		expr->type = ValueType_Concrete;
 		expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("int32"));
+		expr->typename = expr->typeClass->alias;
+	}
+
+	else if(expr->op == ASTOp_Typename) {
+		expr->type = ValueType_Concrete;
+		expr->typeClass = lmk_parser_getClassDeclaration(parser, ast->context, str_clone("string"));
 		expr->typename = expr->typeClass->alias;
 	}
 
@@ -1461,7 +1467,10 @@ void lmk_opt_optimizeExpression(LmkASTOptimizer* this, LmkParser* parser, LmkAst
 	LmkExpression* expression = ast->value.asExpression;
 
 	//? If this is something else...
-	if(expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not || expression->op == ASTOp_SizeOf) {
+	if(	
+		expression->op == ASTOp_UnaryNegate || expression->op == ASTOp_Not || expression->op == ASTOp_SizeOf || 
+		expression->op == ASTOp_TypeOf || expression->op == ASTOp_Typename
+	) {
 		lmk_opt_optimizeUnaryExpression(this, parser, ast);
 	}
 
