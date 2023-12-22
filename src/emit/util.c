@@ -349,8 +349,7 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	// First, initialize the typeTable and the statics.s
 	lmk_str_push(mainC, "\t");
 	lmk_str_push(mainC, "\t// First, initialize the runtime necessities in this Landmark app.\n");
-	lmk_str_push(mainC, "\tint $___TOP = 0;");
-	lmk_str_push(mainC, "\tlmk_gc_init(&$__gc, &$___TOP); // Initialize the allocation tracker\n");
+	lmk_str_push(mainC, "\tlmk_gc_init(&$__gc, &argc); // Initialize the allocation tracker\n");
 	lmk_str_push(mainC, "\t$objectCount = 0; // Initialize the static lifetime\n\n");
 
 	// Second, initialize the type table.
