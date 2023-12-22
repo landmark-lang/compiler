@@ -70,7 +70,7 @@ static inline void lmk_emit_classFields(LmkASTOptimizer* this, LmkAstContext* cl
 	}
 
 	// Push this to our declaration
-	lmk_str_push(body, "} __attribute__((packed));\n");
+	lmk_str_push(body, "};\n");
 
 	// Push the definition to our extra side.
 	lmk_str_pushString(header, body);

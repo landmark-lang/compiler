@@ -346,10 +346,11 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 	// Next, we build the type initialization runtime function.
 	LmkString* mainC = lmk_str_init("\nint main(int argc, char** args) {\n", true);
 
-	// First, initialize the typeTable and the statics.
+	// First, initialize the typeTable and the statics.s
+	lmk_str_push(mainC, "\t");
 	lmk_str_push(mainC, "\t// First, initialize the runtime necessities in this Landmark app.\n");
-	lmk_str_push(mainC, "\t$__allocTracker = lmk_alloc_new(); // Initialize the allocation tracker\n");
-	lmk_str_push(mainC, "\t$__static = lmk_lifetime_init(); // Initialize the static lifetime\n");
+	lmk_str_push(mainC, "\tint $___TOP = 0;");
+	lmk_str_push(mainC, "\tlmk_gc_init(&$__gc, &$___TOP); // Initialize the allocation tracker\n");
 	lmk_str_push(mainC, "\t$objectCount = 0; // Initialize the static lifetime\n\n");
 
 	// Second, initialize the type table.
@@ -382,7 +383,7 @@ void lmk_emit_mainFunction(LmkASTOptimizer* this, LmkAst* main) {
 
 	// Last, clean out the static lifetime.
 	lmk_str_push(mainC, "\t// In conclusion, clean for the static lifetime\n");
-	lmk_str_push(mainC, "\tlmk_lifetime_deallocate($__static);\n\n");
+	lmk_str_push(mainC, "\tlmk_gc_destroy(&$__gc);\n\n");
 
 	// Next, close this up.
 	lmk_str_push(mainC, "\t// Last, if you made it this far, then I suppose we can exit without errors.\n");
