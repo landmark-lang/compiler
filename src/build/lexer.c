@@ -361,10 +361,12 @@ LmkVector* lmk_lexer_tokenize(LmkString* raws) {
 
 			// First, we test this as an integer.
 			if(lmk_regex_match("^[\\+-]?([0-9]([0-9_]*[0-9])?|0[xX][0-9a-fA-F]([0-9a-fA-F_]*[0-9a-fA-F])?|0_*[0-7]([0-7_]*[0-7])?|0[bB][01]([01_]*[01])?)?$", lmk_str_toCString(value))) {
+				lmk_str_replace(value, str_clone("_"), str_clone(""));
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralInt, line, column - value->length, value));
 			}
 
 			else if(lmk_regex_match("^[-+]?[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$", lmk_str_toCString(value))) {
+				lmk_str_replace(value, str_clone("_"), str_clone(""));
 				lmk_vec_push(tokens, lmk_token_init(TokenLiteralFloat, line, column - value->length, value));
 			}
 

@@ -473,66 +473,87 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 		LmkFunctionCall* fnCall = rhs->value.asFunctionCall;	
 		LmkAst* function = fnCall->parent;
 
-		//? First, emit the function identifier.
-		lmk_str_pushString(value, lmk_emit_getIdentifier(function));
-		lmk_str_push_char(value, '(');
+		//? If this is actually a function.
+		if(function->type == AST_FunctionDeclaration) {
+			//? First, emit the function identifier.
+			lmk_str_pushString(value, lmk_emit_getIdentifier(function));
+			lmk_str_push_char(value, '(');
 
-		// Get the type of the left hand side.
-		LmkAst* lhsType = lmk_getDataType(this, this->parser, lhs);
+			// Get the type of the left hand side.
+			LmkAst* lhsType = lmk_getDataType(this, this->parser, lhs);
 
-		//? If this is an identifier that you must emit...
-		if(lhs->type == AST_Identifier) {
-			//! We only want to avoid dereferencing it when it points to 'this' instance.
-			boolean noDeref = str_equals(lhs->alias, "this");
+			//? If this is an identifier that you must emit...
+			if(lhs->type == AST_Identifier) {
+				//! We only want to avoid dereferencing it when it points to 'this' instance.
+				boolean noDeref = str_equals(lhs->alias, "this");
 
-			//? If we MUST tag a reference to this expression and it is not a reference type.
-			if(!noDeref && (lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
-				lmk_str_push_char(value, '&');
-			}
-
-			//! Emit the identifier expression.
-			lmk_emit_identifierExpression(this, lhs, used, noDeref);
-		}
-
-		else {
-			//* Next, we push the instance objects.
-			if(!str_equals_any(lhsType->id, (char*[]){ "any", "ByteArray" }, 2)) {
-				lmk_str_push_char(value, '&');
-			}
-
-			// Emit the expression.
-			lmk_emit_expression(this, lhs, used);
-		}
-
-		//? If this is not the end of things...
-		if(fnCall->params->length > 0) {
-			lmk_str_push(value, ", ");
-		}
-
-		//* Finally, the arguments are pushed.
-		for(int i = 0; i < fnCall->params->length; i++) {
-			LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
-
-			//? If args is not undefined, advance it.
-			if(is_not_undefined(args)) {				
-				if(args->flags & ASTFlag_Reference) {
+				//? If we MUST tag a reference to this expression and it is not a reference type.
+				if(!noDeref && (lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
 					lmk_str_push_char(value, '&');
 				}
 
-				args = args->value.asArgument;
-
-				// This is nice.
-				lmk_emit_expression(this, args, used);
+				//! Emit the identifier expression.
+				lmk_emit_identifierExpression(this, lhs, used, noDeref);
 			}
 
-			//? If this still has more parameters to pay attention too...
-			if(i + 1 < fnCall->params->length) {
+			else {
+				//* Next, we push the instance objects.
+				if(!str_equals_any(lhsType->id, (char*[]){ "any", "ByteArray" }, 2)) {
+					lmk_str_push_char(value, '&');
+				}
+
+				// Emit the expression.
+				lmk_emit_expression(this, lhs, used);
+			}
+
+			//? If this is not the end of things...
+			if(fnCall->params->length > 0) {
 				lmk_str_push(value, ", ");
 			}
+
+			//* Finally, the arguments are pushed.
+			for(int i = 0; i < fnCall->params->length; i++) {
+				LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
+
+				//? If args is not undefined, advance it.
+				if(is_not_undefined(args)) {				
+					if(args->flags & ASTFlag_Reference) {
+						lmk_str_push_char(value, '&');
+					}
+
+					args = args->value.asArgument;
+
+					// This is nice.
+					lmk_emit_expression(this, args, used);
+				}
+
+				//? If this still has more parameters to pay attention too...
+				if(i + 1 < fnCall->params->length) {
+					lmk_str_push(value, ", ");
+				}
+			}
+
+			//? Emit the closing 
+			lmk_str_push_char(value, ')');
 		}
 
-		//? Emit the closing 
-		lmk_str_push_char(value, ')');
+		else {
+			//* First, emit the value of the left hand side.
+			lmk_str_pushString(value, lhs->alias);
+
+			//* If this is something like a reference bruh...
+			if(str_equals(lhs->alias, "this") || lhsDataType->flags & ASTFlag_Reference) {
+				lmk_str_push(value, "->");
+			}
+
+			// If this is not a reference type...
+			else {
+				lmk_str_push_char(value, '.');
+			}
+
+			// Emit the right hand side.
+			lmk_emit_expression(this, rhs, used);
+		}
 	}
 
 	//* Possibly, second, if this is an identifier...
@@ -627,50 +648,75 @@ static inline LmkString* lmk_emit_objectReference(LmkASTOptimizer* this, LmkAst*
 				exit(11);
 			}
 
-			//? First, emit the function identifier.
-			lmk_str_pushString(value, lmk_emit_getIdentifier(function));
-			lmk_str_push_char(value, '(');
+			//? If this is a procedure function...
+			if(function->type == AST_FunctionDeclaration) {
+				//? First, emit the function identifier.
+				lmk_str_pushString(value, lmk_emit_getIdentifier(function));
+				lmk_str_push_char(value, '(');
 
-			// Get the type of the left hand side.
-			LmkAst* lhsType = lmk_getDataType(this, this->parser, reLhs);
+				// Get the type of the left hand side.
+				LmkAst* lhsType = lmk_getDataType(this, this->parser, reLhs);
 
-			//* Next, we push the instance objects.
-			if((lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
-				lmk_str_push_char(value, '&');
-			}
-
-			// Emit the expression.
-			lmk_str_pushString(value, newValue);
-
-			//* Finally, the arguments are pushed.
-			for(int i = 0; i < fnCall->params->length; i++) {
-				LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
-
-				// if this does not exist...
-				if(is_undefined(args)) {
-					break;
+				//* Next, we push the instance objects.
+				if((lhsType->flags & ASTFlag_Reference) != ASTFlag_Reference) {
+					lmk_str_push_char(value, '&');
 				}
 
-				//? If this still has more parameters to pay attention too...
-				if(i < fnCall->params->length) {
-					lmk_str_push(value, ", ");
-				}
+				// Emit the expression.
+				lmk_str_pushString(value, newValue);
 
-				//? If args is not undefined, advance it.
-				if(is_not_undefined(args)) {				
-					if(args->flags & ASTFlag_Reference) {
-						lmk_str_push_char(value, '&');
+				//* Finally, the arguments are pushed.
+				for(int i = 0; i < fnCall->params->length; i++) {
+					LmkAst* args = lmk_vec_itemAt(fnCall->params, i);
+
+					// if this does not exist...
+					if(is_undefined(args)) {
+						break;
 					}
 
-					args = args->value.asArgument;
+					//? If this still has more parameters to pay attention too...
+					if(i < fnCall->params->length) {
+						lmk_str_push(value, ", ");
+					}
 
-					// This is nice.
-					lmk_emit_expression(this, args, used);
+					//? If args is not undefined, advance it.
+					if(is_not_undefined(args)) {				
+						if(args->flags & ASTFlag_Reference) {
+							lmk_str_push_char(value, '&');
+						}
+
+						args = args->value.asArgument;
+
+						// This is nice.
+						lmk_emit_expression(this, args, used);
+					}
 				}
+
+				//? Emit the closing 
+				lmk_str_push_char(value, ')');
 			}
 
-			//? Emit the closing 
-			lmk_str_push_char(value, ')');
+			//? If this is a value function.
+			else {
+				// First, push this to where you need it to be.
+				lmk_str_pushString(value, newValue);
+
+				//* The type of the left hand side.
+				LmkAst* lhsType = lmk_getDataType(this, this->parser, reLhs);
+
+				//* If this is something like a reference bruh...
+				if(str_equals(reLhs->alias, "this") || lhsType->flags & ASTFlag_Reference) {
+					lmk_str_push(value, "->");
+				}
+
+				// If this is not a reference type...
+				else {
+					lmk_str_push_char(value, '.');
+				}
+
+				// Emit the right hand side.
+				lmk_emit_expression(this, reRhs, used);
+			}
 		}
 	}
 
