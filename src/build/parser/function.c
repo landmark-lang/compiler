@@ -1019,6 +1019,9 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 	}
 
 	else {
+		// We keep the tokens here.
+		int tokenCursor = this->tokens->cursor;
+
 		// Eat the identifier of this function.
 		lmk_parser_eat(this, TokenIdentifier, "an identifier that denotes the name of a function");
 
@@ -1032,6 +1035,21 @@ LmkAst* lmk_parser_parseFunctionCall(LmkParser* this, LmkAst* context, LmkAst* p
 		if(token->type == TokenLesser) {
 			fnId->template = lmk_parser_parseTemplateUtilization(this, context, parent);
 			fnCall->template = fnId->template;
+
+			// Look at what comes next.
+			token = lmk_parser_peek(this, 0);
+		}
+
+		//? After parsing the template utilisation, we check if we have found static type signifier.
+		if(token->type == TokenStaticReference) {
+			// First, travel backward.
+			this->tokens->cursor = tokenCursor;
+
+			// Look at the LHS.
+			LmkAst* lhs = lmk_parser_parseTypeIdentifier(this, context, parent);
+
+			// What we would return in this case is the static reference.
+			return lmk_parser_parseStaticReference(this, context, parent, lhs);
 		}
 	}
 

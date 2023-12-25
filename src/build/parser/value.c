@@ -191,12 +191,12 @@ static inline LmkAst* lmk_parser_parseExpressionWithLHS(LmkParser* this, LmkAst*
 	}
 
 	//? Let's check if any side is a 'null' or 'undefined'
-	if(expr->lhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
+	if(is_not_undefined(expr->lhs) && expr->lhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
 		lmk_reportNullValue(expr->lhs);
 	}
 
 	//? Let's check if any side is a 'null' or 'undefined'
-	if(expr->rhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
+	if(is_not_undefined(expr->rhs) && expr->rhs->type == AST_NullLiteral && expr->op != ASTOp_Equals && expr->op != ASTOp_NotEquals) {
 		lmk_reportNullValue(expr->rhs);
 	}
 

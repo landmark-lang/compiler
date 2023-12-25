@@ -112,6 +112,9 @@ typedef enum __LMK_TokenType {
 	/// This is used to get the typecode of a given type.
 	TokenTypeOf,
 
+	/// This is the ref_to token that is used to extract and 
+	TokenRefTo,
+
 	/// This is the sizeof keyword that is used to check the size of a data type.
 	TokenSizeOf,
 
