@@ -1,5 +1,5 @@
 # define the C compiler to use
-CC = gcc
+CC = zig cc
 
 # define any compile-time flags
 CFLAGS = -Wall -g
@@ -56,10 +56,10 @@ all:    $(MAIN)
 	@echo  Landmark compiler has been built
 
 $(MAIN): $(OBJS) 
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) #--target=$(TARGET)
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(MAIN) $(OBJS) $(LFLAGS) $(LIBS) --target=$(TARGET)
 
 .c.o:
-	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ #--target=$(TARGET)
+	$(CC) $(CFLAGS) $(INCLUDES) -c $<  -o $@ --target=$(TARGET)
 
 clean:
 	$(RM) $(OBJS) **~ vgcore.* perf.data* ../**/main.lib ../**/*.pdb *_test

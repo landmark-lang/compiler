@@ -5,33 +5,11 @@
 #include <lmc/console.h>
 #include <lmc/help.h>
 #include <signal.h>
-#include <execinfo.h>
 
 char* __executablePath;
 LmkVector* __commandLineArgs;
 LmkCompiler* __compiler;
 LmkAllocationTracker* __arena;
-
-void lmc_segfault_handler(int ss) {
-    void* array[64];
-    char** strings;
-    int size;
-
-    size = backtrace(array, 64);
-    strings = backtrace_symbols(array, 64);
-
-    if(is_not_undefined(strings)) {
-        printf("Obtained %d stack frames.\n", size);
-
-        for(int i = 0; i < size; i++) {
-            printf("\n%s", strings[i]);
-            fflush(stdout);
-        }
-    }
-
-    // Deallocate this.
-    free(strings);
-}
 
 int main(int argc, char** args) {
     //signal(SIGSEGV, &lmc_segfault_handler);
