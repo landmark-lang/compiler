@@ -208,11 +208,6 @@ typedef struct __LMK_PACKAGE_MANIFEST {
 	boolean native;
 
 	/**
-	 * Should the source code of this library be encrypted before publishing it?  
-	 */
-	boolean encrypted;
-
-	/**
 	 The relative path to the entry file of this application. For applications, this should be
 	 the file that contains the
 

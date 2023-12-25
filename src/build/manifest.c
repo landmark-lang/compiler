@@ -567,23 +567,6 @@ LmkPackageManifest* lmk_manifest_parse(LmkString* path) {
 	}
 
 
-
-	// Is this repository private to its users?
-	cJSON* encrypted = cJSON_GetObjectItemCaseSensitive(rawManifest, "encrypted");
-
-	if(is_not_undefined(encrypted)) {		
-		if(!cJSON_IsBool(encrypted)) {
-			printIncorrectTypeError("encrypted", "boolean literal");
-		}
-
-		manifest->encrypted = encrypted->type == cJSON_True;
-		if(manifest->encrypted) {
-			printf("⚠️  \e[33;3mEncrypted compilation is in its testing phase and is not yet supported by the stable version of the compiler. Ignoring.\n\e[0m");
-		}
-	}
-
-
-
 	// The description of the package
 	cJSON* description = cJSON_GetObjectItemCaseSensitive(rawManifest, "description");
 

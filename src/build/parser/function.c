@@ -461,13 +461,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		// Look at the next token.
 		token = lmk_parser_peek(this, 0);
 
-		// If we find a left parenthesis...
-		if(token->type == TokenLParen) {
-			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-				__lmkPrintWarning(this->file->raw, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
-			}
-		}
-
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context, ast);
 
@@ -561,13 +554,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 		// Look at the next token.
 		token = lmk_parser_peek(this, 0);
 
-		// If we find a left parenthesis...
-		if(token->type == TokenLParen) {
-			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-				__lmkPrintWarning(this->file->raw, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
-			}
-		}
-
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context, ast);
 
@@ -615,13 +601,6 @@ LmkAst* lmk_parser_parseStatementInFunction(LmkParser* this, LmkAst* context, Lm
 
 		// Look at the next token.
 		token = lmk_parser_peek(this, 0);
-
-		// If we find a left parenthesis...
-		if(token->type == TokenLParen) {
-			if(__compiler->warningLevel > LMK_LEVEL_WARNING_NONE) {
-				__lmkPrintWarning(this->file->raw, "Unnecessary parenthesis around the conditional expression for a control structure (if, when, or while)", token->line, token->column);
-			}
-		}
 
 		// Then we need to do something about this.
 		control->condition = lmk_parser_parseExpression(this, context, ast);
