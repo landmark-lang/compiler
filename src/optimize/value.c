@@ -691,7 +691,7 @@ static inline boolean lmk_isCompatibleTypecast(LmkASTOptimizer* this, LmkParser*
 		return false;
 
 	// You are not allowed to cast.
-	if(str_equals(lmk_getTypename(this, parser, ast), "std::lmk::base::Nullable"))
+	if(str_equals(lmk_getTypename(this, parser, ast), "std::lmk::base::Optional"))
 		return false;
 
 	//? First, we check for number types.

@@ -90,7 +90,7 @@ boolean lmk_ast_isValidId(LmkString* id) {
 		"List",
 
 		// Third, the Box types.
-		"Nullable",
+		"Optional",
 		"Ref",
 
 		// Fourth, the Async Tasks abstractions
@@ -167,7 +167,7 @@ LmkString* lmk_ast_expectedLocation(LmkString* id) {
 
 		// Third, the Box types.
 		"Ref",
-		"Nullable",
+		"Optional",
 
 		// Fourth, the Async Tasks abstractions
 		"Stream",

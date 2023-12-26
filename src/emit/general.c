@@ -70,7 +70,7 @@ static inline LmkString* lmk_emit_getInternalIdentifer(LmkAst* ast) {
 		"HashTable",
 		"ByteArray",
 		"Ref",
-		"Nullable",
+		"Optional",
 		"Runnable",
 		"Stream",
 		"fn",

@@ -448,7 +448,7 @@ LmkAst* lmk_parser_parseExpressionUnit(LmkParser* this, LmkAst* context,  LmkAst
 
 		// Assign the properties of the value type.
 		var->type = ValueType_Concrete;
-		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("Nullable"));
+		var->typeClass = lmk_parser_getClassDeclaration(this, context, str_clone("Optional"));
 		var->typename = var->typeClass->alias;
 	}
 
