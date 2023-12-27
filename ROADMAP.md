@@ -29,12 +29,7 @@
 21. ~~Parse attribute references correctly.~~
 22. ~~Parse enum references correctly.~~
 23. ~~Parse all directives~~
-	- ~~The `return` directive~~
-	- ~~The `lock` directive~~
-	- ~~The `unlock` directive~~
-	- ~~The `delete` directive~~
-	- ~~The `block` directive~~
-	- ~~The `update` directive~~
+	- ~~The `return` directive~~~
 	- ~~The `break` directive~~
 	- ~~The `continue` directive~~
 24. Parse an entire application correctly.
@@ -42,7 +37,7 @@
 
 
 # Emitter
-1. Emit valid C target code for an app.
+1. ~~Emit valid C target code for an app.~~
 2. Emit valid C target code for a library.
 
 # Runtime
