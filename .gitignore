@@ -4,6 +4,9 @@
 # Anything that has been built in the SDK to test, should be ignored.
 bin/
 
+**/.gomod
+**/.gosum
+
 # Any core dumps
 **/vgcore.**
 
@@ -12,3 +15,6 @@ bin/
 
 # Do not track the test executables
 *_test
+
+# No tracking this one.
+lmc
