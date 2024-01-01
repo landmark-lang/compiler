@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"lmc/compiler/parser"
 	"lmc/config"
 	lmk_util "lmc/util"
 	"os"
@@ -19,9 +20,7 @@ type LmkBuildTarget struct {
 }
 
 var WarningLevel = 2
-var DebugMode = false
 var ThreadCount = 1
-var PackageManifest LmkPackageManifest
 
 // This is fair enough.
 func updateProgressBar(target *LmkBuildTarget) {
@@ -107,9 +106,9 @@ func BuildPackage(install bool) {
 
 		// After that...
 		if arg == "--debug" {
-			DebugMode = true
+			config.DebugMode = true
 		} else if arg == "--release" {
-			DebugMode = false
+			config.DebugMode = false
 		} else if strings.HasPrefix(arg, "--path=") {
 			config.WorkingDirectory, config.RuntimeError = filepath.Abs(arg[7:])
 
@@ -121,7 +120,7 @@ func BuildPackage(install bool) {
 	}
 
 	// Read through the manifest
-	ReadManifest()
+	config.ReadManifest()
 
 	// The file that represents the main namespace
 	var mainFile string
@@ -130,25 +129,23 @@ func BuildPackage(install bool) {
 	lineCount := uint64(0)
 
 	//? If this is an app...
-	if PackageManifest.BuildType == "app" {
+	if config.PackageManifest.Type == "app" {
 		mainFile = config.WorkingDirectory + "/src/main.lmk"
 	} else {
-		mainFile = config.WorkingDirectory + "/src/main.lmk"
+		println(config.PackageManifest.Type)
+		mainFile = config.WorkingDirectory + "/src/test.lmk"
 	}
 
-	// Read the mainFile and display contents.
-	mainNamespace := lmk_util.ReadSourceFile(mainFile)
-
 	//? If this is a private package...
-	if PackageManifest.Private {
-		fmt.Printf("🔒 \033[3mBuilding \"%s\" as a private package.\033[0m\n", PackageManifest.PrettyName)
+	if config.PackageManifest.Private {
+		fmt.Printf("🔒 \033[3mBuilding \"%s\" as a private package.\033[0m\n", config.PackageManifest.PrettyName)
 	}
 
 	//? If we are building in debug mode...
-	if DebugMode {
-		fmt.Printf("🪳 \033[3mBuilding version %s of '%s' debug mode.\033[0m\n", PackageManifest.Version, PackageManifest.Name)
+	if config.DebugMode {
+		fmt.Printf("🪳 \033[3mBuilding version %s of '%s' debug mode.\033[0m\n", config.PackageManifest.Version, config.PackageManifest.Name)
 	} else {
-		fmt.Printf("🎬 \033[3mBuilding version %s of '%s' release mode.\033[0m\n", PackageManifest.Version, PackageManifest.Name)
+		fmt.Printf("🎬 \033[3mBuilding version %s of '%s' release mode.\033[0m\n", config.PackageManifest.Version, config.PackageManifest.Name)
 	}
 
 	// First, create the compiler...
@@ -157,7 +154,7 @@ func BuildPackage(install bool) {
 	config.TargetFiles = append(config.TargetFiles, "cc")
 
 	//? Append flags specific to the target mode.
-	if DebugMode {
+	if config.DebugMode {
 		config.TargetFiles = append(config.TargetFiles, "-DNDEBUG")
 		config.TargetFiles = append(config.TargetFiles, "-D_GLIBCXX_DEBUG")
 	} else {
@@ -170,7 +167,7 @@ func BuildPackage(install bool) {
 	//? If this is an installation
 	if install {
 		targetOutputDirectory = config.LandmarkRootPath + "/bin"
-	} else if DebugMode {
+	} else if config.DebugMode {
 		targetOutputDirectory += "/debug"
 	} else {
 		targetOutputDirectory += "/release"
@@ -185,7 +182,7 @@ func BuildPackage(install bool) {
 	}
 
 	// Append this correctly.
-	executableFile := targetOutputDirectory + "/" + PackageManifest.Name
+	executableFile := targetOutputDirectory + "/" + config.PackageManifest.Name
 
 	// This is fair.
 	config.TargetFiles = append(config.TargetFiles, "-w")
@@ -196,9 +193,8 @@ func BuildPackage(install bool) {
 	config.TargetFiles = append(config.TargetFiles, "-lrt_lmk."+buildClangTarget())
 
 	//* Now we can start compiling...
-
-	// This is fair
-	_ = fmt.Sprintf("Hashcode: %d\nLines: %d\n", mainNamespace.Hashcode, lineCount)
+	lmkParser := parser.CreateParser()
+	lmkParser.Parse(mainFile)
 
 	// Now, crete the target.
 	var target = LmkBuildTarget{
@@ -244,6 +240,6 @@ func BuildPackage(install bool) {
 	} else {
 		// This is fair.
 		timeEnd := time.Now().UnixMilli()
-		fmt.Printf("✅ \033[32;3mBuilt %s successfully\033[0m (%d LOC in %.3f seconds)\n", PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
+		fmt.Printf("✅ \033[32;3mBuilt %s successfully\033[0m (%d LOC in %.3f seconds)\n", config.PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
 	}
 }
