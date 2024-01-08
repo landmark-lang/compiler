@@ -214,6 +214,7 @@ func ReadManifest() {
 		RuntimeError = err
 
 		// Print this error as something important.
+		PrintError(RuntimeError.Error())
 	}
 
 	// This is fair.

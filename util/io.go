@@ -28,7 +28,7 @@ func ReadSourceFile(path string) LmkSourceReader {
 	// Fetch a file reader.
 	reader := bufio.NewReader(filePtr)
 	buffer := ""
-	hashcode := uint64(0xDEADFEED)
+	hashcode := uint64(0)
 
 	//? Eternally...
 	for {
@@ -47,7 +47,7 @@ func ReadSourceFile(path string) LmkSourceReader {
 
 		// Now, we can append this to our buffer.
 		buffer += string(data)
-		hashcode |= uint64(data)<<4 + uint64(len(buffer))
+		hashcode += uint64(data) * uint64((len(buffer)-1)/40)
 	}
 
 	// Close the file.

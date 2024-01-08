@@ -194,7 +194,8 @@ func BuildPackage(install bool) {
 
 	//* Now we can start compiling...
 	lmkParser := parser.CreateParser()
-	lmkParser.Parse(mainFile)
+	lmkParser.Main = mainFile
+	lmkParser.Parse(mainFile, true)
 
 	// Now, crete the target.
 	var target = LmkBuildTarget{
