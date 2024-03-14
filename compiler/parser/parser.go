@@ -74,7 +74,7 @@ func CreateParser() *LmkParser {
 func (parser *LmkParser) Parse(path string, isMain bool) {
 	fileContents := lmk_util.ReadSourceFile(path)
 
-	// Next, we check for the checksum in a specific file.
+	// Next, we check for the target output directory.
 	config.RuntimeError = os.MkdirAll(config.WorkingDirectory+"/build/out", 0755)
 
 	//? If there is an error and it is not a file exists error.
@@ -82,9 +82,15 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 		config.PrintError(config.RuntimeError.Error())
 	}
 
-	//* Next, we check to see if there is any checksum file for this namespace.
+	// Provision the right file and namespace identifier.
 	parser.File = path
 	namespaceId := parser.Manifest.Name + "::" + strings.ReplaceAll(path[len(parser.Root)+1:len(path)-4], string(os.PathSeparator), "::")
+
+	// Since that is over now, we can begin to parse the file in question.
+	parser.tokenize(fileContents.Content)
+
+	//* Finally, we check to see if there is any checksum file for this namespace. If there is, we skip on
+	//* emitting the target code.
 	checksumPath := config.WorkingDirectory + "/build/step/" + strings.ReplaceAll(namespaceId, "::", "/") + ".sum"
 	checksumDirectory := checksumPath[:strings.LastIndex(checksumPath, "/")]
 
@@ -139,6 +145,5 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 		config.PrintError(config.RuntimeError.Error())
 	}
 
-	// Since that is over now, we can begin to parse the file in question.
-	parser.Tokens = Tokenize(fileContents.Content)
+	//* Now, we can emit our target code.
 }
