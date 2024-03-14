@@ -2,7 +2,631 @@ package parser
 
 type LmkAstType int
 type LmkSymbolType int
+type LmkValueType int
+type LmkOp int
+type LmkDirectiveType int
 
+const (
+	AST_Expression = iota
+
+	// This is a 64-bit integer literal.
+	AST_IntLiteral
+
+	// This is a 128-bit integer literal.
+	AST_LongLiteral
+
+	// This is a string literal.
+	AST_StringLiteral
+
+	// This is a null literal.
+	AST_NullLiteral
+
+	// This is a boolean literal.
+	AST_BooleanLiteral
+
+	// This is a floating point literal.
+	AST_FloatLiteral
+
+	// This is an array literal. Technically it is a List literal.
+	AST_ArrayLiteral
+
+	// This is a tuple literal.
+	AST_TupleLiteral
+
+	// This is an object literal. It kinda looks like JSON but... weird.
+	AST_ObjectLiteral
+
+	// ?--Parsed
+	// This is a type which comes from a generic template.
+	AST_GenericType
+
+	// ?--Parsed
+	// This is a variable declaration. It can be at any scope so... it is usually a good idea to check
+	// what scope it might reside.
+	AST_VariableDeclaration
+
+	// ?--Parsed
+	// This is the declaration of an attribute (those fancy `#thing` things).
+	AST_AttributeDeclaration
+
+	// ?--Parsed
+	// This is the declaration of a `base`. Technically it is the declaration of a `basic` type. Which
+	// is in fact a skeletal type that does not feature any fields and only functions.
+	AST_BaseDeclaration
+
+	// ?--Parsed
+	// This is the declaration of a `class` which in Landmark is basically a concrete type. Classes can
+	// have properties and methods.
+	AST_ClassDeclaration
+
+	// ?--Parsed
+	// This is the declaration of an `enum` which is basically an... enumeration of a list of objects
+	// that do not exactly have any tagged values. What I mean by tagged values is that unlike in probably every
+	// other language enum variants in Landmark cannot be assigned a concrete value. They are their own value.
+	AST_EnumDeclaration
+
+	// ?--Parsed
+	// This is the declaration of a function. It is worth noting that functions in Landmark are kind of
+	// scary because their identifiers are not simply their names — no no no — but their entire signature. This
+	// implies that if you wish to use a function somewhere and it is declared as follows:
+	// ```lmk
+	// fn myFun(value: mut string);
+	// ```
+	// When you decide to use this function somewhere else you are not allowed to ever reference an identifier
+	// that looks like myFun because it does not exist. Yeah it does not. The thing you can reference is `myFun(mut string)`.
+	// Weird right?
+	AST_FunctionDeclaration
+
+	// An abstract syntax tree that represents a function call.
+	AST_FunctionCall
+
+	// ?--Parsed
+	// An abstract syntax tree that represents a single namespace.
+	AST_Namespace
+
+	// An abstract syntax tree that represents the identifier of a variable declared within a scope.
+	AST_Identifier
+
+	// ?--Parsed
+	// An AST that denotes the annotation of a simple
+	AST_Annotation
+
+	// An AST that denotes an object reference. Basically some identifier and then a dot.
+	AST_ObjectReference
+
+	// An AST that denotes a reference to some value at a static access level. Basically some
+	// identifier and then a '::'
+	AST_StaticReference
+
+	// An AST that denotes a range of values. S**t.
+	AST_Range
+
+	// This is an if block.
+	AST_If
+
+	// This is an else block.
+	AST_Else
+
+	// Now apart from the more common use case of a `when` control structure inside of a `test` block, there is a certainly peculiar use case that I find very strange.
+	// You see, a when statement can abort the execution of a function at any point in time if a condition is met WITHOUT returning any value. Even if the the function
+	// does not return a `null`. Interesting, right? If you mix that up with `jump` statements, and some `result_i<T is Type>` type, you have some hacky means of error
+	// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
+	// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
+	// inside the closure. This closure should assert if the result is an error and then do something when it is.
+	AST_When
+
+	// A `while` loop. This goes without saying.
+	AST_While
+
+	// A `forever` loop. In Landmark, this is a structure that was aptly named as such because unless it is broken out
+	// of explicitly, it would go on forever (until the program is terminated).
+	AST_Forever
+
+	// A compile time alias is something that has been defined with the `define` directive at the namespace Level. It
+	// is usually a shorthand for something else that would be cumbersome to write in its own regard.
+	AST_CompileTime
+
+	// An abstract syntax tree representing the argument of a function.
+	AST_FunctionArgument
+
+	//  ?--Parsed
+	// This is an AST that represents a function as a type.
+	AST_FunctionalType
+
+	// ?--Parsed
+	// This is an AST that represents a tuple as a type.
+	AST_TupleType
+
+	// This is an AST that represents a directive statement.
+	AST_Directive
+
+	// This is an AST that represents a type declaration
+	AST_TypeAlias
+)
+
+const (
+	// This is something that names a type that is a function. Well... what I mean is that when you declare a
+	// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
+	// through the pain of keeping your value as is.
+	ValueType_Functional = 20
+
+	// Landmark-y speak for this is an instance of a class so you can suck it.
+	ValueType_Concrete = 40
+
+	// This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
+	ValueType_Tuple = 60
+
+	// This denotes a type that is the identifier for some placeholder type that would probably come
+	// around later.
+	ValueType_Template = 80
+
+	// This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
+	ValueType_TypeAlias = 100
+)
+
+const (
+	// This symbol is an expression
+	ASTSymbol_Expression = iota
+
+	// This symbol is a literal.
+	ASTSymbol_Literal
+
+	// This symbol is an identifier.
+	ASTSymbol_Identifier
+
+	// This symbol is a constructor.
+	ASTSymbol_Constructor
+
+	// This symbol is a field.
+	ASTSymbol_Field
+
+	// This is a function in a class.
+	ASTSymbol_ClassFunction
+
+	// This is a function.
+	ASTSymbol_Function
+
+	// This is a function parameter or argument.
+	ASTSymbol_Parameter
+
+	// This is the name of a data type.
+	ASTSymbol_TypeIdentifier
+)
+
+const (
+	// No directives have been used.
+	ASTDirective_None = iota
+
+	// This is used to break out of a loop. It MIGHT also have a label so we know what loop you're trying to break.
+	ASTDirective_Break
+
+	// This is used to continue a loop. It just returns control straight to the top of a loop and it is worth noting that this skips the execution of anything after it.
+	ASTDirective_Continue
+
+	// A `return` statement. The `value` of a return AST is the __value__ it is supposed to return.
+	ASTDirective_Return
+
+	// This is a `defer` statement that was kind of borrowed from Golang. You see, this statement does not execute until the function that declares it has completed.
+	// However, much like one would expect, it actually works both in functions and in routines. That way, the lines between asynchronous and synchronous programming
+	// are blurred even more heavily in Landmark.
+	ASTDirective_Defer
+)
+
+const (
+	// This variable lives inside of the
+	ASTScope_Local = (1 << 1)
+
+	// This is something that is exported to the outside of the namespace. Even without manual importation.
+	ASTScope_Declared = (1 << 2)
+
+	// This is something that can only be used in the namespace itself. You are not allowed to touch it.
+	ASTScope_Internal = (1 << 3)
+
+	// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	// it.
+	ASTScope_Exclusive = (1 << 4)
+
+	// This is something that can only be used and accessed inside of the `base`, `class`, or `attr` that declares
+	// it and any other classes, bases, or attributes that inherit from it.
+	ASTScope_Classified = (1 << 5)
+
+	// This is something that can be used and accessed by everyone.
+	ASTScope_Public = (1 << 12)
+)
+
+const (
+	// This represents an unsafe operation.
+	ASTFlag_Unsafe = (1 << 29)
+
+	// This is a mutable AST in some ways.
+	ASTFlag_Mutable = (1 << 28)
+
+	// The pointer this AST represents cannot be assigned to any other variable.
+	ASTFlag_Final = (1 << 27)
+
+	// This is a symbol in a class that exists in static context. Meaning, it is typically the same for all instances
+	// and it is bound to the class.
+	ASTFlag_Static = (1 << 26)
+
+	// This has been locked at this point in time.
+	ASTFlag_Locked = (1 << 25)
+
+	// This is a way of moving a variable into a given scope. This is kind of like the borrow checker semantics
+	// except you specify WHEN you actually want a value to be moved and not when you don't. I feel like this
+	// is more convenient.
+	ASTFlag_Reference = (1 << 24)
+
+	// This means that this is something declared in some library that is written in another — which is
+	// more than likely — a native language.
+	ASTFlag_External = (1 << 23)
+
+	// This means that this is something that should not get name spoofed. Essentially, it is something that the name
+	// should be emitted as is.
+	ASTFlag_Exported = (1 << 22)
+
+	// A native class. This is used to understand how to emit the C code for a given class.
+	ASTFlag_Native = (1 << 19)
+)
+
+const (
+	// This is an addition operation...
+	ASTOp_Addition = iota
+
+	// This is a subtraction operation.
+	ASTOp_Subtract
+
+	// This is a division operation.
+	ASTOp_Divide
+
+	// This is a divider and floor operation.
+	ASTOp_DivideFloor
+
+	// This is a multiplication operation
+	ASTOp_Multiply
+
+	// This is a modulus operation
+	ASTOp_Modulo
+
+	// The unary negation operation
+	ASTOp_UnaryNegate
+
+	// Is the left hand side greater than the right hand side?
+	ASTOp_Lesser
+
+	// Is the left hand side less than or equal to the right hand side?
+	ASTOp_LesserOrEqual
+
+	// Is the left hand side greater than the right hand side?
+	ASTOp_Greater
+
+	// Is the left hand side greater than or equal to the right hand side?
+	ASTOp_GreaterOrEqual
+
+	// Do the two conditions at the left hand and right hand side need to be true?
+	ASTOp_ConditionalAnd
+
+	// Does either of the two conditions on the left or right hand side need to be true?
+	ASTOp_ConditionalOr
+
+	// Is the left hand side equivalent to the right hand side?
+	ASTOp_Equals
+
+	// Is the left hand not equal to the right hand side?
+	ASTOp_NotEquals
+
+	// The unary not operation
+	ASTOp_Not
+
+	// The bitwise and operation
+	ASTOp_And
+
+	// The bitwise exclusive or operation.
+	ASTOp_Xor
+
+	// The bitwise OR operation.
+	ASTOp_Or
+
+	// The bitwise left shift operation
+	ASTOp_LeftShift
+
+	// The bitwise right shift operation
+	ASTOp_RightShift
+
+	// This is the `is` keyword which is used to check if the type of a given variable during runtime is what
+	// is expected of an operation.
+	ASTOp_InstanceOf
+
+	// This is the `as` keyword which is used to cast an object from a given type to another.
+	ASTOp_Typecast
+
+	// This is an operation that represents the '.' subscripting of a tuple item.
+	ASTOp_TupleDereference
+
+	// This operation represents an object reference.
+	ASTOp_ObjectReference
+
+	// This operation represents a static reference.
+	ASTOp_StaticReference
+
+	// This is a subscript operation. This might be something uncomplicated an not complex.
+	ASTOp_SubscriptGet
+
+	// This is a subscript set operation... a subscript operation followed by an assignment symbol.
+	ASTOp_SubscriptSet
+
+	// This is a `async` statement. This is used to make any synchronous function asynchronous but as a
+	// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
+	// single thread of execution that can be waited upon to return its values. For a function to be passed as
+	// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
+	ASTOp_Async
+
+	// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
+	// type. Useful when there is a process that needs to be run in parallel that we however do not really want
+	// to take note of.
+	ASTOp_AsyncVoid
+
+	// This is the sizeof(T) operator used to get the size of a data type.
+	ASTOp_SizeOf
+
+	// This is used to get the Type ID of a given type.
+	ASTOp_TypeOf
+
+	// This is used to get the typename of a given variable as a string.
+	ASTOp_Typename
+
+	// @brief An inline assignment
+	ASTOp_InlineAssign = (1 << 28)
+
+	// This is the operator that is used for a constructive assignment.
+	ASTOp_AssignConstruct = ASTOp_InlineAssign | ASTOp_Equals
+
+	// This is the operator that is used for additive assignment.
+	ASTOp_AssignAdd = ASTOp_Addition | ASTOp_InlineAssign
+
+	// This is the operator that is used for subtractive assignment.
+	ASTOp_AssignSubtract = ASTOp_Subtract | ASTOp_InlineAssign
+
+	// This is the operator that is used for a multiplicative assignment.
+	ASTOp_AssignMultiply = ASTOp_Multiply | ASTOp_InlineAssign
+
+	// This is the operator that is used for a remainder assignment.
+	ASTOp_AssignRemainder = ASTOp_Modulo | ASTOp_InlineAssign
+
+	// This is the operator that is used for a divisive assignment.
+	ASTOp_AssignDivide = ASTOp_Divide | ASTOp_InlineAssign
+)
+
+type LmkDataType struct {
+	// The AST that actually represents this data type. Useful for retrieving information like its scope, and other things.
+	TypeData *LmkAst
+
+	// The fully qualified name for this data type.
+	Typename string
+
+	// What category of data type is the type that this represents?
+	ValueType LmkValueType
+
+	// The template that this data type holds. Useful for bases, and classes.
+	Template *LmkGenericTemplate
+}
+
+type LmkVariable struct {
+	// The data type of this variable.
+	DataType *LmkDataType
+
+	// The initial value of this variable.
+	InitialValue *LmkAst
+}
+
+// A structure that represents the way identifiers are understood by the parser at compile time.
+type LmkIdentifier struct {
+	// The data type of the AST that this thing has tagged.
+	DataType LmkDataType
+
+	// The AST that this identifier is tagging.
+	Tagged LmkAst
+}
+
+type LmkGenericTemplate struct {
+	// The list of entries inside this template.
+	List []*LmkAst
+
+	// The number of entries in this template that are not satisfied.
+	UnsatisfiedEntries uint32
+
+	// Is this a template declaration or utilization?
+	IsDeclaration bool
+
+	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
+	Value string
+}
+
+// This is an AST representing the identifier of a function that has been declared in code.
+type LmkFunctionID struct {
+	// The ID of a function without the signature.
+	Tag string
+
+	// The signature of a function which is the type information in its parenthesis prefixed by an fn
+	// meaning it usually looks something like... fn(mut string, int, byte) and if you think that looks familiar
+	// well you are right, it does. It basically looks like the declaration of a function as a value.
+	Signature string
+
+	// The template that might be bound with this function as its it.
+	Generics *LmkGenericTemplate
+
+	//  Does this function ID invoke a constructor?
+	IsConstructorInvocation bool
+
+	// The parameters of this function.
+	Params []*LmkAst
+}
+
+type LmkFunctionalType struct {
+	// The signature of this functional type.
+	Signature string
+
+	// The parameters of this functional type.
+	Params []*LmkAst
+
+	// The flags of this functional type.
+	Flags uint32
+
+	// The type that the any value with this type should return as a function.
+	ReturnType *LmkDataType
+}
+
+// A structure that represents the way generic types are handles and presented at compile time.
+type LmkGenericType struct {
+	// For the list of possibilities we kept as a value, should we allow, or disallow?
+	Disallow bool
+
+	// The list of entires that can be considered filters for this Template.
+	Filters []*LmkAst
+}
+
+// A structure that represents how blocks of code are represented and handled at compile time.
+type LmkBlock struct {
+	// These are the children in this block of code.
+	Children []*LmkAst
+}
+
+// A structure that represents a function in Landmark at compile-time.
+type LmkFunction struct {
+	// This is the ID of the function when taken away from its signature.
+	Identifier *LmkFunctionID
+
+	// This keeps track of the number of variables local to this function.
+	Locals uint32
+
+	//  This is the type of value that this function returns as.
+	ReturnType *LmkDataType
+
+	//  This is the template on this function.
+	GenericTemplate *LmkGenericTemplate
+
+	//  These are the parameters on this Abstract syntax tree.
+	Params []*LmkAst
+
+	// This is the block of code that represents the body of this function.
+	Children *LmkBlock
+}
+
+// A structure that represents a conditional control structure at compile time in Landmark.
+type LmkConditional struct {
+	// This is the condition for this control structure. It should typically be an AST that denotes a boolean expression.
+	Condition *LmkAst
+
+	// The block of code that represents the children of this control structure.
+	Children *LmkBlock
+
+	// The next branch of this conditional control structure. If this is an `if` statement,
+	Branch *LmkAst
+}
+
+// A structure that represents a function invocation in Landmark at compile-time.
+type LmkFunctionCall struct {
+	// The function that this function call tagged.
+	Tagged *LmkAst
+
+	// The ID of the function that we have parsed for this function call.
+	FunctionIdentifier *LmkFunctionID
+
+	// The data type of this function call.
+	DataType *LmkDataType
+
+	// The generic template associated with this function call that should be substituted for a generic function.
+	GenericTemplate *LmkGenericTemplate
+
+	// The arguments passed to this function call.
+	Arguments []*LmkAst
+}
+
+// A structure that represents a base in Landmark at compile time.
+type LmkBase struct {
+	// The unique identifier of this base.
+	Identifer string
+
+	// The template for this base if it is a generic base.
+	GenericTemplate *LmkGenericTemplate
+
+	// The children of this base. Should typically be functions.
+	Children *LmkBlock
+}
+
+// A structure that represents a class in Landmark at compile time.
+type LmkClass struct {
+	// The unique identifier of this class in Landmark.
+	Identifer string
+
+	// This is where we store the base class that is being implemented inside of a base implementation body so we can reference it
+	// when need be. If this is nil, it means that there is no base that is currently being implemented.
+	ImplementedBase *LmkAst
+
+	// The template for this base if it is a generic class.
+	GenericTemplate *LmkGenericTemplate
+
+	// The children of this class.
+	Children *LmkBlock
+
+	// The number of fields inside of this class.
+	Fields uint32
+
+	// This is the original class of this class. This is typically there just because of generic substitutions
+	Original *LmkAst
+
+	// The bases that were used to compose this class when it was being created.
+	Dependencies []*LmkAst
+}
+
+// This is a structure that represents an enum in Landmark at compile time.
+type LmkEnum struct {
+	// The number of variants in this enumeration.
+	Variants uint32
+
+	// These are the variants inside of the enum that were declared in its scope.
+	Children *LmkBlock
+}
+
+// This is a structure that represents an expression.
+type LmkExpression struct {
+	// This is the left hand side of an expression. For unary expressions, this is the operand of the expression.
+	LeftHandSide *LmkAst
+
+	// This is the right hand side of this expression.
+	RightHandSide *LmkAst
+
+	// This is the operator for this expression.
+	Operator LmkOp
+
+	// This is the data type of this expression.
+	DataType *LmkDataType
+}
+
+// This is a structure that represents a directive statement.
+type LmkDirective struct {
+	// The first argument for this directive
+	Arg1 *LmkAst
+
+	// The second argument for this directive.
+	Arg2 *LmkAst
+
+	// The directive for this directive.
+	Type LmkDirectiveType
+}
+
+// This is a strcture that represents a namespace.
+type LmkNamespace struct {
+	// These are the children inside of this namespace.
+	Children *LmkBlock
+
+	// These are the list of imported namespaces inside of this namespace.
+	Imports []*LmkAst
+
+	// This is the number of globals inside of this namespace.
+	Globals uint32
+}
+
+// A structure that represents an abstract syntax tree at compile time.
 type LmkAst struct {
 	Source       string
 	Line         uint32
@@ -18,7 +642,12 @@ type LmkAst struct {
 	Context      *LmkAst
 	Parent       *LmkAst
 	SymbolType   LmkSymbolType
-	Value        *any
+
+	// This is the value of this AST. It can be t
+	Value *any
+
+	// The number of references made to this AST. We use this for optimization and to highlight unused variables, classes, and structures.
+	References uint32
 }
 
 func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, column uint32) *LmkAst {

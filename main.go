@@ -45,8 +45,22 @@ func main() {
 	// The working directory we use.
 	config.WorkingDirectory, config.RuntimeError = os.Getwd()
 
+	// If we fail to get the current working directory...
+	if config.RuntimeError != nil {
+		config.PrintError(config.RuntimeError.Error())
+	}
+
+	// Fetch the executable path.
+	executablePath := ""
+	executablePath, config.RuntimeError = filepath.Abs(args[0])
+
+	// If we fail to get the current working directory...
+	if config.RuntimeError != nil {
+		config.PrintError(config.RuntimeError.Error())
+	}
+
 	// Configure the directories then.
-	configureDirectories(args[0])
+	configureDirectories(executablePath)
 
 	// If we fail to get the current working directory...
 	if config.RuntimeError != nil {
