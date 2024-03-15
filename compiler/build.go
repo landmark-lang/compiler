@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -115,6 +116,19 @@ func BuildPackage(install bool) {
 			// If thee is an error, fail appropriately.
 			if config.RuntimeError != nil {
 				config.PrintError(config.RuntimeError.Error())
+			}
+		} else if strings.HasPrefix(arg, "--warn=") {
+			// This is fine.
+			config.WarningLevel, config.RuntimeError = strconv.Atoi(arg[7:])
+
+			// If thee is an error, fail appropriately.
+			if config.RuntimeError != nil {
+				config.PrintError(config.RuntimeError.Error())
+			}
+
+			// If the warning level is greater than whatever...
+			if config.WarningLevel > config.WarningLevelNone {
+				config.PrintError(fmt.Sprintf("Invalid warning level '%d'. Expected a number between 0 and 3", config.WarningLevel))
 			}
 		}
 	}

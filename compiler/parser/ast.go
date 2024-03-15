@@ -521,6 +521,9 @@ type LmkConditional struct {
 
 	// The next branch of this conditional control structure. If this is an `if` statement,
 	Branch *LmkAst
+
+	// The label of this conditional control structure.
+	Label string
 }
 
 // A structure that represents a function invocation in Landmark at compile-time.
@@ -628,20 +631,47 @@ type LmkNamespace struct {
 
 // A structure that represents an abstract syntax tree at compile time.
 type LmkAst struct {
-	Source       string
-	Line         uint32
-	Column       uint32
-	Type         LmkAstType
+	// This is the absolute path to the file that contains this AST.
+	Source string
+
+	// This is the line of code this AST was declared in.
+	Line uint32
+
+	// This is the column in the line of code that this AST was declared in.
+	Column uint32
+
+	// This is the immediate type of this AST.
+	Type LmkAstType
+
+	// This is the fully resolved type of this AST. Useful when trying to match properties.
 	ResolvedType LmkAstType
-	Flags        uint32
-	Scope        uint32
-	Emitted      bool
-	AsContext    *any
-	Alias        string
-	Id           string
-	Context      *LmkAst
-	Parent       *LmkAst
-	SymbolType   LmkSymbolType
+
+	// These are the flags that were bound to this AST. This is particularly useful because it makes a lot of things easier. In a sense.
+	Flags uint32
+
+	// This is the scope configuration for this AST. Its access specifiers particularly.
+	Scope uint32
+
+	// Has this AST been emitted yet?
+	Emitted bool
+
+	// This AST as a context. This is only really important at the point where an AST is optimized.
+	AsContext *any
+
+	// The fully qualified name for this AST.
+	Alias string
+
+	// The identifier of this AST.
+	Id string
+
+	// The namespace that this AST was declared inside of.
+	Context *LmkAst
+
+	// The AST that is the direct parent of this one. Should typically be a block, kind of.
+	Parent *LmkAst
+
+	// The type of symbol that this AST is.
+	SymbolType LmkSymbolType
 
 	// This is the value of this AST. It can be t
 	Value *any

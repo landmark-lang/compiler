@@ -8,8 +8,14 @@ import (
 const VersionCode = 1
 const Version = "0.0.1"
 
+const WarningLevelLog = 0
+const WarningLevelDefault = 1
+const WarningLevelProblems = 2
+const WarningLevelNone = 3
+
 var WorkingDirectory string
 var DebugMode = false
+var WarningLevel int = WarningLevelDefault
 var PackageManifest LmkPackageManifest
 var TargetFiles []string
 var RuntimeError error
