@@ -2,7 +2,9 @@ package lmk_util
 
 import (
 	"bufio"
+	"crypto/sha512"
 	"errors"
+	"fmt"
 	"io"
 	"lmc/config"
 	"os"
@@ -10,7 +12,7 @@ import (
 
 type LmkSourceReader struct {
 	Content  string
-	Hashcode uint64
+	Hashcode string
 }
 
 func ReadSourceFile(path string) LmkSourceReader {
@@ -29,6 +31,7 @@ func ReadSourceFile(path string) LmkSourceReader {
 	reader := bufio.NewReader(filePtr)
 	buffer := ""
 	hashcode := uint64(0)
+	digest := sha512.New()
 
 	//? Eternally...
 	for {
@@ -53,9 +56,15 @@ func ReadSourceFile(path string) LmkSourceReader {
 	// Close the file.
 	filePtr.Close()
 
+	// First, write the hash to the digest.
+	digest.Write([]byte(buffer))
+
+	// Now we need to sum this.
+	result := digest.Sum(nil)
+
 	// This is fair.
 	return LmkSourceReader{
 		Content:  buffer,
-		Hashcode: hashcode,
+		Hashcode: fmt.Sprintf("%x", result),
 	}
 }

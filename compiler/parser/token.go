@@ -102,12 +102,15 @@ type LmkToken struct {
 }
 
 func CreateToken(tokenType LmkTokenType, line int, column int, value string) *LmkToken {
-	token := LmkToken{
-		TokenType: tokenType,
-		Line:      uint32(line),
-		Column:    uint32(column),
-		Value:     value,
-	}
+	// Allocate
+	token := new(LmkToken)
 
-	return &token
+	// Modify
+	token.Column = uint32(column)
+	token.Line = uint32(line)
+	token.Value = value
+	token.TokenType = tokenType
+
+	// Return
+	return token
 }

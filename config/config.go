@@ -24,6 +24,10 @@ var LandmarkStdPath string
 var LandmarkLibPath string
 var LandmarkUtilPath string
 
+// The parser that is currently being used to parse this program. We use this to retrieve, information about the manifest and other stuff like
+// that from the parser.
+var ProgramParser any
+
 type LmkPackageLicense struct {
 	// The name of the license that this project is bound by.
 	Name string

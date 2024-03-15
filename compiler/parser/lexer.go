@@ -424,7 +424,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 }
 
 func (lmkParser *LmkParser) tokenize(content string) {
-	tokens := make([]*LmkToken, 32)
+	tokens := make([]*LmkToken, 0, 32)
 	length := len(content)
 	line := 1
 	column := 1

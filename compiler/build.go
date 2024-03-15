@@ -208,17 +208,26 @@ func BuildPackage(install bool) {
 
 	//* Now we can start compiling...
 	lmkParser := parser.CreateParser()
+	config.ProgramParser = lmkParser
 	lmkParser.Main = mainFile
 	lmkParser.Parse(mainFile, true)
 
+	// Counting the number of artifacts we have built...
+	totalNamespaces := len(lmkParser.Namespaces)
+
+	// First, show how much we have skipped if there is anything skipped.
+	if lmkParser.GetSkippedFiles() > 0 {
+		fmt.Printf("✅ \033[32;3mSkipped %d unchanged files\033[0m\n", lmkParser.GetSkippedFiles())
+	}
+
 	// Now, crete the target.
 	var target = LmkBuildTarget{
-		total:   23,
+		total:   uint(totalNamespaces),
 		current: 1,
 	}
 
 	// Now... print the status of this action.
-	for i := 0; i < 23; i++ {
+	for i := 0; i < totalNamespaces; i++ {
 		// Update the current progress
 		updateProgressBar(&target)
 	}
@@ -255,6 +264,6 @@ func BuildPackage(install bool) {
 	} else {
 		// This is fair.
 		timeEnd := time.Now().UnixMilli()
-		fmt.Printf("✅ \033[32;3mBuilt %s successfully\033[0m (%d LOC in %.3f seconds)\n", config.PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
+		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
 	}
 }

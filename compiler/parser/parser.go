@@ -6,7 +6,6 @@ import (
 	"lmc/config"
 	lmk_util "lmc/util"
 	"os"
-	"strconv"
 	"strings"
 )
 
@@ -51,9 +50,10 @@ type LmkParser struct {
 }
 
 func CreateParser() *LmkParser {
+	// Create.
 	parser := LmkParser{
-		Namespaces:       make([]*LmkAst, 20),
-		Tokens:           make([]*LmkToken, 40),
+		Namespaces:       make([]*LmkAst, 0, 20),
+		Tokens:           make([]*LmkToken, 0, 40),
 		Main:             "",
 		File:             "",
 		CurrentDirectory: config.WorkingDirectory + "/src",
@@ -68,7 +68,12 @@ func CreateParser() *LmkParser {
 		tokenCursor:  0,
 	}
 
+	// Return
 	return &parser
+}
+
+func (lmkParser *LmkParser) GetSkippedFiles() int {
+	return lmkParser.skippedFiles
 }
 
 func (parser *LmkParser) Parse(path string, isMain bool) {
@@ -103,7 +108,7 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 	}
 
 	// Now, it is time to open this checksum file...
-	foundChecksumStr, err := os.ReadFile(checksumPath)
+	foundChecksum, err := os.ReadFile(checksumPath)
 
 	//? If there is an error and it is not that this file alread exists...
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -112,33 +117,20 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 
 		// Report the error.
 		config.PrintError(config.RuntimeError.Error())
-	} else if len(foundChecksumStr) == 0 {
+	} else if len(foundChecksum) == 0 {
 		// We do nothing.
-	} else {
-		foundChecksum, err := strconv.ParseUint(string(foundChecksumStr), 16, 64)
 
-		//? If this is not fair.
-		if err != nil {
-			// This is fair.
-			config.RuntimeError = err
+	} else if string(foundChecksum) == fileContents.Hashcode { // If the checksum we found is identical to the old one...
+		// The number of skipped files has increased.
+		parser.skippedFiles += 1
 
-			// Report the error.
-			config.PrintError(config.RuntimeError.Error())
-		}
-
-		// If the checksum we found is identical to the old one...
-		if foundChecksum == fileContents.Hashcode {
-			// The number of skipped files has increased.
-			parser.skippedFiles += 1
-
-			// There is nothing more to do.
-			return
-		}
+		// There is nothing more to do.
+		return
 	}
 
 	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
 	//* or does not contain expected information. Therefore, we write into it.
-	config.RuntimeError = os.WriteFile(checksumPath, []byte(strconv.FormatUint(fileContents.Hashcode, 16)), 0755)
+	config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
 
 	//? If we have a problem...
 	if config.RuntimeError != nil {
