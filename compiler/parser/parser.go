@@ -137,5 +137,5 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 		config.PrintError(config.RuntimeError.Error())
 	}
 
-	//* Now, we can emit our target code.
+	//* Now, we can start parsing the code in this namespace.
 }

@@ -931,7 +931,7 @@ func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
-// A helper function used to terminate the compiler when we fo not find the type we expect to.
+// A helper function used to terminate the compiler when we found is not find the type we expect to.
 func (ast *LmkAst) assertType(expectedType LmkAstType) {
 	if !ast.isOfType(expectedType) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
