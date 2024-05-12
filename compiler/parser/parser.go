@@ -2,6 +2,7 @@ package parser
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"lmc/config"
 	lmk_util "lmc/util"
@@ -76,7 +77,7 @@ func (lmkParser *LmkParser) GetSkippedFiles() int {
 	return lmkParser.skippedFiles
 }
 
-func (parser *LmkParser) Parse(path string, isMain bool) {
+func (lmkParser *LmkParser) Parse(path string, isMain bool) {
 	fileContents := lmk_util.ReadSourceFile(path)
 
 	// Next, we check for the target output directory.
@@ -88,11 +89,11 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 	}
 
 	// Provision the right file and namespace identifier.
-	parser.File = path
-	namespaceId := parser.Manifest.Name + "::" + strings.ReplaceAll(path[len(parser.Root)+1:len(path)-4], string(os.PathSeparator), "::")
+	lmkParser.File = path
+	namespaceId := lmkParser.Manifest.Name + "::" + strings.ReplaceAll(path[len(lmkParser.Root)+1:len(path)-4], string(os.PathSeparator), "::")
 
 	// Since that is over now, we can begin to parse the file in question.
-	parser.tokenize(fileContents.Content)
+	lmkParser.tokenize(fileContents.Content)
 
 	//* Finally, we check to see if there is any checksum file for this namespace. If there is, we skip on
 	//* emitting the target code.
@@ -122,7 +123,7 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 
 	} else if string(foundChecksum) == fileContents.Hashcode { // If the checksum we found is identical to the old one...
 		// The number of skipped files has increased.
-		parser.skippedFiles += 1
+		lmkParser.skippedFiles += 1
 
 		// There is nothing more to do.
 		return
@@ -130,7 +131,10 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 
 	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
 	//* or does not contain expected information. Therefore, we write into it.
-	config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
+
+	// TODO: Uncomment ths line to bring checksums and caching back to the compilation pipeline to speed things up.
+	// config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
+	// TODO: DOn't forget when everything is fine again, uncomment this line.
 
 	//? If we have a problem...
 	if config.RuntimeError != nil {
@@ -138,4 +142,14 @@ func (parser *LmkParser) Parse(path string, isMain bool) {
 	}
 
 	//* Now, we can start parsing the code in this namespace.
+	namespace := lmkParser.parseNamespace(namespaceId)
+
+	// When you parse an entry point namespace...
+	if isMain {
+		// First, show how much we have skipped if there is anything skipped.
+		fmt.Printf("✅ \033[32mBuilt %s\033[0m\n", lmkParser.Manifest.Name)
+	}
+
+	// Add this to the parser's list of namespaces.
+	lmkParser.Namespaces = append(lmkParser.Namespaces, namespace)
 }

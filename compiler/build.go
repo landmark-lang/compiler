@@ -215,15 +215,15 @@ func BuildPackage(install bool) {
 	// Counting the number of artifacts we have built...
 	totalNamespaces := len(lmkParser.Namespaces)
 
-	// First, show how much we have skipped if there is anything skipped.
-	if lmkParser.GetSkippedFiles() > 0 {
-		fmt.Printf("✅ \033[32;3mSkipped %d unchanged files\033[0m\n", lmkParser.GetSkippedFiles())
-	}
-
 	// Now, crete the target.
 	var target = LmkBuildTarget{
 		total:   uint(totalNamespaces),
 		current: 1,
+	}
+
+	// First, show how much we have skipped if there is anything skipped.
+	if lmkParser.GetSkippedFiles() > 0 {
+		fmt.Printf("✅ \033[32;3mSkipped %d unchanged files (Building %d files)\033[0m\n", lmkParser.GetSkippedFiles(), target.total)
 	}
 
 	// Now... print the status of this action.
