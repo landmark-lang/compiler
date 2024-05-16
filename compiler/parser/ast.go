@@ -827,6 +827,79 @@ func (ast *LmkAst) IsNumberType() bool {
 	}
 }
 
+// Helper function used to eat the modifiers in front of any AST inside of its given scope.
+func (ast *LmkAst) eatModifiers(lmkParser *LmkParser) *LmkAst {
+	token := lmkParser.peek(1)
+	parent := ast.Parent
+
+	for {
+		// If this is a token at the namespace scope...
+		if token.TokenType == TokenScopeNamespace {
+			// If this already has bound scope...
+			if (ast.Scope&ASTScope_Internal + ast.Scope&ASTScope_Declared) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of a namespace-level access modifier on one symbol.", int(token.Line), int(token.Column))
+			}
+
+			// If this is internal...
+			if token.Value == "internal" {
+				ast.Scope |= ASTScope_Internal
+			} else {
+				ast.Scope |= ASTScope_Declared
+			}
+		} else if token.TokenType == TokenUnsafe {
+			if (ast.Flags & ASTFlag_Unsafe) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'unsafe' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			// Add the unsafe keyword.
+			ast.Flags |= ASTFlag_Unsafe
+		} else if token.TokenType == TokenScopeClass {
+			// If this is not in the right place.
+			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration)) {
+				config.PrintCompilerError(lmkParser.File, "Unexpected use of class-level access modifier outside of a class, base, or enum.", int(token.Line), int(token.Column))
+			}
+
+			// If this already has class-level scope.
+			if (ast.Scope&ASTScope_Public + ast.Scope&ASTScope_Exclusive + ast.Scope&ASTScope_Classified) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of a class-level access modifier on one symbol.", int(token.Line), int(token.Column))
+			}
+
+			if token.Value == "public" {
+				ast.Scope |= ASTScope_Public
+			} else if token.Value == "exclusive" {
+				ast.Scope |= ASTScope_Exclusive
+			} else {
+				ast.Scope |= ASTScope_Classified
+			}
+		} else if token.TokenType == TokenExternal {
+			// If this is not in the right place.
+			if !parent.isOfType(AST_Namespace) {
+				config.PrintCompilerError(lmkParser.File, "Unexpected use of the 'external' keyword outside of a namespace.", int(token.Line), int(token.Column))
+			}
+
+			if (ast.Flags & ASTFlag_External) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'external' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			ast.Flags |= ASTFlag_External
+		} else if token.TokenType == TokenExport {
+			if (ast.Flags & ASTFlag_Exported) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'exported' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			ast.Flags |= ASTFlag_Exported
+		} else {
+			break // Leave the loop.
+		}
+
+		lmkParser.eat(token.TokenType, "") // Eat the current token.
+		token = lmkParser.peek(1)          // Look ahead by 1
+	}
+
+	// Just return yourseld at the end.
+	return ast
+}
+
 // A helper function used to check if a
 func (ast *LmkAst) IsObjectType() bool {
 	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
@@ -1285,7 +1358,12 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	ast.ResolvedType = astType
 	ast.Line = line
 	ast.Column = column
-	ast.Source = context.Source
+
+	//? If this is fine...
+	if context != nil {
+		ast.Source = context.Source
+	}
+
 	ast.Parent = parent
 	ast.Context = context
 	ast.Flags = 0

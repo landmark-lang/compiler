@@ -50,6 +50,7 @@ type LmkParser struct {
 	importCursor int
 }
 
+// Helper function used to create a new parser.
 func CreateParser() *LmkParser {
 	// Create.
 	parser := LmkParser{
@@ -73,10 +74,51 @@ func CreateParser() *LmkParser {
 	return &parser
 }
 
+// Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
+// were last editted.
 func (lmkParser *LmkParser) GetSkippedFiles() int {
 	return lmkParser.skippedFiles
 }
 
+// Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
+// syntax in a given context.
+func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkToken {
+	tokenCount := len(lmkParser.Tokens)
+	lmkParser.tokenCursor += 1
+
+	//? If this is an unexpected end of this file...
+	if lmkParser.tokenCursor >= tokenCount || lmkParser.Tokens[lmkParser.tokenCursor].TokenType == TokenEof {
+		lastToken := lmkParser.Tokens[tokenCount-1]
+		config.PrintCompilerError(lmkParser.File, "Unexpected end of file", int(lastToken.Line), int(lastToken.Column))
+	}
+
+	token := lmkParser.Tokens[lmkParser.tokenCursor]
+
+	//? If this is not the type we wanted.
+	if token.TokenType != expectedType {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s'. Expected %s", token.Value, message), int(token.Line), int(token.Column))
+	}
+
+	// Since we got here, you can return the token ahead of us.
+	return token
+}
+
+// Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
+// syntax in a given context.
+func (lmkParser *LmkParser) peek(ahead int) *LmkToken {
+	tokenCount := len(lmkParser.Tokens)
+
+	//? If this is out of bounds...
+	if (lmkParser.tokenCursor+ahead >= tokenCount) || ahead+lmkParser.tokenCursor < 1 {
+		lastToken := lmkParser.Tokens[tokenCount-1]
+		config.PrintCompilerError(lmkParser.File, "Unexpected end of file", int(lastToken.Line), int(lastToken.Column))
+	}
+
+	// Since we got here, you can return the token ahead of us.
+	return lmkParser.Tokens[lmkParser.tokenCursor+1]
+}
+
+// Helper function used to parse a given file. Check if the file is the main file in that given context.
 func (lmkParser *LmkParser) Parse(path string, isMain bool) {
 	fileContents := lmk_util.ReadSourceFile(path)
 
