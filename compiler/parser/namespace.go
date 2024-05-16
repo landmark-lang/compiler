@@ -24,7 +24,7 @@ func (lmkParser *LmkParser) parseTypeAlias(context *LmkAst) {
 
 // Utility function used to parse all other kinds of statements that would be in a namespace.
 func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
-	fmt.Printf("Context: %s\n", context.Alias)
+	
 	return nil
 }
 
@@ -37,7 +37,7 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 	ast.Source = lmkParser.File
 
 	// Get the current token.
-	token := lmkParser.peek(1)
+	token := lmkParser.next()
 
 	//? While this is not the end of the file...
 	for token.TokenType != TokenEof {
@@ -60,7 +60,7 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 		}
 
 		// Move to the next token.
-		token = lmkParser.peek(1)
+		token = lmkParser.next()
 	}
 
 	// Return AST.

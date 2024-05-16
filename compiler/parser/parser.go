@@ -109,13 +109,18 @@ func (lmkParser *LmkParser) peek(ahead int) *LmkToken {
 	tokenCount := len(lmkParser.Tokens)
 
 	//? If this is out of bounds...
-	if (lmkParser.tokenCursor+ahead >= tokenCount) || ahead+lmkParser.tokenCursor < 1 {
+	if (lmkParser.tokenCursor+ahead >= tokenCount) || (lmkParser.tokenCursor+ahead < 0) {
 		lastToken := lmkParser.Tokens[tokenCount-1]
-		config.PrintCompilerError(lmkParser.File, "Unexpected end of file", int(lastToken.Line), int(lastToken.Column))
+		config.PrintCompilerError(lmkParser.File, "Unexpected end of file while reading token.", int(lastToken.Line), int(lastToken.Column))
 	}
 
 	// Since we got here, you can return the token ahead of us.
-	return lmkParser.Tokens[lmkParser.tokenCursor+1]
+	return lmkParser.Tokens[lmkParser.tokenCursor+ahead]
+}
+
+// Helper function used to return the next token without consuming it.
+func (lmkParser *LmkParser) next() *LmkToken {
+	return lmkParser.peek(0)
 }
 
 // Helper function used to parse a given file. Check if the file is the main file in that given context.

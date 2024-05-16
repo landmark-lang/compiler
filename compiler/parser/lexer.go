@@ -470,7 +470,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				lmkParser.consumeBlockComment(&i, &line, &column, content)
 			} else if next == '~' {
 				start := uint32(i)
-				tokens = append(tokens, CreateToken(TokenDivideFloor, line, column, "/~", start, start + 1))
+				tokens = append(tokens, CreateToken(TokenDivideFloor, line, column, "/~", start, start+1))
 
 				// Shift the position.
 				i += 1
@@ -991,8 +991,9 @@ func (lmkParser *LmkParser) tokenize(content string) {
 	}
 
 	// Create the end of file token...
-	tokens = append(tokens, CreateToken(TokenEof, line, column, "", uint32(length - 1), uint32(length - 1)))
+	tokens = append(tokens, CreateToken(TokenEof, line, column, "", uint32(length-1), uint32(length-1)))
 
 	// Return lmkParser after you are done.
 	lmkParser.Tokens = tokens
+	lmkParser.tokenCursor = 0
 }

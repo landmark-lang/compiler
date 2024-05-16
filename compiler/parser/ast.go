@@ -829,7 +829,7 @@ func (ast *LmkAst) IsNumberType() bool {
 
 // Helper function used to eat the modifiers in front of any AST inside of its given scope.
 func (ast *LmkAst) eatModifiers(lmkParser *LmkParser) *LmkAst {
-	token := lmkParser.peek(1)
+	token := lmkParser.next()
 	parent := ast.Parent
 
 	for {
@@ -893,7 +893,7 @@ func (ast *LmkAst) eatModifiers(lmkParser *LmkParser) *LmkAst {
 		}
 
 		lmkParser.eat(token.TokenType, "") // Eat the current token.
-		token = lmkParser.peek(1)          // Look ahead by 1
+		token = lmkParser.next()           // Look ahead by 1
 	}
 
 	// Just return yourseld at the end.
