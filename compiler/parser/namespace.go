@@ -24,7 +24,8 @@ func (lmkParser *LmkParser) parseTypeAlias(context *LmkAst) {
 
 // Utility function used to parse all other kinds of statements that would be in a namespace.
 func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
-	return context
+	fmt.Printf("Context: %s\n", context.Alias)
+	return nil
 }
 
 /** Utility function used to parse a namespace using its ID. It is worth noting that this simplifies the process a whole lot. */
