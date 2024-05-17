@@ -50,41 +50,10 @@ type LmkParser struct {
 	importCursor int
 }
 
-// Helper function used to create a new parser.
-func CreateParser() *LmkParser {
-	// Create.
-	parser := LmkParser{
-		Namespaces:       make([]*LmkAst, 0, 20),
-		Tokens:           make([]*LmkToken, 0, 40),
-		Main:             "",
-		File:             "",
-		CurrentDirectory: config.WorkingDirectory + "/src",
-		Root:             config.WorkingDirectory + "/src",
-		ImportJobs:       make([]string, 20),
-		AstOptimizer:     nil,
-		Manifest:         config.PackageManifest,
-
-		// For the private fields...
-		skippedFiles: 0,
-		importCursor: 0,
-		tokenCursor:  0,
-	}
-
-	// Return
-	return &parser
-}
-
-// Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
-// were last editted.
-func (lmkParser *LmkParser) GetSkippedFiles() int {
-	return lmkParser.skippedFiles
-}
-
 // Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
 // syntax in a given context.
 func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkToken {
 	tokenCount := len(lmkParser.Tokens)
-	lmkParser.tokenCursor += 1
 
 	//? If this is an unexpected end of this file...
 	if lmkParser.tokenCursor >= tokenCount || lmkParser.Tokens[lmkParser.tokenCursor].TokenType == TokenEof {
@@ -92,6 +61,7 @@ func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkT
 		config.PrintCompilerError(lmkParser.File, "Unexpected end of file", int(lastToken.Line), int(lastToken.Column))
 	}
 
+	// Get the token currently here.
 	token := lmkParser.Tokens[lmkParser.tokenCursor]
 
 	//? If this is not the type we wanted.
@@ -99,8 +69,46 @@ func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkT
 		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s'. Expected %s", token.Value, message), int(token.Line), int(token.Column))
 	}
 
+	// Move forward.
+	lmkParser.tokenCursor += 1
+
 	// Since we got here, you can return the token ahead of us.
 	return token
+}
+
+// Helper function used to check if a given file already has an import job running.
+func (lmkParser *LmkParser) hasImportJob(path string) bool {
+	for i := 0; i < len(lmkParser.ImportJobs); i += 1 {
+		//? This is fine.
+		if lmkParser.ImportJobs[i] == path {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Helper function used to create a new import job for a givn imported filepath.
+func (lmkParser *LmkParser) getImportJob(path string) int {
+	// Return this value.
+	value := len(lmkParser.ImportJobs)
+
+	// Move forward.
+	lmkParser.ImportJobs = append(lmkParser.ImportJobs, path)
+
+	// Return the calculated value.
+	return value
+}
+
+// Removes an import job by using its id
+func (lmkParser *LmkParser) removeImportJob(id int) {
+	// If this is out of bounds.
+	if id >= len(lmkParser.ImportJobs) {
+		config.PrintError("Internal error. Attempted to close an import job that did not exist.")
+	}
+
+	// Close this job.
+	lmkParser.ImportJobs[id] = ""
 }
 
 // Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
@@ -118,13 +126,92 @@ func (lmkParser *LmkParser) peek(ahead int) *LmkToken {
 	return lmkParser.Tokens[lmkParser.tokenCursor+ahead]
 }
 
+// Helper function used to consume the semicolon that may or may not be optional.
+func (LmkParser *LmkParser) parseEndOfStatement() {
+	LmkParser.eat(TokenSemicolon, "a semicolon ';' that represents the end of this statement")
+}
+
 // Helper function used to return the next token without consuming it.
 func (lmkParser *LmkParser) next() *LmkToken {
 	return lmkParser.peek(0)
 }
 
+// Helper function used to eat the modifiers in front of any AST inside of its given scope.
+func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint32) {
+	token := lmkParser.next()
+	scope = 0
+	flags = 0
+
+	for {
+		// If this is a token at the namespace scope...
+		if token.TokenType == TokenScopeNamespace {
+			// If this already has bound scope...
+			if (scope&ASTScope_Internal + scope&ASTScope_Declared) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of a namespace-level access modifier on one symbol.", int(token.Line), int(token.Column))
+			}
+
+			// If this is internal...
+			if token.Value == "internal" {
+				scope |= ASTScope_Internal
+			} else {
+				scope |= ASTScope_Declared
+			}
+		} else if token.TokenType == TokenUnsafe {
+			if (flags & ASTFlag_Unsafe) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'unsafe' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			// Add the unsafe keyword.
+			flags |= ASTFlag_Unsafe
+		} else if token.TokenType == TokenScopeClass {
+			// If this is not in the right place.
+			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration)) {
+				config.PrintCompilerError(lmkParser.File, "Unexpected use of class-level access modifier outside of a class, base, or enum.", int(token.Line), int(token.Column))
+			}
+
+			// If this already has class-level scope.
+			if (scope&ASTScope_Public + scope&ASTScope_Exclusive + scope&ASTScope_Classified) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of a class-level access modifier on one symbol.", int(token.Line), int(token.Column))
+			}
+
+			if token.Value == "public" {
+				scope |= ASTScope_Public
+			} else if token.Value == "exclusive" {
+				scope |= ASTScope_Exclusive
+			} else {
+				scope |= ASTScope_Classified
+			}
+		} else if token.TokenType == TokenExternal {
+			// If this is not in the right place.
+			if !parent.isOfType(AST_Namespace) {
+				config.PrintCompilerError(lmkParser.File, "Unexpected use of the 'external' keyword outside of a namespace.", int(token.Line), int(token.Column))
+			}
+
+			if (flags & ASTFlag_External) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'external' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			flags |= ASTFlag_External
+		} else if token.TokenType == TokenExport {
+			if (flags & ASTFlag_Exported) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'exported' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			flags |= ASTFlag_Exported
+		} else {
+			break // Leave the loop.
+		}
+
+		lmkParser.eat(token.TokenType, "") // Eat the current token.
+		token = lmkParser.next()           // Look ahead by 1
+	}
+
+	// Just return yourseld at the end.
+	return scope, flags
+}
+
 // Helper function used to parse a given file. Check if the file is the main file in that given context.
-func (lmkParser *LmkParser) Parse(path string, isMain bool) {
+func (lmkParser *LmkParser) Parse(path string, isMain bool, namespaceId string) *LmkAst {
 	fileContents := lmk_util.ReadSourceFile(path)
 
 	// Next, we check for the target output directory.
@@ -137,7 +224,6 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool) {
 
 	// Provision the right file and namespace identifier.
 	lmkParser.File = path
-	namespaceId := lmkParser.Manifest.Name + "::" + strings.ReplaceAll(path[len(lmkParser.Root)+1:len(path)-4], string(os.PathSeparator), "::")
 
 	// Since that is over now, we can begin to parse the file in question.
 	lmkParser.tokenize(fileContents.Content)
@@ -173,7 +259,7 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool) {
 		lmkParser.skippedFiles += 1
 
 		// There is nothing more to do.
-		return
+		return nil
 	}
 
 	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
@@ -199,4 +285,37 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool) {
 
 	// Add this to the parser's list of namespaces.
 	lmkParser.Namespaces = append(lmkParser.Namespaces, namespace)
+
+	// Return the namespace
+	return namespace
+}
+
+// Helper function used to create a new parser.
+func CreateParser() *LmkParser {
+	// Create.
+	parser := LmkParser{
+		Namespaces:       make([]*LmkAst, 0, 20),
+		Tokens:           make([]*LmkToken, 0, 40),
+		Main:             "",
+		File:             "",
+		CurrentDirectory: config.WorkingDirectory + "/src",
+		Root:             config.WorkingDirectory + "/src",
+		ImportJobs:       make([]string, 0, 20),
+		AstOptimizer:     nil,
+		Manifest:         config.PackageManifest,
+
+		// For the private fields...
+		skippedFiles: 0,
+		importCursor: 0,
+		tokenCursor:  0,
+	}
+
+	// Return
+	return &parser
+}
+
+// Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
+// were last editted.
+func (lmkParser *LmkParser) GetSkippedFiles() int {
+	return lmkParser.skippedFiles
 }

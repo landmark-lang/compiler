@@ -827,79 +827,6 @@ func (ast *LmkAst) IsNumberType() bool {
 	}
 }
 
-// Helper function used to eat the modifiers in front of any AST inside of its given scope.
-func (ast *LmkAst) eatModifiers(lmkParser *LmkParser) *LmkAst {
-	token := lmkParser.next()
-	parent := ast.Parent
-
-	for {
-		// If this is a token at the namespace scope...
-		if token.TokenType == TokenScopeNamespace {
-			// If this already has bound scope...
-			if (ast.Scope&ASTScope_Internal + ast.Scope&ASTScope_Declared) != 0 {
-				config.PrintCompilerError(lmkParser.File, "Duplicate use of a namespace-level access modifier on one symbol.", int(token.Line), int(token.Column))
-			}
-
-			// If this is internal...
-			if token.Value == "internal" {
-				ast.Scope |= ASTScope_Internal
-			} else {
-				ast.Scope |= ASTScope_Declared
-			}
-		} else if token.TokenType == TokenUnsafe {
-			if (ast.Flags & ASTFlag_Unsafe) != 0 {
-				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'unsafe' keyword on a single symbol.", int(token.Line), int(token.Column))
-			}
-
-			// Add the unsafe keyword.
-			ast.Flags |= ASTFlag_Unsafe
-		} else if token.TokenType == TokenScopeClass {
-			// If this is not in the right place.
-			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration)) {
-				config.PrintCompilerError(lmkParser.File, "Unexpected use of class-level access modifier outside of a class, base, or enum.", int(token.Line), int(token.Column))
-			}
-
-			// If this already has class-level scope.
-			if (ast.Scope&ASTScope_Public + ast.Scope&ASTScope_Exclusive + ast.Scope&ASTScope_Classified) != 0 {
-				config.PrintCompilerError(lmkParser.File, "Duplicate use of a class-level access modifier on one symbol.", int(token.Line), int(token.Column))
-			}
-
-			if token.Value == "public" {
-				ast.Scope |= ASTScope_Public
-			} else if token.Value == "exclusive" {
-				ast.Scope |= ASTScope_Exclusive
-			} else {
-				ast.Scope |= ASTScope_Classified
-			}
-		} else if token.TokenType == TokenExternal {
-			// If this is not in the right place.
-			if !parent.isOfType(AST_Namespace) {
-				config.PrintCompilerError(lmkParser.File, "Unexpected use of the 'external' keyword outside of a namespace.", int(token.Line), int(token.Column))
-			}
-
-			if (ast.Flags & ASTFlag_External) != 0 {
-				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'external' keyword on a single symbol.", int(token.Line), int(token.Column))
-			}
-
-			ast.Flags |= ASTFlag_External
-		} else if token.TokenType == TokenExport {
-			if (ast.Flags & ASTFlag_Exported) != 0 {
-				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'exported' keyword on a single symbol.", int(token.Line), int(token.Column))
-			}
-
-			ast.Flags |= ASTFlag_Exported
-		} else {
-			break // Leave the loop.
-		}
-
-		lmkParser.eat(token.TokenType, "") // Eat the current token.
-		token = lmkParser.next()           // Look ahead by 1
-	}
-
-	// Just return yourseld at the end.
-	return ast
-}
-
 // A helper function used to check if a
 func (ast *LmkAst) IsObjectType() bool {
 	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
@@ -1336,7 +1263,7 @@ func InitBlock() *LmkBlock {
 	block := new(LmkBlock)
 
 	// Modify
-	block.Children = make([]*LmkAst, 0)
+	block.Children = make([]*LmkAst, 0, 1)
 
 	// Return
 	return block
@@ -1345,6 +1272,20 @@ func InitBlock() *LmkBlock {
 // Helper function used to add a child to a block.
 func (block *LmkBlock) AddChild(ast *LmkAst) {
 	block.Children = append(block.Children, ast)
+}
+
+// Helper function used to remove the reciever of a function just to make life easier for us.
+func (namespace *LmkNamespace) getImport(name string) *LmkAst {
+	for i := 0; i < len(namespace.Imports); i += 1 {
+		current := namespace.Imports[i]
+
+		//? If this can work, return it.
+		if current != nil && current.Alias == name {
+			return current
+		}
+	}
+
+	return nil
 }
 
 // Helper function used to initialize a new AST. This is compact and can be used to initialize an AST of any and every type.
@@ -1455,7 +1396,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkGenericType)
 			value.Disallow = false
-			value.Filters = make([]*LmkAst, 0)
+			value.Filters = make([]*LmkAst, 0, 1)
 
 			// Bind this
 			ast.Value = value
@@ -1470,7 +1411,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.GenericTemplate = nil
 			value.Identifier = nil
 			value.Locals = 0
-			value.Params = make([]*LmkAst, 1)
+			value.Params = make([]*LmkAst, 0, 1)
 
 			// Bind this
 			ast.Value = value
@@ -1493,7 +1434,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkClass)
 			value.Children = InitBlock()
-			value.Dependencies = make([]*LmkAst, 0)
+			value.Dependencies = make([]*LmkAst, 0, 1)
 			value.Fields = 0
 			value.GenericTemplate = nil
 			value.Identifer = ""
@@ -1509,7 +1450,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkFunctionalType)
 			value.Flags = 0
-			value.Params = make([]*LmkAst, 0)
+			value.Params = make([]*LmkAst, 0, 1)
 			value.ReturnType = nil
 			value.Signature = "fn"
 
@@ -1553,7 +1494,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value := new(LmkNamespace)
 			value.Children = InitBlock()
 			value.Globals = 0
-			value.Imports = make([]*LmkAst, 0)
+			value.Imports = make([]*LmkAst, 0, 1)
 
 			// Bind this
 			ast.Value = value

@@ -1,8 +1,12 @@
 package parser
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"lmc/config"
+	"os"
+	"strings"
 )
 
 // Utility function used to terminate parsing because we found BS in a namespace.
@@ -10,11 +14,140 @@ func (lmkParser *LmkParser) terminateBecauseOfUnexpectedToken(token *LmkToken) {
 	config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s' in a namespace body. Expected a function, class, enum, base, attribute, or variable declaration; a base implementation; or an include type statement.", token.Value), int(token.Line), int(token.Column))
 }
 
+// Helper function used to import a given file from the standard library.
+func (lmkParser *LmkParser) importFromStdlib(context *LmkAst, name string) *LmkAst {
+	path := config.LandmarkStdPath
+
+	// Read this directory.
+	_, err := os.ReadDir(path)
+
+	//? If the standard library is not in this installation....
+	if err != nil && errors.Is(err, fs.ErrNotExist) {
+		config.PrintError(fmt.Sprintf("Could not find the standard library. This is a critical error hence compilation would be aborted. Should have been at \"%s\"", path))
+	}
+
+	// Find the necessary file.
+	fname := strings.Replace(name, "std:", "/", 1)
+	fname = path + fname + ".lmk"
+
+	// Check if the file exists.
+	_, err = os.Stat(fname)
+
+	//? If the standard library is not in this installation....
+	if err != nil && errors.Is(err, fs.ErrNotExist) {
+		config.PrintError(fmt.Sprintf("Bad import. The specified import file (which is '%s') does not exist.", fname))
+	}
+
+	//? This is fair enough.
+	oldTokens := lmkParser.Tokens
+	oldFile := lmkParser.File
+	oldDirectory := lmkParser.CurrentDirectory
+	oldManifest := lmkParser.Manifest
+
+	// Do the string replacement jobs...
+	namespaceId := strings.ReplaceAll(name, ":", "::")
+	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
+	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
+
+	//? If we find this import.
+	if context.AsNamespace().getImport(namespaceId) != nil {
+		config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
+	}
+
+	// Switch our context up.
+	lmkParser.File = fname
+	lmkParser.CurrentDirectory = config.LandmarkStdPath
+
+	// Parse the namespace in question.
+	namespace := lmkParser.Parse(fname, false, namespaceId)
+
+	// Restore the state.
+	lmkParser.Tokens = oldTokens
+	lmkParser.File = oldFile
+	lmkParser.CurrentDirectory = oldDirectory
+	lmkParser.Manifest = oldManifest
+
+	// Return null.
+	return namespace
+}
+
+// Helper function used to import a given file from the project itself using the absolute path navigation scheme.
+func (lmkParser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
+	return nil
+}
+
+// Helper function used to import from this project with relative path syntax.
+func (lmkParser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAst {
+	return nil
+}
+
+// Helper function used to import from a third party library.
+func (lmkParser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst {
+	return nil
+}
+
 // Helper function used to parse an include statement.
 func (lmkParser *LmkParser) parseImportDirective(context *LmkAst) {
-	token := lmkParser.eat(TokenInclude, "an 'import' token.")
+	lmkParser.eat(TokenInclude, "an 'import' token.") // Eat the import token.
 
-	config.PrintWarning(fmt.Sprintf("%s of %s", token.Value, context.Alias))
+	// Fetching this.
+	token := lmkParser.eat(TokenLiteralString, "a string literal that denotes the URI or path of the imported namespace.")
+
+	// Moving this
+	path := token.Value
+
+	//? If this is an illegal import.
+	if path == "self:main" {
+		config.PrintCompilerError(lmkParser.File, "Illegal import instruction. No namespace is authorized to import the main namespace.", int(token.Line), int(token.Column))
+	}
+
+	//? If there is another import job running for this one.
+	if lmkParser.hasImportJob(path) {
+		config.PrintCompilerError(lmkParser.File, "Found an infinitely recursive dependency. This means that this was imported while an import job was already runnning for it.", int(token.Line), int(token.Column))
+	}
+
+	// Create a new improt job
+	jobId := lmkParser.getImportJob(path)
+
+	// This is fine.
+	var namespace *LmkAst
+
+	// If this is fine in its own way.
+	if strings.HasPrefix(path, "std:") {
+		namespace = lmkParser.importFromStdlib(context, path)
+	} else if strings.HasPrefix(path, "self:") {
+		namespace = lmkParser.importFromSelf(context, path)
+	} else if strings.Contains(path, ":") {
+		namespace = lmkParser.importFromLibrary(context, path)
+	} else {
+		namespace = lmkParser.importWithRelative(context, path)
+	}
+
+	// At the end of everything probably.
+	token = lmkParser.next()
+
+	// Do the needful with this improt.
+	if token.TokenType == TokenAs {
+		lmkParser.eat(TokenAs, "the `as` token before specifying the identifier you wish to use as the alias for this import.")
+
+		// This is where we get the ID of this namespace variable.
+		token = lmkParser.eat(TokenIdentifier, "an identifier you wish to use for this aliased import.")
+
+		// Now to tweak the namespace we built...
+		namespace.Id = token.Value
+		namespace.Line = token.Line
+		namespace.Column = token.Column
+		namespace.Scope = ASTScope_Internal
+
+		// Next, add it as a child to this namespace.
+		context.AsNamespace().Children.AddChild(namespace)
+	} else {
+		context.AsNamespace().Imports = append(context.AsNamespace().Imports, namespace)
+	}
+
+	// Close this import job.
+	lmkParser.removeImportJob(jobId)
+	lmkParser.parseEndOfStatement()
 }
 
 // Helper function used to declare the alias of a type.
@@ -24,8 +157,26 @@ func (lmkParser *LmkParser) parseTypeAlias(context *LmkAst) {
 
 // Utility function used to parse all other kinds of statements that would be in a namespace.
 func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
-	
-	return nil
+	token := lmkParser.next()
+
+	// First, what we do is eat the modifiers.
+	scope, flags := lmkParser.eatModifiers(context)
+
+	//? Next, calculate and spawn the AST.
+	var ast *LmkAst
+
+	//? If this is a base declaration.
+	if token.TokenType == TokenBase { // Found base declaration?
+		ast = lmkParser.parseBaseDeclaration(context)
+	}
+
+	// If this is not nil...
+	if ast != nil {
+		ast.Flags = flags
+		ast.Scope = scope
+	}
+
+	return ast
 }
 
 /** Utility function used to parse a namespace using its ID. It is worth noting that this simplifies the process a whole lot. */
@@ -34,7 +185,13 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 
 	//? Save the alias.
 	ast.Alias = namespaceId
+	ast.Id = namespaceId
 	ast.Source = lmkParser.File
+
+	//? Import the standard library IF this is not from the standard library
+	if !strings.HasPrefix(namespaceId, "std::") {
+		ast.AsNamespace().Imports = append(ast.AsNamespace().Imports, lmkParser.importFromStdlib(ast, "std:std"))
+	}
 
 	// Get the current token.
 	token := lmkParser.next()

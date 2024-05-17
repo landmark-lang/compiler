@@ -210,7 +210,7 @@ func BuildPackage(install bool) {
 	lmkParser := parser.CreateParser()
 	config.ProgramParser = lmkParser
 	lmkParser.Main = mainFile
-	lmkParser.Parse(mainFile, true)
+	lmkParser.Parse(mainFile, true, lmkParser.Manifest.Name+"::"+strings.ReplaceAll(mainFile[len(lmkParser.Root)+1:len(mainFile)-4], string(os.PathSeparator), "::"))
 
 	// Counting the number of artifacts we have built...
 	totalNamespaces := len(lmkParser.Namespaces)
