@@ -27,7 +27,7 @@ func (lmkParser *LmkParser) nextTokenChar(content string, cursor *int, line *int
 }
 
 func (lmkParser *LmkParser) terminateUnexpectedEndOfFile(line int, column int) {
-	config.PrintCompilerError(lmkParser.File, "Unexpected end of file", line, column)
+	config.PrintCompilerError(lmkParser.File, "Unexpected end of file found while tokenizing this file", line, column)
 }
 
 func handleNewLine(line *int, column *int) {
@@ -450,7 +450,8 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				for {
 					//? If this goes out of bounds...
 					if i >= length {
-						lmkParser.terminateUnexpectedEndOfFile(line, column)
+						// If this comment is the only thing in the file...
+						break // Leave the loop.
 					}
 
 					// This is the current character

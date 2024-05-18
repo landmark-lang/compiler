@@ -211,9 +211,54 @@ type LmkPackageManifest struct {
 	Dist []LmkPackageDistro
 }
 
+// This is used to retrieve a development dependency using its name.
+func (manifest *LmkPackageManifest) GetDependency(name string) *LmkPackageDependecy {
+	count := len(manifest.Dependencies)
+
+	// Do some magic shit.
+	for i := 0; i < count; i += 1 {
+		current := manifest.Dependencies[i]
+
+		// Next, check if the current thing is valid. Then, squeeze.
+		if current.Name == name {
+			return &current
+		}
+	}
+
+	// Return nil at the end.
+	return nil
+}
+
+// Used to retrieve a dev dependency using its name.
+func (manifest *LmkPackageManifest) GetDevDependency(name string) *LmkPackageDependecy {
+	count := len(manifest.DevDependencies)
+
+	// Do some magic shit.
+	for i := 0; i < count; i += 1 {
+		current := manifest.DevDependencies[i]
+
+		// Next, check if the current thing is valid. Then, squeeze.
+		if current.Name == name {
+			return &current
+		}
+	}
+
+	// Return nil at the end.
+	return nil
+}
+
+// Used to read the manifest of the application that is currently being built.
 func ReadManifest() {
+	// We just do this.
+	PackageManifest = *GetManifestUsing(WorkingDirectory)
+}
+
+// Used to retrieve the manifest of a given project using a base path that is usually passed to this place.
+func GetManifestUsing(path string) *LmkPackageManifest {
+	manifest := new(LmkPackageManifest)
+
 	// First, we build the path to the configuration file.
-	configFile := WorkingDirectory + "/config.json"
+	configFile := path + "/config.json"
 
 	// This is fair enough.
 	configData, err := os.ReadFile(configFile)
@@ -228,10 +273,13 @@ func ReadManifest() {
 	}
 
 	// This is fair.
-	RuntimeError = json.Unmarshal(configData, &PackageManifest)
+	RuntimeError = json.Unmarshal(configData, manifest)
 
 	// If this fails...
 	if RuntimeError != nil {
 		PrintError(RuntimeError.Error())
 	}
+
+	// Return this manifest.
+	return manifest
 }
