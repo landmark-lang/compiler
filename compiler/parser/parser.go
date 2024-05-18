@@ -224,6 +224,10 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool, namespaceId string) 
 
 	// Provision the right file and namespace identifier.
 	lmkParser.File = path
+	lmkParser.CurrentDirectory = path[:strings.LastIndex(path, "/")]
+
+	// Do this.
+	config.PrintWarning(lmkParser.CurrentDirectory)
 
 	// Since that is over now, we can begin to parse the file in question.
 	lmkParser.tokenize(fileContents.Content)
