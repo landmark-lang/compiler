@@ -63,6 +63,11 @@ const (
 	AST_BaseDeclaration
 
 	// ?--Parsed
+	// This is the declaration of a `base`. Technically it is the declaration of a `basic` type. Which
+	// is in fact a skeletal type that does not feature any fields and only functions.
+	AST_BaseImplementation
+
+	// ?--Parsed
 	// This is the declaration of a `class` which in Landmark is basically a concrete type. Classes can
 	// have properties and methods.
 	AST_ClassDeclaration
@@ -825,6 +830,24 @@ func (ast *LmkAst) IsNumberType() bool {
 	default:
 		return false
 	}
+}
+
+// Helper function used to set the alias of a given entity using a specific namespace as the context.
+func (ast *LmkAst) setAlias(context *LmkAst) {
+	// If this is of a class-like type.
+	isClassType := context.isOfType(AST_ClassDeclaration) || context.isOfType(AST_BaseDeclaration) || context.isOfType(AST_EnumDeclaration)
+
+	// If this is of a class type and this is not static
+	if isClassType && (ast.Flags&ASTFlag_Static) == 0 {
+		ast.Alias = context.Alias + "."
+	} else if isClassType || context.isOfType(AST_Namespace) {
+		ast.Alias = context.Alias + "::"
+	} else {
+		ast.Alias = "@"
+	}
+
+	// This is fine.
+	ast.Alias += ast.Id
 }
 
 // A helper function used to check if a

@@ -339,7 +339,13 @@ func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 
 	//? If this is a base declaration.
 	if token.TokenType == TokenBase { // Found base declaration?
-		ast = lmkParser.parseBaseDeclaration(context)
+		ast = lmkParser.parseBaseDeclaration(context, flags, scope)
+	} else if token.TokenType == TokenImplement {
+		ast = lmkParser.parseBaseImplementation(context, flags, scope)
+	} else if token.TokenType == TokenFunction {
+		ast = lmkParser.parseFunctionDeclaration(context, context, flags, scope)
+	} else if token.TokenType == TokenClass { // Found base declaration?
+		ast = lmkParser.parseClassDeclaration(context, flags, scope)
 	}
 
 	// If this is not nil...
@@ -372,8 +378,6 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 	for token.TokenType != TokenEof {
 		if token.TokenType == TokenInclude {
 			lmkParser.parseImportDirective(ast)
-		} else if token.TokenType == TokenImplement {
-			lmkParser.parseBaseImplementation(ast)
 		} else if token.TokenType == TokenTypename {
 			lmkParser.parseTypeAlias(ast)
 		} else {
@@ -385,7 +389,9 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 			}
 
 			//? Add a child as necessary.
-			ast.AsNamespace().Children.AddChild(child)
+			if !child.isOfType(AST_BaseImplementation) {
+				ast.AsNamespace().Children.AddChild(child)
+			}
 		}
 
 		// Move to the next token.
