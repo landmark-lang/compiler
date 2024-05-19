@@ -690,7 +690,11 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				end := uint32(i)
 
 				// Push the token
-				tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
+				if value == "$local" || value == "$static" || value == "$object" {
+					tokens = append(tokens, CreateToken(TokenLiteralLifetime, line, column, value, start, end))
+				} else {
+					tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
+				}
 			} else {
 				config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%c'. Expecting a decimal digit for a tuple item or a valid identifier character for a label.", next), line, column)
 			}

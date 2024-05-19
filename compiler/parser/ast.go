@@ -124,7 +124,7 @@ const (
 	// You see, a when statement can abort the execution of a function at any point in time if a condition is met WITHOUT returning any value. Even if the the function
 	// does not return a `null`. Interesting, right? If you mix that up with `jump` statements, and some `result_i<T is Type>` type, you have some hacky means of error
 	// handling that would catch all errors in any iteration in a loop — that I would never recommend. There are a lot of better ways to handle errors that can be inferred
-	// from the way Landmark does stuff. The best way to take advantage of this behaviour is to create a closure inside of a function and then put the `when` structure
+	// from the way Landmark does stuff. The best way to take advantage of this behavior is to create a closure inside of a function and then put the `when` structure
 	// inside the closure. This closure should assert if the result is an error and then do something when it is.
 	AST_When
 
@@ -600,6 +600,9 @@ type LmkPropertyReference struct {
 	// The identifier of this reference.
 	Name string
 
+	// Is this a static property reference?
+	IsStatic bool
+
 	// This is the previous one for this object reference. Used to know what came before this one. This would be nil for
 	// the head of this object reference.
 	Previous *LmkPropertyReference
@@ -607,7 +610,7 @@ type LmkPropertyReference struct {
 	// The next object reference in the line. The last child would be the one with this as nil.
 	Next *LmkPropertyReference
 
-	// This is the one at the tippity top of this object reference. We use this value to keep track of the base type
+	// This is the one at the top of this object reference. We use this value to keep track of the base type
 	// for any object reference.
 	Head *LmkPropertyReference
 
@@ -620,7 +623,7 @@ type LmkPropertyReference struct {
 // A structure that represents a base in Landmark at compile time.
 type LmkBase struct {
 	// The unique identifier of this base.
-	Identifer string
+	Identifier string
 
 	// The template for this base if it is a generic base.
 	GenericTemplate *LmkGenericTemplate
@@ -632,7 +635,7 @@ type LmkBase struct {
 // A structure that represents a class in Landmark at compile time.
 type LmkClass struct {
 	// The unique identifier of this class in Landmark.
-	Identifer string
+	Identifier string
 
 	// This is where we store the base class that is being implemented inside of a base implementation body so we can reference it
 	// when need be. If this is nil, it means that there is no base that is currently being implemented.
@@ -690,7 +693,7 @@ type LmkDirective struct {
 	Type LmkDirectiveType
 }
 
-// This is a strcture that represents a namespace.
+// This is a structure that represents a namespace.
 type LmkNamespace struct {
 	// These are the children inside of this namespace.
 	Children *LmkBlock
@@ -758,7 +761,7 @@ func IsLegalIdentifier(id string) bool {
 	switch id {
 	case // First the numeric types.
 		"byte",
-		"intptr",
+		"int",
 		"int16",
 		"int32",
 		"int64",
@@ -766,7 +769,7 @@ func IsLegalIdentifier(id string) bool {
 		"float32",
 		"float64",
 		"float128",
-		"uintptr",
+		"uint",
 		"uint16",
 		"uint32",
 		"uint64",
@@ -783,7 +786,6 @@ func IsLegalIdentifier(id string) bool {
 		"List",
 
 		// Third, the Box types.
-		"Optional",
 		"Ref",
 		"Lifetime",
 
@@ -825,7 +827,7 @@ func IsLegalIdentifier(id string) bool {
 // Helper function used to check if an AST denotes a number type.
 func (ast *LmkAst) IsNumberType() bool {
 	switch ast.Id {
-	case "byte", "intptr", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uintptr", "uint16", "uint32", "uint64", "uint128":
+	case "byte", "int", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint", "uint16", "uint32", "uint64", "uint128":
 		return true
 	default:
 		return false
@@ -862,7 +864,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	switch ast.Id {
 	// First, for the fundamental ones.
 	case "byte",
-		"intptr",
+		"int",
 		"int16",
 		"int32",
 		"int64",
@@ -870,7 +872,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		"float32",
 		"float64",
 		"float128",
-		"uintptr",
+		"uint",
 		"uint16",
 		"uint32",
 		"uint64",
@@ -890,7 +892,6 @@ func (ast *LmkAst) GetExpectedLocation() string {
 
 		// Third, the Box types.
 		"Ref",
-		"Optional",
 		"Lifetime",
 
 		// Fourth, the Async Tasks abstractions
@@ -938,7 +939,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	}
 }
 
-// Helper function used to terminate if an identifer has been used in the same scope.
+// Helper function used to terminate if an identifier has been used in the same scope.
 func (ast *LmkAst) TerminateDuplicateUsedInScope(other *LmkAst) {
 	//? If these are both function declarations, and have identical signature, that's when we fall through.
 	if ast.Type == AST_FunctionDeclaration && !(other.Type == AST_FunctionDeclaration && ast.AsFunction().Identifier.Signature == other.AsFunction().Identifier.Signature) {
@@ -979,9 +980,9 @@ func (ast *LmkAst) AsVariable() *LmkVariable {
 	return found
 }
 
-// A helper function used to retrieve the value of an AST as an identifer. Would throw a compile time error if it does not find an identifier as the value of
+// A helper function used to retrieve the value of an AST as an identifier. Would throw a compile time error if it does not find an identifier as the value of
 // the AST. This could also be used to retrieve the raw value of a function argument. VERY useful when storing function arguments for later reuse.
-func (ast *LmkAst) AsIdentifer() *LmkIdentifier {
+func (ast *LmkAst) AsIdentifier() *LmkIdentifier {
 	// First, ensure it is of the right type.
 	if !(ast.isOfType(AST_Identifier) || ast.isOfType(AST_FunctionArgument)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_Identifier, ast.ResolvedType))
@@ -1241,7 +1242,7 @@ func (ast *LmkAst) AsNamespace() *LmkNamespace {
 	return found
 }
 
-// A helper function used to retreive the value of an AST as a literal type. Note that this would return a string so some extra parsing operations
+// A helper function used to retrieve the value of an AST as a literal type. Note that this would return a string so some extra parsing operations
 // might be very well needed.
 func (ast *LmkAst) AsLiteral() string {
 	// First, ensure it is of the right type.
@@ -1297,7 +1298,7 @@ func (block *LmkBlock) AddChild(ast *LmkAst) {
 	block.Children = append(block.Children, ast)
 }
 
-// Helper function used to remove the reciever of a function just to make life easier for us.
+// Helper function used to remove the receiver of a function just to make life easier for us.
 func (namespace *LmkNamespace) getImport(name string) *LmkAst {
 	for i := 0; i < len(namespace.Imports); i += 1 {
 		current := namespace.Imports[i]
@@ -1446,7 +1447,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value := new(LmkBase)
 			value.Children = InitBlock()
 			value.GenericTemplate = nil
-			value.Identifer = ""
+			value.Identifier = ""
 
 			// Bind this
 			ast.Value = value
@@ -1460,7 +1461,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.Dependencies = make([]*LmkAst, 0, 1)
 			value.Fields = 0
 			value.GenericTemplate = nil
-			value.Identifer = ""
+			value.Identifier = ""
 			value.ImplementedBase = nil
 			value.Original = ast
 
