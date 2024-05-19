@@ -26,5 +26,10 @@
 		"cmath": "c",
 		"numeric": "c",
 		"compare": "c"
-	}
+	},
+	"cSpell.words": [
+		"codepoints",
+		"Hashcode",
+		"Stdlib"
+	]
 }

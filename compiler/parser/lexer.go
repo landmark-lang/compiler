@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"lmc/config"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	utf8 "unicode/utf8"
@@ -115,17 +116,17 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 	case "as":
 		tokenType = TokenAs
 	case "type":
-		tokenType = TokenTypeId
+		tokenType = TokenTypeDeclaration
 	case "typename":
 		tokenType = TokenTypename
+	case "typeof":
+		tokenType = TokenTypeOf
 	case "is":
 		tokenType = TokenInstanceOf
 	case "let":
 		tokenType = TokenLet
 	case "union":
 		tokenType = TokenUnion
-	case "typeof":
-		tokenType = TokenTypeOf
 	case "impl":
 		tokenType = TokenImplement
 	case "return":
@@ -138,6 +139,8 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenExport
 	case "unsafe":
 		tokenType = TokenUnsafe
+	case "final":
+		tokenType = TokenFinal
 	case "enum":
 		tokenType = TokenEnum
 	case "fn":
@@ -164,8 +167,6 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenElse
 	case "match":
 		tokenType = TokenMatch
-	case "async":
-		tokenType = TokenAsync
 	case "defer":
 		tokenType = TokenDefer
 	case "ref":
@@ -180,6 +181,8 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenSuper
 	case "__declared", "internal":
 		tokenType = TokenScopeNamespace
+	case "__local", "__static", "__object":
+		tokenType = TokenLiteralLifetime
 	case "public", "exclusive", "classified":
 		tokenType = TokenScopeClass
 	case "true", "false":
@@ -304,7 +307,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 				}
 
 			//? Now, if this is a unicode escape sequence
-			case 'u':
+			case 'u', 'U':
 				{
 					// Skip over all that has to do with the escape sequence.
 					*index += 2
@@ -344,16 +347,11 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 						characterCode = "0001"
 					}
 
-					// Get the decoding results.
-					runeValue, _ := utf8.DecodeRuneInString(characterCode)
-
-					//? If this is an error
-					if runeValue == utf8.RuneError && config.WarningLevel < config.WarningLevelNone {
-						config.PrintCompilerWarning(lmkParser.File, fmt.Sprintf("Found a malformed Unicode character literal 'U+%s'. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", characterCode), *line, *column)
-					}
+					// Encoding value.
+					utf8Value, _ := strconv.ParseInt(characterCode, 16, 32)
 
 					// Now we reduce value.
-					value = string(runeValue)
+					value = string(utf8.AppendRune(nil, rune(utf8Value)))
 				}
 
 			default:
@@ -690,11 +688,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				end := uint32(i)
 
 				// Push the token
-				if value == "$local" || value == "$static" || value == "$object" {
-					tokens = append(tokens, CreateToken(TokenLiteralLifetime, line, column, value, start, end))
-				} else {
-					tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
-				}
+				tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
 			} else {
 				config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%c'. Expecting a decimal digit for a tuple item or a valid identifier character for a label.", next), line, column)
 			}

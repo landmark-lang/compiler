@@ -12,7 +12,7 @@ import (
 
 // Utility function used to terminate parsing because we found BS in a namespace.
 func (lmkParser *LmkParser) terminateBecauseOfUnexpectedToken(token *LmkToken) {
-	config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s' in a namespace body. Expected a function, class, enum, base, attribute, or variable declaration; a base implementation; or an include type statement.", token.Value), int(token.Line), int(token.Column))
+	config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s'(%d) in a namespace body. Expected a function, class, enum, base, attribute, or variable declaration; a base implementation; or an include type statement.", token.Value, token.TokenType), int(token.Line), int(token.Column))
 }
 
 // Helper function used to import a given file from the standard library.
@@ -329,10 +329,11 @@ func (lmkParser *LmkParser) parseTypeAlias(context *LmkAst) {
 
 // Utility function used to parse all other kinds of statements that would be in a namespace.
 func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
-	token := lmkParser.next()
-
 	// First, what we do is eat the modifiers.
 	scope, flags := lmkParser.eatModifiers(context)
+
+	// Look at the next token.
+	token := lmkParser.next()
 
 	//? Next, calculate and spawn the AST.
 	var ast *LmkAst
@@ -378,7 +379,7 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 	for token.TokenType != TokenEof {
 		if token.TokenType == TokenInclude {
 			lmkParser.parseImportDirective(ast)
-		} else if token.TokenType == TokenTypename {
+		} else if token.TokenType == TokenTypeDeclaration {
 			lmkParser.parseTypeAlias(ast)
 		} else {
 			child := lmkParser.parseStatementInNamespace(ast)

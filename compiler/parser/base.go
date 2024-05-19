@@ -30,6 +30,7 @@ func (lmkParser *LmkParser) parseBaseDeclaration(context *LmkAst, flags uint32, 
 
 	// Create the AST.
 	ast := InitAST(AST_BaseDeclaration, context, context, token.Line, token.Column)
+	ast.Id = token.Value
 	ast.setAlias(context)
 
 	// We check if it has any class level access modifiers...

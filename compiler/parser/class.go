@@ -24,17 +24,18 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 	// Create the AST.
 	ast := InitAST(AST_ClassDeclaration, context, context, token.Line, token.Column)
+	ast.Id = token.Value
 	ast.setAlias(context)
 
 	// We check if it has any class level access modifiers...
 	if (scope&ASTScope_Public + scope&ASTScope_Exclusive + scope&ASTScope_Classified) != 0 {
-		config.PrintCompilerError(lmkParser.File, "A class cannot be anooted with any class-level modifiers.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(lmkParser.File, "A class cannot be annotated with any class-level modifiers.", int(token.Line), int(token.Column))
 	}
 
 	// Check for the state of the identifier.
 	if !IsLegalIdentifier(token.Value) {
 		if context.Alias != ast.GetExpectedLocation() {
-			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifer. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, context.Alias, ast.GetExpectedLocation()), int(token.Line), int(token.Column))
+			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
 		}
 	}
 

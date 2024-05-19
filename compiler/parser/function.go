@@ -9,6 +9,8 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 
 	// Create the AST.
 	ast := InitAST(AST_FunctionDeclaration, parent, context, token.Line, token.Column)
+	ast.Id = token.Value
+	ast.setAlias(parent)
 
 	// This is fine.
 

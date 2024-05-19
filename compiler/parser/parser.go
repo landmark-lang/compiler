@@ -88,7 +88,7 @@ func (lmkParser *LmkParser) hasImportJob(path string) bool {
 	return false
 }
 
-// Helper function used to create a new import job for a givn imported filepath.
+// Helper function used to create a new import job for a given imported filepath.
 func (lmkParser *LmkParser) getImportJob(path string) int {
 	// Return this value.
 	value := len(lmkParser.ImportJobs)
@@ -198,6 +198,12 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 			}
 
 			flags |= ASTFlag_Exported
+		} else if token.TokenType == TokenFinal {
+			if (flags & ASTFlag_Final) != 0 {
+				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'final' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			flags |= ASTFlag_Final
 		} else {
 			break // Leave the loop.
 		}
@@ -206,7 +212,7 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 		token = lmkParser.next()           // Look ahead by 1
 	}
 
-	// Just return yourseld at the end.
+	// Just return yourself at the end.
 	return scope, flags
 }
 
@@ -245,7 +251,7 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool, namespaceId string) 
 	// Now, it is time to open this checksum file...
 	foundChecksum, err := os.ReadFile(checksumPath)
 
-	//? If there is an error and it is not that this file alread exists...
+	//? If there is an error and it is not that this file already exists...
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// This is fair.
 		config.RuntimeError = err
@@ -316,7 +322,7 @@ func CreateParser() *LmkParser {
 }
 
 // Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
-// were last editted.
+// were last edited.
 func (lmkParser *LmkParser) GetSkippedFiles() int {
 	return lmkParser.skippedFiles
 }

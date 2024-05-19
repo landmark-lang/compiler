@@ -50,7 +50,7 @@ const (
 	TokenFor
 	TokenLet
 	TokenFunction
-	TokenTypeId
+	TokenTypeDeclaration
 	TokenUnion
 	TokenTypename
 	TokenTypeOf
@@ -77,6 +77,7 @@ const (
 	TokenBase
 	TokenComptime
 	TokenExport
+	TokenFinal
 	TokenThis
 	TokenSelf
 	TokenSuper
