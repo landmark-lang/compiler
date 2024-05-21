@@ -41,7 +41,19 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 	// Bind the scope and flags...
 	ast.Scope = scope
-	ast.Flags = flags
+	ast.Flags = flags | ASTFlag_Native
+
+	// This is fine.
+	rawClass := ast.AsClass()
+
+	// Now, we start mutating this class.
+	rawClass.Identifier = token.Value
+
+	// Move to the next token.
+	token = lmkParser.next()
+
+	// Let's move forward....
+	config.PrintWarning(token.Value)
 
 	// Return this one.
 	return ast
