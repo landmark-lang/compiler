@@ -37,11 +37,22 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 		if context.Alias != ast.GetExpectedLocation() {
 			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
 		}
+
+		// This class is now a native class.
+		ast.Flags |= ASTFlag_Native
+
+		// If this is a reference class.
+		switch token.Value {
+		case "any", "ByteArray", "Ref":
+			ast.Flags |= ASTFlag_Reference
+		default:
+			break
+		}
 	}
 
 	// Bind the scope and flags...
 	ast.Scope = scope
-	ast.Flags = flags | ASTFlag_Native
+	ast.Flags = ast.Flags | flags
 
 	// This is fine.
 	rawClass := ast.AsClass()
@@ -53,7 +64,17 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	token = lmkParser.next()
 
 	// Let's move forward....
-	config.PrintWarning(token.Value)
+	if token.TokenType == TokenLesser {
+		rawClass.GenericTemplate = lmkParser.parseTemplateDeclaration(context, ast)
+		token = lmkParser.next()
+	}
+
+	// If this is a semicolon
+	if token.TokenType == TokenSemicolon {
+		lmkParser.parseEndOfStatement()
+	} else {
+		rawClass.Children = lmkParser.parseBlock(TokenClass)
+	}
 
 	// Return this one.
 	return ast

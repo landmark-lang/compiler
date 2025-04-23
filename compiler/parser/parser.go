@@ -269,18 +269,6 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool, namespaceId string) 
 		return nil
 	}
 
-	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
-	//* or does not contain expected information. Therefore, we write into it.
-
-	// TODO: Uncomment ths line to bring checksums and caching back to the compilation pipeline to speed things up.
-	// config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
-	// TODO: DOn't forget when everything is fine again, uncomment this line.
-
-	//? If we have a problem...
-	if config.RuntimeError != nil {
-		config.PrintError(config.RuntimeError.Error())
-	}
-
 	//* Now, we can start parsing the code in this namespace.
 	namespace := lmkParser.parseNamespace(namespaceId)
 
@@ -288,6 +276,15 @@ func (lmkParser *LmkParser) Parse(path string, isMain bool, namespaceId string) 
 	if isMain {
 		// First, show how much we have skipped if there is anything skipped.
 		fmt.Printf("✅ \033[32mBuilt %s\033[0m\n", lmkParser.Manifest.Name)
+	}
+
+	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
+	//* or does not contain expected information. Therefore, we write into it.
+	config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
+
+	//? If we have a problem...
+	if config.RuntimeError != nil {
+		config.PrintError(config.RuntimeError.Error())
 	}
 
 	// Add this to the parser's list of namespaces.

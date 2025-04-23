@@ -60,7 +60,7 @@ func updateProgressBar(target *LmkBuildTarget) {
 	if target.current == target.total {
 		fmt.Println()
 	} else {
-		// Incement this.
+		// Increment this.
 		target.current += 1
 	}
 }
@@ -260,10 +260,10 @@ func BuildPackage(install bool) {
 	}
 
 	if result.ExitCode() != 0 {
-		fmt.Printf("\033[33m📢📢📢🚨🚨🚨🪳 Bug Alert:\nIf you are seeing this, the assembler has failed with the status '%d'. Please create an issue and attach a screenshot of the message that the assembler has given. If you cannot attach a sceenshot, copy the message. That is fine too.\n\033[0m", result.ExitCode())
+		fmt.Printf("\033[33m📢📢📢🚨🚨🚨🪳 Bug Alert:\nIf you are seeing this, the assembler has failed with the status '%d'. Please create an issue and attach a screenshot of the message that the assembler has given. If you cannot attach a screenshot, copy the message. That is fine too.\n\033[0m", result.ExitCode())
 	} else {
 		// This is fair.
 		timeEnd := time.Now().UnixMilli()
-		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
+		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.PrettyName, lineCount, float32(timeEnd-timeStart)/1000)
 	}
 }

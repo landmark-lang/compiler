@@ -1,0 +1,93 @@
+package parser
+
+func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *LmkAst) *LmkGenericTemplate {
+	// This is our raw templateLmkAst
+	lmkParser.eat(TokenLesser, "the '<' token to start the argument list for this template declaration")
+
+	// The value of the template as a literal.
+	rawValue := "<"
+
+	// This is fine first.
+	value := new(LmkGenericTemplate)
+	value.IsDeclaration = true
+	value.UnsatisfiedEntries = 0
+	value.List = nil
+
+	// Get the next token.
+	token := lmkParser.next()
+
+	//? While this is not the end of the template...
+	for token.TokenType != TokenGreater {
+		lmkParser.eat(TokenTypeDeclaration, "the `type` keyword to start the declaration of this current template parameter")
+		token = lmkParser.eat(TokenIdentifier, "an identifier for this generic type in the template")
+
+		// This is fine.
+		typeID := InitAST(AST_GenericType, context, parent, token.Line, token.Column)
+		typeID.Id = token.Value
+		typeID.Alias = "$$"
+		typeID.Alias += token.Value
+
+		// Properly add this to the template
+		value.UnsatisfiedEntries += 1
+		rawValue += typeID.Alias
+
+		// Look forward in the token tree.
+		token = lmkParser.next()
+
+		// Move forward with parsing the other aspects.
+		if token.TokenType == TokenLogicalNot || token.TokenType == TokenLogicalEquals {
+			value.Constraints = make([]*LmkAst, 0, 1)
+			value.Disallow = token.TokenType == TokenLogicalNot
+
+			// Move forward intelligently
+			lmkParser.eat(token.TokenType, "?????")
+			lmkParser.eat(TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a generic type substitution constraints")
+
+			// This is fine.
+			token = lmkParser.next()
+
+			//? While this is not yet at the end of this list.
+			for token.TokenType != TokenRParen {
+				result := lmkParser.parseTypeIdentifier(context, context)
+
+				// If this is fine.
+				if result != nil {
+					value.Constraints = append(value.Constraints, result)
+				}
+
+				// Look forward.
+				token = lmkParser.next()
+
+				//? When you find a comma...
+				if token.TokenType != TokenRParen {
+					lmkParser.eat(TokenComma, "a comma ',' to separate the list of parameters in a generic substitution constraint.")
+					token = lmkParser.next()
+				}
+			}
+
+			// Eat the right parenthesis and move forward from there
+			lmkParser.eat(TokenRParen, "failed to eat the right parenthesis")
+			token = lmkParser.next()
+		}
+
+		// Add this to the template as a child
+		value.List = append(value.List, typeID)
+
+		//? Then it should be a comma
+		if token.TokenType != TokenGreater {
+			lmkParser.eat(TokenComma, "a comma ',' to separate the list of arguments for a generic template")
+			rawValue += ", "
+			token = lmkParser.next()
+		}
+	}
+
+	// Parse the end.
+	lmkParser.eat(TokenGreater, "the '>' token to close this list of template parameters")
+
+	// Finish this up.
+	rawValue += ">"
+	value.Value = rawValue
+
+	// Return the compiled template at the end.
+	return value
+}

@@ -447,8 +447,14 @@ type LmkGenericTemplate struct {
 	// The number of entries in this template that are not satisfied.
 	UnsatisfiedEntries uint32
 
+	// The list of constraints inside of the template
+	Constraints []*LmkAst
+
 	// Is this a template declaration or utilization?
 	IsDeclaration bool
+
+	// Is this an exclusion or inclusion generic template?
+	Disallow bool
 
 	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
 	Value string
