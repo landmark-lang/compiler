@@ -52,7 +52,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 	// Bind the scope and flags...
 	ast.Scope = scope
-	ast.Flags = ast.Flags | flags
+	ast.Flags |= flags
 
 	// This is fine.
 	rawClass := ast.AsClass()
@@ -73,7 +73,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	if token.TokenType == TokenSemicolon {
 		lmkParser.parseEndOfStatement()
 	} else {
-		rawClass.Children = lmkParser.parseBlock(TokenClass)
+		rawClass.Children = lmkParser.parseBlock(ast, TokenClass)
 	}
 
 	// Return this one.

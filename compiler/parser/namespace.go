@@ -347,6 +347,8 @@ func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 		ast = lmkParser.parseFunctionDeclaration(context, context, flags, scope)
 	} else if token.TokenType == TokenClass { // Found base declaration?
 		ast = lmkParser.parseClassDeclaration(context, flags, scope)
+	} else if token.TokenType == TokenEnum {
+		ast = lmkParser.parseEnumDeclaration(context, flags, scope)
 	}
 
 	// If this is not nil...

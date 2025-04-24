@@ -212,7 +212,10 @@ const (
 	// This is a function parameter or argument.
 	ASTSymbol_Parameter
 
-	// This is the name of a data type.
+	// This is an AST that represents a type identifier. This is only used during the first
+	// pass of parsing. It is kind of our way of knowing that the AST denotes a type so that we can come
+	// back later during the "type-assignment and binding" phase of compilation to lookup the correct type and replace
+	// the reference with what is proper. Simply put, the name of a data type.
 	ASTSymbol_TypeIdentifier
 )
 
@@ -447,14 +450,8 @@ type LmkGenericTemplate struct {
 	// The number of entries in this template that are not satisfied.
 	UnsatisfiedEntries uint32
 
-	// The list of constraints inside of the template
-	Constraints []*LmkAst
-
 	// Is this a template declaration or utilization?
 	IsDeclaration bool
-
-	// Is this an exclusion or inclusion generic template?
-	Disallow bool
 
 	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
 	Value string
@@ -473,16 +470,21 @@ type LmkDataType struct {
 	// The AST that actually represents this data type. Useful for retrieving information like its scope, and other things.
 	TypeData *LmkAst
 
-	// The fully qualified name for this data type.
+	// The fully qualified name for this data type. It should include
 	Typename string
+
+	// The ID of this data type. The very simplified name of the data type.
+	Id string
 
 	// What category of data type is the type that this represents?
 	ValueType LmkValueType
 
-	// The template that this data type holds. Useful for bases, and classes.
+	// The template that this data type holds. Useful for bases, and classes. Contains the parsed template
+	// utilization and is how we go about resolving and substituting generics.
 	Template *LmkGenericTemplate
 
-	// Is this a reference type
+	// Is this a reference type? Used internally to optimize some cases and assert the possibilities of certain
+	// syntactical maneuvers
 	IsReferenceType bool
 }
 
@@ -496,7 +498,7 @@ type LmkVariable struct {
 
 // A structure that represents the way identifiers are understood by the parser at compile time.
 type LmkIdentifier struct {
-	// The data type of the AST that this thing has tagged.
+	// The data type of the AST that this thing has tagged. In situations where this is inside a type identifier, this stores structured
 	DataType *LmkDataType
 
 	// The AST that this identifier is tagging.
@@ -522,8 +524,9 @@ type LmkGenericType struct {
 	// For the list of possibilities we kept as a value, should we allow, or disallow?
 	Disallow bool
 
-	// The list of entires that can be considered filters for this Template.
-	Filters []*LmkAst
+	// The list of entires that can be considered filters for this Template. The generic constraints for it
+	// technically speaking.
+	Constraints []*LmkDataType
 }
 
 // A structure that represents how blocks of code are represented and handled at compile time.
@@ -961,10 +964,17 @@ func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
-// A helper function used to terminate the compiler when we found is not find the type we expect to.
+// A helper function used to terminate the compiler when what we found is not find the type we expect to.
 func (ast *LmkAst) assertType(expectedType LmkAstType) {
 	if !ast.isOfType(expectedType) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
+	}
+}
+
+// A helper function used to terminate the compiler when what we found does not have the symbol type we expect it to.
+func (ast *LmkAst) assertSymbolType(expectedType LmkSymbolType) {
+	if ast.SymbolType&expectedType == 0 {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data symbol type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
 	}
 }
 
@@ -1287,6 +1297,28 @@ func (ast *LmkAst) AsObjectLiteral() *LmkObjectLiteral {
 	return found
 }
 
+// A helper function used to parse a given AST as a type identifier. Well, this function is only relevant after the first
+func (ast *LmkAst) AsTypeIdentifier() *LmkAst {
+	// Assert that the type is what we expect.
+	ast.assertType(AST_Identifier)
+	ast.assertSymbolType(ASTSymbol_TypeIdentifier)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkAst)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	// TODO: In the event that this is not yet assigned a value, try to look it up.
+	if found == nil {
+	}
+
+	// This is good.
+	return found
+}
+
 // Helper function used to create a new Landmark block.
 func InitBlock() *LmkBlock {
 	// Create
@@ -1426,7 +1458,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkGenericType)
 			value.Disallow = false
-			value.Filters = make([]*LmkAst, 0, 1)
+			value.Constraints = make([]*LmkDataType, 0, 1)
 
 			// Bind this
 			ast.Value = value

@@ -27,6 +27,9 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *Lm
 		typeID.Alias = "$$"
 		typeID.Alias += token.Value
 
+		// Then we get the generic type.
+		generics := typeID.AsGenericType()
+
 		// Properly add this to the template
 		value.UnsatisfiedEntries += 1
 		rawValue += typeID.Alias
@@ -36,9 +39,6 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *Lm
 
 		// Move forward with parsing the other aspects.
 		if token.TokenType == TokenLogicalNot || token.TokenType == TokenLogicalEquals {
-			value.Constraints = make([]*LmkAst, 0, 1)
-			value.Disallow = token.TokenType == TokenLogicalNot
-
 			// Move forward intelligently
 			lmkParser.eat(token.TokenType, "?????")
 			lmkParser.eat(TokenLParen, "left parenthesis '(' to indicate the beginning of the list of valid types for a generic type substitution constraints")
@@ -48,11 +48,12 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *Lm
 
 			//? While this is not yet at the end of this list.
 			for token.TokenType != TokenRParen {
-				result := lmkParser.parseTypeIdentifier(context, context)
+				result := lmkParser.parseTypeIdentifier()
+				generics.Disallow = token.TokenType == TokenLogicalNot
 
 				// If this is fine.
 				if result != nil {
-					value.Constraints = append(value.Constraints, result)
+					generics.Constraints = append(generics.Constraints, result)
 				}
 
 				// Look forward.

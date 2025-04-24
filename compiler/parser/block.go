@@ -1,6 +1,6 @@
 package parser
 
-func (lmkParser *LmkParser) parseBlock(entityType LmkTokenType) *LmkBlock {
+func (lmkParser *LmkParser) parseBlock(context *LmkAst, entityType LmkTokenType) *LmkBlock {
 	block := InitBlock()
 	lmkParser.eat(TokenLBrace, "a left curly brace '{' to mark the start of the body of this class")
 
@@ -9,10 +9,13 @@ func (lmkParser *LmkParser) parseBlock(entityType LmkTokenType) *LmkBlock {
 
 	// If this is a class, we look out for constructors, function definitions, field definitions, and so on.
 	for token.TokenType != TokenRBrace {
-		// TODO: Dummy code that just exists to let the compiler pass this phase at the moment.
-		token = lmkParser.eat(token.TokenType, "???")
+		//? If this is supposed to parse the contents of an enum...
+		if entityType == TokenEnum {
+			block.Children = append(block.Children, lmkParser.parseEnumBody(context, 0))
+		}
 
 		// Compare what we are looking for in this entity type to what we are seeing here.
+		token = lmkParser.next()
 	}
 
 	// Now, eat the closing brace.

@@ -1,0 +1,119 @@
+package parser
+
+import (
+	"fmt"
+	"lmc/config"
+)
+
+// Helper function used to parse the implementation of a base on a class in order to implement its structure.
+func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, scope uint32) *LmkAst {
+	lmkParser.eat(TokenEnum, "the \"enum\" token to signify the start of the declaration of an enum")
+	token := lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of this enum that is being declared")
+
+	// Initialize the data
+	ast := InitAST(AST_EnumDeclaration, context, context, token.Line, token.Column)
+	enum := ast.AsEnum()
+
+	// Describe the AST.
+	ast.Flags = ast.Flags | flags
+	ast.Scope = scope
+	ast.Id = token.Value
+	ast.setAlias(context)
+
+	// If this is some special identifier....
+	if !IsLegalIdentifier(token.Value) {
+		if context.Alias != ast.GetExpectedLocation() {
+			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
+		}
+
+		// This class is now a native class.
+		ast.Flags |= ASTFlag_Native
+	}
+
+	// Eat the block
+	body := lmkParser.parseBlock(ast, TokenEnum)
+
+	// Update this in closing.
+	enum.Children = body
+	enum.Variants = uint32(len(body.Children))
+
+	// If this has less than 1 child, panic.
+	if enum.Variants < 1 {
+		config.PrintCompilerError(lmkParser.File, "An enum must have at least 1 variant.", int(token.Line), int(token.Column))
+	}
+
+	// Return this.
+	return ast
+}
+
+// Helper function used to parse the value of a given enum variant. Enum variants are represented as
+// variable declarations. Sort of.
+func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
+	token := lmkParser.eat(TokenIdentifier, "an identifier unique to this enum variant that denotes its name")
+	ast := InitAST(AST_VariableDeclaration, enum.Context, enum, token.Line, token.Column)
+
+	// Moving forward, configure the data type.
+	rawValue := ast.AsVariable()
+	rawValue.DataType = initDataType(enum.Id)
+	rawValue.DataType.TypeData = enum
+	rawValue.DataType.IsReferenceType = false
+	rawValue.DataType.Typename = enum.Alias
+	rawValue.DataType.ValueType = ValueType_Concrete
+
+	// TODO: In the future, add support for default, enum values.
+	ast.Id = token.Value
+	ast.setAlias(enum)
+
+	// If this is some special identifier....
+	if !IsLegalIdentifier(token.Value) {
+		if enum.Context.Alias != ast.GetExpectedLocation() {
+			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), enum.Context.Alias), int(token.Line), int(token.Column))
+		}
+
+		// This class is now a native class.
+		ast.Flags |= ASTFlag_Native
+	}
+
+	// This is good.
+	return ast
+}
+
+// Helper function used to parse something that we expect to find in the body of an enum.
+func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, scope uint32) *LmkAst {
+	var ast *LmkAst = nil
+	token := lmkParser.next()
+
+	//? If this is an annotation
+	if token.TokenType == TokenAnnotation {
+		// TODO: Parse the annotation if it is actually even useful
+	} else if token.TokenType == TokenScopeNamespace {
+		scope := uint32(0)
+		lmkParser.eat(TokenScopeNamespace, "eating scope for enum element")
+
+		// If this is internal...
+		if token.Value == "internal" {
+			scope = ASTScope_Internal
+		} else {
+			scope = ASTScope_Declared
+		}
+
+		// Then we parse this one.
+		ast = lmkParser.parseEnumBody(enum, scope)
+	} else if token.TokenType == TokenIdentifier {
+		ast = lmkParser.parseEnumVariant(enum)
+		token = lmkParser.next()
+
+		// If this is not a right brace, it must be a comma
+		if token.TokenType != TokenRBrace {
+			lmkParser.eat(TokenComma, "comma while parsing enum declaration")
+		}
+	} else {
+		ast = lmkParser.parseFunctionDeclaration(enum, enum.Context, 0, 0)
+	}
+
+	// Add up whatever scope we pass over into this one.
+	ast.Scope |= scope
+
+	// Return this one.
+	return ast
+}
