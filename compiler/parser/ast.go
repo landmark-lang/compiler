@@ -432,14 +432,14 @@ type LmkFunctionID struct {
 	// well you are right, it does. It basically looks like the declaration of a function as a value.
 	Signature string
 
+	// The full name of this function. A mixture of the tag and signature sort of.
+	Uid string
+
 	// The template that might be bound with this function as its it.
 	Generics *LmkGenericTemplate
 
-	//  Does this function ID invoke a constructor?
-	IsConstructorInvocation bool
-
 	// The parameters of this function.
-	Params []*LmkAst
+	Args []*LmkAst
 }
 
 // This is a structure that represents a generic template useful for
@@ -549,9 +549,6 @@ type LmkFunction struct {
 	//  This is the template on this function.
 	GenericTemplate *LmkGenericTemplate
 
-	//  These are the parameters on this Abstract syntax tree.
-	Params []*LmkAst
-
 	// This is the block of code that represents the body of this function.
 	Children *LmkBlock
 }
@@ -599,9 +596,6 @@ type LmkFunctionCall struct {
 
 	// The generic template associated with this function call that should be substituted for a generic function.
 	GenericTemplate *LmkGenericTemplate
-
-	// The arguments passed to this function call.
-	Arguments []*LmkAst
 }
 
 // A structure representing the runtime representation of a static or object property reference at compile-time.
@@ -763,6 +757,9 @@ type LmkAst struct {
 
 	// The number of references made to this AST. We use this for optimization and to highlight unused variables, classes, and structures.
 	References uint32
+
+	// The attributes of this AST. This is typically used to store the attributes of a class, base, or function.
+	Attributes []*LmkAst
 }
 
 // Helper function used to check if an AST is using a legal identifier
@@ -962,6 +959,11 @@ func (ast *LmkAst) TerminateDuplicateUsedInScope(other *LmkAst) {
 // A helper function used to assert if an AST matches the type required of it.
 func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
+}
+
+// A helper function used to check if an AST denotes a type that is in fact a proper function argument.
+func (arg *LmkAst) isInvalidFunctionArgument() bool {
+	return (arg.ResolvedType != AST_VariableDeclaration && arg.ResolvedType != AST_Identifier && arg.ResolvedType != AST_FunctionCall && arg.ResolvedType != AST_FunctionDeclaration && arg.SymbolType != ASTSymbol_Literal && arg.ResolvedType != AST_Expression) || arg.ResolvedType == AST_NullLiteral
 }
 
 // A helper function used to terminate the compiler when what we found is not find the type we expect to.
@@ -1383,7 +1385,6 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_Annotation, AST_FunctionCall:
 		{
 			value := new(LmkFunctionCall)
-			value.Arguments = make([]*LmkAst, 0, 2)
 			value.DataType = nil
 			value.FunctionIdentifier = nil
 			value.GenericTemplate = nil
@@ -1410,7 +1411,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_StaticReference, AST_ObjectReference:
 		{
 			value := new(LmkPropertyReference)
-			value.Head = value
+			value.Head = nil
 			value.Previous = nil
 			value.Next = nil
 			value.Name = ""
@@ -1473,7 +1474,6 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.GenericTemplate = nil
 			value.Identifier = nil
 			value.Locals = 0
-			value.Params = make([]*LmkAst, 0, 1)
 
 			// Bind this
 			ast.Value = value

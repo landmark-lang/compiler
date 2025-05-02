@@ -31,7 +31,7 @@ func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, 
 	}
 
 	// Eat the block
-	body := lmkParser.parseBlock(ast, TokenEnum)
+	body := lmkParser.parseBlock(ast, context, TokenEnum)
 
 	// Update this in closing.
 	enum.Children = body
@@ -79,13 +79,16 @@ func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 }
 
 // Helper function used to parse something that we expect to find in the body of an enum.
-func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, scope uint32) *LmkAst {
+func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint32) *LmkAst {
 	var ast *LmkAst = nil
 	token := lmkParser.next()
 
 	//? If this is an annotation
 	if token.TokenType == TokenAnnotation {
 		// TODO: Parse the annotation if it is actually even useful
+		attributes := lmkParser.parseAttributeReferences(context)
+		ast = lmkParser.parseEnumBody(enum, context, scope)
+		ast.Attributes = attributes
 	} else if token.TokenType == TokenScopeNamespace {
 		scope := uint32(0)
 		lmkParser.eat(TokenScopeNamespace, "eating scope for enum element")
@@ -98,7 +101,7 @@ func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, scope uint32) *LmkAst {
 		}
 
 		// Then we parse this one.
-		ast = lmkParser.parseEnumBody(enum, scope)
+		ast = lmkParser.parseEnumBody(enum, context, scope)
 	} else if token.TokenType == TokenIdentifier {
 		ast = lmkParser.parseEnumVariant(enum)
 		token = lmkParser.next()

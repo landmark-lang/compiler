@@ -65,7 +65,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 	// Let's move forward....
 	if token.TokenType == TokenLesser {
-		rawClass.GenericTemplate = lmkParser.parseTemplateDeclaration(context, ast)
+		rawClass.GenericTemplate = lmkParser.parseTemplateDeclaration(ast, context)
 		token = lmkParser.next()
 	}
 
@@ -73,9 +73,14 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	if token.TokenType == TokenSemicolon {
 		lmkParser.parseEndOfStatement()
 	} else {
-		rawClass.Children = lmkParser.parseBlock(ast, TokenClass)
+		rawClass.Children = lmkParser.parseBlock(ast, context, TokenClass)
 	}
 
 	// Return this one.
 	return ast
+}
+
+// Helper function used to parse the declaration of a class.
+func (lmkParser *LmkParser) parseClassBody(class *LmkAst, context *LmkAst, scope uint32) *LmkAst {
+	return nil
 }

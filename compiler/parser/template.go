@@ -1,6 +1,6 @@
 package parser
 
-func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *LmkAst) *LmkGenericTemplate {
+func (lmkParser *LmkParser) parseTemplateDeclaration(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
 	// This is our raw templateLmkAst
 	lmkParser.eat(TokenLesser, "the '<' token to start the argument list for this template declaration")
 
@@ -90,5 +90,57 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(context *LmkAst, parent *Lm
 	value.Value = rawValue
 
 	// Return the compiled template at the end.
+	return value
+}
+
+func (lmkParser *LmkParser) parseTemplateUtilization(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
+	// This is our raw templateLmkAst
+	lmkParser.eat(TokenLesser, "the '<' token to start the argument list for this template declaration")
+
+	// The value of the template as a literal.
+	rawValue := "<"
+
+	// This is fine first.
+	value := new(LmkGenericTemplate)
+	value.IsDeclaration = false
+	value.UnsatisfiedEntries = 0
+	value.List = nil
+
+	// Get the next token.
+	token := lmkParser.next()
+
+	//? While this is not the end of the template...
+	for token.TokenType != TokenGreater {
+		token = lmkParser.eat(TokenIdentifier, "an identifier for this generic type in the template")
+
+		// This is fine.
+		typeID := InitAST(AST_GenericType, context, parent, token.Line, token.Column)
+		typeID.Id = token.Value
+		typeID.Alias = "$$"
+		typeID.Alias += token.Value
+
+		// Properly add this to the template
+		value.UnsatisfiedEntries += 1
+		rawValue += typeID.Alias
+
+		// Add this to the template as a child
+		value.List = append(value.List, typeID)
+
+		//? Then it should be a comma
+		if token.TokenType != TokenGreater {
+			lmkParser.eat(TokenComma, "a comma ',' to separate the list of arguments for a generic template")
+			rawValue += ", "
+			token = lmkParser.next()
+		}
+	}
+
+	// Parse the end.
+	lmkParser.eat(TokenGreater, "the '>' token to close this list of template parameters")
+
+	// Finish this up.
+	rawValue += ">"
+	value.Value = rawValue
+
+	// This is fine.
 	return value
 }

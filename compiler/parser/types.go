@@ -12,9 +12,23 @@ func initDataType(name string) *LmkDataType {
 }
 
 func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
-	token := lmkParser.eat(TokenIdentifier, "an identifier that denotes the name of a type")
-	dataType := initDataType(token.Value)
-	dataType.ValueType = ValueType_Concrete
+	token := lmkParser.next()
+
+	//? How we go about doing it.
+	var dataType *LmkDataType = nil
+
+	//? If this is bound to the type of the enclosing class (post implementation)
+	if token.TokenType == TokenSelf {
+		dataType = initDataType(token.Value)
+		dataType.ValueType = ValueType_Concrete
+		lmkParser.eat(TokenSelf, "The `Self` keyword must be used in the context of a class or base.")
+		return dataType // Does not wait for anything else.
+	} else {
+		// This is a type identifier.
+		dataType = initDataType(token.Value)
+		dataType.ValueType = ValueType_Concrete
+		lmkParser.eat(TokenIdentifier, "an identifier that denotes the name of a type")
+	}
 
 	// TODO: In the future, we need to parse template utilizations.
 
