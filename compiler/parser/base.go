@@ -7,14 +7,56 @@ import (
 
 // Helper function used to parse the implementation of a base on a class in order to implement its structure.
 func (lmkParser *LmkParser) parseBaseImplementation(context *LmkAst, flags uint32, scope uint32) *LmkAst {
-	token := lmkParser.eat(TokenImplement, "")
+	lmkParser.eat(TokenImplement, "expected `impl` from and we did not find it to eat")
+	token := lmkParser.next()
 
 	// This is fine.
 	ast := InitAST(AST_BaseImplementation, context, context, token.Line, token.Column)
+	impl := ast.AsBaseImplementation()
 
 	// Bind the scope and flags.
 	ast.Scope = scope
 	ast.Flags = flags
+
+	//? First, parse the base declaration.
+	impl.Base = lmkParser.parseTypeIdentifier()
+
+	// Validate that this is a concrete type that specifies its own name.
+	if impl.Base.ValueType != ValueType_Concrete || impl.Base.Id == "Self" {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected identifier '%s'. That symbol name does not denote a base therefore it cannot be utilized in a impl-for block.", token.Value), int(token.Line), int(token.Column))
+	}
+
+	// Parse the `for` token.
+	lmkParser.eat(TokenFor, "the 'for' token to compete the base implementation expression")
+	token = lmkParser.next()
+
+	//? Second, parse the class identifier.
+	impl.Class = lmkParser.parseTypeIdentifier()
+
+	// Validate that this is a concrete type that specifies its own name.
+	if impl.Class.ValueType != ValueType_Concrete || impl.Class.Id == "Self" {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected identifier '%s'. That symbol name does not denote a class therefore it cannot be utilized in a impl-for block.", token.Value), int(token.Line), int(token.Column))
+	}
+
+	//? Third, validate the generics to ensure consistency
+	if impl.Class.Template != nil && impl.Class.Template.UnsatisfiedEntries != impl.Base.Template.UnsatisfiedEntries && impl.Class.Template.UnsatisfiedEntries != 0 {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("The base '%s' does not have the name number of unsatisfied template types with the class '%s' in this base implementation (found %d but expected %d). When handling generic types, not only must the base must have the same number of unsatisfied generic types with the class but it is also required that the names of the generic types in the base match that used when declaring the class as applicable.", impl.Base.Id, impl.Class.Id, impl.Class.Template.UnsatisfiedEntries, impl.Base.Template.UnsatisfiedEntries), int(token.Line), int(token.Column))
+	}
+
+	//? Fourth, confirm if the base you are implementing is Box.
+	if impl.Base.Id == "Box" && (impl.Class.Template == nil || len(impl.Class.Template.List) > 1) {
+		config.PrintCompilerError(lmkParser.File, "No class is allowed to inherit from the 'std::lmk::base::Box' type if it is not a generic class that has just 1 overridable type.", int(token.Line), int(token.Column))
+	}
+
+	// Move this forward.
+	token = lmkParser.next()
+
+	//? If at an easy end, use it.
+	if token.TokenType == TokenSemicolon {
+		lmkParser.parseEndOfStatement()
+	} else {
+		impl.Children = lmkParser.parseBlock(ast, context, TokenClass)
+	}
 
 	// Return this.
 	return ast

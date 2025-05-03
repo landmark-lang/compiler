@@ -363,6 +363,7 @@ func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 // Utility function used to parse a namespace using its ID. It is worth noting that this simplifies the process a whole lot.
 func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 	ast := InitAST(AST_Namespace, nil, nil, 1, 1)
+	namespace := ast.AsNamespace()
 
 	//? Save the alias.
 	ast.Alias = namespaceId
@@ -392,9 +393,7 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 			}
 
 			//? Add a child as necessary.
-			if !child.isOfType(AST_BaseImplementation) {
-				ast.AsNamespace().Children.AddChild(child)
-			}
+			namespace.Children.AddChild(child)
 		}
 
 		// Move to the next token.

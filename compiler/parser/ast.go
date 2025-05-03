@@ -693,6 +693,22 @@ type LmkDirective struct {
 	Type LmkDirectiveType
 }
 
+// This is a structure that represents the implementation of a base inside of class.
+type LmkBaseImplementation struct {
+	// The class that Base is currently being implemented on. The class to modify with this
+	// implementation of a base.
+	Class *LmkDataType
+
+	// The base that should be implemented in this class in question.
+	Base *LmkDataType
+
+	// The body of code inside of this base implementation.
+	Children *LmkBlock
+
+	// Has this base implementation been computed?
+	Computed bool
+}
+
 // This is a structure that represents a namespace.
 type LmkNamespace struct {
 	// These are the children inside of this namespace.
@@ -1210,6 +1226,24 @@ func (ast *LmkAst) AsExpression() *LmkExpression {
 	return found
 }
 
+// A helper function used to retrieve the value of an AST as an expression. Would throw a compile time error if it does not find an expression
+// as the value of the AST.
+func (ast *LmkAst) AsBaseImplementation() *LmkBaseImplementation {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_BaseImplementation)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkBaseImplementation)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a static or object property reference. Would throw a compile time error if it does
 // not find a property reference as the value of the AST.
 func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
@@ -1492,6 +1526,19 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.Children = nil
 			value.GenericTemplate = nil
 			value.Identifier = ""
+
+			// Bind this
+			ast.Value = value
+		}
+
+	// For base implementation.
+	case AST_BaseImplementation:
+		{
+			value := new(LmkBaseImplementation)
+			value.Base = nil
+			value.Class = nil
+			value.Children = nil
+			value.Computed = false
 
 			// Bind this
 			ast.Value = value
