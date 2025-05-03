@@ -3,6 +3,7 @@ package parser
 import (
 	"fmt"
 	"lmc/config"
+	"slices"
 )
 
 // Used to parse the declaration of a class
@@ -43,7 +44,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 		// If this is a reference class.
 		switch token.Value {
-		case "any", "ByteArray", "Ref":
+		case "any", "ByteArray", "Ref", "Lifetime":
 			ast.Flags |= ASTFlag_Reference
 		default:
 			break
@@ -80,7 +81,63 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	return ast
 }
 
+// Helper function used to parse the declaration of a field inside of a class.
+func (lmkParser *LmkParser) parseFieldDeclaration(class *LmkAst, context *LmkAst) *LmkAst {
+	token := lmkParser.next()
+
+	//? If this should not have any fields.
+	if class.IsNumberType() || slices.Contains([]string{"any", "boolean", "fn", "tuple", "ByteArray", "Ref"}, class.Id) {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("The class '%s' is not allowed to have any fields. If you need fields for this, consider creating a wrapper class with one of the fields being an instance of '%s'.", class.Alias, class.Alias), int(token.Line), int(token.Column))
+	}
+
+	//? Our ast.
+	ast := InitAST(AST_VariableDeclaration, context, class, token.Line, token.Column)
+	declaration := ast.AsVariable()
+
+	// Eat this.
+	token = lmkParser.eat(TokenIdentifier, "an identifier to accompany this field declaration")
+
+	//? Move forward.
+	lmkParser.eat(TokenColon, "a colon before the type of this field")
+
+	// After the type...
+	ast.Id = token.Value
+	declaration.DataType = lmkParser.parseTypeIdentifier()
+	token = lmkParser.next()
+
+	//? If there was no type defined...
+	if declaration.DataType == nil {
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("There name '%s' does not denote any type declared at this scope.", token.Value), int(token.Line), int(token.Column))
+	}
+
+	//? Finishing touches.
+	ast.setAlias(class)
+	ast.SymbolType = ASTSymbol_Field
+
+	lmkParser.parseEndOfStatement()
+	return ast
+}
+
 // Helper function used to parse the declaration of a class.
-func (lmkParser *LmkParser) parseClassBody(class *LmkAst, context *LmkAst, scope uint32) *LmkAst {
-	return nil
+func (lmkParser *LmkParser) parseClassBody(class *LmkAst, context *LmkAst, passedScope uint32) *LmkAst {
+	flags, scope := lmkParser.eatModifiers(class)
+	token := lmkParser.next()
+	var ast *LmkAst = nil
+
+	if token.TokenType == TokenAnnotation {
+		attributes := lmkParser.parseAttributeReferences(context)
+		ast = lmkParser.parseClassBody(class, context, passedScope)
+		ast.Attributes = attributes
+	} else if token.TokenType == TokenIdentifier {
+		ast = lmkParser.parseFieldDeclaration(class, context)
+	} else {
+		ast = lmkParser.parseFunctionDeclaration(class, context, flags, passedScope)
+	}
+
+	// Now, we move forward.
+	ast.Flags = flags
+	ast.Scope = scope | passedScope
+
+	// Return this.
+	return ast
 }

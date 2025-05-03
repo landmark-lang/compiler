@@ -197,9 +197,6 @@ const (
 	// This symbol is an identifier.
 	ASTSymbol_Identifier
 
-	// This symbol is a constructor.
-	ASTSymbol_Constructor
-
 	// This symbol is a field.
 	ASTSymbol_Field
 
@@ -815,10 +812,11 @@ func IsLegalIdentifier(id string) bool {
 		"Iterable",
 		"Sliceable",
 
-		// Seventh, the error handling types.
+		// Seventh, the error handling types and control flow types.
 		"Error",
 		"Result",
 		"ErrorKind",
+		"Never",
 
 		// Last, the standard functions.
 		"main",
@@ -858,10 +856,15 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 	ast.Alias += ast.Id
 }
 
-// A helper function used to check if a
+// A helper function used to check if an AST is of an object type.
 func (ast *LmkAst) IsObjectType() bool {
 	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
 		(ast.Id == "any" || ast.Id == "Lifetime" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
+}
+
+// A helper function used to add a parameter/argument to a function identifier.
+func (id *LmkFunctionID) addArg(ast *LmkAst) {
+	id.Args = append(id.Args, ast)
 }
 
 // A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
@@ -911,7 +914,10 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		// Sixth, the standard behavior implementations
 		"From",
 		"Assignable",
-		"Box":
+		"Box",
+
+		// Seventh, for control flow types.
+		"Never":
 		return "std::lmk::base"
 
 	// Second, for the iterators and iterables
@@ -1470,9 +1476,9 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkFunction)
 			value.ReturnType = nil
-			value.Children = InitBlock()
+			value.Children = nil
 			value.GenericTemplate = nil
-			value.Identifier = nil
+			value.Identifier = new(LmkFunctionID)
 			value.Locals = 0
 
 			// Bind this
@@ -1483,7 +1489,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_BaseDeclaration:
 		{
 			value := new(LmkBase)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.GenericTemplate = nil
 			value.Identifier = ""
 
@@ -1495,7 +1501,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_ClassDeclaration:
 		{
 			value := new(LmkClass)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Dependencies = make([]*LmkAst, 0, 1)
 			value.Fields = 0
 			value.GenericTemplate = nil
@@ -1525,7 +1531,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkConditional)
 			value.Branch = nil
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Condition = nil
 			value.Label = fmt.Sprintf("%p", ast)
 
@@ -1543,7 +1549,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_EnumDeclaration:
 		{
 			value := new(LmkEnum)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Variants = 0
 
 			// Bind this

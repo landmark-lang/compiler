@@ -78,7 +78,7 @@ func (lmkParser *LmkParser) parseBaseDeclaration(context *LmkAst, flags uint32, 
 
 // Helper function used to parse the body of a base.
 func (lmkParser *LmkParser) parseBaseBody(base *LmkAst, context *LmkAst, passedFlags uint32) *LmkAst {
-	flags, scope := lmkParser.eatModifiers(context)
+	flags, scope := lmkParser.eatModifiers(base)
 	token := lmkParser.next()
 	var ast *LmkAst = nil
 

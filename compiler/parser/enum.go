@@ -56,7 +56,6 @@ func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 	rawValue := ast.AsVariable()
 	rawValue.DataType = initDataType(enum.Id)
 	rawValue.DataType.TypeData = enum
-	rawValue.DataType.IsReferenceType = false
 	rawValue.DataType.Typename = enum.Alias
 	rawValue.DataType.ValueType = ValueType_Concrete
 
@@ -85,7 +84,6 @@ func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope u
 
 	//? If this is an annotation
 	if token.TokenType == TokenAnnotation {
-		// TODO: Parse the annotation if it is actually even useful
 		attributes := lmkParser.parseAttributeReferences(context)
 		ast = lmkParser.parseEnumBody(enum, context, scope)
 		ast.Attributes = attributes

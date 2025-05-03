@@ -22,7 +22,7 @@ func (lmkParser *LmkParser) parseBlock(parent *LmkAst, context *LmkAst, entityTy
 		case TokenClass:
 			ast = lmkParser.parseClassBody(parent, context, 0)
 		default:
-			config.PrintCompilerError(lmkParser.File, "Invalid entity type for block parsing", int(token.Line), int(token.Column))
+			ast = lmkParser.parseStatementInFunction(parent, context, 0)
 		}
 
 		//? If this is not defined.
@@ -31,7 +31,7 @@ func (lmkParser *LmkParser) parseBlock(parent *LmkAst, context *LmkAst, entityTy
 		}
 
 		//? Append like so.
-		block.Children = append(block.Children, ast)
+		block.AddChild(ast)
 
 		// Compare what we are looking for in this entity type to what we are seeing here.
 		token = lmkParser.next()
