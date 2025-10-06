@@ -25,7 +25,9 @@
 		"memory_resource": "c",
 		"cmath": "c",
 		"numeric": "c",
-		"compare": "c"
+		"compare": "c",
+		"*.ttml": "xml",
+		"*.ttss": "css"
 	},
 	"cSpell.words": [
 		"codepoints",
