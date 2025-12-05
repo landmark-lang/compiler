@@ -267,5 +267,23 @@ func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst, f
 }
 
 func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAst, scope int) *LmkAst {
-	return nil
+	token := lmkParser.next()
+	var ast *LmkAst = nil
+
+	//? If this is an if statement...
+	if token.TokenType == TokenIf {
+		// First, eat the `if` token.
+		lmkParser.eat(TokenIf, "the 'if' keyword to start an if expression")
+
+		// Next, create the if AST.
+		ast = InitAST(AST_If, parent, context, token.Line, token.Column)
+		control := ast.AsConditional()
+
+		//? If this failed.
+		if control == nil {
+			config.PrintCompilerError(lmkParser.File, "Failed to create the if statement.", int(token.Line), int(token.Column))
+		}
+	}
+
+	return ast
 }
