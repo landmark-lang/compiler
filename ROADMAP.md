@@ -54,8 +54,9 @@ The first parameter in that function is obviously the reference to the function 
 
 The third parameter is a `this` pointer in the case of class methods. Used to hold a pointer to the current instance of the class we are working with. After that is an 8-bit number that represents the number of arguments the function can take. Everything after that, is a variable list of arguments the "task executor" uses to pass the corresponding arguments.
 
-To ensure that there is no unexpected mishap when executing a class function due to possible stack corruption, before executing it, the `this` pointer is copied to the local lifetime of the caller and then the resulting mutations are copied into the stack afterwards to make sure what is on stack at that point in time is exactly what we expected to be there after we return from the method. 
+To ensure that there is no unexpected mishap when executing a class function due to possible stack corruption, before executing it, the `this` pointer is copied to the local lifetime of the caller and then the resulting mutations are copied into the stack afterwards to make sure what is on stack at that point in time is exactly what we expected to be there after we return from the method.
 
+There would probably need to be an extra parameter that would contain information about the call-site in debug mode at least. That way, it is possible to report the cause of an error when walking through the call-stack trace to inform the consumer of the cause of any problems.
 
 # Runtime
 
