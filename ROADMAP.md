@@ -42,6 +42,20 @@
 
 1. Emit valid C target code for an app.
 2. Emit valid C target code for a library.
+3. A special note for the emitter is that each function in Landmark is asynchronous so there is a special structure in landmark that represents a function that is used after C compilation to encode each function.
+
+It contains information about the result type, the modifiers applied to the function, and so on. Contrary to your expectation, because each function is async doesn't mean they all try to behave synchronously. On the contrary, they require you to explicitly say when you want them to act as such. Similar to the async await paradigm.
+
+Every function in Landmark is a `Task<ReturnType>` and every task in landmark is greedy like `Promise<ReturnType>` in JavaScript. At compile-time, these tasks are created with the lifetime of their caller which means the lifetime deallocator should be intelligent enough to know whether all tasks allocated from it have been deallocated so it can clean those up. An elegant way to do this would be to use reference counting since in the deallocation code for each task, when the count of tasks on the lifetime reaches zero, we can safely say it has truly been cleared and is safe for deletion.
+
+This would mean that a Landmark runtime is required to provide a function that would execute a task with a variable list of arguments AND return it's eventual result to the caller.
+
+The first parameter in that function is obviously the reference to the function to execute and the second parameter is a reference local-lifetime allocated `ClosureData` object. A closure data object as its name implies is Landmark's own way of emulating the behaviour of closures. It is essentially a fixed sized stack that stores all variables local to a value function (closure) before it's definition. Hence, functions that are in the scope of its execution. To use these functions on the other end, these values are popped from the stack in the reverse order they were pushed to it.
+
+The third parameter is a `this` pointer in the case of class methods. Used to hold a pointer to the current instance of the class we are working with. After that is an 8-bit number that represents the number of arguments the function can take. Everything after that, is a variable list of arguments the "task executor" uses to pass the corresponding arguments.
+
+To ensure that there is no unexpected mishap when executing a class function due to possible stack corruption, before executing it, the `this` pointer is copied to the local lifetime of the caller and then the resulting mutations are copied into the stack afterwards to make sure what is on stack at that point in time is exactly what we expected to be there after we return from the method. 
+
 
 # Runtime
 
@@ -58,6 +72,7 @@
    The `try` function takes 2 + n arguments. The first is a function as an argument and executes it with the parameter list after the second argument. The second argument is a function which attempts to handle the exception. It should return if it is true that the handle has handled the exception. Internally, the runtime maintains a queue of exceptions handlers configured on a given thread which makes it possible for any function to `raise` an exception. We use each exception handler in the thread until we come across an exception handler that returns true.
 
    The `raise` function takes one parameter and that is any object that implements the `Exception` base. The exception base declared properties that all exceptions must have like an `errorCode`, a `message`, a `name`, and a `report`. The `message` is typically something you would want to forward to the end user and the `report` is typically something you would want to give to the implementor of the API or another developer. Should contain a better overview of what actually went wrong.
+    There's a second way to handle errors though with the addition of the `catch` function. This is a special kind of exception handler that receives any raised exceptions and brings them outward as a value. It returns an enum type named Result<T, E is(Throwable)>
 
 # Linter
 
