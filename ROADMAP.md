@@ -140,6 +140,9 @@ To ensure that there is no unexpected mishap when executing a class function due
 13. A foreign function interface for interoperability with (other) compiled languages that are not C.
 14. Some interfaces that make working with asynchronous models much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on. Proably also concurrent data structures that guarantee thread-safe operations. Or, better even, just make all our data structures thread safe.
 15. An optional type. This `Optional<type T>` type would work pretty much exactly like the Rust equivalent type. It would leverage the algebraic enums in Landmark to give the user pretty much the expected behavior.
+16. It is worth noting that the `any` type under the hood is a number that is CPU pointer bits wide. The reason is so it can effectively represent any kind of data. Numeric and reference types would be represented using the actual memory space of the any type and object types would be represented using heap references.
+    To facilitate support for this, dealing with `any` specificallt requires the use of two functions: `toAny<type T !=(any)>(T)` and `fromAny(any)`. Under the hood, they do all of the type checking to make sure that the type of the variable in fact matches the cast you are doing.
+    Also, the `toAny` function would copy a "persistent" value of the given variable to the static lifetime for temporary safe keeping IF it is a scalar value. This is to ensure that the value is not lost somewhere in transition. The `fromAny` function then deallocates the memory that was used by the reference for safekeeping before returning the value using a reference of some sort.
 
 # Frameworks and Libraries
 
