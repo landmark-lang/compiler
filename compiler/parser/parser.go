@@ -185,7 +185,7 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 			flags |= ASTFlag_Unsafe
 		case TokenScopeClass:
 			// If this is not in the right place.
-			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration)) {
+			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration) || parent.isOfType(AST_BaseImplementation)) {
 				config.PrintCompilerError(lmkParser.File, "Unexpected use of class-level access modifier outside of a class, base, or enum.", int(token.Line), int(token.Column))
 			}
 

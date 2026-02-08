@@ -1,7 +1,6 @@
 package parser
 
 import (
-	"fmt"
 	"strings"
 )
 
@@ -92,7 +91,48 @@ func (lmkParser *LmkParser) parseFunctionType(parent, context *LmkAst) *LmkDataT
 	dataType.Typename = aliasBuilder.String()
 	dataType.Id = dataType.String()
 	dataType.TypeData = ast
-	fmt.Printf("Parsed functional type %s\n", dataType.String())
+
+	return dataType
+}
+
+func (lmkParser *LmkParser) parseTupleType(parent, context *LmkAst) *LmkDataType {
+	//? This is a tuple type.
+	token := lmkParser.eat(TokenTuple, "the `tuple` keyword to denote a tuple type")
+	lmkParser.eat(TokenLParen, "a left parenthesis to begin the element list of a tuple type")
+
+	ast := InitAST(AST_TupleType, context, parent, token.Line, token.Column)
+	tupleType := ast.AsBlock()
+
+	aliasBuilder := strings.Builder{}
+	dataType := initDataType("")
+	dataType.ValueType = ValueType_Tuple
+	dataType.IsReferenceType = true
+	aliasBuilder.WriteString("tuple(")
+
+	token = lmkParser.next()
+
+	for token.TokenType != TokenRParen {
+		typeAst := lmkParser.parseTypeUtilization(parent, context)
+		elementType := typeAst.AsTypeName()
+		aliasBuilder.WriteString(elementType.String())
+
+		token = lmkParser.next()
+
+		if token.TokenType != TokenRParen {
+			lmkParser.eat(TokenComma, "a comma to separate elements in a tuple type")
+			aliasBuilder.WriteString(", ")
+			token = lmkParser.next()
+		}
+
+		tupleType.AddChild(typeAst)
+	}
+
+	aliasBuilder.WriteString(")")
+	lmkParser.eat(TokenRParen, "a right parenthesis to end the element list of a tuple type")
+
+	dataType.Typename = aliasBuilder.String()
+	dataType.Id = dataType.String()
+	dataType.TypeData = ast
 
 	return dataType
 }
@@ -112,7 +152,7 @@ func (lmkParser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDat
 	case TokenFunction:
 		dataType = lmkParser.parseFunctionType(parent, context)
 	case TokenTuple:
-		// Parse a tuple.
+		dataType = lmkParser.parseTupleType(parent, context)
 	default:
 		// This is a type identifier.
 		dataType = initDataType(token.Value)
