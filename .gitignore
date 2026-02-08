@@ -21,3 +21,10 @@ bin/
 
 # No tracking this one.
 lmc
+
+# Skip tracking the old C-based compiler's executable.
+lmc.old
+
+# Skip tracking the cache for any scripts.
+**/.cache
+**/__pycache__
