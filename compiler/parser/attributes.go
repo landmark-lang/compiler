@@ -6,17 +6,9 @@ func (lmkParser *LmkParser) parseAttribute(context *LmkAst) *LmkAst {
 	lmkParser.eat(TokenAnnotation, "the annotation token '#' to signify that this is an attribute utilization")
 
 	// We should have our identifier.
-	token := lmkParser.next()
-
-	// Create the AST.
-	ast := InitAST(AST_Annotation, context, context, token.Line, token.Column)
-	attributeValue := ast.AsFunctionCall()
-
-	// This is fine.
-	lmkParser.parseIdentifier(ast, context, attributeValue)
-
-	//? This is fine.
-	ast.Id = attributeValue.FunctionIdentifier.Uid
+	ast := lmkParser.parseFunctionCall(context, context)
+	ast.Type = AST_Annotation
+	ast.ResolvedType = AST_Annotation
 	ast.setAlias(context)
 
 	// Return this one.

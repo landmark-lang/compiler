@@ -136,6 +136,20 @@ func (lmkParser *LmkParser) next() *LmkToken {
 	return lmkParser.peek(0)
 }
 
+// Helper function used to return to the previous token without consuming it.
+func (lmkParser *LmkParser) previous() *LmkToken {
+	return lmkParser.peek(-1)
+}
+
+// Helper function used to create a new identifier AST. This is used in a lot of places, so it is worth it to have a helper function for this.
+func (lmkParser *LmkParser) rewind(steps int) {
+	if lmkParser.tokenCursor-steps < 0 {
+		config.PrintError("Internal error. Attempted to rewind the token cursor to a negative value.")
+	}
+
+	lmkParser.tokenCursor -= steps
+}
+
 // Helper function used to eat the modifiers in front of any AST inside of its given scope.
 func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint32) {
 	token := lmkParser.next()

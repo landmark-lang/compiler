@@ -5,6 +5,15 @@ import (
 	"lmc/config"
 )
 
+func (lmkParser *LmkParser) initFunctionIdentifier(token *LmkToken) *LmkFunctionID {
+	fnId := new(LmkFunctionID)
+	fnId.Tag = "" + token.Value
+	fnId.Uid = "" + token.Value
+	fnId.Generics = nil
+	fnId.Args = make([]*LmkAst, 0)
+	return fnId
+}
+
 func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAst, flags uint32, scope uint32) *LmkAst {
 	// Eat this.
 	lmkParser.eat(TokenFunction, "the \"fn\" token to signify the start of the declaration of a function")
@@ -192,19 +201,19 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	return ast
 }
 
-func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst, fnCall *LmkFunctionCall) {
+func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
 	token := lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being called")
 
-	// If this is positively undefined...
-	if fnCall == nil {
-		config.PrintCompilerError(lmkParser.File, "The function call is not defined.", int(token.Line), int(token.Column))
-	}
+	// Create the AST.
+	ast := InitAST(AST_FunctionCall, context, parent, token.Line, token.Column)
+	fnCall := ast.AsFunctionCall()
+	fnCall.FunctionIdentifier = lmkParser.initFunctionIdentifier(token)
+	ast.Id = fnCall.FunctionIdentifier.Uid
+	ast.setAlias(context)
 
 	// Extract our function identifier.
-	fnId := fnCall.FunctionIdentifier
-	fnId.Tag = "" + token.Value
-	fnId.Uid = "" + token.Value
+	fnId := lmkParser.initFunctionIdentifier(token)
 
 	// Look ahead.
 	token = lmkParser.next()
@@ -272,6 +281,8 @@ func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst, f
 
 	// Eat the closing parenthesis
 	lmkParser.eat(TokenRParen, "the closing parenthesis ')' to signify the end of the function call")
+
+	return ast
 }
 
 func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAst, scope int) *LmkAst {
