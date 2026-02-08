@@ -209,6 +209,16 @@ func BuildPackage(install bool) {
 
 	//* Now we can start compiling...
 	lmkParser := parser.CreateParser()
+
+	// In any case where we panic, we want to make sure that we report the file and line number of the error. Therefore, we defer a function that checks for panics and reports them in a nice way.
+	defer func() {
+		if r := recover(); r != nil {
+			config.PrintWarning(fmt.Sprintf("Compiler died while processing \"%s\" the token '%s'", lmkParser.File, lmkParser.Head().String()))
+			os.Exit(1)
+		}
+	}()
+
+	// Now, we parse the main file.
 	config.ProgramParser = lmkParser
 	lmkParser.Main = mainFile
 	lmkParser.Parse(mainFile, true, lmkParser.Manifest.Name+"::"+strings.ReplaceAll(mainFile[len(lmkParser.Root)+1:len(mainFile)-4], string(os.PathSeparator), "::"))

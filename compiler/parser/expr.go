@@ -1,12 +1,13 @@
 package parser
 
-func createPropertyReference(isStatic bool) *LmkPropertyReference {
+import (
+	"fmt"
+	"lmc/config"
+)
+
+func createPropertyReference() *LmkPropertyReference {
 	value := new(LmkPropertyReference)
-	value.Head = nil
-	value.Previous = nil
-	value.Next = nil
 	value.Value = nil
-	value.IsStatic = isStatic
 	return value
 }
 
@@ -116,6 +117,62 @@ func (lmkParser *LmkParser) parseIdentifierStatement(parent *LmkAst, context *Lm
 	return ast
 }
 
+func (lmkParser *LmkParser) parseSimpleLiteral(parent *LmkAst, context *LmkAst) *LmkAst {
+	token := lmkParser.next()
+
+	var ast *LmkAst = nil
+
+	switch token.TokenType {
+	case TokenLiteralInt:
+		ast = InitAST(AST_IntLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	case TokenLiteralFloat:
+		ast = InitAST(AST_FloatLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	case TokenLiteralString:
+		ast = InitAST(AST_StringLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	case TokenLiteralCharacter:
+		ast = InitAST(AST_CharacterLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	case TokenLiteralBoolean:
+		ast = InitAST(AST_BooleanLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	case TokenLiteralNull:
+		ast = InitAST(AST_NullLiteral, context, parent, token.Line, token.Column)
+		ast.Value = nil
+	case TokenLiteralContext:
+		ast = InitAST(AST_ContextLiteral, context, parent, token.Line, token.Column)
+		ast.Value = token.Value
+	default:
+		config.PrintCompilerError(lmkParser.File, "Expected a literal value.", int(token.Line), int(token.Column))
+	}
+
+	lmkParser.eat(token.TokenType, "???")
+
+	return ast
+}
+
+func (lmkParser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
+	token := lmkParser.next()
+
+	fmt.Printf("Parsing expression unit '%s'\n", token.String())
+
+	if token.IsLiteral() {
+		return lmkParser.parseSimpleLiteral(parent, context)
+	} else if token.TokenType == TokenLBracket {
+		return lmkParser.parseArrayLiteral(parent, context)
+	} else if token.TokenType == TokenDotClass {
+		return lmkParser.parseObjectLiteral(parent, context)
+	} else if token.TokenType == TokenFunction {
+		return lmkParser.parseFunctionLiteral(parent, context)
+	} else if token.TokenType == TokenTuple {
+		return lmkParser.parseTupleLiteral(parent, context)
+	} else {
+		return lmkParser.parseIdentifierStatement(parent, context)
+	}
+}
+
 func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
-	return lmkParser.parseIdentifierStatement(parent, context)
+	return lmkParser.parseExpressionUnit(parent, context)
 }

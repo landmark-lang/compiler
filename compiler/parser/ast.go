@@ -41,6 +41,9 @@ const (
 	// This is a tuple literal.
 	AST_TupleLiteral
 
+	// This is a context literal. This is a special type of literal that is used to denote the context of a given piece of code. It is typically used in error messages and other things that require the context of a piece of code to be known.
+	AST_ContextLiteral
+
 	// This is an object literal. It kinda looks like JSON but... weird.
 	AST_ObjectLiteral
 
@@ -597,23 +600,6 @@ type LmkFunctionCall struct {
 
 // A structure representing the runtime representation of a static or object property reference at compile-time.
 type LmkPropertyReference struct {
-	// The identifier of this reference.
-	Name string
-
-	// Is this a static property reference?
-	IsStatic bool
-
-	// This is the previous one for this object reference. Used to know what came before this one. This would be nil for
-	// the head of this object reference.
-	Previous *LmkPropertyReference
-
-	// The next object reference in the line. The last child would be the one with this as nil.
-	Next *LmkPropertyReference
-
-	// This is the one at the top of this object reference. We use this value to keep track of the base type
-	// for any object reference.
-	Head *LmkPropertyReference
-
 	// The AST that we found which best describes this child. Typically, this would point to abstract things like
 	// namespaces, fields, variables, and so on. This is going to be nil for object references when we have not
 	// started the optimization process for the ASTs
@@ -1485,10 +1471,6 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_StaticReference, AST_ObjectReference:
 		{
 			value := new(LmkPropertyReference)
-			value.Head = nil
-			value.Previous = nil
-			value.Next = nil
-			value.Name = ""
 			value.Value = nil
 
 			// Bind this.
@@ -1496,7 +1478,9 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		}
 
 	// For simplified literal types
-	case AST_BooleanLiteral, AST_FloatLiteral, AST_IntLiteral, AST_LongLiteral, AST_NullLiteral, AST_StringLiteral, AST_CharacterLiteral:
+	case AST_BooleanLiteral, AST_FloatLiteral, AST_IntLiteral,
+		AST_LongLiteral, AST_NullLiteral, AST_StringLiteral,
+		AST_CharacterLiteral, AST_ContextLiteral:
 		{
 			ast.SymbolType = ASTSymbol_Literal
 			ast.Value = ""

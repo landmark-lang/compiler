@@ -5,8 +5,9 @@ import (
 	"os"
 )
 
-const VersionCode = 1
-const Version = "0.0.1"
+var BuildTime string
+var BuildVersion string
+var PanicOnError string
 
 const WarningLevelLog = 0
 const WarningLevelDefault = 1

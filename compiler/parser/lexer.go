@@ -714,17 +714,18 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			next := lmkParser.nextTokenChar(content, &i, &line, &column)
 
 			//? If this is another equality symbol
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenLogicalEquals, line, column, "==", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '>' {
+			case '>':
 				tokens = append(tokens, CreateToken(TokenArrow, line, column, "=>", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenAssignEqual, line, column, "=", start, start))
 				lmkParser.retreat(&i, &column)
 

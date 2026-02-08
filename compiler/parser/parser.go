@@ -50,6 +50,11 @@ type LmkParser struct {
 	importCursor int
 }
 
+// Helper function used to eat a token of a given type. If the token is not of the expected type, then this would throw an error. This is used to make sure that the syntax of the code is correct.
+func (lmkParser *LmkParser) Head() *LmkToken {
+	return lmkParser.peek(0)
+}
+
 // Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
 // syntax in a given context.
 func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkToken {
@@ -66,7 +71,7 @@ func (lmkParser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkT
 
 	//? If this is not the type we wanted.
 	if token.TokenType != expectedType {
-		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s'. Expected %s", token.Value, message), int(token.Line), int(token.Column))
+		config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%s' (%s). Expected %s (%s)", token.Value, token.TypeName(), message, TypeNameOfTokenType(expectedType)), int(token.Line), int(token.Column))
 	}
 
 	// Move forward.
