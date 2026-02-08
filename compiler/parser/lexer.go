@@ -375,23 +375,24 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 			}
 
 			//
-			if currentChar == '\n' {
+			switch currentChar {
+			case '\n':
 				// Push this to the string literal.
 				value = "\\n"
-			} else if currentChar == '\r' {
+			case '\r':
 				// Push this to the string literal.
 				value = "\\r"
-			} else if currentChar == '\t' {
+			case '\t':
 				// Push this to the string literal.
 				value = "\\t"
-			} else if currentChar == '\f' {
+			case '\f':
 				// Push this to the string literal.
 				value = "\\f"
-			} else if currentChar == '\b' {
+			case '\b':
 				value = "\\b"
-			} else if currentChar == '\v' {
+			case '\v':
 				value = "\\v"
-			} else {
+			default:
 				value = string(currentChar)
 			}
 		} else {
@@ -611,13 +612,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			tokens = append(tokens, lmkParser.getSymbolToken(value, line, column, start, end))
 		} else if unicode.IsSpace(rune(currentChar)) {
 			// Go to another line.
-			if currentChar == '\n' {
+			switch currentChar {
+			case '\n':
 				handleNewLine(&line, &column)
-			} else if currentChar == '\t' {
+			case '\t':
 				column += 4
-			} else if currentChar == ' ' {
+			case ' ':
 				column += 1
-			} else if currentChar == '\r' {
+			case '\r':
 				column = 1
 			}
 		} else if currentChar == '$' {
@@ -688,17 +690,18 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			next := lmkParser.nextTokenChar(content, &i, &line, &column)
 
 			// Let's see... if the next is also a colon
-			if next == ':' {
+			switch next {
+			case ':':
 				tokens = append(tokens, CreateToken(TokenStaticReference, line, column, "::", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '=' {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenAssignLabel, line, column, ":=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenColon, line, column, ":", start, start))
 				lmkParser.retreat(&i, &column)
 
@@ -957,6 +960,11 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			tokens = append(tokens, CreateToken(TokenRBrace, line, column, "}", start, start))
 
 			// Increase the column count by 1
+			column += 1
+		} else if currentChar == '?' {
+			start := uint32(i)
+			tokens = append(tokens, CreateToken(TokenGenericWildcard, line, column, "?", start, start))
+
 			column += 1
 		} else {
 			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected character '%c'. This is an invalid character and it cannot be used to compose any Landmark tokens.", currentChar), line, column)

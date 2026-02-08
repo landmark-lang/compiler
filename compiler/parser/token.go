@@ -94,6 +94,7 @@ const (
 	TokenTuple
 	TokenReference
 	TokenLabel
+	TokenGenericWildcard
 )
 
 var tokenTypeNames = []string{
@@ -186,6 +187,7 @@ var tokenTypeNames = []string{
 	"tuple literal",
 	"reference operator for function parameters",
 	"label identifier",
+	"generic wildcard for generics templates",
 }
 
 type LmkToken struct {

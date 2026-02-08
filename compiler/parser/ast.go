@@ -451,11 +451,8 @@ type LmkGenericTemplate struct {
 	// The number of entries in this template that are not satisfied.
 	UnsatisfiedEntries uint32
 
-	// Is this a template declaration or utilization?
-	IsDeclaration bool
-
 	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
-	Value string
+	value string
 }
 
 type LmkDataType struct {
@@ -601,12 +598,6 @@ type LmkPropertyReference struct {
 	Value *LmkAst
 
 	/// The data type of this property reference. This is useful for optimization and for type checking.
-	DataType *LmkDataType
-}
-
-// A structure that represents a type name in Landmark at compile time.
-type LmkTypeName struct {
-	// The actual data type we are in-directing to.
 	DataType *LmkDataType
 }
 
@@ -1323,14 +1314,14 @@ func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
 }
 
 // A helper function used to retrieve the value of an AST as a type name. Would throw a compile time error if it does not find a type name as the value of the AST.
-func (ast *LmkAst) AsTypeName() *LmkTypeName {
+func (ast *LmkAst) AsTypeName() *LmkDataType {
 	// First, ensure it is of the right type.
 	if !(ast.isOfType(AST_TypeIdentifier) || ast.isOfType(AST_TypeAlias) && ast.SymbolType&ASTSymbol_TypeIdentifier != 0) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' (type alias) or  '%d' (type identifier) but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TypeAlias, AST_TypeIdentifier, ast.ResolvedType))
 	}
 
 	// What we found by its type.
-	found, ok := ast.Value.(*LmkTypeName)
+	found, ok := ast.Value.(*LmkDataType)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1413,28 +1404,6 @@ func (ast *LmkAst) AsObjectLiteral() *LmkObjectLiteral {
 	}
 
 	//? This is now valid
-	return found
-}
-
-// A helper function used to parse a given AST as a type identifier. Well, this function is only relevant after the first
-func (ast *LmkAst) AsTypeIdentifier() *LmkAst {
-	// Assert that the type is what we expect.
-	ast.assertType(AST_Identifier)
-	ast.assertSymbolType(ASTSymbol_TypeIdentifier)
-
-	// What we found by its type.
-	found, ok := ast.Value.(*LmkAst)
-
-	// Next, we need to check if this was an okay cast.
-	if !ok {
-		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
-	}
-
-	// TODO: In the event that this is not yet assigned a value, try to look it up.
-	if found == nil {
-	}
-
-	// This is good.
 	return found
 }
 

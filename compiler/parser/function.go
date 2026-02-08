@@ -135,7 +135,7 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 		}
 
 		//? Parse the data type.
-		value.DataType = lmkParser.parseTypeIdentifier()
+		value.DataType = lmkParser.parseTypeIdentifier(parent, context)
 		token = lmkParser.next()
 
 		//? If there is no data type set here...
@@ -168,7 +168,7 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	//? Does this have a type?
 	if token.TokenType == TokenColon {
 		lmkParser.eat(TokenColon, "a colon before the type of this function")
-		function.ReturnType = lmkParser.parseTypeIdentifier()
+		function.ReturnType = lmkParser.parseTypeIdentifier(parent, context)
 		token = lmkParser.next()
 	} else {
 		function.ReturnType = initDataType("fn")

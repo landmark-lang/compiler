@@ -214,7 +214,12 @@ func BuildPackage(install bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			config.PrintWarning(fmt.Sprintf("Compiler died while processing \"%s\" the token '%s'", lmkParser.File, lmkParser.Head().String()))
-			os.Exit(1)
+
+			if config.PanicOnError == "true" {
+				panic(r)
+			} else {
+				os.Exit(1)
+			}
 		}
 	}()
 

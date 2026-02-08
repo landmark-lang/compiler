@@ -1,18 +1,30 @@
 package parser
 
-import "strings"
+import (
+	"lmc/config"
+	"strings"
+)
 
 func (generics *LmkGenericTemplate) String() string {
-	var sb strings.Builder
-	sb.WriteString("[")
-	for i, entry := range generics.List {
-		sb.WriteString(entry.Typename)
-		if i != len(generics.List)-1 {
-			sb.WriteString(", ")
-		}
+	if len(generics.List) == 0 {
+		return ""
 	}
-	sb.WriteString("]")
-	return sb.String()
+
+	if generics.value == "" {
+		var sb strings.Builder
+		sb.WriteString("[")
+		for i, entry := range generics.List {
+			sb.WriteString(entry.Typename)
+			if i != len(generics.List)-1 {
+				sb.WriteString(", ")
+			}
+		}
+
+		sb.WriteString("]")
+		generics.value = sb.String()
+	}
+
+	return generics.value
 }
 
 func (generic *LmkGenericType) String() string {
@@ -37,6 +49,10 @@ func (generics *LmkGenericTemplate) IsUnsatisfied() bool {
 	return generics.UnsatisfiedEntries > 0
 }
 
+func (generics *LmkGenericTemplate) IsDeclaration() bool {
+	return generics.UnsatisfiedEntries == uint32(len(generics.List))
+}
+
 func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
 	// This is our raw templateLmkAst
 	lmkParser.eat(TokenLBracket, "the '[' token to start the argument list for this generics template")
@@ -47,7 +63,6 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 
 	// This is fine first.
 	value := new(LmkGenericTemplate)
-	value.IsDeclaration = true
 	value.UnsatisfiedEntries = 0
 	value.List = nil
 
@@ -61,7 +76,8 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 		var typeData *LmkDataType = nil
 
 		//? If this is a generic type identifier, then we need to add this to the list of unsatisfied entries for this template.
-		if token.TokenType == TokenTypeDeclaration {
+		switch token.TokenType {
+		case TokenTypeDeclaration:
 			lmkParser.eat(TokenTypeDeclaration, "the `type` keyword to start the declaration of this current template parameter")
 			token = lmkParser.eat(TokenIdentifier, "an identifier for this generic type in the template")
 
@@ -91,7 +107,7 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 				token = lmkParser.next()
 
 				//? While this is not yet at the end of this list.
-				restrictedType := lmkParser.parseTypeIdentifier()
+				restrictedType := lmkParser.parseTypeIdentifier(parent, context)
 
 				// If this is fine.
 				if restrictedType != nil {
@@ -108,10 +124,21 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 			typeData.TypeData = typeAST
 			typeData.ValueType = ValueType_Template
 			typeData.Typename = typeAST.Alias
-		} else {
+		case TokenGenericWildcard:
+			lmkParser.eat(TokenGenericWildcard, "the '?' token to denote an unsatisfied generic type in this template")
+			typeData = initDataType("?")
+			typeData.IsReferenceType = false
+			typeData.Template = nil
+			typeData.TypeData = nil
+			typeData.ValueType = ValueType_Template
+			typeData.Typename = "?"
+			value.UnsatisfiedEntries += 1
+			rawValue.WriteString("?")
+			token = lmkParser.next()
+		default:
 			//? Otherwise, this is a concrete type that we need to parse.
-			typeData = lmkParser.parseTypeIdentifier()
-			rawValue.WriteString(typeData.Id)
+			typeData = lmkParser.parseTypeIdentifier(parent, context)
+			rawValue.WriteString(typeData.Typename)
 		}
 
 		// Add this to the template as a child
@@ -125,12 +152,17 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 		}
 	}
 
+	//? If this has no members...
+	if len(value.List) == 0 {
+		config.PrintCompilerError(lmkParser.File, "A generic template must have at least one parameter", int(token.Line), int(token.Column))
+	}
+
 	// Parse the end.
 	lmkParser.eat(TokenRBracket, "the ']' token to close this list of template parameters")
 
 	// Finish this up.
 	rawValue.WriteString("]")
-	value.Value = rawValue.String()
+	value.value = rawValue.String()
 
 	// Return the compiled template at the end.
 	return value

@@ -1,5 +1,10 @@
 package parser
 
+import (
+	"fmt"
+	"strings"
+)
+
 func initDataType(name string) *LmkDataType {
 	dataType := new(LmkDataType)
 	dataType.IsReferenceType = false
@@ -11,14 +16,88 @@ func initDataType(name string) *LmkDataType {
 	return dataType
 }
 
+func (dataType *LmkDataType) String() string {
+	if dataType.Typename != "" {
+		return dataType.Typename
+	}
+
+	return dataType.Id
+}
+
 func (lmkParser *LmkParser) parseTypeUtilization(parent, context *LmkAst) *LmkAst {
 	token := lmkParser.next()
 	ast := InitAST(AST_TypeIdentifier, context, parent, token.Line, token.Column)
-	ast.Value = lmkParser.parseTypeIdentifier()
+	dataType := lmkParser.parseTypeIdentifier(parent, context)
+	ast.Id = dataType.Id
+	ast.Alias = dataType.Typename
+	ast.Value = dataType
 	return ast
 }
 
-func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
+func (lmkParser *LmkParser) parseFunctionType(parent, context *LmkAst) *LmkDataType {
+	token := lmkParser.eat(TokenFunction, "the `fn` keyword to denote a function type")
+	lmkParser.eat(TokenLParen, "a left parenthesis to begin the parameter list of a function type")
+
+	ast := InitAST(AST_FunctionalType, context, parent, token.Line, token.Column)
+	fnType := ast.AsFunctionalType()
+
+	aliasBuilder := strings.Builder{}
+	dataType := initDataType("")
+	dataType.ValueType = ValueType_Functional
+	dataType.IsReferenceType = true
+	aliasBuilder.WriteString("fn(")
+
+	token = lmkParser.next()
+
+	for token.TokenType != TokenRParen {
+		flags := uint32(0)
+
+		if token.TokenType == TokenMutable {
+			flags |= ASTFlag_Mutable
+			lmkParser.eat(TokenMutable, "the `mut` keyword to denote a mutable parameter in a function type")
+			aliasBuilder.WriteString("mut ")
+		}
+
+		typeAst := lmkParser.parseTypeUtilization(parent, context)
+		paramType := typeAst.AsTypeName()
+		aliasBuilder.WriteString(paramType.String())
+		typeAst.Flags |= flags
+
+		token = lmkParser.next()
+
+		if token.TokenType != TokenRParen {
+			lmkParser.eat(TokenComma, "a comma to separate parameters in a function type")
+			aliasBuilder.WriteString(", ")
+			token = lmkParser.next()
+		}
+
+		fnType.Params = append(fnType.Params, typeAst)
+	}
+
+	aliasBuilder.WriteString(") => ")
+	lmkParser.eat(TokenRParen, "a right parenthesis to end the parameter list of a function type")
+
+	token = lmkParser.next()
+
+	if token.TokenType == TokenArrow {
+		lmkParser.eat(TokenArrow, "an arrow `=>` to denote the return type of a function type")
+		returnType := lmkParser.parseTypeIdentifier(parent, context)
+		fnType.ReturnType = returnType
+		aliasBuilder.WriteString(returnType.String())
+	} else {
+		fnType.ReturnType = nil
+		aliasBuilder.WriteString("null")
+	}
+
+	dataType.Typename = aliasBuilder.String()
+	dataType.Id = dataType.String()
+	dataType.TypeData = ast
+	fmt.Printf("Parsed functional type %s\n", dataType.String())
+
+	return dataType
+}
+
+func (lmkParser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDataType {
 	token := lmkParser.next()
 
 	//? How we go about doing it.
@@ -30,9 +109,8 @@ func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
 		dataType = initDataType(token.Value)
 		dataType.ValueType = ValueType_Concrete
 		lmkParser.eat(TokenSelf, "The `Self` keyword must be used in the context of a class or base.")
-		return dataType // Does not wait for anything else.
 	case TokenFunction:
-		// Parse a functional type.
+		dataType = lmkParser.parseFunctionType(parent, context)
 	case TokenTuple:
 		// Parse a tuple.
 	default:
@@ -40,9 +118,13 @@ func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
 		dataType = initDataType(token.Value)
 		dataType.ValueType = ValueType_Concrete
 		lmkParser.eat(TokenIdentifier, "an identifier that denotes the name of a type")
-	}
+		token = lmkParser.next()
 
-	// TODO: In the future, we need to parse template utilizations.
+		if token.TokenType == TokenLBracket {
+			dataType.Template = lmkParser.parseGenerics(parent, context)
+			dataType.Typename = dataType.String() + dataType.Template.String()
+		}
+	}
 
 	// Return this as we have it.
 	return dataType

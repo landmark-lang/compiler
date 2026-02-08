@@ -296,7 +296,7 @@ func (lmkParser *LmkParser) parseVariableDeclaration(parent *LmkAst, context *Lm
 
 	if token.TokenType == TokenColon {
 		lmkParser.eat(TokenColon, "a colon ':' to separate the identifier of this variable from its type")
-		variable.DataType = lmkParser.parseTypeIdentifier()
+		variable.DataType = lmkParser.parseTypeIdentifier(parent, context)
 		token = lmkParser.next()
 	}
 

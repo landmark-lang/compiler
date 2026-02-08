@@ -19,7 +19,7 @@ func (lmkParser *LmkParser) parseBaseImplementation(context *LmkAst, flags uint3
 	ast.Flags = flags
 
 	//? First, parse the base declaration.
-	impl.Base = lmkParser.parseTypeIdentifier()
+	impl.Base = lmkParser.parseTypeIdentifier(context, context)
 
 	// Validate that this is a concrete type that specifies its own name.
 	if impl.Base.ValueType != ValueType_Concrete || impl.Base.Id == "Self" {
@@ -31,7 +31,7 @@ func (lmkParser *LmkParser) parseBaseImplementation(context *LmkAst, flags uint3
 	token = lmkParser.next()
 
 	//? Second, parse the class identifier.
-	impl.Class = lmkParser.parseTypeIdentifier()
+	impl.Class = lmkParser.parseTypeIdentifier(context, context)
 
 	// Validate that this is a concrete type that specifies its own name.
 	if impl.Class.ValueType != ValueType_Concrete || impl.Class.Id == "Self" {

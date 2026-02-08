@@ -102,7 +102,7 @@ func (lmkParser *LmkParser) parseFieldDeclaration(class *LmkAst, context *LmkAst
 
 	// After the type...
 	ast.Id = token.Value
-	declaration.DataType = lmkParser.parseTypeIdentifier()
+	declaration.DataType = lmkParser.parseTypeIdentifier(context, context)
 	token = lmkParser.next()
 
 	//? If there was no type defined...
