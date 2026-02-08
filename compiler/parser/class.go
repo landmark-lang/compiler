@@ -66,7 +66,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 	// Let's move forward....
 	if token.TokenType == TokenLBracket {
-		rawClass.GenericTemplate = lmkParser.parseTemplateDeclaration(ast, context)
+		rawClass.GenericTemplate = lmkParser.parseGenerics(ast, context)
 		token = lmkParser.next()
 	}
 

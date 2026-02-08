@@ -30,7 +30,7 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst,
 		} else {
 			lmkParser.parseFunctionCall(parent, context, fnCall)
 		}
-	} else if peek.TokenType == TokenLesser {
+	} else if peek.TokenType == TokenLBracket {
 		//? If the peek is a `<`, then this has a template utilization. We would want
 		//? to be smart about this because we would need to be able to judge somewhat if this is
 		//? a function call or a type identifier.
@@ -126,7 +126,7 @@ func (lmkParser *LmkParser) parseIdentifier(parent *LmkAst, context *LmkAst, fnC
 }
 
 func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
-	
+
 
 	return nil
 }

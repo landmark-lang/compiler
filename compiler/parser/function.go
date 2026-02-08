@@ -39,8 +39,8 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	token = lmkParser.next()
 
 	//? If this has a template declaration
-	if token.TokenType == TokenLesser {
-		function.GenericTemplate = lmkParser.parseTemplateDeclaration(parent, context)
+	if token.TokenType == TokenLBracket {
+		function.GenericTemplate = lmkParser.parseGenerics(parent, context)
 	}
 
 	// Eat the opening parenthesis and move forward.
@@ -210,8 +210,14 @@ func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst, f
 	token = lmkParser.next()
 
 	// If the next thing is generics...
-	if token.TokenType == TokenLesser {
-		fnId.Generics = lmkParser.parseTemplateUtilization(parent, context)
+	if token.TokenType == TokenLBracket {
+		generics := lmkParser.parseGenerics(parent, context)
+
+		if generics != nil && generics.IsUnsatisfied() {
+			config.PrintCompilerError(lmkParser.File, "The generic parameters provided for this function call do not satisfy the constraints of the function being called.", int(token.Line), int(token.Column))
+		}
+
+		fnId.Generics = generics
 	}
 
 	// Eat the opening parenthesis.
@@ -273,7 +279,8 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 	var ast *LmkAst = nil
 
 	//? If this is an if statement...
-	if token.TokenType == TokenIf {
+	switch token.TokenType {
+	case TokenIf:
 		// First, eat the `if` token.
 		lmkParser.eat(TokenIf, "the 'if' keyword to start an if expression")
 
@@ -326,7 +333,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 				elseControl.Children.AddChild(lmkParser.parseStatementInFunction(elseBranch, context, TokenFunction))
 			}
 		}
-	} else if token.TokenType == TokenWhen {
+	case TokenWhen:
 		lmkParser.eat(TokenWhen, "the 'when' keyword to start a when expression")
 
 		ast = InitAST(AST_When, context, parent, token.Line, token.Column)
@@ -350,7 +357,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 			control.Children = InitBlock()
 			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
 		}
-	} else if token.TokenType == TokenWhile {
+	case TokenWhile:
 		lmkParser.eat(TokenWhile, "the 'while' keyword to start a while loop")
 
 		ast = InitAST(AST_While, context, parent, token.Line, token.Column)
@@ -374,7 +381,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 			control.Children = InitBlock()
 			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
 		}
-	} else if token.TokenType == TokenForever {
+	case TokenForever:
 		lmkParser.eat(TokenForever, "the 'forever' keyword to start a forever loop")
 
 		ast = InitAST(AST_Forever, context, parent, token.Line, token.Column)
@@ -396,7 +403,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 			control.Children = InitBlock()
 			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
 		}
-	} else if token.TokenType == TokenColon {
+	case TokenColon:
 		lmkParser.eat(TokenColon, "a colon to start a label declaration")
 		identifierToken := lmkParser.eat(TokenIdentifier, "a valid identifier to denote the name of this label")
 		lmkParser.eat(TokenAssignEqual, "an equal sign to signify the declaration of this label")
@@ -404,10 +411,10 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		ast = lmkParser.parseStatementInFunction(parent, context, scope)
 		conditional := ast.AsConditional()
 		conditional.Label = identifierToken.Value
-	} else if token.TokenType == TokenLet {
+	case TokenLet:
 		ast = lmkParser.parseVariableDeclaration(parent, context)
 		ast.Scope |= ASTScope_Local
-	} else if token.TokenType == TokenReturn {
+	case TokenReturn:
 		lmkParser.eat(TokenReturn, "the 'return' keyword to start a return statement")
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
@@ -416,7 +423,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		directive.Type = ASTDirective_Return
 		directive.Arg1 = returnValue
 		lmkParser.parseEndOfStatement()
-	} else if token.TokenType == TokenBreak {
+	case TokenBreak:
 		lmkParser.eat(TokenBreak, "the 'break' keyword to start a break statement")
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
@@ -443,7 +450,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		}
 
 		lmkParser.parseEndOfStatement()
-	} else if token.TokenType == TokenContinue {
+	case TokenContinue:
 		lmkParser.eat(TokenContinue, "the 'continue' keyword to start a continue statement")
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
@@ -471,14 +478,14 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		}
 
 		lmkParser.parseEndOfStatement()
-	} else if token.TokenType == TokenDefer {
+	case TokenDefer:
 		lmkParser.eat(TokenDefer, "the 'defer' keyword to start a defer statement")
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
 		directive.Type = ASTDirective_Defer
 		directive.Arg1 = lmkParser.parseExpression(parent, context)
 		lmkParser.parseEndOfStatement()
-	} else {
+	default:
 		ast = lmkParser.parseExpression(parent, context)
 		lmkParser.parseEndOfStatement()
 	}
