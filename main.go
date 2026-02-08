@@ -71,23 +71,24 @@ func main() {
 	verb := args[1]
 
 	//? If this is a request to view the helping information for this file
-	if verb == "build" {
+	switch verb {
+	case "build":
 		compiler.BuildPackage(false)
-	} else if verb == "install" {
+	case "install":
 		compiler.BuildPackage(true)
-	} else if verb == "help" {
+	case "help":
 		lmk_util.PrintHelp()
-	} else if verb == "version" {
+	case "version":
 		lmk_util.PrintVersion()
-	} else if verb == "clean" {
+	case "clean":
 
-	} else if verb == "get" {
+	case "get":
 
-	} else if verb == "remove" {
+	case "remove":
 
-	} else if verb == "new" {
+	case "new":
 
-	} else {
+	default:
 		config.PrintError(fmt.Sprintf("Invalid compiler verb '%s'", verb))
 	}
 }

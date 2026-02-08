@@ -144,7 +144,8 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 
 	for {
 		// If this is a token at the namespace scope...
-		if token.TokenType == TokenScopeNamespace {
+		switch token.TokenType {
+		case TokenScopeNamespace:
 			// If this already has bound scope...
 			if (scope&ASTScope_Internal + scope&ASTScope_Declared) != 0 {
 				config.PrintCompilerError(lmkParser.File, "Duplicate use of a namespace-level access modifier on one symbol.", int(token.Line), int(token.Column))
@@ -156,14 +157,14 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 			} else {
 				scope |= ASTScope_Declared
 			}
-		} else if token.TokenType == TokenUnsafe {
+		case TokenUnsafe:
 			if (flags & ASTFlag_Unsafe) != 0 {
 				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'unsafe' keyword on a single symbol.", int(token.Line), int(token.Column))
 			}
 
 			// Add the unsafe keyword.
 			flags |= ASTFlag_Unsafe
-		} else if token.TokenType == TokenScopeClass {
+		case TokenScopeClass:
 			// If this is not in the right place.
 			if !(parent.isOfType(AST_ClassDeclaration) || parent.isOfType(AST_BaseDeclaration) || parent.isOfType(AST_EnumDeclaration)) {
 				config.PrintCompilerError(lmkParser.File, "Unexpected use of class-level access modifier outside of a class, base, or enum.", int(token.Line), int(token.Column))
@@ -174,14 +175,15 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 				config.PrintCompilerError(lmkParser.File, "Duplicate use of a class-level access modifier on one symbol.", int(token.Line), int(token.Column))
 			}
 
-			if token.Value == "public" {
+			switch token.Value {
+			case "public":
 				scope |= ASTScope_Public
-			} else if token.Value == "exclusive" {
+			case "exclusive":
 				scope |= ASTScope_Exclusive
-			} else {
+			default:
 				scope |= ASTScope_Classified
 			}
-		} else if token.TokenType == TokenExternal {
+		case TokenExternal:
 			// If this is not in the right place.
 			if !parent.isOfType(AST_Namespace) {
 				config.PrintCompilerError(lmkParser.File, "Unexpected use of the 'external' keyword outside of a namespace.", int(token.Line), int(token.Column))
@@ -192,28 +194,25 @@ func (lmkParser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope ui
 			}
 
 			flags |= ASTFlag_External
-		} else if token.TokenType == TokenExport {
+		case TokenExport:
 			if (flags & ASTFlag_Exported) != 0 {
 				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'exported' keyword on a single symbol.", int(token.Line), int(token.Column))
 			}
 
 			flags |= ASTFlag_Exported
-		} else if token.TokenType == TokenFinal {
+		case TokenFinal:
 			if (flags & ASTFlag_Final) != 0 {
 				config.PrintCompilerError(lmkParser.File, "Duplicate use of the 'final' keyword on a single symbol.", int(token.Line), int(token.Column))
 			}
 
 			flags |= ASTFlag_Final
-		} else {
-			break // Leave the loop.
+		default:
+			return scope, flags // Leave the loop.
 		}
 
 		lmkParser.eat(token.TokenType, "") // Eat the current token.
 		token = lmkParser.next()           // Look ahead by 1
 	}
-
-	// Just return yourself at the end.
-	return scope, flags
 }
 
 // Helper function used to parse a given file. Check if the file is the main file in that given context.

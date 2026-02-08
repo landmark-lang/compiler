@@ -177,11 +177,12 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	}
 
 	//? If this is the left brace.
-	if token.TokenType == TokenLBrace {
+	switch token.TokenType {
+	case TokenLBrace:
 		function.Children = lmkParser.parseBlock(ast, context, TokenFunction)
-	} else if token.TokenType == TokenSemicolon {
+	case TokenSemicolon:
 		lmkParser.parseEndOfStatement()
-	} else {
+	default:
 		function.Children = InitBlock()
 		function.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, 0))
 	}
@@ -283,6 +284,128 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		if control == nil {
 			config.PrintCompilerError(lmkParser.File, "Failed to create the if statement.", int(token.Line), int(token.Column))
 		}
+
+		control.Condition = lmkParser.parseExpression(parent, context)
+		token = lmkParser.next()
+
+		switch token.TokenType {
+		case TokenSemicolon:
+			lmkParser.eat(TokenSemicolon, "a semicolon to close the body of the if expression")
+		case TokenLBrace:
+			control.Children = lmkParser.parseBlock(ast, context, TokenFunction)
+		default:
+			control.Children = InitBlock()
+			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
+		}
+
+		//? If there is an else statement...
+		token = lmkParser.next()
+
+		if token.TokenType == TokenElse {
+			// Eat the else token.
+			lmkParser.eat(TokenElse, "the 'else' keyword to start the else branch of this if expression")
+
+			elseBranch := InitAST(AST_Else, parent, context, token.Line, token.Column)
+			elseControl := elseBranch.AsConditional()
+
+			//? If this failed.
+			if elseBranch == nil {
+				config.PrintCompilerError(lmkParser.File, "Failed to create the else branch of this if statement.", int(token.Line), int(token.Column))
+			}
+
+			token = lmkParser.next()
+
+			switch token.TokenType {
+			case TokenSemicolon:
+				lmkParser.eat(TokenSemicolon, "a semicolon to close the body of the else expression")
+			case TokenLBrace:
+				elseControl.Children = lmkParser.parseBlock(elseBranch, context, TokenFunction)
+			default:
+				elseControl.Children = InitBlock()
+				elseControl.Children.AddChild(lmkParser.parseStatementInFunction(elseBranch, context, TokenFunction))
+			}
+		}
+	} else if token.TokenType == TokenWhen {
+		lmkParser.eat(TokenWhen, "the 'when' keyword to start a when expression")
+
+		ast = InitAST(AST_When, parent, context, token.Line, token.Column)
+		control := ast.AsConditional()
+
+		//? If this failed.
+		if control == nil {
+			config.PrintCompilerError(lmkParser.File, "Failed to create the when statement.", int(token.Line), int(token.Column))
+		}
+
+		control.Condition = lmkParser.parseExpression(parent, context)
+
+		token = lmkParser.next()
+
+		switch token.TokenType {
+		case TokenSemicolon:
+			lmkParser.eat(TokenSemicolon, "a semicolon to close the body of the when expression")
+		case TokenLBrace:
+			control.Children = lmkParser.parseBlock(ast, context, TokenFunction)
+		default:
+			control.Children = InitBlock()
+			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
+		}
+	} else if token.TokenType == TokenWhile {
+		lmkParser.eat(TokenWhile, "the 'while' keyword to start a while loop")
+
+		ast = InitAST(AST_While, parent, context, token.Line, token.Column)
+		control := ast.AsConditional()
+
+		//? If this failed.
+		if control == nil {
+			config.PrintCompilerError(lmkParser.File, "Failed to create the while statement.", int(token.Line), int(token.Column))
+		}
+
+		control.Condition = lmkParser.parseExpression(parent, context)
+
+		token = lmkParser.next()
+
+		switch token.TokenType {
+		case TokenSemicolon:
+			lmkParser.eat(TokenSemicolon, "a semicolon to close the body of the while loop")
+		case TokenLBrace:
+			control.Children = lmkParser.parseBlock(ast, context, TokenFunction)
+		default:
+			control.Children = InitBlock()
+			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
+		}
+	} else if token.TokenType == TokenForever {
+		lmkParser.eat(TokenForever, "the 'forever' keyword to start a forever loop")
+
+		ast = InitAST(AST_Forever, parent, context, token.Line, token.Column)
+		control := ast.AsConditional()
+
+		//? If this failed.
+		if control == nil {
+			config.PrintCompilerError(lmkParser.File, "Failed to create the forever statement.", int(token.Line), int(token.Column))
+		}
+
+		token = lmkParser.next()
+
+		switch token.TokenType {
+		case TokenSemicolon:
+			lmkParser.eat(TokenSemicolon, "a semicolon to close the body of the forever loop")
+		case TokenLBrace:
+			control.Children = lmkParser.parseBlock(ast, context, TokenFunction)
+		default:
+			control.Children = InitBlock()
+			control.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, TokenFunction))
+		}
+	} else if token.TokenType == TokenColon {
+		lmkParser.eat(TokenColon, "a colon to start a label declaration")
+		identifierToken := lmkParser.eat(TokenIdentifier, "a valid identifier to denote the name of this label")
+		lmkParser.eat(TokenAssignEqual, "an equal sign to signify the declaration of this label")
+
+		ast = lmkParser.parseStatementInFunction(parent, context, scope)
+		conditional := ast.AsConditional()
+		conditional.Label = identifierToken.Value
+	} else if token.TokenType == TokenLet {
+		ast = lmkParser.parseVariableDeclaration(parent, context)
+		ast.Scope |= ASTScope_Local
 	}
 
 	return ast

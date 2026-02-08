@@ -16,5 +16,8 @@ bin/
 # Do not track the test executables
 *_test
 
+# Skip tracking changes in the old C-based compiler.
+.old.compiler
+
 # No tracking this one.
 lmc

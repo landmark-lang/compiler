@@ -18,16 +18,17 @@ func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
 	var dataType *LmkDataType = nil
 
 	//? If this is bound to the type of the enclosing class (post implementation)
-	if token.TokenType == TokenSelf {
+	switch token.TokenType {
+	case TokenSelf:
 		dataType = initDataType(token.Value)
 		dataType.ValueType = ValueType_Concrete
 		lmkParser.eat(TokenSelf, "The `Self` keyword must be used in the context of a class or base.")
 		return dataType // Does not wait for anything else.
-	} else if token.TokenType == TokenFunction {
+	case TokenFunction:
 		// Parse a functional type.
-	} else if token.TokenType == TokenTuple {
+	case TokenTuple:
 		// Parse a tuple.
-	} else {
+	default:
 		// This is a type identifier.
 		dataType = initDataType(token.Value)
 		dataType.ValueType = ValueType_Concrete

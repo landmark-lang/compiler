@@ -77,11 +77,12 @@ func buildClangTarget() string {
 	}
 
 	//? If this is Linux...
-	if runtime.GOOS == "linux" {
+	switch runtime.GOOS {
+	case "linux":
 		target += "-linux-musl"
-	} else if runtime.GOOS == "windows" {
+	case "windows":
 		target += "-windows"
-	} else if runtime.GOOS == "darwin" {
+	case "darwin":
 		target += "-darwin"
 	}
 

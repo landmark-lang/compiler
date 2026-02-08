@@ -278,7 +278,7 @@ func (lmkParser *LmkParser) parseImportDirective(context *LmkAst) {
 		config.PrintCompilerError(lmkParser.File, "Found an infinitely recursive dependency. This means that this was imported while an import job was already runnning for it.", int(token.Line), int(token.Column))
 	}
 
-	// Create a new improt job
+	// Create a new import job
 	jobId := lmkParser.getImportJob(path)
 
 	// This is fine.
@@ -339,16 +339,19 @@ func (lmkParser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 	var ast *LmkAst
 
 	//? If this is a base declaration.
-	if token.TokenType == TokenBase { // Found base declaration?
+	switch token.TokenType {
+	case TokenBase: // Found base declaration?
 		ast = lmkParser.parseBaseDeclaration(context, flags, scope)
-	} else if token.TokenType == TokenImplement {
+	case TokenImplement:
 		ast = lmkParser.parseBaseImplementation(context, flags, scope)
-	} else if token.TokenType == TokenFunction {
+	case TokenFunction:
 		ast = lmkParser.parseFunctionDeclaration(context, context, flags, scope)
-	} else if token.TokenType == TokenClass { // Found base declaration?
+	case TokenClass: // Found class declaration?
 		ast = lmkParser.parseClassDeclaration(context, flags, scope)
-	} else if token.TokenType == TokenEnum {
+	case TokenEnum:
 		ast = lmkParser.parseEnumDeclaration(context, flags, scope)
+	case TokenLet:
+		ast = lmkParser.parseVariableDeclaration(context, context)
 	}
 
 	// If this is not nil...
@@ -380,11 +383,12 @@ func (lmkParser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 
 	//? While this is not the end of the file...
 	for token.TokenType != TokenEof {
-		if token.TokenType == TokenInclude {
+		switch token.TokenType {
+		case TokenInclude:
 			lmkParser.parseImportDirective(ast)
-		} else if token.TokenType == TokenTypeDeclaration {
+		case TokenTypeDeclaration:
 			lmkParser.parseTypeAlias(ast)
-		} else {
+		default:
 			child := lmkParser.parseStatementInNamespace(ast)
 
 			//? If this failed.

@@ -43,3 +43,7 @@ func (lmkParser *LmkParser) parseBlock(parent *LmkAst, context *LmkAst, entityTy
 	// Return the block
 	return block
 }
+
+func (lmkParser *LmkParser) parseVariableDeclaration(parent *LmkAst, context *LmkAst) *LmkAst {
+	return nil
+}
