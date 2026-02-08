@@ -19,7 +19,8 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst,
 	var ast *LmkAst = nil
 
 	//? If this is a function call...
-	if peek.TokenType == TokenLParen {
+	switch peek.TokenType {
+	case TokenLParen:
 		//? If the peek is a `(` then this is a function call.
 		if fnCall == nil {
 			ast = InitAST(AST_FunctionCall, context, parent, token.Line, token.Column)
@@ -30,19 +31,22 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst,
 		} else {
 			lmkParser.parseFunctionCall(parent, context, fnCall)
 		}
-	} else if peek.TokenType == TokenLBracket {
-		//? If the peek is a `<`, then this has a template utilization. We would want
+	case TokenLBracket:
+		//? If the peek is a `[`, then this has a template utilization. We would want
 		//? to be smart about this because we would need to be able to judge somewhat if this is
 		//? a function call or a type identifier.
-	} else {
-		if token.TokenType == TokenSelf {
+	default:
+		switch token.TokenType {
+		case TokenSelf:
 			lmkParser.eat(TokenSelf, "a valid identifier")
-		} else {
+		case TokenThis:
+			lmkParser.eat(TokenThis, "a valid identifier")
+		default:
 			lmkParser.eat(TokenIdentifier, "a valid identifier")
 		}
 		ast = InitAST(AST_Identifier, context, parent, token.Line, token.Column)
 		ast.Id = token.Value
-		ast.setAlias(context)
+		ast.setAlias(parent) // TODO: Wait to see if this is actually okay.
 	}
 
 	// Now, we begin to parse each one.
@@ -126,7 +130,6 @@ func (lmkParser *LmkParser) parseIdentifier(parent *LmkAst, context *LmkAst, fnC
 }
 
 func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
-
 
 	return nil
 }
