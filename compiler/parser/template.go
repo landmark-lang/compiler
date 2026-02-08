@@ -139,6 +139,7 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 			//? Otherwise, this is a concrete type that we need to parse.
 			typeData = lmkParser.parseTypeIdentifier(parent, context)
 			rawValue.WriteString(typeData.Typename)
+			token = lmkParser.next()
 		}
 
 		// Add this to the template as a child

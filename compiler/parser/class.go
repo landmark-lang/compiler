@@ -15,11 +15,12 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	token := lmkParser.next()
 
 	// If this is the `fn` token.
-	if token.TokenType == TokenFunction {
+	switch token.TokenType {
+case TokenFunction:
 		token = lmkParser.eat(TokenFunction, "a valid identifier that denotes the name of this base that is being declared")
-	} else if token.TokenType == TokenTuple {
+	case TokenTuple:
 		token = lmkParser.eat(TokenTuple, "a valid identifier that denotes the name of this base that is being declared")
-	} else {
+	default:
 		token = lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of this base that is being declared")
 	}
 

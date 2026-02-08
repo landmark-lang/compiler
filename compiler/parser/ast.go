@@ -401,25 +401,25 @@ const (
 	// This is used to get the typename of a given variable as a string.
 	ASTOp_Typename
 
-	// @brief An inline assignment
+	//  An inline assignment. (=)
 	ASTOp_InlineAssign = (1 << 28)
 
-	// This is the operator that is used for a constructive assignment.
+	// This is the operator that is used for a constructive assignment. :=
 	ASTOp_AssignConstruct = ASTOp_InlineAssign | ASTOp_Equals
 
-	// This is the operator that is used for additive assignment.
+	// This is the operator that is used for additive assignment. +=
 	ASTOp_AssignAdd = ASTOp_Addition | ASTOp_InlineAssign
 
-	// This is the operator that is used for subtractive assignment.
+	// This is the operator that is used for subtractive assignment. -=
 	ASTOp_AssignSubtract = ASTOp_Subtract | ASTOp_InlineAssign
 
-	// This is the operator that is used for a multiplicative assignment.
+	// This is the operator that is used for a multiplicative assignment. *=
 	ASTOp_AssignMultiply = ASTOp_Multiply | ASTOp_InlineAssign
 
-	// This is the operator that is used for a remainder assignment.
+	// This is the operator that is used for a remainder assignment. %=
 	ASTOp_AssignRemainder = ASTOp_Modulo | ASTOp_InlineAssign
 
-	// This is the operator that is used for a divisive assignment.
+	// This is the operator that is used for a divisive assignment. /=
 	ASTOp_AssignDivide = ASTOp_Divide | ASTOp_InlineAssign
 )
 
