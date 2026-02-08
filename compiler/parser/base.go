@@ -100,7 +100,7 @@ func (lmkParser *LmkParser) parseBaseDeclaration(context *LmkAst, flags uint32, 
 	token = lmkParser.next()
 
 	//? If this is a generic type...
-	if token.TokenType == TokenLesser {
+	if token.TokenType == TokenLBracket {
 		// Parse the template.
 		baseValue.GenericTemplate = lmkParser.parseTemplateDeclaration(ast, context)
 		token = lmkParser.next()

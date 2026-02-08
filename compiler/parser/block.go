@@ -1,6 +1,9 @@
 package parser
 
-import "lmc/config"
+import (
+	"fmt"
+	"lmc/config"
+)
 
 func (lmkParser *LmkParser) parseBlock(parent *LmkAst, context *LmkAst, entityType LmkTokenType) *LmkBlock {
 	block := InitBlock()
@@ -45,5 +48,49 @@ func (lmkParser *LmkParser) parseBlock(parent *LmkAst, context *LmkAst, entityTy
 }
 
 func (lmkParser *LmkParser) parseVariableDeclaration(parent *LmkAst, context *LmkAst) *LmkAst {
-	return nil
+	lmkParser.eat(TokenLet, "the 'let' keyword to declare a variable")
+
+	token := lmkParser.next()
+	ast := InitAST(AST_VariableDeclaration, context, parent, token.Line, token.Column)
+	variable := ast.AsVariable()
+
+	if token.TokenType == TokenMutable {
+		lmkParser.eat(TokenMutable, "ERROR in lmkParser.parseVariableDeclaration")
+		ast.Flags |= ASTFlag_Mutable
+		token = lmkParser.next()
+	}
+
+	token = lmkParser.eat(TokenIdentifier, "the identifier of this variable")
+	ast.Id = token.Value
+	ast.setAlias(parent)
+
+	if !IsLegalIdentifier(ast.Id) {
+		if context.Alias != ast.GetExpectedLocation() {
+			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
+		}
+
+		// This class is now a native class.
+		ast.Flags |= ASTFlag_Native
+	}
+
+	token = lmkParser.next()
+
+	if token.TokenType == TokenColon {
+		lmkParser.eat(TokenColon, "a colon ':' to separate the identifier of this variable from its type")
+		variable.DataType = lmkParser.parseTypeIdentifier()
+		token = lmkParser.next()
+	}
+
+	if token.TokenType == TokenAssignEqual {
+		lmkParser.eat(TokenAssignEqual, "an equal sign '=' to separate the identifier of this variable from its initializer")
+		variable.InitialValue = lmkParser.parseExpression(ast, context)
+		token = lmkParser.next()
+	}
+
+	if variable.DataType == nil && variable.InitialValue == nil {
+		config.PrintCompilerError(lmkParser.File, "A variable declaration must have either a type annotation or an initializer.", int(token.Line), int(token.Column))
+	}
+
+	lmkParser.parseEndOfStatement()
+	return ast
 }

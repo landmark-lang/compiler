@@ -182,7 +182,7 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 	case "__declared", "internal":
 		tokenType = TokenScopeNamespace
 	case "__local", "__static", "__object":
-		tokenType = TokenLiteralLifetime
+		tokenType = TokenLiteralContext
 	case "public", "exclusive", "classified":
 		tokenType = TokenScopeClass
 	case "true", "false":
@@ -426,10 +426,6 @@ func (lmkParser *LmkParser) tokenize(content string) {
 	length := len(content)
 	line := 1
 	column := 1
-	lesser := uint32(0)
-
-	// Is the lexer currently reading type identifiers?
-	readingTypeIdentifier := false
 
 	// Let us start this way.
 	for i := 0; i < length; i += 1 {
@@ -605,11 +601,6 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				currentChar = content[i]
 			}
 
-			//? If what comes next is a
-			if content[i] == '<' {
-				readingTypeIdentifier = !readingTypeIdentifier
-			}
-
 			// Move backward.
 			i -= 1
 
@@ -717,7 +708,6 @@ func (lmkParser *LmkParser) tokenize(content string) {
 		} else if currentChar == ';' {
 			tokens = append(tokens, CreateToken(TokenSemicolon, line, column, ";", uint32(i), uint32(i)))
 
-			lesser = 0
 			column += 1
 		} else if currentChar == '=' {
 			start := uint32(i)
@@ -890,63 +880,46 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			next := lmkParser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenLesserOrEqual, line, column, "<=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '<' {
+			case '<':
 				tokens = append(tokens, CreateToken(TokenBitwiseLShift, line, column, "<<", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenLesser, line, column, "<", start, start))
 				lmkParser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-				lesser = lesser + 1
 			}
 		} else if currentChar == '>' {
 			start := uint32(i)
 			next := lmkParser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenGreaterOrEqual, line, column, ">=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '>' {
-				//? If there are generics we are currently reading
-				if lesser > 0 && readingTypeIdentifier {
-					lesser -= 1
+			case '>':
+				tokens = append(tokens, CreateToken(TokenBitwiseRShift, line, column, ">>", start, start+1))
 
-					//? If there are no more opening tags to parse...
-					if lesser == 0 {
-						readingTypeIdentifier = false
-					}
-
-					// Add this token
-					tokens = append(tokens, CreateToken(TokenGreater, line, column, ">", start, start))
-					lmkParser.retreat(&i, &column)
-
-					// Increase the column by the amount of characters we consumed in extra.
-					column += 1
-				} else {
-					tokens = append(tokens, CreateToken(TokenBitwiseRShift, line, column, ">>", start, start+1))
-
-					// Increase the column by the amount of characters we consumed in extra.
-					column += 1
-				}
-			} else {
+				// Increase the column by the amount of characters we consumed in extra.
+				column += 1
+			default:
 				tokens = append(tokens, CreateToken(TokenGreater, line, column, ">", start, start))
 				lmkParser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-				lesser = lesser + 1
 			}
 		} else if currentChar == '(' {
 			start := uint32(i)
@@ -968,7 +941,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			column += 1
 		} else if currentChar == ']' {
 			start := uint32(i)
-			tokens = append(tokens, CreateToken(TokenLBracket, line, column, "]", start, start))
+			tokens = append(tokens, CreateToken(TokenRBracket, line, column, "]", start, start))
 
 			// Increase the column count by 1
 			column += 1

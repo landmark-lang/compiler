@@ -44,7 +44,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 
 		// If this is a reference class.
 		switch token.Value {
-		case "any", "ByteArray", "Ref", "Lifetime":
+		case "any", "ByteArray", "Ref", "Context":
 			ast.Flags |= ASTFlag_Reference
 		default:
 			break
@@ -65,7 +65,7 @@ func (lmkParser *LmkParser) parseClassDeclaration(context *LmkAst, flags uint32,
 	token = lmkParser.next()
 
 	// Let's move forward....
-	if token.TokenType == TokenLesser {
+	if token.TokenType == TokenLBracket {
 		rawClass.GenericTemplate = lmkParser.parseTemplateDeclaration(ast, context)
 		token = lmkParser.next()
 	}

@@ -1,11 +1,14 @@
 package parser
 
+import "strings"
+
 func (lmkParser *LmkParser) parseTemplateDeclaration(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
 	// This is our raw templateLmkAst
-	lmkParser.eat(TokenLesser, "the '<' token to start the argument list for this template declaration")
+	lmkParser.eat(TokenLBracket, "the '[' token to start the argument list for this generics declaration")
 
 	// The value of the template as a literal.
-	rawValue := "<"
+	var rawValue strings.Builder
+	rawValue.WriteString("[")
 
 	// This is fine first.
 	value := new(LmkGenericTemplate)
@@ -17,7 +20,7 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(parent *LmkAst, context *Lm
 	token := lmkParser.next()
 
 	//? While this is not the end of the template...
-	for token.TokenType != TokenGreater {
+	for token.TokenType != TokenRBracket {
 		lmkParser.eat(TokenTypeDeclaration, "the `type` keyword to start the declaration of this current template parameter")
 		token = lmkParser.eat(TokenIdentifier, "an identifier for this generic type in the template")
 
@@ -32,7 +35,7 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(parent *LmkAst, context *Lm
 
 		// Properly add this to the template
 		value.UnsatisfiedEntries += 1
-		rawValue += typeID.Alias
+		rawValue.WriteString(typeID.Alias)
 
 		// Look forward in the token tree.
 		token = lmkParser.next()
@@ -75,19 +78,19 @@ func (lmkParser *LmkParser) parseTemplateDeclaration(parent *LmkAst, context *Lm
 		value.List = append(value.List, typeID)
 
 		//? Then it should be a comma
-		if token.TokenType != TokenGreater {
+		if token.TokenType != TokenRBracket {
 			lmkParser.eat(TokenComma, "a comma ',' to separate the list of arguments for a generic template")
-			rawValue += ", "
+			rawValue.WriteString(", ")
 			token = lmkParser.next()
 		}
 	}
 
 	// Parse the end.
-	lmkParser.eat(TokenGreater, "the '>' token to close this list of template parameters")
+	lmkParser.eat(TokenRBracket, "the ']' token to close this list of template parameters")
 
 	// Finish this up.
-	rawValue += ">"
-	value.Value = rawValue
+	rawValue.WriteString("]")
+	value.Value = rawValue.String()
 
 	// Return the compiled template at the end.
 	return value

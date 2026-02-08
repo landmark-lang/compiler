@@ -806,7 +806,7 @@ func IsLegalIdentifier(id string) bool {
 
 		// Third, the Box types.
 		"Ref",
-		"Lifetime",
+		"Context",
 
 		// Fourth, the Async Tasks abstractions
 		"Stream",
@@ -875,7 +875,7 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 // A helper function used to check if an AST is of an object type.
 func (ast *LmkAst) IsObjectType() bool {
 	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
-		(ast.Id == "any" || ast.Id == "Lifetime" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
+		(ast.Id == "any" || ast.Id == "Context" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
 }
 
 // A helper function used to add a parameter/argument to a function identifier.
@@ -917,7 +917,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 
 		// Third, the Box types.
 		"Ref",
-		"Lifetime",
+		"Context",
 
 		// Fourth, the Async Tasks abstractions
 		"Stream",
@@ -1376,6 +1376,40 @@ func InitBlock() *LmkBlock {
 // Helper function used to add a child to a block.
 func (block *LmkBlock) AddChild(ast *LmkAst) {
 	block.Children = append(block.Children, ast)
+}
+
+// Helper function used to recursively perform an action on each parent and ancestor of an AST.
+// This function would return the AST for which the given predicate returns true. If it does not find any, it would return nil.
+func (ast *LmkAst) ForEachParent(predicate func(*LmkAst) bool, action func(*LmkAst)) *LmkAst {
+	// If this is nil, we return nil.
+	if ast == nil {
+		return nil
+	}
+
+	//? If this satisfies the predicate, we perform the action and return this.
+	if predicate(ast) {
+		if action != nil {
+			action(ast)
+		}
+		return ast
+	}
+
+	//? Otherwise, we continue traversing up the tree.
+	return ast.Parent.ForEachParent(predicate, action)
+}
+
+// A helper function used to find the first parent and ancestor of an AST that satisfies a given
+// predicate. This is just a wrapper around ForEachParent.
+func (ast *LmkAst) FindParent(predicate func(*LmkAst) bool) *LmkAst {
+	return ast.ForEachParent(predicate, nil)
+}
+
+// A helper function used to find the first parent and ancestor of an AST that is of a given type.
+// This is just a wrapper around FindParent.
+func (ast *LmkAst) FindParentWithType(astType LmkAstType) *LmkAst {
+	return ast.FindParent(func(parent *LmkAst) bool {
+		return parent.isOfType(astType)
+	})
 }
 
 // Helper function used to remove the receiver of a function just to make life easier for us.

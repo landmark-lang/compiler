@@ -90,7 +90,7 @@ const (
 	TokenLiteralString
 	TokenLiteralByte
 	TokenLiteralCharacter
-	TokenLiteralLifetime
+	TokenLiteralContext
 	TokenTuple
 	TokenReference
 	TokenLabel
