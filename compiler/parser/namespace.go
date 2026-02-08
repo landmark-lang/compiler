@@ -298,7 +298,7 @@ func (lmkParser *LmkParser) parseImportDirective(context *LmkAst) {
 	// At the end of everything probably.
 	token = lmkParser.next()
 
-	// Do the needful with this improt.
+	// Detect and utilize and aliased import.
 	if token.TokenType == TokenAs {
 		lmkParser.eat(TokenAs, "the `as` token before specifying the identifier you wish to use as the alias for this import.")
 
@@ -306,13 +306,15 @@ func (lmkParser *LmkParser) parseImportDirective(context *LmkAst) {
 		token = lmkParser.eat(TokenIdentifier, "an identifier you wish to use for this aliased import.")
 
 		// Now to tweak the namespace we built...
-		namespace.Id = token.Value
-		namespace.Line = token.Line
-		namespace.Column = token.Column
-		namespace.Scope = ASTScope_Internal
+		namespaceDeclaration := InitAST(AST_VariableDeclaration, context, context, token.Line, token.Column)
+		namespaceDeclaration.Id = token.Value
+		namespaceDeclaration.Scope = ASTScope_Internal
+		namespaceDeclaration.Flags = ASTFlag_Static
+		decl := namespaceDeclaration.AsVariable()
+		decl.InitialValue = namespace
 
 		// Next, add it as a child to this namespace.
-		context.AsNamespace().Children.AddChild(namespace)
+		context.AsNamespace().Children.AddChild(namespaceDeclaration)
 	} else {
 		context.AsNamespace().Imports = append(context.AsNamespace().Imports, namespace)
 	}

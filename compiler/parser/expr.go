@@ -45,8 +45,6 @@ func (lmkParser *LmkParser) parseIdentifierStatement(parent *LmkAst, context *Lm
 		ast = lmkParser.parseFunctionCall(parent, context)
 	case TokenStaticReference:
 		ast = lmkParser.parseStaticPropertyReference(parent, context)
-	case TokenDotClass:
-		ast = lmkParser.parsePropertyReference(parent, context)
 	case TokenLBracket:
 		// We need to look ahead to determine what this is.
 		offset := 2
@@ -72,8 +70,6 @@ func (lmkParser *LmkParser) parseIdentifierStatement(parent *LmkAst, context *Lm
 			ast = lmkParser.parseFunctionCall(parent, context)
 		case TokenStaticReference:
 			ast = lmkParser.parseStaticPropertyReference(parent, context)
-		case TokenDotClass:
-			ast = lmkParser.parsePropertyReference(parent, context)
 		default:
 			// This is a subscript of a collection.
 			// First, create the identifier AST (the collection).
@@ -156,21 +152,42 @@ func (lmkParser *LmkParser) parseSimpleLiteral(parent *LmkAst, context *LmkAst) 
 func (lmkParser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
 	token := lmkParser.next()
 
-	fmt.Printf("Parsing expression unit '%s'\n", token.String())
+	//? Only log this in debug mode.
+	if config.PanicOnError == "true" {
+		fmt.Printf("Parsing expression unit '%s'\n", token.String())
+	}
+
+	var ast *LmkAst = nil
 
 	if token.IsLiteral() {
-		return lmkParser.parseSimpleLiteral(parent, context)
+		ast = lmkParser.parseSimpleLiteral(parent, context)
 	} else if token.TokenType == TokenLBracket {
-		return lmkParser.parseArrayLiteral(parent, context)
-	} else if token.TokenType == TokenDotClass {
-		return lmkParser.parseObjectLiteral(parent, context)
+		ast = lmkParser.parseArrayLiteral(parent, context)
 	} else if token.TokenType == TokenFunction {
-		return lmkParser.parseFunctionLiteral(parent, context)
+		ast = lmkParser.parseFunctionLiteral(parent, context)
 	} else if token.TokenType == TokenTuple {
-		return lmkParser.parseTupleLiteral(parent, context)
+		ast = lmkParser.parseTupleLiteral(parent, context)
 	} else {
-		return lmkParser.parseIdentifierStatement(parent, context)
+		ast = lmkParser.parseIdentifierStatement(parent, context)
 	}
+
+	// Look ahead.
+	token = lmkParser.next()
+
+	//? If this is a dot operator, then this is a property reference.
+	if token.TokenType == TokenDotClass {
+		lhs := ast
+		lmkParser.eat(TokenDotClass, "the dot operator '.' to signify a property reference")
+
+		//? If the peek is a `.`, then this is an object property reference.
+		ast = InitAST(AST_ObjectReference, context, parent, token.Line, token.Column)
+		ref := ast.AsPropertyReference()
+		ref.Object = lhs
+		ref.Value = lmkParser.parseExpressionUnit(parent, context)
+		ast.ResolvedType = ref.Value.ResolvedType
+	}
+
+	return ast
 }
 
 func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {

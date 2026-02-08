@@ -11,6 +11,13 @@ func initDataType(name string) *LmkDataType {
 	return dataType
 }
 
+func (lmkParser *LmkParser) parseTypeUtilization(parent, context *LmkAst) *LmkAst {
+	token := lmkParser.next()
+	ast := InitAST(AST_TypeIdentifier, context, parent, token.Line, token.Column)
+	ast.Value = lmkParser.parseTypeIdentifier()
+	return ast
+}
+
 func (lmkParser *LmkParser) parseTypeIdentifier() *LmkDataType {
 	token := lmkParser.next()
 

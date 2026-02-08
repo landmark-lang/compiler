@@ -11,6 +11,10 @@ type LmkValueType int
 type LmkOp int
 type LmkDirectiveType int
 
+type ParentAST interface {
+	GetChildren() *LmkBlock
+}
+
 const (
 	AST_Expression = iota
 
@@ -114,9 +118,6 @@ const (
 	// identifier and then a '::'
 	AST_StaticReference
 
-	// An AST that denotes a range of values. S**t.
-	AST_Range
-
 	// This is an if block.
 	AST_If
 
@@ -159,8 +160,8 @@ const (
 	// This is an AST that represents a type declaration
 	AST_TypeAlias
 
-	// This is an AST that represents a union type declaration.
-	AST_UnionType
+	// This is an AST that represents a 1 level abstraction over a data type
+	AST_TypeIdentifier
 )
 
 const (
@@ -457,15 +458,6 @@ type LmkGenericTemplate struct {
 	Value string
 }
 
-// This is a structure representing a union type in Landmark at compile-time
-type LmkUnionType struct {
-	// This is used to keep track of the types in this typed union.
-	Types []*LmkDataType
-
-	// Has this type union been initialized?
-	Initialized bool
-}
-
 type LmkDataType struct {
 	// The AST that actually represents this data type. Useful for retrieving information like its scope, and other things.
 	TypeData *LmkAst
@@ -600,10 +592,22 @@ type LmkFunctionCall struct {
 
 // A structure representing the runtime representation of a static or object property reference at compile-time.
 type LmkPropertyReference struct {
+	// The AST that represents the object that we are referencing a property of. This is going to be nil for static references when we have not started the optimization process for the ASTs
+	Object *LmkAst
+
 	// The AST that we found which best describes this child. Typically, this would point to abstract things like
 	// namespaces, fields, variables, and so on. This is going to be nil for object references when we have not
 	// started the optimization process for the ASTs
 	Value *LmkAst
+
+	/// The data type of this property reference. This is useful for optimization and for type checking.
+	DataType *LmkDataType
+}
+
+// A structure that represents a type name in Landmark at compile time.
+type LmkTypeName struct {
+	// The actual data type we are in-directing to.
+	DataType *LmkDataType
 }
 
 // A structure that represents a base in Landmark at compile time.
@@ -856,6 +860,74 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 
 	// This is fine.
 	ast.Alias += ast.Id
+}
+
+// Helper function used to retrieve a global variable declaration from a given namespace. And
+// optionally, its imports.
+func (ast *LmkAst) GetGlobalVariableUntil(name string, checkParents bool) *LmkAst {
+	namespace := ast.AsNamespace()
+	for _, child := range namespace.Children.Children {
+		if child.Id == name && child.isOfType(AST_VariableDeclaration) {
+			return child
+		}
+	}
+
+	if checkParents && len(namespace.Imports) != 0 {
+		for _, imp := range namespace.Imports {
+			if found := imp.GetGlobalVariableUntil(name, checkParents); found != nil {
+				return found
+			}
+		}
+	}
+
+	return nil
+}
+
+// Helper function used to retrieve a global variable declaration from a given namespace. Does not attempt to check imports.
+func (ast *LmkAst) GetGlobalVariable(name string) *LmkAst {
+	return ast.GetGlobalVariableUntil(name, false)
+}
+
+// Helper function used to retrieve a value from a given context if we find it in this
+// scope. Does not attempt to check parents.
+func (ast *LmkAst) GetValueInScope(predicate func(*LmkAst) bool) *LmkAst {
+	return ast.GetValueInScopeUntil(predicate, false)
+}
+
+// / Helper function used to retrieve a value from a given context if we find it in this
+// scope. Returns the first ast that matches a predicate. It can also check parents if needed
+func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParents bool) *LmkAst {
+	// If this is not defined
+	if ast == nil {
+		return nil
+	}
+
+	// First, we check if this AST matches the predicate.
+	if predicate(ast) {
+		return ast
+	}
+
+	// Then, we check if any of the children of this AST match the predicate.
+	if astChildren, hasChildren := ast.Value.(ParentAST); hasChildren {
+		for _, child := range astChildren.GetChildren().Children {
+			if predicate(child) {
+				return child
+			}
+		}
+	}
+
+	// Then, we check if any of the parents of this AST match the predicate.
+	if ast.Parent != nil && checkParents {
+		found := ast.Parent.GetValueInScopeUntil(predicate, checkParents)
+
+		if found != nil && found.Scope&ASTScope_Public == 0 {
+			return ast.Parent.Parent.GetValueInScopeUntil(predicate, checkParents)
+		}
+
+		return found
+	}
+
+	return nil
 }
 
 // A helper function used to check if an AST is of an object type.
@@ -1250,6 +1322,25 @@ func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
 	return found
 }
 
+// A helper function used to retrieve the value of an AST as a type name. Would throw a compile time error if it does not find a type name as the value of the AST.
+func (ast *LmkAst) AsTypeName() *LmkTypeName {
+	// First, ensure it is of the right type.
+	if !(ast.isOfType(AST_TypeIdentifier) || ast.isOfType(AST_TypeAlias) && ast.SymbolType&ASTSymbol_TypeIdentifier != 0) {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' (type alias) or  '%d' (type identifier) but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TypeAlias, AST_TypeIdentifier, ast.ResolvedType))
+	}
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkTypeName)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a functional type. Would throw a compile time error if it does not find a functional type
 // as the value of the AST.
 func (ast *LmkAst) AsDirective() *LmkDirective {
@@ -1472,6 +1563,8 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkPropertyReference)
 			value.Value = nil
+			value.DataType = nil
+			value.Object = nil
 
 			// Bind this.
 			ast.Value = value
@@ -1484,6 +1577,13 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			ast.SymbolType = ASTSymbol_Literal
 			ast.Value = ""
+		}
+
+	// For type identifiers.
+	case AST_TypeAlias, AST_TypeIdentifier:
+		{
+			ast.SymbolType = ASTSymbol_TypeIdentifier
+			ast.Value = nil
 		}
 
 	// For object literals.

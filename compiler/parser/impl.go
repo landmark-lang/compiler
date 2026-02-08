@@ -1,0 +1,33 @@
+package parser
+
+func (class *LmkBase) GetChildren() *LmkBlock {
+	return class.Children
+}
+
+func (impl *LmkBaseImplementation) GetChildren() *LmkBlock {
+	return impl.Children
+}
+
+func (block *LmkBlock) GetChildren() *LmkBlock {
+	return block
+}
+
+func (class *LmkClass) GetChildren() *LmkBlock {
+	return class.Children
+}
+
+func (conditional *LmkConditional) GetChildren() *LmkBlock {
+	return conditional.Children
+}
+
+func (enum *LmkEnum) GetChildren() *LmkBlock {
+	return enum.Children
+}
+
+func (function *LmkFunction) GetChildren() *LmkBlock {
+	return function.Children
+}
+
+func (namespace *LmkNamespace) GetChildren() *LmkBlock {
+	return namespace.Children
+}

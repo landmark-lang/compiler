@@ -146,7 +146,7 @@ func (lmkParser *LmkParser) previous() *LmkToken {
 	return lmkParser.peek(-1)
 }
 
-// Helper function used to create a new identifier AST. This is used in a lot of places, so it is worth it to have a helper function for this.
+// Helper function used to move backward by a certain number of steps.
 func (lmkParser *LmkParser) rewind(steps int) {
 	if lmkParser.tokenCursor-steps < 0 {
 		config.PrintError("Internal error. Attempted to rewind the token cursor to a negative value.")
