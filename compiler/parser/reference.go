@@ -10,7 +10,7 @@ func (lmkParser *LmkParser) parseStaticPropertyReference(parent *LmkAst, context
 
 	// Now, we begin to parse each one.
 	for peek.TokenType == TokenStaticReference {
-		object := lmkParser.parseIdentifierUnit(ast, context)
+		object := lmkParser.parseSingleIdentifier(ast, context)
 
 		// Then build the next property reference here.
 		prop := createPropertyReference(true)
@@ -47,7 +47,7 @@ func (lmkParser *LmkParser) parsePropertyReference(parent *LmkAst, context *LmkA
 
 	// Now, we begin to parse each one.
 	for peek.TokenType == TokenStaticReference {
-		object := lmkParser.parseIdentifierUnit(ast, context)
+		object := lmkParser.parseSingleIdentifier(ast, context)
 
 		// Then build the next property reference here.
 		prop := createPropertyReference(false)

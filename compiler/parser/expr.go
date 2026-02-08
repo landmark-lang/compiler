@@ -10,7 +10,27 @@ func createPropertyReference(isStatic bool) *LmkPropertyReference {
 	return value
 }
 
-func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst) *LmkAst {
+func (lmkParser *LmkParser) parseSingleIdentifier(parent *LmkAst, context *LmkAst) *LmkAst {
+	// We should have our identifier.
+	token := lmkParser.next()
+
+	switch token.TokenType {
+	case TokenSelf:
+		lmkParser.eat(TokenSelf, "a valid identifier")
+	case TokenThis:
+		lmkParser.eat(TokenThis, "a valid identifier")
+	default:
+		lmkParser.eat(TokenIdentifier, "a valid identifier")
+	}
+	ast := InitAST(AST_Identifier, context, parent, token.Line, token.Column)
+	ast.Id = token.Value
+	ast.setAlias(parent) // TODO: Wait to see if this is actually okay.
+
+	// Now, we begin to parse each one.
+	return ast
+}
+
+func (lmkParser *LmkParser) parseIdentifierStatement(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
 	token := lmkParser.next()
 	peek := lmkParser.peek(1)
@@ -18,10 +38,14 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst)
 	// Create the AST.
 	var ast *LmkAst = nil
 
-	//? If this is a function call...
+	//? If this is a static reference...
 	switch peek.TokenType {
 	case TokenLParen:
 		ast = lmkParser.parseFunctionCall(parent, context)
+	case TokenStaticReference:
+		ast = lmkParser.parseStaticPropertyReference(parent, context)
+	case TokenDotClass:
+		ast = lmkParser.parsePropertyReference(parent, context)
 	case TokenLBracket:
 		// We need to look ahead to determine what this is.
 		offset := 2
@@ -68,7 +92,7 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst)
 			subscriptExpr.LeftHandSide = collection
 			subscriptExpr.RightHandSide = index
 
-			token = lmkParser.next()
+			token := lmkParser.next()
 
 			//? If the next token is an assign equal to, then this is a subscript set operation instead of a get operation.
 			if token.TokenType == TokenAssignEqual {
@@ -84,43 +108,8 @@ func (lmkParser *LmkParser) parseIdentifierUnit(parent *LmkAst, context *LmkAst)
 				// lmkParser.rewind(1)
 			}
 		}
-	case TokenStaticReference:
-		ast = lmkParser.parseStaticPropertyReference(parent, context)
-	case TokenDotClass:
-		ast = lmkParser.parsePropertyReference(parent, context)
 	default:
-		switch token.TokenType {
-		case TokenSelf:
-			lmkParser.eat(TokenSelf, "a valid identifier")
-		case TokenThis:
-			lmkParser.eat(TokenThis, "a valid identifier")
-		default:
-			lmkParser.eat(TokenIdentifier, "a valid identifier")
-		}
-		ast = InitAST(AST_Identifier, context, parent, token.Line, token.Column)
-		ast.Id = token.Value
-		ast.setAlias(parent) // TODO: Wait to see if this is actually okay.
-	}
-
-	// Now, we begin to parse each one.
-	return ast
-}
-
-func (lmkParser *LmkParser) parseIdentifier(parent *LmkAst, context *LmkAst) *LmkAst {
-	// We should have our identifier.
-	peek := lmkParser.peek(1)
-
-	// Create the AST.
-	var ast *LmkAst = nil
-
-	//? If this is a static reference...
-	switch peek.TokenType {
-	case TokenStaticReference:
-		ast = lmkParser.parseStaticPropertyReference(parent, context)
-	case TokenDotClass:
-		ast = lmkParser.parsePropertyReference(parent, context)
-	default:
-		ast = lmkParser.parseIdentifierUnit(parent, context)
+		ast = lmkParser.parseSingleIdentifier(parent, context)
 	}
 
 	// Return this one.
@@ -128,5 +117,5 @@ func (lmkParser *LmkParser) parseIdentifier(parent *LmkAst, context *LmkAst) *Lm
 }
 
 func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
-	return lmkParser.parseIdentifier(parent, context)
+	return lmkParser.parseIdentifierStatement(parent, context)
 }
