@@ -442,7 +442,7 @@ type LmkFunctionID struct {
 // This is a structure that represents a generic template useful for
 type LmkGenericTemplate struct {
 	// The list of entries inside this template.
-	List []*LmkAst
+	List []*LmkDataType
 
 	// The number of entries in this template that are not satisfied.
 	UnsatisfiedEntries uint32
@@ -523,7 +523,7 @@ type LmkGenericType struct {
 
 	// The list of entires that can be considered filters for this Template. The generic constraints for it
 	// technically speaking.
-	Constraints []*LmkDataType
+	Constraint *LmkDataType
 }
 
 // A structure that represents how blocks of code are represented and handled at compile time.
@@ -1533,7 +1533,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkGenericType)
 			value.Disallow = false
-			value.Constraints = make([]*LmkDataType, 0, 1)
+			value.Constraint = nil
 
 			// Bind this
 			ast.Value = value
