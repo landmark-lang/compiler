@@ -73,6 +73,7 @@ func (lmkParser *LmkParser) parseIdentifierStatement(parent *LmkAst, context *Lm
 		default:
 			// This is a subscript of a collection.
 			// First, create the identifier AST (the collection).
+			lmkParser.eat(TokenIdentifier, "the  identifier of the array to subscript from")
 			collection := InitAST(AST_Identifier, context, parent, token.Line, token.Column)
 			collection.Id = token.Value
 			collection.setAlias(parent)
@@ -171,6 +172,8 @@ func (lmkParser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst)
 		ast = lmkParser.parseFunctionLiteral(parent, context)
 	} else if token.TokenType == TokenTuple {
 		ast = lmkParser.parseTupleLiteral(parent, context)
+	} else if token.TokenType == TokenDotClass {
+		ast = lmkParser.parseObjectLiteral(parent, context)
 	} else {
 		ast = lmkParser.parseIdentifierStatement(parent, context)
 	}
@@ -209,6 +212,8 @@ func (lmkParser *LmkParser) parseUnaryExpression(parent, context *LmkAst) *LmkAs
 		expr.Operator = ASTOp_TypeOf
 	case TokenNot:
 		expr.Operator = ASTOp_Not
+	case TokenSizeOf:
+		expr.Operator = ASTOp_SizeOf
 	default:
 		config.PrintCompilerError(lmkParser.File, "Expected a unary operator.", int(token.Line), int(token.Column))
 	}
@@ -254,7 +259,12 @@ func (lmkParser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst,
 	ast := InitAST(AST_Expression, context, parent, token.Line, token.Column)
 	expr := ast.AsExpression()
 	expr.LeftHandSide = left
-	expr.RightHandSide = lmkParser.parseExpressionWith(parent, context, bp)
+
+	if token.TokenType == TokenAs || token.TokenType == TokenInstanceOf {
+		expr.RightHandSide = lmkParser.parseTypeUtilization(parent, context)
+	} else {
+		expr.RightHandSide = lmkParser.parseExpressionWith(parent, context, bp)
+	}
 
 	switch token.TokenType {
 	case TokenLogicalAnd:
@@ -297,6 +307,8 @@ func (lmkParser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst,
 		expr.Operator = ASTOp_Xor
 	case TokenAs:
 		expr.Operator = ASTOp_Typecast
+	case TokenInstanceOf:
+		expr.Operator = ASTOp_InstanceOf
 	default:
 		config.PrintCompilerError(lmkParser.File, "Expected a binary operator.", int(token.Line), int(token.Column))
 	}

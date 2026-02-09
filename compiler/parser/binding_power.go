@@ -88,6 +88,7 @@ func (lmkParser *LmkParser) createTokenLookups() {
 	lmkParser.Led(TokenGreaterOrEqual, lmkParser.parseBinaryExpression, BindingPowerRelational)
 	lmkParser.Led(TokenLogicalEquals, lmkParser.parseBinaryExpression, BindingPowerEquality)
 	lmkParser.Led(TokenLogicalNot, lmkParser.parseBinaryExpression, BindingPowerEquality)
+	lmkParser.Led(TokenInstanceOf, lmkParser.parseBinaryExpression, BindingPowerRelational)
 
 	// Fourth, for the additive operators
 	lmkParser.Led(TokenPlus, lmkParser.parseBinaryExpression, BindingPowerAdditive)
@@ -106,6 +107,7 @@ func (lmkParser *LmkParser) createTokenLookups() {
 
 	// Sixth, for the unary operators
 	lmkParser.Nud(TokenTypeOf, lmkParser.parseUnaryExpression)
+	lmkParser.Nud(TokenSizeOf, lmkParser.parseUnaryExpression)
 	lmkParser.Nud(TokenMinus, lmkParser.parseUnaryExpression)
 	lmkParser.Nud(TokenNot, lmkParser.parseUnaryExpression)
 
