@@ -60,7 +60,7 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	for token.TokenType != TokenRParen {
 		// If we find the instance reference that makes this a method
 		if index == 0 && (token.TokenType == TokenMutable || token.TokenType == TokenThis) {
-			if parent.Type != AST_BaseDeclaration && parent.Type != AST_ClassDeclaration && parent.Type != AST_EnumDeclaration {
+			if !parent.IsClassType() {
 				config.PrintCompilerError(lmkParser.File, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", int(token.Line), int(token.Column))
 			}
 
@@ -176,7 +176,7 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	}
 
 	//? If this is not an objective function...
-	if !foundObject && (parent.Type == AST_BaseDeclaration || parent.Type == AST_EnumDeclaration || parent.Type == AST_ClassDeclaration) {
+	if !foundObject && parent.IsClassType() {
 		flags |= ASTFlag_Static
 	}
 
@@ -192,6 +192,17 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 		function.Children = lmkParser.parseBlock(ast, context, TokenFunction)
 	case TokenSemicolon:
 		lmkParser.parseEndOfStatement()
+	case TokenArrow:
+		lmkParser.eat(TokenArrow, "the '=>' token to signify that this function is an expression-bodied function")
+		returnValue := lmkParser.parseStatementInFunction(parent, context, 0)
+
+		returnAst := InitAST(AST_Directive, context, parent, token.Line, token.Column)
+		directive := returnAst.AsDirective()
+		directive.Type = ASTDirective_Return
+		directive.Arg1 = returnValue
+
+		function.Children = InitBlock()
+		function.Children.AddChild(returnAst)
 	default:
 		function.Children = InitBlock()
 		function.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, 0))

@@ -524,6 +524,22 @@ type LmkBlock struct {
 	Children []*LmkAst
 }
 
+// A structure that represents an array literal in Landmark.
+type LmkArrayLiteral struct {
+	// The data type of this array literal.
+	DataType *LmkDataType
+
+	// The elements in this array literal.
+	Elements []*LmkAst
+
+	// The number of elements in this array literal.
+	Length uint32
+
+	// The type constraint of this array. Kind of is a generic template because it
+	// makes the thing a little more beautiful and it is technically a template utilization.
+	Constraint *LmkGenericTemplate
+}
+
 // A structure that represents a function in Landmark at compile-time.
 type LmkFunction struct {
 	// This is the ID of the function when taken away from its signature.
@@ -1129,12 +1145,29 @@ func (ast *LmkAst) AsGenericType() *LmkGenericType {
 // as the value of the AST. This does not need to be a block of code. Most times, it just typically is a list of ASTs.
 func (ast *LmkAst) AsBlock() *LmkBlock {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_TupleType) || ast.isOfType(AST_TupleLiteral) || ast.isOfType(AST_ArrayLiteral)) {
-		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_ArrayLiteral, ast.ResolvedType))
+	if !(ast.isOfType(AST_TupleType) || ast.isOfType(AST_TupleLiteral)) {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TupleType, ast.ResolvedType))
 	}
 
 	// What we found by its type.
 	found, ok := ast.Value.(*LmkBlock)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
+// A helper function used to retrieve the value of an AST as an array literal. Would throw a compile time error if it does not find an array literal
+func (ast *LmkAst) AsArrayLiteral() *LmkArrayLiteral {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_ArrayLiteral)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkArrayLiteral)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1674,9 +1707,22 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		}
 
 	// For composite declarations
-	case AST_ArrayLiteral, AST_TupleLiteral, AST_TupleType:
+	case AST_TupleLiteral, AST_TupleType:
 		{
 			ast.Value = InitBlock()
+		}
+
+		// For array literals
+	case AST_ArrayLiteral:
+		{
+			value := new(LmkArrayLiteral)
+			value.Elements = make([]*LmkAst, 0, 1)
+			value.Constraint = nil
+			value.Length = 1
+			value.DataType = nil
+
+			// Bind this
+			ast.Value = value
 		}
 
 	// For enum declarations

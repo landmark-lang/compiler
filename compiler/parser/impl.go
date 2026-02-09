@@ -31,3 +31,7 @@ func (function *LmkFunction) GetChildren() *LmkBlock {
 func (namespace *LmkNamespace) GetChildren() *LmkBlock {
 	return namespace.Children
 }
+
+func (ast *LmkAst) IsClassType() bool {
+	return ast.isOfType(AST_ClassDeclaration) || ast.isOfType(AST_BaseDeclaration) || ast.isOfType(AST_EnumDeclaration) || ast.isOfType(AST_BaseImplementation)
+}
