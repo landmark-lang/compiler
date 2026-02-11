@@ -35,3 +35,14 @@ func (namespace *LmkNamespace) GetChildren() *LmkBlock {
 func (ast *LmkAst) IsClassType() bool {
 	return ast.isOfType(AST_ClassDeclaration) || ast.isOfType(AST_BaseDeclaration) || ast.isOfType(AST_EnumDeclaration) || ast.isOfType(AST_BaseImplementation)
 }
+
+func (ast *LmkObjectLiteral) AddProperty(name string, value *LmkAst) {
+	if ast.Properties == nil {
+		ast.Properties = make([]LmkObjectProperty, 0, 2)
+	}
+
+	ast.Properties = append(ast.Properties, LmkObjectProperty{
+		Name:  name,
+		Value: value,
+	})
+}

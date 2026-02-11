@@ -573,19 +573,21 @@ type LmkConditional struct {
 	Label string
 }
 
+type LmkObjectProperty struct {
+	// The name of the property...
+	Name string
+
+	// It's value.
+	Value *LmkAst
+}
+
 // A structure that represents an object literal in Landmark at compile time.
 type LmkObjectLiteral struct {
 	// The data type of this object literal.
 	DataType *LmkDataType
 
 	// This is a structure representing a keypair for a property and its value in an object literal.
-	Properties []struct {
-		// The name of the property...
-		Name string
-
-		// It's value.
-		Value *LmkAst
-	}
+	Properties []LmkObjectProperty
 }
 
 // A structure that represents a function invocation in Landmark at compile-time.
@@ -1593,10 +1595,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkObjectLiteral)
 			value.DataType = nil
-			value.Properties = make([]struct {
-				Name  string
-				Value *LmkAst
-			}, 0, 2)
+			value.Properties = nil
 
 			// Bind this
 			ast.Value = value
