@@ -127,17 +127,23 @@ func (lmkParser *LmkParser) parseIdentifierExpression(parent *LmkAst, context *L
 
 	//? If this is a dot operator, then this is a property reference.
 	if token.TokenType == TokenDotClass {
-		lhs := ast
-		lmkParser.eat(TokenDotClass, "the dot operator '.' to signify a property reference")
-
-		//? If the peek is a `.`, then this is an object property reference.
-		ast = InitAST(AST_ObjectReference, context, parent, token.Line, token.Column)
-		ref := ast.AsPropertyReference()
-		ref.Object = lhs
-		ref.Value = lmkParser.parseIdentifierExpression(parent, context)
-		ast.ResolvedType = ref.Value.ResolvedType
+		ast = lmkParser.parseObjectPropertyReference(parent, context, ast)
 	}
 
 	// Return this one.
 	return ast
+}
+
+func (lmkParser *LmkParser) parseObjectPropertyReference(parent, context, lhs *LmkAst) *LmkAst {
+	lmkParser.eat(TokenDotClass, "the dot operator '.' to signify a property reference")
+
+	token := lmkParser.next()
+
+	//? If the peek is a `.`, then this is an object property reference.
+	ast := InitAST(AST_ObjectReference, context, parent, token.Line, token.Column)
+	ref := ast.AsPropertyReference()
+	ref.Object = lhs
+	ref.Value = lmkParser.parseIdentifierExpression(parent, context)
+	ast.ResolvedType = ref.Value.ResolvedType
+	return lhs
 }

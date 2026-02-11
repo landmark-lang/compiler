@@ -1,9 +1,6 @@
 package parser
 
-import (
-	"fmt"
-	"lmc/config"
-)
+import "lmc/config"
 
 func (lmkParser *LmkParser) parseUnaryExpression(parent, context *LmkAst) *LmkAst {
 	token := lmkParser.next()
@@ -123,59 +120,6 @@ func (lmkParser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst,
 		expr.Operator = ASTOp_InstanceOf
 	default:
 		config.PrintCompilerError(lmkParser.File, "Expected a binary operator.", int(token.Line), int(token.Column))
-	}
-
-	return ast
-}
-
-func (lmkParser *LmkParser) parseComplexExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
-	token := lmkParser.next()
-
-	//? Only log this in debug mode.
-	if config.PanicOnError == "true" {
-		fmt.Printf("Parsing expression unit '%s'\n", token.String())
-	}
-
-	var ast *LmkAst = nil
-
-	if token.TokenType == TokenLParen {
-		lmkParser.eat(TokenLParen, "the opening parenthesis of a grouping expression")
-		ast = lmkParser.parseExpression(parent, context)
-		lmkParser.eat(TokenRParen, "the closing parenthesis of a grouping expression")
-	} else if token.IsLiteral() {
-		ast = lmkParser.parseSimpleLiteral(parent, context)
-	} else if token.TokenType == TokenLBracket {
-		ast = lmkParser.parseArrayLiteral(parent, context)
-	} else if token.TokenType == TokenFunction {
-		ast = lmkParser.parseFunctionLiteral(parent, context)
-	} else if token.TokenType == TokenTuple {
-		ast = lmkParser.parseTupleLiteral(parent, context)
-	} else {
-		ast = lmkParser.parseIdentifierInStatement(parent, context)
-	}
-
-	// Look ahead.
-	token = lmkParser.next()
-
-	//? If this is a dot operator, then this is a property reference.
-	if token.TokenType == TokenDotClass {
-		lhs := ast
-		lmkParser.eat(TokenDotClass, "the dot operator '.' to signify a property reference")
-		token = lmkParser.next()
-
-		//? If the peek is a `.`, then this is an object property reference.
-		ast = InitAST(AST_ObjectReference, context, parent, token.Line, token.Column)
-		ref := ast.AsPropertyReference()
-		ref.Object = lhs
-
-		//? Since this is a tuple item...
-		if token.TokenType == TokenTupleItem {
-			ref.Value = lmkParser.parseSingleIdentifier(parent, context)
-		} else {
-			ref.Value = lmkParser.parseIdentifierExpression(parent, context)
-		}
-
-		ast.ResolvedType = ref.Value.ResolvedType
 	}
 
 	return ast

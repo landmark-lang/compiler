@@ -1,6 +1,9 @@
 package parser
 
-import "fmt"
+import (
+	"fmt"
+	"lmc/config"
+)
 
 func (lmkParser *LmkParser) parseIdentifierInStatement(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
@@ -87,10 +90,39 @@ func (lmkParser *LmkParser) parseIdentifierInStatement(parent *LmkAst, context *
 			}
 		}
 	default:
-		ast = lmkParser.parseSingleIdentifier(parent, context)
+		ast = lmkParser.parseIdentifierExpression(parent, context)
 	}
 
 	// Return this one.
+	return ast
+}
+
+func (lmkParser *LmkParser) parseComplexExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
+	token := lmkParser.next()
+
+	//? Only log this in debug mode.
+	if config.PanicOnError == "true" {
+		fmt.Printf("Parsing complex expression unit '%s'\n", token.String())
+	}
+
+	var ast *LmkAst = nil
+
+	if token.TokenType == TokenLParen {
+		lmkParser.eat(TokenLParen, "the opening parenthesis of a grouping expression")
+		ast = lmkParser.parseExpression(parent, context)
+		lmkParser.eat(TokenRParen, "the closing parenthesis of a grouping expression")
+	} else if token.IsLiteral() {
+		ast = lmkParser.parseSimpleLiteral(parent, context)
+	} else if token.TokenType == TokenLBracket {
+		ast = lmkParser.parseArrayLiteral(parent, context)
+	} else if token.TokenType == TokenFunction {
+		ast = lmkParser.parseFunctionLiteral(parent, context)
+	} else if token.TokenType == TokenTuple {
+		ast = lmkParser.parseTupleLiteral(parent, context)
+	} else {
+		ast = lmkParser.parseIdentifierInStatement(parent, context)
+	}
+
 	return ast
 }
 
