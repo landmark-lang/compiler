@@ -381,17 +381,6 @@ const (
 	// This is a subscript set operation... a subscript operation followed by an assignment symbol.
 	ASTOp_SubscriptSet
 
-	// This is a `async` statement. This is used to make any synchronous function asynchronous but as a
-	// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
-	// single thread of execution that can be waited upon to return its values. For a function to be passed as
-	// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
-	ASTOp_Async
-
-	// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
-	// type. Useful when there is a process that needs to be run in parallel that we however do not really want
-	// to take note of.
-	ASTOp_AsyncVoid
-
 	// This is the sizeof(T) operator used to get the size of a data type.
 	ASTOp_SizeOf
 

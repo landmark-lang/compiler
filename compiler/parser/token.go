@@ -257,6 +257,23 @@ func (token *LmkToken) IsOperator() bool {
 	return token.IsBinaryOperator() || token.IsUnaryOperator()
 }
 
+func (token *LmkToken) IsIdentifier() bool {
+	return token.TokenType == TokenIdentifier ||
+		token.TokenType == TokenThis ||
+		token.TokenType == TokenSelf ||
+		token.TokenType == TokenTupleItem
+}
+
+func (token *LmkToken) IsAssignment() bool {
+	return token.TokenType == TokenAssignEqual ||
+		token.TokenType == TokenAssignPlus ||
+		token.TokenType == TokenAssignMinus ||
+		token.TokenType == TokenAssignDivide ||
+		token.TokenType == TokenAssignMultiply ||
+		token.TokenType == TokenAssignModulus ||
+		token.TokenType == TokenAssignLabel
+}
+
 func (token *LmkToken) IsLiteralOrIdentifier() bool {
 	return token.IsLiteral() || token.TokenType == TokenIdentifier
 }

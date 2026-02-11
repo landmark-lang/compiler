@@ -107,9 +107,11 @@ func (lmkParser *LmkParser) createTokenLookups() {
 
 	// Sixth, for the unary operators
 	lmkParser.Nud(TokenTypeOf, lmkParser.parseUnaryExpression)
+	lmkParser.Nud(TokenTypename, lmkParser.parseUnaryExpression)
 	lmkParser.Nud(TokenSizeOf, lmkParser.parseUnaryExpression)
 	lmkParser.Nud(TokenMinus, lmkParser.parseUnaryExpression)
 	lmkParser.Nud(TokenNot, lmkParser.parseUnaryExpression)
+	lmkParser.Nud(TokenReference, lmkParser.parseUnaryExpression)
 
 	// Seventh, for the greater expressions
 	lmkParser.Led(TokenAs, lmkParser.parseBinaryExpression, BindingPowerTypecast)

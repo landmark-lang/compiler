@@ -150,7 +150,7 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
 
-		returnValue := lmkParser.parseExpression(parent, context)
+		returnValue := lmkParser.parseComplexExpression(parent, context)
 		directive.Type = ASTDirective_Return
 		directive.Arg1 = returnValue
 		lmkParser.parseEndOfStatement()
@@ -214,11 +214,10 @@ func (lmkParser *LmkParser) parseStatementInFunction(parent *LmkAst, context *Lm
 		ast = InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := ast.AsDirective()
 		directive.Type = ASTDirective_Defer
-		directive.Arg1 = lmkParser.parseExpression(parent, context)
+		directive.Arg1 = lmkParser.parseComplexExpression(parent, context)
 		lmkParser.parseEndOfStatement()
 	default:
-		ast = lmkParser.parseExpression(parent, context)
-		lmkParser.parseEndOfStatement()
+		ast = lmkParser.parseStatement(parent, context)
 	}
 
 	return ast
@@ -302,7 +301,7 @@ func (lmkParser *LmkParser) parseVariableDeclaration(parent *LmkAst, context *Lm
 
 	if token.TokenType == TokenAssignEqual {
 		lmkParser.eat(TokenAssignEqual, "an equal sign '=' to separate the identifier of this variable from its initializer")
-		variable.InitialValue = lmkParser.parseExpression(ast, context)
+		variable.InitialValue = lmkParser.parseComplexExpression(ast, context)
 		token = lmkParser.next()
 	}
 
