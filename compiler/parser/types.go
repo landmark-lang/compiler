@@ -169,3 +169,20 @@ func (parser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDataTy
 	// Return this as we have it.
 	return dataType
 }
+
+func (parser *LmkParser) parseTypeAlias(context *LmkAst) *LmkAst {
+	token := parser.next()
+	ast := InitAST(AST_TypeAlias, context, context, token.Line, token.Column)
+	parser.eat(TokenTypeDeclaration, "the 'type' keyword to start the declaration of this type alias")
+
+	typeAlias := ast.AsTypeAlias()
+	typeAlias.alias = parser.parseTypeIdentifier(context, context)
+
+	//? Eat the equals sign and move forward.
+	parser.eat(TokenAssignEqual, "an equals sign `=` to separate the alias from the type it aliases")
+	typeAlias.mapping = parser.parseTypeIdentifier(context, context)
+	parser.parseEndOfStatement()
+
+	//? Eat the consumable tokens.
+	return ast
+}

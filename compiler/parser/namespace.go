@@ -324,11 +324,6 @@ func (parser *LmkParser) parseImportDirective(context *LmkAst) {
 	parser.parseEndOfStatement()
 }
 
-// Helper function used to declare the alias of a type.
-func (parser *LmkParser) parseTypeAlias(context *LmkAst) {
-	// TODO: Actually do something meaningful here.
-}
-
 // Utility function used to parse all other kinds of statements that would be in a namespace.
 func (parser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 	// First, what we do is eat the modifiers.
@@ -354,6 +349,8 @@ func (parser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 		ast = parser.parseEnumDeclaration(context, flags, scope)
 	case TokenLet:
 		ast = parser.parseVariableDeclaration(context, context)
+	case TokenTypeDeclaration:
+		ast = parser.parseTypeAlias(context)
 	}
 
 	// If this is not nil...

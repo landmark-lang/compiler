@@ -435,13 +435,24 @@ type LmkFunctionID struct {
 // This is a structure that represents a generic template useful for
 type LmkGenericTemplate struct {
 	// The list of entries inside this template.
-	List []*LmkDataType
+	list []*LmkDataType
 
 	// The number of entries in this template that are not satisfied.
-	UnsatisfiedEntries uint32
+	unsatisfiedEntries uint32
 
 	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
 	value string
+
+	// The list of ALL ASTS that implement this generic template. This is useful for when we need to check if a given AST
+	// satisfies this generic template. Or, when we want to emit code for all of the ASTs that implement this generic template.
+	implementations []*LmkAst
+}
+
+// This is a structure that represents a type alias. This is basically a way of saying "this type is just a shorthand for this other type".
+// It is useful for when you want to have a more convenient way of writing a type that is cumbersome to write in its own regard.
+type LmkTypeAlias struct {
+	alias   *LmkDataType
+	mapping *LmkDataType
 }
 
 type LmkDataType struct {
@@ -1114,6 +1125,24 @@ func (ast *LmkAst) AsFunctionalType() *LmkFunctionalType {
 	return found
 }
 
+// A helper function used to retrieve the value of an AST as a type alias. Would throw a compile time error if it does not find a type alias
+// as the value of the AST.
+func (ast *LmkAst) AsTypeAlias() *LmkTypeAlias {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_TypeAlias)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkTypeAlias)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a generic type. Would throw a compile time error if it does not find a generic type
 // as the value of the AST.
 func (ast *LmkAst) AsGenericType() *LmkGenericType {
@@ -1573,10 +1602,15 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		}
 
 	// For type identifiers.
-	case AST_TypeAlias, AST_TypeIdentifier:
+	case AST_TypeIdentifier:
 		{
 			ast.SymbolType = ASTSymbol_TypeIdentifier
 			ast.Value = nil
+		}
+	case AST_TypeAlias:
+		{
+			ast.SymbolType = ASTSymbol_TypeIdentifier
+			ast.Value = new(LmkTypeAlias)
 		}
 
 	// For object literals.

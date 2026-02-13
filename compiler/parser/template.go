@@ -6,16 +6,16 @@ import (
 )
 
 func (generics *LmkGenericTemplate) String() string {
-	if len(generics.List) == 0 {
+	if len(generics.list) == 0 {
 		return ""
 	}
 
 	if generics.value == "" {
 		var sb strings.Builder
 		sb.WriteString("[")
-		for i, entry := range generics.List {
+		for i, entry := range generics.list {
 			sb.WriteString(entry.Typename)
-			if i != len(generics.List)-1 {
+			if i != len(generics.list)-1 {
 				sb.WriteString(", ")
 			}
 		}
@@ -40,17 +40,36 @@ func (generic *LmkGenericType) String() string {
 	return sb.String()
 }
 
-func (generics *LmkGenericTemplate) IsSatisfiedBy(substitute *LmkGenericTemplate) bool {
-	panic("Not implemented yet")
+func (generics *LmkGenericTemplate) GetList() []*LmkDataType {
+	return generics.list
+}
 
+func (generics *LmkGenericTemplate) GetUnsatisfiedEntries() uint32 {
+	return generics.unsatisfiedEntries
+}
+
+func (generics *LmkGenericTemplate) GetImplementations() []*LmkAst {
+	return generics.implementations
+}
+
+func (generics *LmkGenericTemplate) AddImplementation(implementation *LmkAst) {
+	generics.implementations = append(generics.implementations, implementation)
+}
+
+func (generics *LmkGenericTemplate) IsSatisfied() bool {
+	return !generics.IsUnsatisfied()
 }
 
 func (generics *LmkGenericTemplate) IsUnsatisfied() bool {
-	return generics.UnsatisfiedEntries > 0
+	return generics.unsatisfiedEntries > 0
 }
 
 func (generics *LmkGenericTemplate) IsDeclaration() bool {
-	return generics.UnsatisfiedEntries == uint32(len(generics.List))
+	return generics.unsatisfiedEntries == uint32(len(generics.list))
+}
+
+func (generics *LmkGenericTemplate) IsPartiallySatisfied() bool {
+	return generics.unsatisfiedEntries < uint32(len(generics.list)) && generics.unsatisfiedEntries > 0
 }
 
 func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
@@ -63,8 +82,9 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 
 	// This is fine first.
 	value := new(LmkGenericTemplate)
-	value.UnsatisfiedEntries = 0
-	value.List = nil
+	value.unsatisfiedEntries = 0
+	value.list = nil
+	value.implementations = []*LmkAst{}
 
 	// Get the next token.
 	token := parser.next()
@@ -91,7 +111,7 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 			generics := typeAST.AsGenericType()
 
 			// Properly add this to the template
-			value.UnsatisfiedEntries += 1
+			value.unsatisfiedEntries += 1
 			rawValue.WriteString(typeAST.Alias)
 
 			// Look forward in the token tree.
@@ -132,7 +152,7 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 			typeData.TypeData = nil
 			typeData.ValueType = ValueType_Template
 			typeData.Typename = "?"
-			value.UnsatisfiedEntries += 1
+			value.unsatisfiedEntries += 1
 			rawValue.WriteString("?")
 			token = parser.next()
 		default:
@@ -143,7 +163,7 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 		}
 
 		// Add this to the template as a child
-		value.List = append(value.List, typeData)
+		value.list = append(value.list, typeData)
 
 		//? Then it should be a comma
 		if token.TokenType != TokenRBracket {
@@ -154,7 +174,7 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 	}
 
 	//? If this has no members...
-	if len(value.List) == 0 {
+	if len(value.list) == 0 {
 		config.PrintCompilerError(parser.File, "A generic template must have at least one parameter", int(token.Line), int(token.Column))
 	}
 
@@ -167,4 +187,8 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 
 	// Return the compiled template at the end.
 	return value
+}
+
+func (generics *LmkGenericTemplate) IsSatisfiedBy(substitute *LmkGenericTemplate) bool {
+	panic("Not implemented yet")
 }
