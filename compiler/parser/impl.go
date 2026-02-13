@@ -46,3 +46,12 @@ func (ast *LmkObjectLiteral) AddProperty(name string, value *LmkAst) {
 		Value: value,
 	})
 }
+
+func (array *LmkListLiteral) AddElement(ast *LmkAst) {
+	if array.Elements == nil {
+		array.Elements = []*LmkAst{}
+	}
+
+	array.Elements = append(array.Elements, ast)
+	array.Length = uint32(len(array.Elements))
+}

@@ -6,9 +6,9 @@ import (
 )
 
 // Helper function used to parse the implementation of a base on a class in order to implement its structure.
-func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, scope uint32) *LmkAst {
-	lmkParser.eat(TokenEnum, "the \"enum\" token to signify the start of the declaration of an enum")
-	token := lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of this enum that is being declared")
+func (parser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, scope uint32) *LmkAst {
+	parser.eat(TokenEnum, "the \"enum\" token to signify the start of the declaration of an enum")
+	token := parser.eat(TokenIdentifier, "a valid identifier that denotes the name of this enum that is being declared")
 
 	// Initialize the data
 	ast := InitAST(AST_EnumDeclaration, context, context, token.Line, token.Column)
@@ -23,7 +23,7 @@ func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, 
 	// If this is some special identifier....
 	if !IsLegalIdentifier(token.Value) {
 		if context.Alias != ast.GetExpectedLocation() {
-			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
 		}
 
 		// This class is now a native class.
@@ -31,7 +31,7 @@ func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, 
 	}
 
 	// Eat the block
-	body := lmkParser.parseBlock(ast, context, TokenEnum)
+	body := parser.parseBlock(ast, context, TokenEnum)
 
 	// Update this in closing.
 	enum.Children = body
@@ -39,7 +39,7 @@ func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, 
 
 	// If this has less than 1 child, panic.
 	if enum.Variants < 1 {
-		config.PrintCompilerError(lmkParser.File, "An enum must have at least 1 variant.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "An enum must have at least 1 variant.", int(token.Line), int(token.Column))
 	}
 
 	// Return this.
@@ -48,8 +48,8 @@ func (lmkParser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, 
 
 // Helper function used to parse the value of a given enum variant. Enum variants are represented as
 // variable declarations. Sort of.
-func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
-	token := lmkParser.eat(TokenIdentifier, "an identifier unique to this enum variant that denotes its name")
+func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
+	token := parser.eat(TokenIdentifier, "an identifier unique to this enum variant that denotes its name")
 	ast := InitAST(AST_VariableDeclaration, enum.Context, enum, token.Line, token.Column)
 
 	// Moving forward, configure the data type.
@@ -66,7 +66,7 @@ func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 	// If this is some special identifier....
 	if !IsLegalIdentifier(token.Value) {
 		if enum.Context.Alias != ast.GetExpectedLocation() {
-			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), enum.Context.Alias), int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), enum.Context.Alias), int(token.Line), int(token.Column))
 		}
 
 		// This class is now a native class.
@@ -78,18 +78,18 @@ func (lmkParser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 }
 
 // Helper function used to parse something that we expect to find in the body of an enum.
-func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint32) *LmkAst {
+func (parser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint32) *LmkAst {
 	var ast *LmkAst = nil
-	token := lmkParser.next()
+	token := parser.next()
 
 	//? If this is an annotation
 	if token.TokenType == TokenAnnotation {
-		attributes := lmkParser.parseAttributeReferences(context)
-		ast = lmkParser.parseEnumBody(enum, context, scope)
+		attributes := parser.parseAttributeReferences(context)
+		ast = parser.parseEnumBody(enum, context, scope)
 		ast.Attributes = attributes
 	} else if token.TokenType == TokenScopeNamespace {
 		scope := uint32(0)
-		lmkParser.eat(TokenScopeNamespace, "eating scope for enum element")
+		parser.eat(TokenScopeNamespace, "eating scope for enum element")
 
 		// If this is internal...
 		if token.Value == "internal" {
@@ -99,17 +99,17 @@ func (lmkParser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope u
 		}
 
 		// Then we parse this one.
-		ast = lmkParser.parseEnumBody(enum, context, scope)
+		ast = parser.parseEnumBody(enum, context, scope)
 	} else if token.TokenType == TokenIdentifier {
-		ast = lmkParser.parseEnumVariant(enum)
-		token = lmkParser.next()
+		ast = parser.parseEnumVariant(enum)
+		token = parser.next()
 
 		// If this is not a right brace, it must be a comma
 		if token.TokenType != TokenRBrace {
-			lmkParser.eat(TokenComma, "comma while parsing enum declaration")
+			parser.eat(TokenComma, "comma while parsing enum declaration")
 		}
 	} else {
-		ast = lmkParser.parseFunctionDeclaration(enum, enum.Context, 0, 0)
+		ast = parser.parseFunctionDeclaration(enum, enum.Context, 0, 0)
 	}
 
 	// Add up whatever scope we pass over into this one.

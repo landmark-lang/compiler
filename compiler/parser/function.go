@@ -5,7 +5,7 @@ import (
 	"lmc/config"
 )
 
-func (lmkParser *LmkParser) initFunctionIdentifier(token *LmkToken) *LmkFunctionID {
+func (parser *LmkParser) initFunctionIdentifier(token *LmkToken) *LmkFunctionID {
 	fnId := new(LmkFunctionID)
 	fnId.Tag = "" + token.Value
 	fnId.Uid = "" + token.Value
@@ -14,12 +14,12 @@ func (lmkParser *LmkParser) initFunctionIdentifier(token *LmkToken) *LmkFunction
 	return fnId
 }
 
-func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAst, flags uint32, scope uint32) *LmkAst {
+func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAst, flags uint32, scope uint32) *LmkAst {
 	// Eat this.
-	lmkParser.eat(TokenFunction, "the \"fn\" token to signify the start of the declaration of a function")
+	parser.eat(TokenFunction, "the \"fn\" token to signify the start of the declaration of a function")
 
 	// We should have our identifier.
-	token := lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being declared")
+	token := parser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being declared")
 
 	// Create the AST.
 	ast := InitAST(AST_FunctionDeclaration, context, parent, token.Line, token.Column)
@@ -30,7 +30,7 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	// This is fine.
 	if !IsLegalIdentifier(ast.Id) {
 		if context.Alias != ast.GetExpectedLocation() {
-			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
 		}
 
 		// This class is now a native class.
@@ -45,23 +45,23 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	index := 0
 	foundObject := false
 
-	token = lmkParser.next()
+	token = parser.next()
 
 	//? If this has a template declaration
 	if token.TokenType == TokenLBracket {
-		function.GenericTemplate = lmkParser.parseGenerics(parent, context)
+		function.GenericTemplate = parser.parseGenerics(parent, context)
 	}
 
 	// Eat the opening parenthesis and move forward.
-	lmkParser.eat(TokenLParen, "an opening parenthesis to start the argument list of this function.")
-	token = lmkParser.next()
+	parser.eat(TokenLParen, "an opening parenthesis to start the argument list of this function.")
+	token = parser.next()
 
 	// Consuming arguments.
 	for token.TokenType != TokenRParen {
 		// If we find the instance reference that makes this a method
 		if index == 0 && (token.TokenType == TokenMutable || token.TokenType == TokenThis) {
 			if !parent.IsClassType() {
-				config.PrintCompilerError(lmkParser.File, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", int(token.Line), int(token.Column))
+				config.PrintCompilerError(parser.File, "Found a class method that is not inside of a class or a base. This means that we found syntax that looks like 'this' or 'mut this' outside of a class method.", int(token.Line), int(token.Column))
 			}
 
 			// This has become a field declaration
@@ -84,21 +84,21 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 
 			// Eat any potential mutable type declarations.
 			if token.TokenType == TokenMutable {
-				lmkParser.eat(TokenMutable, "???")
+				parser.eat(TokenMutable, "???")
 				param.Flags |= ASTFlag_Mutable
 			}
 
 			// Eat the this keyword and then advance.
-			lmkParser.eat(TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in")
-			token = lmkParser.next()
+			parser.eat(TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in")
+			token = parser.next()
 
 			// Add the
 			function.Identifier.addArg(param)
 
 			// If this is not a closing parenthesis, then eat the comma
 			if token.TokenType != TokenRParen {
-				lmkParser.eat(TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.")
-				token = lmkParser.next()
+				parser.eat(TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.")
+				token = parser.next()
 			}
 
 			// Forward.
@@ -113,34 +113,34 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 		param.Flags |= ASTFlag_Final
 
 		// Eat the identifier and handle the naming.
-		token = lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of a function parameter")
+		token = parser.eat(TokenIdentifier, "a valid identifier that denotes the name of a function parameter")
 		param.Id = token.Value
 		param.setAlias(ast)
 
 		// Eat a colon.
-		lmkParser.eat(TokenColon, "a colon that would have been before the type of this parameter")
-		token = lmkParser.next()
+		parser.eat(TokenColon, "a colon that would have been before the type of this parameter")
+		token = parser.next()
 
 		//? If this is a mutable function parameter
 		if token.TokenType == TokenMutable {
-			lmkParser.eat(TokenMutable, "the `mut` keyword while parsing a function parameter")
+			parser.eat(TokenMutable, "the `mut` keyword while parsing a function parameter")
 			param.Flags |= ASTFlag_Mutable
-			token = lmkParser.next()
+			token = parser.next()
 		}
 
 		//? If this is a reference type function parameter
 		if token.TokenType == TokenReference {
-			lmkParser.eat(TokenReference, "the `ref` keyword while parsing a function parameter")
+			parser.eat(TokenReference, "the `ref` keyword while parsing a function parameter")
 			param.Flags |= ASTFlag_Reference
 		}
 
 		//? Parse the data type.
-		value.DataType = lmkParser.parseTypeIdentifier(parent, context)
-		token = lmkParser.next()
+		value.DataType = parser.parseTypeIdentifier(parent, context)
+		token = parser.next()
 
 		//? If there is no data type set here...
 		if value.DataType == nil {
-			config.PrintCompilerError(lmkParser.File, "This symbol does not denote a type", int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, "This symbol does not denote a type", int(token.Line), int(token.Column))
 		}
 
 		// Add the
@@ -148,8 +148,8 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 
 		// If this is not a closing parenthesis, then eat the comma
 		if token.TokenType != TokenRParen {
-			lmkParser.eat(TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.")
-			token = lmkParser.next()
+			parser.eat(TokenComma, "failed to eat the comma while parsing the arguments list of a function declaration.")
+			token = parser.next()
 		}
 
 		// Forward
@@ -157,19 +157,19 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 	}
 
 	// Eat the closing parenthesis
-	lmkParser.eat(TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function")
-	token = lmkParser.next()
+	parser.eat(TokenRParen, "a right parenthesis ')' to close up the list of parameters in the function")
+	token = parser.next()
 
 	// If this has more parameters than is logically necessary...
 	if len(function.Identifier.Args) > 255 {
-		config.PrintCompilerError(lmkParser.File, "A single function is only allowed to have up to 255 parameters (which is a pretty high upper limit).", int(ast.Line), int(ast.Column))
+		config.PrintCompilerError(parser.File, "A single function is only allowed to have up to 255 parameters (which is a pretty high upper limit).", int(ast.Line), int(ast.Column))
 	}
 
 	//? Does this have a type?
 	if token.TokenType == TokenColon {
-		lmkParser.eat(TokenColon, "a colon before the type of this function")
-		function.ReturnType = lmkParser.parseTypeIdentifier(parent, context)
-		token = lmkParser.next()
+		parser.eat(TokenColon, "a colon before the type of this function")
+		function.ReturnType = parser.parseTypeIdentifier(parent, context)
+		token = parser.next()
 	} else {
 		function.ReturnType = initDataType("fn")
 		function.ReturnType.ValueType = ValueType_Concrete
@@ -182,19 +182,19 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 
 	// If this is external
 	if ast.Flags&ASTFlag_External != 0 {
-		lmkParser.parseEndOfStatement()
+		parser.parseEndOfStatement()
 		return ast
 	}
 
 	//? If this is the left brace.
 	switch token.TokenType {
 	case TokenLBrace:
-		function.Children = lmkParser.parseBlock(ast, context, TokenFunction)
+		function.Children = parser.parseBlock(ast, context, TokenFunction)
 	case TokenSemicolon:
-		lmkParser.parseEndOfStatement()
+		parser.parseEndOfStatement()
 	case TokenArrow:
-		lmkParser.eat(TokenArrow, "the '=>' token to signify that this function is an expression-bodied function")
-		returnValue := lmkParser.parseStatementInFunction(parent, context, 0)
+		parser.eat(TokenArrow, "the '=>' token to signify that this function is an expression-bodied function")
+		returnValue := parser.parseStatementInFunction(parent, context, 0)
 
 		returnAst := InitAST(AST_Directive, context, parent, token.Line, token.Column)
 		directive := returnAst.AsDirective()
@@ -205,44 +205,44 @@ func (lmkParser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *Lm
 		function.Children.AddChild(returnAst)
 	default:
 		function.Children = InitBlock()
-		function.Children.AddChild(lmkParser.parseStatementInFunction(ast, context, 0))
+		function.Children.AddChild(parser.parseStatementInFunction(ast, context, 0))
 	}
 
 	// Return this one.
 	return ast
 }
 
-func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *LmkAst {
+func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
-	token := lmkParser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being called")
+	token := parser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being called")
 
 	// Create the AST.
 	ast := InitAST(AST_FunctionCall, context, parent, token.Line, token.Column)
 	fnCall := ast.AsFunctionCall()
-	fnCall.FunctionIdentifier = lmkParser.initFunctionIdentifier(token)
+	fnCall.FunctionIdentifier = parser.initFunctionIdentifier(token)
 	ast.Id = fnCall.FunctionIdentifier.Uid
 	ast.setAlias(context)
 
 	// Extract our function identifier.
-	fnId := lmkParser.initFunctionIdentifier(token)
+	fnId := parser.initFunctionIdentifier(token)
 
 	// Look ahead.
-	token = lmkParser.next()
+	token = parser.next()
 
 	// If the next thing is generics...
 	if token.TokenType == TokenLBracket {
-		generics := lmkParser.parseGenerics(parent, context)
+		generics := parser.parseGenerics(parent, context)
 
 		if generics != nil && generics.IsUnsatisfied() {
-			config.PrintCompilerError(lmkParser.File, "The generic parameters provided for this function call do not satisfy the constraints of the function being called.", int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, "The generic parameters provided for this function call do not satisfy the constraints of the function being called.", int(token.Line), int(token.Column))
 		}
 
 		fnId.Generics = generics
 	}
 
 	// Eat the opening parenthesis.
-	lmkParser.eat(TokenLParen, "the opening parenthesis '(' to signify the start of the function call")
-	token = lmkParser.next()
+	parser.eat(TokenLParen, "the opening parenthesis '(' to signify the start of the function call")
+	token = parser.next()
 
 	// While this has not closed...
 	for token.TokenType != TokenRParen {
@@ -250,25 +250,25 @@ func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *
 
 		// Is this a pass by mutable reference?
 		if token.TokenType == TokenMutable {
-			lmkParser.eat(TokenMutable, "a mutable reference indicator 'mut'")
+			parser.eat(TokenMutable, "a mutable reference indicator 'mut'")
 			flags |= ASTFlag_Mutable | ASTFlag_Reference
-			token = lmkParser.next()
+			token = parser.next()
 		}
 
 		// Is this a  pass by reference?
 		if token.TokenType == TokenReference {
-			lmkParser.eat(TokenReference, "???")
+			parser.eat(TokenReference, "???")
 			flags |= ASTFlag_Reference
-			token = lmkParser.next()
+			token = parser.next()
 		}
 
 		// Create the ast for the argument.
 		ast := InitAST(AST_FunctionArgument, context, parent, token.Line, token.Column)
-		arg := lmkParser.parseExpression(parent, context)
+		arg := parser.parseExpression(parent, context)
 
 		// If this is undefined...
 		if arg == nil {
-			config.PrintCompilerError(lmkParser.File, "The argument is not defined.", int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, "The argument is not defined.", int(token.Line), int(token.Column))
 		}
 
 		// This is fine.
@@ -276,27 +276,27 @@ func (lmkParser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *
 
 		//? If this does not denote a valid argument...
 		if arg.isInvalidFunctionArgument() {
-			config.PrintCompilerError(lmkParser.File, "Invalid argument value type. Expected a variable, field, function call, or function declaration.", int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, "Invalid argument value type. Expected a variable, field, function call, or function declaration.", int(token.Line), int(token.Column))
 		}
 
 		//? If this was passed as a mutable something and the value is not mutable...
 		if (flags&ASTFlag_Mutable) != 0 && (arg.Flags&ASTFlag_Mutable) == 0 {
-			config.PrintCompilerError(lmkParser.File, "Invalid argument value type. Expected a mutable reference.", int(token.Line), int(token.Column))
+			config.PrintCompilerError(parser.File, "Invalid argument value type. Expected a mutable reference.", int(token.Line), int(token.Column))
 		}
 
 		//? Add this to our list of parameters.
 		fnId.Args = append(fnId.Args, ast)
-		token = lmkParser.next()
+		token = parser.next()
 
 		//? Then it should be a comma
 		if token.TokenType != TokenRParen {
-			lmkParser.eat(TokenComma, "a comma ',' to separate the list of arguments for a function call")
-			token = lmkParser.next()
+			parser.eat(TokenComma, "a comma ',' to separate the list of arguments for a function call")
+			token = parser.next()
 		}
 	}
 
 	// Eat the closing parenthesis
-	lmkParser.eat(TokenRParen, "the closing parenthesis ')' to signify the end of the function call")
+	parser.eat(TokenRParen, "the closing parenthesis ')' to signify the end of the function call")
 
 	return ast
 }

@@ -30,89 +30,89 @@ const (
 	BindingPowerTypecast
 )
 
-func (lmkParser *LmkParser) GetBindingPower(tokenType LmkTokenType) LmkBindingPower {
+func (parser *LmkParser) GetBindingPower(tokenType LmkTokenType) LmkBindingPower {
 	if bp, exists := bpLookupTable[tokenType]; exists {
 		return bp
 	}
 	return BindingPowerNone
 }
 
-func (lmkParser *LmkParser) Nud(tokenType LmkTokenType, handler nudHandler) {
+func (parser *LmkParser) Nud(tokenType LmkTokenType, handler nudHandler) {
 	nudLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = BindingPowerPrimary
 }
 
-func (lmkParser *LmkParser) Led(tokenType LmkTokenType, handler ledHandler, power LmkBindingPower) {
+func (parser *LmkParser) Led(tokenType LmkTokenType, handler ledHandler, power LmkBindingPower) {
 	ledLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = power
 }
 
-func (lmkParser *LmkParser) Statement(tokenType LmkTokenType, handler statementHandler, power LmkBindingPower) {
+func (parser *LmkParser) Statement(tokenType LmkTokenType, handler statementHandler, power LmkBindingPower) {
 	statementLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = power
 }
 
-func (lmkParser *LmkParser) GetNud(tokenType LmkTokenType) (nudHandler, bool) {
+func (parser *LmkParser) GetNud(tokenType LmkTokenType) (nudHandler, bool) {
 	handler, exists := nudLookupTable[tokenType]
 	return handler, exists
 }
 
-func (lmkParser *LmkParser) GetLed(tokenType LmkTokenType) (ledHandler, bool) {
+func (parser *LmkParser) GetLed(tokenType LmkTokenType) (ledHandler, bool) {
 	handler, exists := ledLookupTable[tokenType]
 	return handler, exists
 }
 
-func (lmkParser *LmkParser) GetStatement(tokenType LmkTokenType) (statementHandler, bool) {
+func (parser *LmkParser) GetStatement(tokenType LmkTokenType) (statementHandler, bool) {
 	handler, exists := statementLookupTable[tokenType]
 	return handler, exists
 }
 
-func (lmkParser *LmkParser) createTokenLookups() {
+func (parser *LmkParser) createTokenLookups() {
 	// First, for the assignment operators
-	lmkParser.Led(TokenAssignDivide, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignEqual, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignLabel, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignMinus, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignModulus, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignMultiply, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
-	lmkParser.Led(TokenAssignPlus, lmkParser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignDivide, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignEqual, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignLabel, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignMinus, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignModulus, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignMultiply, parser.parseAssignmentExpression, BindingPowerAssignment)
+	parser.Led(TokenAssignPlus, parser.parseAssignmentExpression, BindingPowerAssignment)
 
 	// Second, for the logical precedence
-	lmkParser.Led(TokenLogicalAnd, lmkParser.parseBinaryExpression, BindingPowerLogicalAnd)
-	lmkParser.Led(TokenLogicalOr, lmkParser.parseBinaryExpression, BindingPowerLogicalOr)
+	parser.Led(TokenLogicalAnd, parser.parseBinaryExpression, BindingPowerLogicalAnd)
+	parser.Led(TokenLogicalOr, parser.parseBinaryExpression, BindingPowerLogicalOr)
 
 	// Third, for the relational operators
-	lmkParser.Led(TokenLesser, lmkParser.parseBinaryExpression, BindingPowerRelational)
-	lmkParser.Led(TokenLesserOrEqual, lmkParser.parseBinaryExpression, BindingPowerRelational)
-	lmkParser.Led(TokenGreater, lmkParser.parseBinaryExpression, BindingPowerRelational)
-	lmkParser.Led(TokenGreaterOrEqual, lmkParser.parseBinaryExpression, BindingPowerRelational)
-	lmkParser.Led(TokenLogicalEquals, lmkParser.parseBinaryExpression, BindingPowerEquality)
-	lmkParser.Led(TokenLogicalNot, lmkParser.parseBinaryExpression, BindingPowerEquality)
-	lmkParser.Led(TokenInstanceOf, lmkParser.parseBinaryExpression, BindingPowerRelational)
+	parser.Led(TokenLesser, parser.parseBinaryExpression, BindingPowerRelational)
+	parser.Led(TokenLesserOrEqual, parser.parseBinaryExpression, BindingPowerRelational)
+	parser.Led(TokenGreater, parser.parseBinaryExpression, BindingPowerRelational)
+	parser.Led(TokenGreaterOrEqual, parser.parseBinaryExpression, BindingPowerRelational)
+	parser.Led(TokenLogicalEquals, parser.parseBinaryExpression, BindingPowerEquality)
+	parser.Led(TokenLogicalNot, parser.parseBinaryExpression, BindingPowerEquality)
+	parser.Led(TokenInstanceOf, parser.parseBinaryExpression, BindingPowerRelational)
 
 	// Fourth, for the additive operators
-	lmkParser.Led(TokenPlus, lmkParser.parseBinaryExpression, BindingPowerAdditive)
-	lmkParser.Led(TokenMinus, lmkParser.parseBinaryExpression, BindingPowerAdditive)
+	parser.Led(TokenPlus, parser.parseBinaryExpression, BindingPowerAdditive)
+	parser.Led(TokenMinus, parser.parseBinaryExpression, BindingPowerAdditive)
 
 	// Fifth, for the multiplicative operators
-	lmkParser.Led(TokenMultiply, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenDivide, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenDivideFloor, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenModulus, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenBitwiseAnd, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenBitwiseOr, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenBitwiseLShift, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenBitwiseRShift, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
-	lmkParser.Led(TokenBitwiseXor, lmkParser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenMultiply, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenDivide, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenDivideFloor, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenModulus, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenBitwiseAnd, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenBitwiseOr, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenBitwiseLShift, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenBitwiseRShift, parser.parseBinaryExpression, BindingPowerMultiplicative)
+	parser.Led(TokenBitwiseXor, parser.parseBinaryExpression, BindingPowerMultiplicative)
 
 	// Sixth, for the unary operators
-	lmkParser.Nud(TokenTypeOf, lmkParser.parseUnaryExpression)
-	lmkParser.Nud(TokenTypename, lmkParser.parseUnaryExpression)
-	lmkParser.Nud(TokenSizeOf, lmkParser.parseUnaryExpression)
-	lmkParser.Nud(TokenMinus, lmkParser.parseUnaryExpression)
-	lmkParser.Nud(TokenNot, lmkParser.parseUnaryExpression)
-	lmkParser.Nud(TokenReference, lmkParser.parseUnaryExpression)
+	parser.Nud(TokenTypeOf, parser.parseUnaryExpression)
+	parser.Nud(TokenTypename, parser.parseUnaryExpression)
+	parser.Nud(TokenSizeOf, parser.parseUnaryExpression)
+	parser.Nud(TokenMinus, parser.parseUnaryExpression)
+	parser.Nud(TokenNot, parser.parseUnaryExpression)
+	parser.Nud(TokenReference, parser.parseUnaryExpression)
 
 	// Seventh, for the greater expressions
-	lmkParser.Led(TokenAs, lmkParser.parseBinaryExpression, BindingPowerTypecast)
+	parser.Led(TokenAs, parser.parseBinaryExpression, BindingPowerTypecast)
 }

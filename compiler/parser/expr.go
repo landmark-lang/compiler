@@ -11,16 +11,16 @@ func createPropertyReference() *LmkPropertyReference {
 	return value
 }
 
-func (lmkParser *LmkParser) parseSingleIdentifier(parent *LmkAst, context *LmkAst) *LmkAst {
+func (parser *LmkParser) parseSingleIdentifier(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
-	token := lmkParser.next()
+	token := parser.next()
 
 	//? If this is not a valid identification type...
 	if !token.IsIdentifier() {
-		lmkParser.eat(token.TokenType, "a valid identifier")
+		parser.eat(token.TokenType, "a valid identifier")
 	}
 
-	lmkParser.eat(token.TokenType, "a valid identifier")
+	parser.eat(token.TokenType, "a valid identifier")
 	ast := InitAST(AST_Identifier, context, parent, token.Line, token.Column)
 	ast.Id = token.Value
 	ast.setAlias(parent) // TODO: Wait to see if this is actually okay.
@@ -29,8 +29,8 @@ func (lmkParser *LmkParser) parseSingleIdentifier(parent *LmkAst, context *LmkAs
 	return ast
 }
 
-func (lmkParser *LmkParser) parseSimpleLiteral(parent *LmkAst, context *LmkAst) *LmkAst {
-	token := lmkParser.next()
+func (parser *LmkParser) parseSimpleLiteral(parent *LmkAst, context *LmkAst) *LmkAst {
+	token := parser.next()
 
 	var ast *LmkAst = nil
 
@@ -57,16 +57,16 @@ func (lmkParser *LmkParser) parseSimpleLiteral(parent *LmkAst, context *LmkAst) 
 		ast = InitAST(AST_ContextLiteral, context, parent, token.Line, token.Column)
 		ast.Value = token.Value
 	default:
-		config.PrintCompilerError(lmkParser.File, "Expected a literal value.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "Expected a literal value.", int(token.Line), int(token.Column))
 	}
 
-	lmkParser.eat(token.TokenType, "???")
+	parser.eat(token.TokenType, "???")
 
 	return ast
 }
 
-func (lmkParser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
-	token := lmkParser.next()
+func (parser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst) *LmkAst {
+	token := parser.next()
 
 	//? Only log this in debug mode.
 	if config.PanicOnError == "true" {
@@ -76,34 +76,34 @@ func (lmkParser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst)
 	var ast *LmkAst = nil
 
 	if token.TokenType == TokenLParen {
-		lmkParser.eat(TokenLParen, "the opening parenthesis of a grouping expression")
-		ast = lmkParser.parseExpression(parent, context)
-		lmkParser.eat(TokenRParen, "the closing parenthesis of a grouping expression")
+		parser.eat(TokenLParen, "the opening parenthesis of a grouping expression")
+		ast = parser.parseExpression(parent, context)
+		parser.eat(TokenRParen, "the closing parenthesis of a grouping expression")
 	} else if token.IsLiteral() {
-		ast = lmkParser.parseSimpleLiteral(parent, context)
+		ast = parser.parseSimpleLiteral(parent, context)
 	} else if token.TokenType == TokenLBracket {
-		ast = lmkParser.parseArrayLiteral(parent, context)
+		ast = parser.parseListLiteral(parent, context)
 	} else {
-		ast = lmkParser.parseIdentifierExpression(parent, context)
+		ast = parser.parseIdentifierExpression(parent, context)
 	}
 
 	return ast
 }
 
-func (lmkParser *LmkParser) parseExpressionWith(parent, context *LmkAst, bp LmkBindingPower) *LmkAst {
-	token := lmkParser.next()
+func (parser *LmkParser) parseExpressionWith(parent, context *LmkAst, bp LmkBindingPower) *LmkAst {
+	token := parser.next()
 	nudHandler, exists := nudLookupTable[token.TokenType]
 
 	var left *LmkAst = nil
 
 	if !exists {
-		left = lmkParser.parseExpressionUnit(parent, context)
+		left = parser.parseExpressionUnit(parent, context)
 	} else {
 		left = nudHandler(parent, context)
 	}
 
-	for bpLookupTable[lmkParser.next().TokenType] > bp {
-		token = lmkParser.next()
+	for bpLookupTable[parser.next().TokenType] > bp {
+		token = parser.next()
 		ledHandler, exists := ledLookupTable[token.TokenType]
 
 		if !exists {
@@ -116,6 +116,6 @@ func (lmkParser *LmkParser) parseExpressionWith(parent, context *LmkAst, bp LmkB
 	return left
 }
 
-func (lmkParser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
-	return lmkParser.parseExpressionWith(parent, context, BindingPowerNone)
+func (parser *LmkParser) parseExpression(parent *LmkAst, context *LmkAst) *LmkAst {
+	return parser.parseExpressionWith(parent, context, BindingPowerNone)
 }

@@ -39,8 +39,8 @@ const (
 	// This is a floating point literal.
 	AST_FloatLiteral
 
-	// This is an array literal. Technically it is a List literal.
-	AST_ArrayLiteral
+	// This is a list literal.
+	AST_ListLiteral
 
 	// This is a tuple literal.
 	AST_TupleLiteral
@@ -513,18 +513,18 @@ type LmkBlock struct {
 	Children []*LmkAst
 }
 
-// A structure that represents an array literal in Landmark.
-type LmkArrayLiteral struct {
-	// The data type of this array literal.
+// A structure that represents a list literal in Landmark.
+type LmkListLiteral struct {
+	// The data type of this list literal.
 	DataType *LmkDataType
 
-	// The elements in this array literal.
+	// The elements in this list literal.
 	Elements []*LmkAst
 
-	// The number of elements in this array literal.
+	// The number of elements in this list literal.
 	Length uint32
 
-	// The type constraint of this array. Kind of is a generic template because it
+	// The type constraint of this list. Kind of is a generic template because it
 	// makes the thing a little more beautiful and it is technically a template utilization.
 	Constraint *LmkGenericTemplate
 }
@@ -1152,13 +1152,13 @@ func (ast *LmkAst) AsBlock() *LmkBlock {
 	return found
 }
 
-// A helper function used to retrieve the value of an AST as an array literal. Would throw a compile time error if it does not find an array literal
-func (ast *LmkAst) AsArrayLiteral() *LmkArrayLiteral {
+// A helper function used to retrieve the value of an AST as a list literal. Would throw a compile time error if it does not find a list literal
+func (ast *LmkAst) AsListLiteral() *LmkListLiteral {
 	// First, ensure it is of the right type.
-	ast.assertType(AST_ArrayLiteral)
+	ast.assertType(AST_ListLiteral)
 
 	// What we found by its type.
-	found, ok := ast.Value.(*LmkArrayLiteral)
+	found, ok := ast.Value.(*LmkListLiteral)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1701,9 +1701,9 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		}
 
 		// For array literals
-	case AST_ArrayLiteral:
+	case AST_ListLiteral:
 		{
-			value := new(LmkArrayLiteral)
+			value := new(LmkListLiteral)
 			value.Elements = make([]*LmkAst, 0, 1)
 			value.Constraint = nil
 			value.Length = 1

@@ -53,9 +53,9 @@ func (generics *LmkGenericTemplate) IsDeclaration() bool {
 	return generics.UnsatisfiedEntries == uint32(len(generics.List))
 }
 
-func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
+func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
 	// This is our raw templateLmkAst
-	lmkParser.eat(TokenLBracket, "the '[' token to start the argument list for this generics template")
+	parser.eat(TokenLBracket, "the '[' token to start the argument list for this generics template")
 
 	// The value of the template as a literal.
 	var rawValue strings.Builder
@@ -67,19 +67,19 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 	value.List = nil
 
 	// Get the next token.
-	token := lmkParser.next()
+	token := parser.next()
 
 	//? While this is not the end of the template...
 	for token.TokenType != TokenRBracket {
-		token = lmkParser.next()
+		token = parser.next()
 
 		var typeData *LmkDataType = nil
 
 		//? If this is a generic type identifier, then we need to add this to the list of unsatisfied entries for this template.
 		switch token.TokenType {
 		case TokenTypeDeclaration:
-			lmkParser.eat(TokenTypeDeclaration, "the `type` keyword to start the declaration of this current template parameter")
-			token = lmkParser.eat(TokenIdentifier, "an identifier for this generic type in the template")
+			parser.eat(TokenTypeDeclaration, "the `type` keyword to start the declaration of this current template parameter")
+			token = parser.eat(TokenIdentifier, "an identifier for this generic type in the template")
 
 			// This is fine.
 			typeAST := InitAST(AST_GenericType, context, parent, token.Line, token.Column)
@@ -95,19 +95,19 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 			rawValue.WriteString(typeAST.Alias)
 
 			// Look forward in the token tree.
-			token = lmkParser.next()
+			token = parser.next()
 
 			// Move forward with parsing the other aspects.
 			if token.TokenType == TokenLogicalNot || token.TokenType == TokenLogicalEquals {
 				// Move forward intelligently
-				lmkParser.eat(token.TokenType, "?????")
+				parser.eat(token.TokenType, "?????")
 				generics.Disallow = token.TokenType == TokenLogicalNot
 
 				// This is fine.
-				token = lmkParser.next()
+				token = parser.next()
 
 				//? While this is not yet at the end of this list.
-				restrictedType := lmkParser.parseTypeIdentifier(parent, context)
+				restrictedType := parser.parseTypeIdentifier(parent, context)
 
 				// If this is fine.
 				if restrictedType != nil {
@@ -115,7 +115,7 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 				}
 
 				// Eat the right parenthesis and move forward from there
-				token = lmkParser.next()
+				token = parser.next()
 			}
 
 			typeData = initDataType(typeAST.Id)
@@ -125,7 +125,7 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 			typeData.ValueType = ValueType_Template
 			typeData.Typename = typeAST.Alias
 		case TokenGenericWildcard:
-			lmkParser.eat(TokenGenericWildcard, "the '?' token to denote an unsatisfied generic type in this template")
+			parser.eat(TokenGenericWildcard, "the '?' token to denote an unsatisfied generic type in this template")
 			typeData = initDataType("?")
 			typeData.IsReferenceType = false
 			typeData.Template = nil
@@ -134,12 +134,12 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 			typeData.Typename = "?"
 			value.UnsatisfiedEntries += 1
 			rawValue.WriteString("?")
-			token = lmkParser.next()
+			token = parser.next()
 		default:
 			//? Otherwise, this is a concrete type that we need to parse.
-			typeData = lmkParser.parseTypeIdentifier(parent, context)
+			typeData = parser.parseTypeIdentifier(parent, context)
 			rawValue.WriteString(typeData.Typename)
-			token = lmkParser.next()
+			token = parser.next()
 		}
 
 		// Add this to the template as a child
@@ -147,19 +147,19 @@ func (lmkParser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkG
 
 		//? Then it should be a comma
 		if token.TokenType != TokenRBracket {
-			lmkParser.eat(TokenComma, "a comma ',' to separate the list of arguments for a generic template")
+			parser.eat(TokenComma, "a comma ',' to separate the list of arguments for a generic template")
 			rawValue.WriteString(", ")
-			token = lmkParser.next()
+			token = parser.next()
 		}
 	}
 
 	//? If this has no members...
 	if len(value.List) == 0 {
-		config.PrintCompilerError(lmkParser.File, "A generic template must have at least one parameter", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "A generic template must have at least one parameter", int(token.Line), int(token.Column))
 	}
 
 	// Parse the end.
-	lmkParser.eat(TokenRBracket, "the ']' token to close this list of template parameters")
+	parser.eat(TokenRBracket, "the ']' token to close this list of template parameters")
 
 	// Finish this up.
 	rawValue.WriteString("]")

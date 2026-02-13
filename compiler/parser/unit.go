@@ -2,13 +2,13 @@ package parser
 
 import "lmc/config"
 
-func (lmkParser *LmkParser) parseUnaryExpression(parent, context *LmkAst) *LmkAst {
-	token := lmkParser.next()
-	lmkParser.eat(token.TokenType, "a unary operator")
+func (parser *LmkParser) parseUnaryExpression(parent, context *LmkAst) *LmkAst {
+	token := parser.next()
+	parser.eat(token.TokenType, "a unary operator")
 
 	ast := InitAST(AST_Expression, context, parent, token.Line, token.Column)
 	expr := ast.AsExpression()
-	expr.RightHandSide = lmkParser.parseComplexExpressionUnit(parent, context)
+	expr.RightHandSide = parser.parseComplexExpressionUnit(parent, context)
 
 	switch token.TokenType {
 	case TokenMinus:
@@ -24,20 +24,20 @@ func (lmkParser *LmkParser) parseUnaryExpression(parent, context *LmkAst) *LmkAs
 	case TokenSizeOf:
 		expr.Operator = ASTOp_SizeOf
 	default:
-		config.PrintCompilerError(lmkParser.File, "Expected a unary operator.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "Expected a unary operator.", int(token.Line), int(token.Column))
 	}
 
 	return ast
 }
 
-func (lmkParser *LmkParser) parseAssignmentExpression(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst {
-	token := lmkParser.next()
-	lmkParser.eat(token.TokenType, "an assignment operator")
+func (parser *LmkParser) parseAssignmentExpression(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst {
+	token := parser.next()
+	parser.eat(token.TokenType, "an assignment operator")
 
 	ast := InitAST(AST_Expression, context, parent, token.Line, token.Column)
 	expr := ast.AsExpression()
 	expr.LeftHandSide = left
-	expr.RightHandSide = lmkParser.parseComplexExpressionWith(parent, context, bp)
+	expr.RightHandSide = parser.parseComplexExpressionWith(parent, context, bp)
 
 	switch token.TokenType {
 	case TokenAssignEqual:
@@ -55,24 +55,24 @@ func (lmkParser *LmkParser) parseAssignmentExpression(parent, context, left *Lmk
 	case TokenAssignPlus:
 		expr.Operator = ASTOp_AssignAdd
 	default:
-		config.PrintCompilerError(lmkParser.File, "Expected an assignment operator.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "Expected an assignment operator.", int(token.Line), int(token.Column))
 	}
 
 	return ast
 }
 
-func (lmkParser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst {
-	token := lmkParser.next()
-	lmkParser.eat(token.TokenType, "a binary operator")
+func (parser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst {
+	token := parser.next()
+	parser.eat(token.TokenType, "a binary operator")
 
 	ast := InitAST(AST_Expression, context, parent, token.Line, token.Column)
 	expr := ast.AsExpression()
 	expr.LeftHandSide = left
 
 	if token.TokenType == TokenAs || token.TokenType == TokenInstanceOf {
-		expr.RightHandSide = lmkParser.parseTypeUtilization(parent, context)
+		expr.RightHandSide = parser.parseTypeUtilization(parent, context)
 	} else {
-		expr.RightHandSide = lmkParser.parseExpressionWith(parent, context, bp)
+		expr.RightHandSide = parser.parseExpressionWith(parent, context, bp)
 	}
 
 	switch token.TokenType {
@@ -119,7 +119,7 @@ func (lmkParser *LmkParser) parseBinaryExpression(parent, context, left *LmkAst,
 	case TokenInstanceOf:
 		expr.Operator = ASTOp_InstanceOf
 	default:
-		config.PrintCompilerError(lmkParser.File, "Expected a binary operator.", int(token.Line), int(token.Column))
+		config.PrintCompilerError(parser.File, "Expected a binary operator.", int(token.Line), int(token.Column))
 	}
 
 	return ast
