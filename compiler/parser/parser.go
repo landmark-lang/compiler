@@ -225,6 +225,12 @@ func (parser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint3
 			}
 
 			flags |= ASTFlag_Final
+		case TokenComptime:
+			if (flags & ASTFlag_Comptime) != 0 {
+				config.PrintCompilerError(parser.File, "Duplicate use of the 'comptime' keyword on a single symbol.", int(token.Line), int(token.Column))
+			}
+
+			flags |= ASTFlag_Comptime
 		default:
 			return scope, flags // Leave the loop.
 		}

@@ -115,7 +115,7 @@ func (parser *LmkParser) parseBaseBody(base *LmkAst, context *LmkAst, passedFlag
 	var ast *LmkAst = nil
 
 	if token.TokenType == TokenAnnotation {
-		attributes := parser.parseAttributeReferences(context)
+		attributes := parser.parseAttributeReferences(base, context)
 		ast = parser.parseBaseBody(base, context, flags)
 		ast.Attributes = attributes
 	} else {

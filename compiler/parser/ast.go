@@ -291,6 +291,9 @@ const (
 	// should be emitted as is.
 	ASTFlag_Exported = (1 << 22)
 
+	// This means that this AST should be evaluated at compile-time.
+	ASTFlag_Comptime = (1 << 21)
+
 	// A native class. This is used to understand how to emit the C code for a given class.
 	ASTFlag_Native = (1 << 19)
 )
