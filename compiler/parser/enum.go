@@ -83,11 +83,12 @@ func (parser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint
 	token := parser.next()
 
 	//? If this is an annotation
-	if token.TokenType == TokenAnnotation {
-		attributes := parser.parseAttributeReferences(context)
+	switch token.TokenType {
+	case TokenAnnotation:
+		attributes := parser.parseAttributeReferences(enum, context)
 		ast = parser.parseEnumBody(enum, context, scope)
 		ast.Attributes = attributes
-	} else if token.TokenType == TokenScopeNamespace {
+	case TokenScopeNamespace:
 		scope := uint32(0)
 		parser.eat(TokenScopeNamespace, "eating scope for enum element")
 
@@ -100,7 +101,7 @@ func (parser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint
 
 		// Then we parse this one.
 		ast = parser.parseEnumBody(enum, context, scope)
-	} else if token.TokenType == TokenIdentifier {
+	case TokenIdentifier:
 		ast = parser.parseEnumVariant(enum)
 		token = parser.next()
 
@@ -108,7 +109,7 @@ func (parser *LmkParser) parseEnumBody(enum *LmkAst, context *LmkAst, scope uint
 		if token.TokenType != TokenRBrace {
 			parser.eat(TokenComma, "comma while parsing enum declaration")
 		}
-	} else {
+	default:
 		ast = parser.parseFunctionDeclaration(enum, enum.Context, 0, 0)
 	}
 

@@ -125,13 +125,14 @@ func (parser *LmkParser) parseClassBody(class *LmkAst, context *LmkAst, passedSc
 	token := parser.next()
 	var ast *LmkAst = nil
 
-	if token.TokenType == TokenAnnotation {
-		attributes := parser.parseAttributeReferences(context)
+	switch token.TokenType {
+	case TokenAnnotation:
+		attributes := parser.parseAttributeReferences(class, context)
 		ast = parser.parseClassBody(class, context, passedScope)
 		ast.Attributes = attributes
-	} else if token.TokenType == TokenIdentifier {
+	case TokenIdentifier:
 		ast = parser.parseFieldDeclaration(class, context)
-	} else {
+	default:
 		ast = parser.parseFunctionDeclaration(class, context, flags, passedScope)
 	}
 
