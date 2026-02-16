@@ -7,6 +7,7 @@ import (
 	"lmc/config"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -50,6 +51,7 @@ func (parser *LmkParser) importFromStdlib(context *LmkAst, name string) *LmkAst 
 	namespaceId := strings.ReplaceAll(name, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
+	namespaceId = strings.ToLower(namespaceId)
 
 	//? If we find this import.
 	if context.AsNamespace().getImport(namespaceId) != nil {
@@ -105,9 +107,11 @@ func (parser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
 	oldCursor := parser.tokenCursor
 
 	// Do the string replacement jobs...
-	namespaceId := strings.ReplaceAll(name, ":", "::")
+	namespaceId := strings.ReplaceAll(name, "self:", parser.Manifest.Name+"::")
+	namespaceId = strings.ReplaceAll(namespaceId, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
+	namespaceId = strings.ToLower(namespaceId)
 
 	//? If we find this import.
 	if context.AsNamespace().getImport(namespaceId) != nil {
@@ -167,6 +171,7 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 
 	//? Save the old state.
 	oldTokens := parser.Tokens
+	oldRoot := parser.Root
 	oldFile := parser.File
 	oldDirectory := parser.CurrentDirectory
 	oldManifest := parser.Manifest
@@ -186,11 +191,13 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 	// Now, start changing the state slowly.
 	parser.File = fname
 	parser.Manifest = *config.GetManifestUsing(baseDirectory)
+	parser.Root = baseDirectory + "src"
 
 	// Do the string replacement jobs...
 	namespaceId := strings.ReplaceAll(name, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
+	namespaceId = strings.ToLower(namespaceId)
 
 	//? If we find this import.
 	if context.AsNamespace().getImport(namespaceId) != nil {
@@ -201,6 +208,7 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 	namespace := parser.Parse(fname, false, namespaceId)
 
 	// Restore the state.
+	parser.Root = oldRoot
 	parser.Tokens = oldTokens
 	parser.File = oldFile
 	parser.CurrentDirectory = oldDirectory
@@ -214,10 +222,16 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 // Helper function used to import from this project with relative path syntax.
 func (parser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAst {
 	// Clean this out.
-	fname := path.Clean(parser.CurrentDirectory + string(os.PathSeparator) + name + ".lmk")
+	fname, err := filepath.Abs(path.Clean(parser.CurrentDirectory + string(os.PathSeparator) + name + ".lmk"))
+
+	//? Okay then.
+	if err != nil {
+		token := parser.peek(-1)
+		config.PrintCompilerError(parser.File, fmt.Sprintf("Bad import. The specified import file (which is '%s') does not exist.", fname), int(token.Line), int(token.Column))
+	}
 
 	// Check if the file exists.
-	_, err := os.Stat(fname)
+	_, err = os.Stat(fname)
 
 	//? If the standard library is not in this installation....
 	if err != nil && errors.Is(err, fs.ErrNotExist) {
@@ -232,9 +246,13 @@ func (parser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAs
 	oldCursor := parser.tokenCursor
 
 	// Do the string replacement jobs...
-	namespaceId := strings.ReplaceAll(name, ":", "::")
+	namespaceId, _ := strings.CutPrefix(fname, parser.Root)
+	namespaceId, _ = strings.CutPrefix(namespaceId, string(os.PathSeparator))
+	namespaceId = parser.Manifest.Name + "::" + strings.TrimSuffix(namespaceId, ".lmk")
+	namespaceId = strings.ReplaceAll(namespaceId, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
+	namespaceId = strings.ToLower(namespaceId)
 
 	//? If we find this import.
 	if context.AsNamespace().getImport(namespaceId) != nil {

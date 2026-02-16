@@ -93,7 +93,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 			token = parser.next()
 
 			// Add the
-			function.Identifier.addArg(param)
+			function.Identifier.addArg(ast)
 
 			// If this is not a closing parenthesis, then eat the comma
 			if token.TokenType != TokenRParen {
@@ -285,7 +285,7 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 		}
 
 		//? Add this to our list of parameters.
-		fnId.Args = append(fnId.Args, ast)
+		fnId.addArg(ast)
 		token = parser.next()
 
 		//? Then it should be a comma

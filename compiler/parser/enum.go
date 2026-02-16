@@ -50,16 +50,16 @@ func (parser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, sco
 // variable declarations. Sort of.
 func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 	token := parser.eat(TokenIdentifier, "an identifier unique to this enum variant that denotes its name")
-	ast := InitAST(AST_VariableDeclaration, enum.Context, enum, token.Line, token.Column)
+	ast := InitAST(AST_EnumVariant, enum.Context, enum, token.Line, token.Column)
 
 	// Moving forward, configure the data type.
-	rawValue := ast.AsVariable()
+	rawValue := ast.AsEnumVariant()
 	rawValue.DataType = initDataType(enum.Id)
 	rawValue.DataType.TypeData = enum
 	rawValue.DataType.Typename = enum.Alias
 	rawValue.DataType.ValueType = ValueType_Concrete
 
-	// TODO: In the future, add support for default, enum values.
+	// Describe the AST.
 	ast.Id = token.Value
 	ast.setAlias(enum)
 
@@ -73,7 +73,24 @@ func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 		ast.Flags |= ASTFlag_Native
 	}
 
-	// This is good.
+	//? Move forward...
+	token = parser.next()
+
+	//? If this is not a parametric enum...
+	if token.TokenType != TokenLParen {
+		return ast
+	}
+
+	for token.TokenType != TokenRParen {
+		rawValue.AddParameter(parser.parseTypeIdentifier(enum, enum.Context))
+		token = parser.next()
+
+		if token.TokenType != TokenRParen {
+			parser.eat(TokenComma, "comma while parsing parameters of a parametric enum variant")
+			token = parser.next()
+		}
+	}
+
 	return ast
 }
 

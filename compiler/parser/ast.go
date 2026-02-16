@@ -61,10 +61,6 @@ const (
 	AST_VariableDeclaration
 
 	// ?--Parsed
-	// This is the declaration of an attribute (those fancy `#thing` things).
-	AST_AttributeDeclaration
-
-	// ?--Parsed
 	// This is the declaration of a `base`. Technically it is the declaration of a `basic` type. Which
 	// is in fact a skeletal type that does not feature any fields and only functions.
 	AST_BaseDeclaration
@@ -84,6 +80,12 @@ const (
 	// that do not exactly have any tagged values. What I mean by tagged values is that unlike in probably every
 	// other language enum variants in Landmark cannot be assigned a concrete value. They are their own value.
 	AST_EnumDeclaration
+
+	// ?-- Parsed
+	// This is the declaration of an enum variant. We have them as their own special type because
+	// enum variants in Landmark are kind of like Rust's. They are functional and are meant to be
+	// a means to replace union types.
+	AST_EnumVariant
 
 	// ?--Parsed
 	// This is the declaration of a function. It is worth noting that functions in Landmark are kind of
@@ -186,9 +188,6 @@ const (
 
 	// This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
 	ValueType_TypeAlias = 100
-
-	// This is a data type that represents a typed-union. This is typically useful when you wish to cast a
-	ValueType_TypeUnion = 120
 )
 
 const (
@@ -711,6 +710,14 @@ type LmkBaseImplementation struct {
 	Computed bool
 }
 
+// This is a structure that represents a single enum variant inside of a class.
+type LmkEnumVariant struct {
+	DataType *LmkDataType
+
+	// This is the block of code that represents the body of this function.
+	Parameters []*LmkDataType
+}
+
 // This is a structure that represents a namespace.
 type LmkNamespace struct {
 	// These are the children inside of this namespace.
@@ -948,9 +955,8 @@ func (ast *LmkAst) IsObjectType() bool {
 		(ast.Id == "any" || ast.Id == "Context" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
 }
 
-// A helper function used to add a parameter/argument to a function identifier.
-func (id *LmkFunctionID) addArg(ast *LmkAst) {
-	id.Args = append(id.Args, ast)
+func (fnId *LmkFunctionID) addArg(ast *LmkAst) {
+	fnId.Args = append(fnId.Args, ast)
 }
 
 // A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
@@ -1107,6 +1113,19 @@ func (ast *LmkAst) AsIdentifier() *LmkIdentifier {
 	}
 
 	//? This is now valid
+	return found
+}
+
+// A helper function used to retrieve the value of an AST as an enum variant type.
+func (ast *LmkAst) AsEnumVariant() *LmkEnumVariant {
+	ast.assertType(AST_EnumVariant)
+
+	found, ok := ast.Value.(*LmkEnumVariant)
+
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
 	return found
 }
 
@@ -1567,6 +1586,14 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.Tagged = nil
 
 			// Bind this.
+			ast.Value = value
+		}
+
+		// For enum variants
+	case AST_EnumVariant:
+		{
+			value := new(LmkEnumVariant)
+			value.Parameters = []*LmkDataType{}
 			ast.Value = value
 		}
 

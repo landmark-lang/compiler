@@ -3,6 +3,7 @@ package config
 import (
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 var BuildTime string
@@ -280,6 +281,9 @@ func GetManifestUsing(path string) *LmkPackageManifest {
 	if RuntimeError != nil {
 		PrintError(RuntimeError.Error())
 	}
+
+	// Transform this.
+	manifest.Name = strings.ToLower(manifest.Name)
 
 	// Return this manifest.
 	return manifest
