@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"lmc/compiler/emitter"
 	"lmc/compiler/parser"
+	"lmc/compiler/resolver"
 	"lmc/config"
 	lmk_util "lmc/util"
 	"os"
@@ -242,10 +244,24 @@ func BuildPackage(install bool) {
 		fmt.Printf("✅ \033[32;3mSkipped %d unchanged files (Building %d files)\033[0m\n", lmkParser.GetSkippedFiles(), target.total)
 	}
 
-	// Now... print the status of this action.
-	for i := 0; i < totalNamespaces; i++ {
-		// Update the current progress
-		updateProgressBar(&target)
+	//? Now, create the emitter instance.
+	if totalNamespaces > 0 {
+		resolver := resolver.NewResolver(lmkParser)
+		emitter := emitter.NewEmitter(lmkParser, resolver)
+
+		// First, resolve the main namespace.
+		resolver.ResolveNamespace(emitter.MainNamespaceNode)
+
+		// Now... print the status of this action.
+		for i := 0; i < totalNamespaces; i++ {
+			namespace := lmkParser.Namespaces[i]
+			emitter.EmitNamespace(namespace)
+
+			// Update the current progress
+			updateProgressBar(&target)
+		}
+	} else {
+		fmt.Printf("✅ \033[32;3mNo files needed to be built for %s\033[0m\n", config.PackageManifest.PrettyName)
 	}
 
 	// Now, we push this.

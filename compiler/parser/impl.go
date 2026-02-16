@@ -59,3 +59,23 @@ func (array *LmkListLiteral) AddElement(ast *LmkAst) {
 	array.Elements = append(array.Elements, ast)
 	array.Length = uint32(len(array.Elements))
 }
+
+func (namespace *LmkNamespace) LookUpTypeById(id string) *LmkAst {
+	for _, typeDef := range namespace.Children.Children {
+		if typeDef.Id == id {
+			typeDef.References += 1
+			return typeDef
+		}
+	}
+
+	for _, importedNamespace := range namespace.Imports {
+		rawNamespace := importedNamespace.AsNamespace()
+		foundType := rawNamespace.LookUpTypeById(id)
+
+		if foundType != nil {
+			return foundType
+		}
+	}
+
+	return nil
+}

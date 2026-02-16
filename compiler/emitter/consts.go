@@ -1,6 +1,9 @@
 package emitter
 
-import "lmc/compiler/parser"
+import (
+	"lmc/compiler/parser"
+	"lmc/compiler/resolver"
+)
 
 // This file contains the data structures used for emitting code from Landmark. It is separate
 // from resolve.go because it is used by both the emitter and the resolver, and we want to
@@ -19,24 +22,6 @@ type LmkEmissionData struct {
 	Filename string
 }
 
-// This struct contains metadata about a type that is needed for emitting code. It is used by the
-// resolver to store information about types that is needed for emitting code, and it is used by the
-// emitter to determine where to put the emitted code and for error reporting.
-type TypeMetadata struct {
-	// The name of the type. This is used for error reporting and for determining where to put
-	// the emitted code.
-	Alias string
-
-	// The numeric ID of this type. This is used for type checking and for determining where
-	// to put the emitted code.
-	TypeID uint64
-
-	// The AST node that represents this type. This is used for error reporting and for determining
-	// where to put the emitted code. This is actually contained inside of an LmkDataType as we
-	// need to be able to optimize the general consumption of this.
-	TypeNode *parser.LmkDataType
-}
-
 // This is the main emitter struct. It is responsible for taking the resolved AST and emitting
 // the corresponding code. It contains the state needed for emitting, such as the current
 // indentation level and the current file being emitted.
@@ -48,18 +33,18 @@ type LmkEmitter struct {
 	// to put the emitted code.
 	CurrentFile string
 
-	// A map from type IDs to their metadata. This is used for determining where to put the emitted
-	// code for types and for error reporting.
-	TypeMetadataMap map[uint64]*TypeMetadata
-
-	// A map from type aliases to their metadata. This is used for determining where to put the emitted
-	// code for types and for error reporting.
-	TypeAliasMap map[string]*TypeMetadata
-
 	// The emission information for the static data. This is where we initialize all things like global
 	// variables, enum variants, and so on.
 	StaticDataEmission *LmkEmissionData
 
 	// The emission information for the main function. This is where we put the code for the main function.
 	MainFunctionEmission *LmkEmissionData
+
+	// The resolver that was used to resolve the ASTs. This is used for looking up types and functions
+	// during emission.
+	Resolver *resolver.LmkAstResolver
+
+	// The AST node that represents the main namespace. We use it at the entry-point of the emitter to
+	// determine where to put the emitted code for the main function and for error reporting.
+	MainNamespaceNode *parser.LmkAst
 }
