@@ -1062,6 +1062,10 @@ func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
+func (ast *LmkAst) DoesTypeMatch(expectedType LmkAstType) bool {
+	return ast.isOfType(expectedType)
+}
+
 // A helper function used to check if an AST denotes a type that is in fact a proper function argument.
 func (arg *LmkAst) isInvalidFunctionArgument() bool {
 	return (arg.ResolvedType != AST_VariableDeclaration && arg.ResolvedType != AST_Identifier && arg.ResolvedType != AST_FunctionCall && arg.ResolvedType != AST_FunctionDeclaration && arg.SymbolType != ASTSymbol_Literal && arg.ResolvedType != AST_Expression) || arg.ResolvedType == AST_NullLiteral

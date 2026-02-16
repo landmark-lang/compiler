@@ -35,6 +35,10 @@ type LmkResolvedContext struct {
 }
 
 type LmkAstResolver struct {
+	// The current namespace that we are resolving. This is used for determining where to put the emitted
+	// code and for error reporting.
+	CurrentNamespace *parser.LmkAst
+
 	// A map from type IDs to their metadata. This is used for determining where to put the emitted
 	// code for types and for error reporting.
 	TypeMetadataMap map[uint64]*LmkTypeMetadata
