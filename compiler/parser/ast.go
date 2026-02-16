@@ -663,6 +663,9 @@ type LmkEnum struct {
 	// The number of variants in this enumeration.
 	Variants uint32
 
+	// The generic template for this enum if it is a generic enum.
+	GenericTemplate *LmkGenericTemplate
+
 	// These are the variants inside of the enum that were declared in its scope.
 	Children *LmkBlock
 }

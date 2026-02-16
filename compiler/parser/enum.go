@@ -30,6 +30,14 @@ func (parser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, sco
 		ast.Flags |= ASTFlag_Native
 	}
 
+	//? Move forward...
+	token = parser.next()
+
+	//? If the next value is a left bracket, then this is an enum with a generic template.
+	if token.TokenType == TokenLBracket {
+		enum.GenericTemplate = parser.parseGenerics(context, context)
+	}
+
 	// Eat the block
 	body := parser.parseBlock(ast, context, TokenEnum)
 
@@ -81,6 +89,8 @@ func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 		return ast
 	}
 
+	parser.eat(TokenLParen, "a left parenthesis to signify the start of the parameters of this parametric enum variant")
+
 	for token.TokenType != TokenRParen {
 		rawValue.AddParameter(parser.parseTypeIdentifier(enum, enum.Context))
 		token = parser.next()
@@ -90,6 +100,8 @@ func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 			token = parser.next()
 		}
 	}
+
+	parser.eat(TokenRParen, "a right parenthesis to signify the end of the parameters of a parametric enum literal")
 
 	return ast
 }
