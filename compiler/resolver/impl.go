@@ -16,6 +16,10 @@ func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
 	resolver.CurrentNamespace = ast
 	namespace := ast.AsNamespace()
 
+	for _, imported := range namespace.Imports {
+		resolver.ResolveNamespace(imported)
+	}
+
 	for _, item := range namespace.Children.Children {
 		switch item.Type {
 		case parser.AST_BaseDeclaration:

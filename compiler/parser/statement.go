@@ -102,7 +102,7 @@ func (parser *LmkParser) parseComplexExpressionUnit(parent *LmkAst, context *Lmk
 
 	//? Only log this in debug mode.
 	if config.PanicOnError == "true" {
-		fmt.Printf("Parsing complex expression unit '%s'\n", token.String())
+		//fmt.Printf("Parsing complex expression unit '%s'\n", token.String())
 	}
 
 	var ast *LmkAst = nil

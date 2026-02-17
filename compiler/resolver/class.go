@@ -10,6 +10,10 @@ func (resolver *LmkAstResolver) ResolveClass(ast *parser.LmkAst) {
 		alias = alias + classData.GenericTemplate.String()
 	}
 
+	if classData.Children == nil {
+		return
+	}
+
 	for _, child := range classData.Children.Children {
 		if child.DoesTypeMatch(parser.AST_VariableDeclaration) {
 			resolver.ResolveVariableDeclaration(child)

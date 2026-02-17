@@ -48,6 +48,9 @@ type LmkParser struct {
 
 	// The offset inside of our import list that the parser is at.
 	importCursor int
+
+	// All the files I have read thus far.
+	sourceMeta map[string]lmk_util.LmkSourceReader
 }
 
 // Helper function used to eat a token of a given type. If the token is not of the expected type, then this would throw an error. This is used to make sure that the syntax of the code is correct.
@@ -304,12 +307,7 @@ func (parser *LmkParser) Parse(path string, isMain bool, namespaceId string) *Lm
 
 	//* If we make it to this point, it is safe to assume that the checksum file has either not been created
 	//* or does not contain expected information. Therefore, we write into it.
-	config.RuntimeError = os.WriteFile(checksumPath, []byte(fileContents.Hashcode), 0755)
-
-	//? If we have a problem...
-	if config.RuntimeError != nil {
-		config.PrintError(config.RuntimeError.Error())
-	}
+	parser.sourceMeta[checksumPath] = fileContents
 
 	// Add this to the parser's list of namespaces.
 	parser.Namespaces = append(parser.Namespaces, namespace)
@@ -336,6 +334,7 @@ func CreateParser() *LmkParser {
 		skippedFiles: 0,
 		importCursor: 0,
 		tokenCursor:  0,
+		sourceMeta:   make(map[string]lmk_util.LmkSourceReader),
 	}
 
 	// Configure the token lookups.
@@ -370,4 +369,20 @@ func CreateParser() *LmkParser {
 // were last edited.
 func (parser *LmkParser) GetSkippedFiles() int {
 	return parser.skippedFiles
+}
+
+// Helper function used to print checksums for all the files that we have parsed. This is used to make sure that we can skip files that haven't changed since
+// the last time we built them. We should only ever call this after we have finished parsing all the files in the project, and we should only call this once
+// per build.
+func (parser *LmkParser) WriteChecksums() error {
+	for path, fileContents := range parser.sourceMeta {
+		err := os.WriteFile(path, []byte(fileContents.Hashcode), 0755)
+
+		//? If we have a problem...
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

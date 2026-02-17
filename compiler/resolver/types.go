@@ -22,6 +22,7 @@ func (resolver *LmkAstResolver) ResolveGenericType(dataType *parser.LmkDataType)
 }
 
 func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
+	fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, dataType.Typename)
 	switch dataType.ValueType {
 	case parser.ValueType_Functional:
 		resolver.ResolveFunctionalType(dataType)

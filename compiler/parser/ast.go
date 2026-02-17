@@ -1063,7 +1063,7 @@ func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
 }
 
 func (ast *LmkAst) DoesTypeMatch(expectedType LmkAstType) bool {
-	return ast.isOfType(expectedType)
+	return ast.Type == expectedType
 }
 
 // A helper function used to check if an AST denotes a type that is in fact a proper function argument.

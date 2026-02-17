@@ -296,6 +296,10 @@ func BuildPackage(install bool) {
 	} else {
 		// This is fair.
 		timeEnd := time.Now().UnixMilli()
+		config.RuntimeError = lmkParser.WriteChecksums()
+		if config.RuntimeError != nil {
+			config.PrintWarning("Failed to write checksums: " + config.RuntimeError.Error())
+		}
 		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.PrettyName, lineCount, float32(timeEnd-timeStart)/1000)
 	}
 }
