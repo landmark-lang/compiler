@@ -76,6 +76,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 
 			// This is how we do it then.
 			value.DataType = initDataType("Self")
+			value.DataType.ValueType = ValueType_Concrete
 			value.DataType.IsReferenceType = true
 			param.Flags |= ASTFlag_Reference
 
@@ -93,7 +94,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 			token = parser.next()
 
 			// Add the
-			function.Identifier.addArg(ast)
+			function.Identifier.addArg(param)
 
 			// If this is not a closing parenthesis, then eat the comma
 			if token.TokenType != TokenRParen {

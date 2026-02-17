@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"fmt"
 	"lmc/compiler/parser"
 )
 
@@ -18,7 +17,6 @@ func (resolver *LmkAstResolver) ResolveBase(ast *parser.LmkAst) {
 	}
 
 	for _, child := range baseData.Children.Children {
-		fmt.Printf("(%s) BASE CHILD --> %s\n", resolver.CurrentNamespace.Source, child.Alias)
 		if child.DoesTypeMatch(parser.AST_VariableDeclaration) {
 			resolver.ResolveVariableDeclaration(child)
 		} else if child.DoesTypeMatch(parser.AST_FunctionDeclaration) {

@@ -167,10 +167,6 @@ const (
 )
 
 const (
-	// This constant basically is there just to remind us that whatever data type this is is probably unbeknownst to us yet. Meaning, there is not very much
-	// we can do with the value that has this data type just yet.
-	ValueType_Unknown = 0
-
 	// This is something that names a type that is a function. Well... what I mean is that when you declare a
 	// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
 	// through the pain of keeping your value as is.

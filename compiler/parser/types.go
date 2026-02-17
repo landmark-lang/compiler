@@ -9,7 +9,7 @@ func initDataType(name string) *LmkDataType {
 	dataType.IsReferenceType = false
 	dataType.Template = nil
 	dataType.TypeData = nil
-	dataType.ValueType = ValueType_Unknown
+	dataType.ValueType = ValueType_Concrete
 	dataType.Typename = ""
 	dataType.Id = name
 	return dataType
