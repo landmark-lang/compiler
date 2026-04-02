@@ -10,15 +10,41 @@ func (resolver *LmkAstResolver) ResolveTypeAlias(typeAlias *parser.LmkTypeAlias)
 }
 
 func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataType) {
+	if dataType.TypeData != nil {
+		fnType := dataType.TypeData.AsFunctionalType()
+		if fnType != nil {
+			for _, param := range fnType.Params {
+				resolver.ResolveVariableDeclaration(param)
+			}
+
+			if fnType.ReturnType != nil {
+				resolver.ResolveType(fnType.ReturnType)
+			}
+		}
+	}
 }
 
 func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType) {
 }
 
 func (resolver *LmkAstResolver) ResolveTupleType(dataType *parser.LmkDataType) {
+	if dataType.TypeData != nil {
+		tupleType := dataType.TypeData.AsFunctionalType()
+		if tupleType != nil {
+			for _, param := range tupleType.Params {
+				resolver.ResolveVariableDeclaration(param)
+			}
+		}
+	}
 }
 
 func (resolver *LmkAstResolver) ResolveGenericType(dataType *parser.LmkDataType) {
+	if dataType.TypeData != nil && dataType.TypeData.Type == parser.AST_GenericType {
+		gt := dataType.TypeData.AsGenericType()
+		if gt.Constraint != nil {
+			resolver.ResolveType(gt.Constraint)
+		}
+	}
 }
 
 func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {

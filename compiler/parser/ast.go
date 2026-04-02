@@ -110,6 +110,10 @@ const (
 	AST_Identifier
 
 	// ?--Parsed
+	// An abstract syntax tree that represents the declaration of an attribute.
+	AST_AttributeDeclaration
+
+	// ?--Parsed
 	// An AST that denotes the annotation of a simple
 	AST_Annotation
 

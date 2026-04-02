@@ -32,12 +32,20 @@ type LmkResolvedContext struct {
 	Functions  *parser.LmkAst
 	Types      *parser.LmkAst
 	Namespaces *parser.LmkAst
+	Values     *parser.LmkAst
 }
 
 type LmkAstResolver struct {
+	// The parser that is used for resolving types and symbols.
+	Parser *parser.LmkParser
+
 	// The current namespace that we are resolving. This is used for determining where to put the emitted
 	// code and for error reporting.
 	CurrentNamespace *parser.LmkAst
+
+	// The current context that we are resolving. This is used for determining where to put the emitted
+	// code and for error reporting.
+	Contexts []*LmkResolvedContext
 
 	// A map from type IDs to their metadata. This is used for determining where to put the emitted
 	// code for types and for error reporting.
