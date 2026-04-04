@@ -19,12 +19,12 @@ func (resolver *LmkAstResolver) ResolveClass(ast *parser.LmkAst) {
 	}
 
 	for _, child := range classData.Children.Children {
-		if child.DoesTypeMatch(parser.AST_VariableDeclaration) {
-			resolver.ResolveVariableDeclaration(child)
-			context.Values.AsNamespace().Children.AddChild(child)
-		} else if child.DoesTypeMatch(parser.AST_FunctionDeclaration) {
+		if child.DoesTypeMatch(parser.AST_FunctionDeclaration) {
 			resolver.ResolveFunctionDeclaration(child)
-			context.Functions.AsNamespace().Children.AddChild(child)
+			context.AddFunction(child)
+		} else if child.DoesTypeMatch(parser.AST_VariableDeclaration) {
+			resolver.ResolveVariableDeclaration(child)
+			context.AddValue(child)
 		}
 	}
 }

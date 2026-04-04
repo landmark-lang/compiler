@@ -766,7 +766,7 @@ type LmkAst struct {
 	Emitted bool
 
 	// This AST as a context. This is only really important at the point where an AST is optimized.
-	AsContext *any
+	AsContext *LmkResolvedContext
 
 	// The fully qualified name for this AST.
 	Alias string
@@ -1073,8 +1073,8 @@ func (ast *LmkAst) DoesTypeMatch(expectedType LmkAstType) bool {
 }
 
 // A helper function used to check if an AST denotes a type that is in fact a proper function argument.
-func (arg *LmkAst) isInvalidFunctionArgument() bool {
-	return (arg.ResolvedType != AST_VariableDeclaration && arg.ResolvedType != AST_Identifier && arg.ResolvedType != AST_FunctionCall && arg.ResolvedType != AST_FunctionDeclaration && arg.SymbolType != ASTSymbol_Literal && arg.ResolvedType != AST_Expression) || arg.ResolvedType == AST_NullLiteral
+func (ast *LmkAst) isInvalidFunctionArgument() bool {
+	return (ast.ResolvedType != AST_VariableDeclaration && ast.ResolvedType != AST_Identifier && ast.ResolvedType != AST_FunctionCall && ast.ResolvedType != AST_FunctionDeclaration && ast.SymbolType != ASTSymbol_Literal && ast.ResolvedType != AST_Expression) || ast.ResolvedType == AST_NullLiteral
 }
 
 // A helper function used to terminate the compiler when what we found is not find the type we expect to.
@@ -1194,6 +1194,14 @@ func (ast *LmkAst) AsGenericType() *LmkGenericType {
 
 	//? This is now valid
 	return found
+}
+
+func (ast *LmkAst) GetSourceNamespace() *LmkAst {
+	if ast.isOfType(AST_Namespace) {
+		return ast
+	}
+
+	return ast.Context
 }
 
 // A helper function used to retrieve the value of an AST as a block of code. Would throw a compile time error if it does not find a block of code

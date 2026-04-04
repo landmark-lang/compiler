@@ -4,6 +4,30 @@ import (
 	"strings"
 )
 
+type LmkResolvedContext struct {
+	Ast        *LmkAst
+	Functions  []*LmkAst
+	Types      []*LmkAst
+	Namespaces []*LmkAst
+	Values     []*LmkAst
+}
+
+func (rc *LmkResolvedContext) AddFunction(fn *LmkAst) {
+	rc.Functions = append(rc.Functions, fn)
+}
+
+func (rc *LmkResolvedContext) AddType(fn *LmkAst) {
+	rc.Types = append(rc.Types, fn)
+}
+
+func (rc *LmkResolvedContext) AddNamespace(fn *LmkAst) {
+	rc.Namespaces = append(rc.Namespaces, fn)
+}
+
+func (rc *LmkResolvedContext) AddValue(fn *LmkAst) {
+	rc.Values = append(rc.Values, fn)
+}
+
 func initDataType(name string) *LmkDataType {
 	dataType := new(LmkDataType)
 	dataType.IsReferenceType = false

@@ -23,10 +23,10 @@ func (resolver *LmkAstResolver) ResolveBase(ast *parser.LmkAst) {
 	for _, child := range baseData.Children.Children {
 		if child.DoesTypeMatch(parser.AST_VariableDeclaration) {
 			resolver.ResolveVariableDeclaration(child)
-			context.Values.AsNamespace().Children.AddChild(child)
+			context.AddValue(child)
 		} else if child.DoesTypeMatch(parser.AST_FunctionDeclaration) {
 			resolver.ResolveFunctionDeclaration(child)
-			context.Functions.AsNamespace().Children.AddChild(child)
+			context.AddFunction(child)
 		}
 	}
 }

@@ -132,7 +132,7 @@ func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
 
 	context := resolver.CurrentContext()
 	if context != nil {
-		matched := resolver.MatchFunctionInNamespace(context.Functions, fnId)
+		matched := resolver.MatchFunctionInNamespace(context.Ast.GetSourceNamespace(), fnId)
 		if matched != nil {
 			callData.Tagged = matched
 			if matched.Type == parser.AST_VariableDeclaration || (matched.Scope&parser.ASTScope_Local) != 0 {

@@ -18,19 +18,19 @@ func (parser *LmkParser) terminateBecauseOfUnexpectedToken(token *LmkToken) {
 
 // Helper function used to import a given file from the standard library.
 func (parser *LmkParser) importFromStdlib(context *LmkAst, name string) *LmkAst {
-	path := config.LandmarkStdPath
+	stdPath := config.LandmarkStdPath
 
 	// Read this directory.
-	_, err := os.ReadDir(path)
+	_, err := os.ReadDir(stdPath)
 
 	//? If the standard library is not in this installation....
 	if err != nil && errors.Is(err, fs.ErrNotExist) {
-		config.PrintError(fmt.Sprintf("Could not find the standard library. This is a critical error hence compilation would be aborted. Should have been at \"%s\"", path))
+		config.PrintError(fmt.Sprintf("Could not find the standard library. This is a critical error hence compilation would be aborted. Should have been at \"%s\"", stdPath))
 	}
 
 	// Find the necessary file.
 	fname := strings.Replace(name, "std:", "/", 1)
-	fname = path + fname + ".lmk"
+	fname = stdPath + fname + ".lmk"
 
 	// Check if the file exists.
 	_, err = os.Stat(fname)
@@ -137,26 +137,27 @@ func (parser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
 
 // Helper function used to import from a third party library.
 func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst {
-	path := config.LandmarkLibPath
+	libPath := config.LandmarkLibPath
 
 	// Find the necessary file.
 	dependencySegments := strings.Split(name, ":")
 	fname := string(os.PathSeparator) + dependencySegments[0] + string(os.PathSeparator)
 
-	// Next, we look for for our dependencies
+	// Next, we look for our dependencies
 	importInfo := parser.Manifest.GetDependency(dependencySegments[0])
 
 	// If this is not defined...
 	if importInfo == nil {
 		token := parser.peek(-1)
 		config.PrintCompilerError(parser.File, fmt.Sprintf("The application '%s' has no such dependency '%s'. You are not allowed to import from a library which was not explicitly described as a dependency.", parser.Manifest.Name, dependencySegments[0]), int(token.Line), int(token.Column))
+		return nil
 	}
 
 	// Finish up the file name here.
 	fname = fname + fmt.Sprintf("%d", importInfo.VersionCode) + string(os.PathSeparator)
 
 	// This should be the end of the import kini
-	fname = path + fname
+	fname = libPath + fname
 
 	// The base directory for this dependency.
 	baseDirectory := fname

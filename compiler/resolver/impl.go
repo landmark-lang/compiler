@@ -6,10 +6,10 @@ import (
 	"lmc/config"
 )
 
-func NewResolver(parser *parser.LmkParser) *LmkAstResolver {
+func NewResolver(lmkParser *parser.LmkParser) *LmkAstResolver {
 	resolver := &LmkAstResolver{
-		Parser:          parser,
-		Contexts:        make([]*LmkResolvedContext, 0),
+		Parser:          lmkParser,
+		Contexts:        make([]*parser.LmkResolvedContext, 0),
 		TypeMetadataMap: make(map[uint64]*LmkTypeMetadata),
 		TypeAliasMap:    make(map[string]*LmkTypeMetadata),
 	}
@@ -17,21 +17,20 @@ func NewResolver(parser *parser.LmkParser) *LmkAstResolver {
 	return resolver
 }
 
-func (resolver *LmkAstResolver) PushContext(ast *parser.LmkAst) *LmkResolvedContext {
-	context := &LmkResolvedContext{
+func (resolver *LmkAstResolver) PushContext(ast *parser.LmkAst) *parser.LmkResolvedContext {
+	astContext := &parser.LmkResolvedContext{
 		Ast:        ast,
-		Functions:  parser.InitAST(parser.AST_Namespace, nil, nil, 0, 0),
-		Types:      parser.InitAST(parser.AST_Namespace, nil, nil, 0, 0),
-		Namespaces: parser.InitAST(parser.AST_Namespace, nil, nil, 0, 0),
-		Values:     parser.InitAST(parser.AST_Namespace, nil, nil, 0, 0),
+		Functions:  make([]*parser.LmkAst, 0, 4),
+		Types:      make([]*parser.LmkAst, 0, 4),
+		Namespaces: make([]*parser.LmkAst, 0, 4),
+		Values:     make([]*parser.LmkAst, 0, 4),
 	}
-	resolver.Contexts = append(resolver.Contexts, context)
+	resolver.Contexts = append(resolver.Contexts, astContext)
 
 	// Set the context on the AST.
-	var ctx any = context
-	ast.AsContext = &ctx
+	ast.AsContext = astContext
 
-	return context
+	return astContext
 }
 
 func (resolver *LmkAstResolver) PopContext() {
@@ -40,7 +39,7 @@ func (resolver *LmkAstResolver) PopContext() {
 	}
 }
 
-func (resolver *LmkAstResolver) CurrentContext() *LmkResolvedContext {
+func (resolver *LmkAstResolver) CurrentContext() *parser.LmkResolvedContext {
 	if len(resolver.Contexts) == 0 {
 		return nil
 	}
@@ -66,37 +65,37 @@ func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
 			case parser.AST_BaseDeclaration:
 				{
 					resolver.ResolveBase(item)
-					context.Types.AsNamespace().Children.AddChild(item)
+					context.AddType(item)
 				}
 			case parser.AST_ClassDeclaration:
 				{
 					resolver.ResolveClass(item)
-					context.Types.AsNamespace().Children.AddChild(item)
+					context.AddType(item)
 				}
 			case parser.AST_FunctionDeclaration:
 				{
 					resolver.ResolveFunctionDeclaration(item)
-					context.Functions.AsNamespace().Children.AddChild(item)
+					context.AddFunction(item)
 				}
 			case parser.AST_VariableDeclaration:
 				{
 					resolver.ResolveVariableDeclaration(item)
-					context.Values.AsNamespace().Children.AddChild(item)
+					context.AddValue(item)
 				}
 			case parser.AST_AttributeDeclaration:
 				{
 					resolver.ResolveAttribute(item)
-					context.Types.AsNamespace().Children.AddChild(item)
+					context.AddType(item)
 				}
 			case parser.AST_EnumDeclaration:
 				{
 					resolver.ResolveEnum(item)
-					context.Types.AsNamespace().Children.AddChild(item)
+					context.AddType(item)
 				}
 			case parser.AST_Namespace:
 				{
 					resolver.ResolveNamespace(item)
-					context.Types.AsNamespace().Children.AddChild(item)
+					context.AddNamespace(item)
 				}
 			}
 		}
@@ -344,7 +343,7 @@ func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser
 		context := resolver.CurrentContext()
 		if context != nil {
 			// Find child by ID in the function namespace
-			for _, child := range context.Functions.AsNamespace().Children.Children {
+			for _, child := range context.Functions {
 				if child.Id == lookingFor {
 					return child
 				}

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"lmc/config"
-	lmk_util "lmc/util"
+	lmkutil "lmc/util"
 	"os"
 	"strings"
 )
@@ -15,7 +15,7 @@ type LmkParser struct {
 	// it shall not be added here.
 	Namespaces []*LmkAst
 
-	// The tokens inside of the current namespace that we are parsing.
+	// The tokens inside the current namespace that we are parsing.
 	Tokens []*LmkToken
 
 	// The main namespace in the current project.
@@ -24,10 +24,10 @@ type LmkParser struct {
 	// The file that is currently being parsed.
 	File string
 
-	// The directory that the parser is currently inside of.
+	// The directory that the parser is currently inside.
 	CurrentDirectory string
 
-	// The directory where all of the source files for this project stay in.
+	// The directory where all the source files for this project stay in.
 	Root string
 
 	// The manifest file of the current project we are inside. If this is a third party library, then this would
@@ -43,22 +43,22 @@ type LmkParser struct {
 	// The files that have been skipped by the parser.
 	skippedFiles int
 
-	// The offset inside of the token list that the parser is at
+	// The offset inside the token list that the parser is at
 	tokenCursor int
 
-	// The offset inside of our import list that the parser is at.
+	// The offset inside our import list that the parser is at.
 	importCursor int
 
 	// All the files I have read thus far.
-	sourceMeta map[string]lmk_util.LmkSourceReader
+	sourceMeta map[string]lmkutil.LmkSourceReader
 }
 
-// Helper function used to eat a token of a given type. If the token is not of the expected type, then this would throw an error. This is used to make sure that the syntax of the code is correct.
+// Head Helper function used to eat a token of a given type. If the token is not of the expected type, then this would throw an error. This is used to make sure that the syntax of the code is correct.
 func (parser *LmkParser) Head() *LmkToken {
 	return parser.peek(0)
 }
 
-// Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
+// Helper function used to look `ahead` tokens away from the current token to get a better understanding of
 // syntax in a given context.
 func (parser *LmkParser) eat(expectedType LmkTokenType, message string) *LmkToken {
 	tokenCount := len(parser.Tokens)
@@ -119,7 +119,7 @@ func (parser *LmkParser) removeImportJob(id int) {
 	parser.ImportJobs[id] = ""
 }
 
-// Helper function used to look `ahead` tokens away from the current token in order to get a better understanding of
+// Helper function used to look `ahead` tokens away from the current token to get a better understanding of
 // syntax in a given context.
 func (parser *LmkParser) peek(ahead int) *LmkToken {
 	tokenCount := len(parser.Tokens)
@@ -158,7 +158,7 @@ func (parser *LmkParser) rewind(steps int) {
 	parser.tokenCursor -= steps
 }
 
-// Helper function used to eat the modifiers in front of any AST inside of its given scope.
+// Helper function used to eat the modifiers in front of any AST inside its given scope.
 func (parser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint32) {
 	token := parser.next()
 	scope = 0
@@ -243,14 +243,14 @@ func (parser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint3
 	}
 }
 
-// Helper function used to parse a given file. Check if the file is the main file in that given context.
+// Parse Helper function used to parse a given file. Check if the file is the main file in that given context.
 func (parser *LmkParser) Parse(path string, isMain bool, namespaceId string) *LmkAst {
-	fileContents := lmk_util.ReadSourceFile(path)
+	fileContents := lmkutil.ReadSourceFile(path)
 
 	// Next, we check for the target output directory.
 	config.RuntimeError = os.MkdirAll(config.WorkingDirectory+"/build/out", 0755)
 
-	//? If there is an error and it is not a file exists error.
+	//? If there is an error, and it is not a file exists error.
 	if config.RuntimeError != nil && !errors.Is(config.RuntimeError, fs.ErrExist) {
 		config.PrintError(config.RuntimeError.Error())
 	}
@@ -267,10 +267,10 @@ func (parser *LmkParser) Parse(path string, isMain bool, namespaceId string) *Lm
 	checksumPath := config.WorkingDirectory + "/build/step/" + strings.ReplaceAll(namespaceId, "::", "/") + ".sum"
 	checksumDirectory := checksumPath[:strings.LastIndex(checksumPath, "/")]
 
-	// Next, we create the directory where we would store this individual checksum.
+	// Next, we create the directory where we would store these individual checksum.
 	config.RuntimeError = os.MkdirAll(checksumDirectory, 0755)
 
-	//? If there is an error and it is not a file exists error.
+	//? If there is an error, and it is not a file exists error.
 	if config.RuntimeError != nil && !errors.Is(config.RuntimeError, fs.ErrExist) {
 		config.PrintError(config.RuntimeError.Error())
 	}
@@ -278,7 +278,7 @@ func (parser *LmkParser) Parse(path string, isMain bool, namespaceId string) *Lm
 	// Now, it is time to open this checksum file...
 	foundChecksum, err := os.ReadFile(checksumPath)
 
-	//? If there is an error and it is not that this file already exists...
+	//? If there is an error, and it is not that this file already exists...
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		// This is fair.
 		config.RuntimeError = err
@@ -316,7 +316,7 @@ func (parser *LmkParser) Parse(path string, isMain bool, namespaceId string) *Lm
 	return namespace
 }
 
-// Helper function used to create a new parser.
+// CreateParser Helper function used to create a new parser.
 func CreateParser() *LmkParser {
 	// Create.
 	parser := LmkParser{
@@ -334,7 +334,7 @@ func CreateParser() *LmkParser {
 		skippedFiles: 0,
 		importCursor: 0,
 		tokenCursor:  0,
-		sourceMeta:   make(map[string]lmk_util.LmkSourceReader),
+		sourceMeta:   make(map[string]lmkutil.LmkSourceReader),
 	}
 
 	// Configure the token lookups.
@@ -365,13 +365,13 @@ func CreateParser() *LmkParser {
 	return &parser
 }
 
-// Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
+// GetSkippedFiles Helper function used to get the number of files which were skipped while tokenizing them. This would typically be because they haven't changed since they
 // were last edited.
 func (parser *LmkParser) GetSkippedFiles() int {
 	return parser.skippedFiles
 }
 
-// Helper function used to print checksums for all the files that we have parsed. This is used to make sure that we can skip files that haven't changed since
+// WriteChecksums Helper function used to print checksums for all the files that we have parsed. This is used to make sure that we can skip files that haven't changed since
 // the last time we built them. We should only ever call this after we have finished parsing all the files in the project, and we should only call this once
 // per build.
 func (parser *LmkParser) WriteChecksums() error {
