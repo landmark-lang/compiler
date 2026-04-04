@@ -214,6 +214,175 @@ func (resolver *LmkAstResolver) GetTypename(ast *parser.LmkAst) string {
 	return dataType.Typename
 }
 
+func (resolver *LmkAstResolver) GetItemValueType(dataType *parser.LmkDataType) parser.LmkValueType {
+	if dataType == nil {
+		return 0
+	}
+
+	if dataType.TypeData != nil {
+		switch dataType.TypeData.ResolvedType {
+		case parser.AST_TupleType:
+			return parser.ValueType_Tuple
+		case parser.AST_GenericType:
+			return parser.ValueType_Template
+		case parser.AST_FunctionalType:
+			return parser.ValueType_Functional
+		}
+	}
+
+	return parser.ValueType_Concrete
+}
+
+func (resolver *LmkAstResolver) IsValidTupleIndex(item string) bool {
+	if item == "" {
+		return false
+	}
+
+	for _, char := range item {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (resolver *LmkAstResolver) GetNamespace(ast *parser.LmkAst) *parser.LmkAst {
+	current := ast
+	for current != nil && current.Type != parser.AST_Namespace {
+		current = current.Parent
+	}
+	return current
+}
+
+func (resolver *LmkAstResolver) GetParentFunction(ast *parser.LmkAst) *parser.LmkAst {
+	current := ast
+	for current != nil && current.Type != parser.AST_FunctionDeclaration {
+		current = current.Parent
+	}
+	return current
+}
+
+func (resolver *LmkAstResolver) GetChild(parent *parser.LmkAst, id string, recursive bool) *parser.LmkAst {
+	if parent == nil {
+		return nil
+	}
+
+	var children []*parser.LmkAst
+	switch parent.Type {
+	case parser.AST_Namespace:
+		ns := parent.AsNamespace()
+		if ns.Children != nil {
+			children = ns.Children.Children
+		}
+	case parser.AST_BaseDeclaration:
+		base := parent.AsBase()
+		if base.Children != nil {
+			children = base.Children.Children
+		}
+	case parser.AST_ClassDeclaration:
+		class := parent.AsClass()
+		if class.Children != nil {
+			children = class.Children.Children
+		}
+	case parser.AST_EnumDeclaration:
+		enum := parent.AsEnum()
+		if enum.Children != nil {
+			children = enum.Children.Children
+		}
+	case parser.AST_FunctionDeclaration:
+		fn := parent.AsFunction()
+		if fn.Children != nil {
+			children = fn.Children.Children
+		}
+		// Also look at function parameters
+		for _, param := range fn.Identifier.Args {
+			if param.Id == id {
+				return param
+			}
+		}
+	case parser.AST_If, parser.AST_While:
+		cond := parent.AsConditional()
+		if cond.Children != nil {
+			children = cond.Children.Children
+		}
+	}
+
+	for _, child := range children {
+		if child.Id == id {
+			return child
+		}
+	}
+
+	if recursive && parent.Parent != nil {
+		return resolver.GetChild(parent.Parent, id, recursive)
+	}
+
+	return nil
+}
+
+func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser.LmkFunctionID) *parser.LmkAst {
+	if ast.Type != parser.AST_FunctionDeclaration {
+		return nil
+	}
+
+	fn := ast.AsFunction()
+	var found *parser.LmkAst
+
+	if id.Generics != nil && fn.GenericTemplate == nil {
+		return nil
+	}
+
+	if fn.GenericTemplate != nil {
+		if id.Generics == nil {
+			return nil
+		}
+
+		// Looking for a specialized version
+		lookingFor := id.Tag + id.Generics.String()
+		// Search in current context
+		context := resolver.CurrentContext()
+		if context != nil {
+			// Find child by ID in the function namespace
+			for _, child := range context.Functions.AsNamespace().Children.Children {
+				if child.Id == lookingFor {
+					return child
+				}
+			}
+		}
+
+		// Substitution logic would go here if not found, but it might be complex.
+		// For now, let's stick to matching signatures.
+		if fn.Identifier.Signature == id.Signature {
+			return ast
+		}
+	} else {
+		if fn.Identifier.Signature == id.Signature {
+			return ast
+		}
+	}
+
+	return found
+}
+
+func (resolver *LmkAstResolver) MatchVariadicFunction(ast *parser.LmkAst, id *parser.LmkFunctionID) *parser.LmkAst {
+	if ast.Type != parser.AST_VariableDeclaration && ast.Type != parser.AST_Identifier {
+		return nil
+	}
+
+	dataType := resolver.GetDataType(ast)
+	if dataType == nil || dataType.TypeData == nil || dataType.TypeData.ResolvedType != parser.AST_FunctionalType {
+		return nil
+	}
+
+	fnType := dataType.TypeData.Value.(*parser.LmkFunctionalType)
+	if id.Signature != dataType.Typename && id.Signature != fnType.Signature {
+		return nil
+	}
+
+	return ast
+}
+
 func (resolver *LmkAstResolver) SetDataType(ast *parser.LmkAst, dataType *parser.LmkDataType) {
 	if ast == nil {
 		return
@@ -238,10 +407,15 @@ func (resolver *LmkAstResolver) MatchFunctionInNamespace(ns *parser.LmkAst, id *
 		return nil
 	}
 	for _, child := range namespace.Children.Children {
-		if child.Type == parser.AST_FunctionDeclaration {
-			fn := child.AsFunction()
-			if fn.Identifier.Uid == id.Uid {
-				return child
+		if child.Type == parser.AST_FunctionDeclaration && child.Id == id.Tag {
+			found := resolver.MatchPureFunction(child, id)
+			if found != nil {
+				return found
+			}
+		} else if child.Type == parser.AST_VariableDeclaration && child.Id == id.Tag {
+			found := resolver.MatchVariadicFunction(child, id)
+			if found != nil {
+				return found
 			}
 		}
 	}

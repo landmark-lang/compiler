@@ -52,15 +52,31 @@ func (resolver *LmkAstResolver) ResolveReturn(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveVariableDeclaration(ast *parser.LmkAst) {
 	varData := ast.AsVariable()
 
-	if varData.DataType != nil {
-		resolver.ResolveType(varData.DataType)
-	}
-
 	if varData.InitialValue != nil {
+		//? If this is a namespace that we are assigning to this variable.
 		if varData.InitialValue.Type == parser.AST_Namespace {
 			resolver.ResolveNamespace(varData.InitialValue)
+		} else if varData.InitialValue.Type == parser.AST_FunctionDeclaration {
+			//? If this is an anonymous function...
+			resolver.ResolveValueFunction(varData.InitialValue)
 		} else {
+			//? Otherwise... we just optimize this expression as it is.
 			resolver.ResolveExpression(varData.InitialValue)
 		}
+
+		// If the data type of this variable is not yet defined... then we need to fetch it from the initial value.
+		if varData.DataType == nil {
+			varData.DataType = resolver.GetDataType(varData.InitialValue)
+		} else {
+			//? If both types are defined, and they do not match.
+			rhsType := resolver.GetDataType(varData.InitialValue)
+			if rhsType != nil && varData.DataType.Typename != rhsType.Typename {
+				resolver.ReportInvalidAssignment(ast, varData.DataType, rhsType)
+			}
+		}
+	}
+
+	if varData.DataType != nil {
+		resolver.ResolveType(varData.DataType)
 	}
 }

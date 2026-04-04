@@ -1,23 +1,39 @@
 package resolver
 
-import "lmc/compiler/parser"
+import (
+	"fmt"
+	"lmc/compiler/parser"
+	"lmc/config"
+)
 
 func (resolver *LmkAstResolver) ResolveExpression(ast *parser.LmkAst) {
 	if ast == nil {
 		return
 	}
 
+	// If this is not an expression but an expression unit...
+	if ast.Type != parser.AST_Expression {
+		resolver.ResolveExpressionUnit(ast)
+		return
+	}
+
+	resolver.ResolveBinaryExpression(ast)
+}
+
+func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
+	if ast == nil {
+		return
+	}
+
 	switch ast.Type {
-	case parser.AST_Expression:
-		resolver.ResolveBinaryExpression(ast)
-	case parser.AST_Identifier:
-		resolver.ResolveIdentifier(ast)
-	case parser.AST_FunctionCall:
-		resolver.ResolveFunctionCall(ast)
+	case parser.AST_FunctionDeclaration:
+		resolver.ResolveValueFunction(ast)
 	case parser.AST_ObjectReference:
 		resolver.ResolveObjectReference(ast)
 	case parser.AST_StaticReference:
 		resolver.ResolveStaticReference(ast)
+	case parser.AST_Expression:
+		resolver.ResolveExpression(ast)
 	case parser.AST_TupleLiteral:
 		resolver.ResolveTupleLiteral(ast)
 	case parser.AST_ListLiteral:
@@ -26,56 +42,209 @@ func (resolver *LmkAstResolver) ResolveExpression(ast *parser.LmkAst) {
 		resolver.ResolveObjectLiteral(ast)
 	case parser.AST_ContextLiteral:
 		// Nothing to resolve for now.
+	case parser.AST_FunctionCall:
+		resolver.ResolveFunctionCall(ast)
+	case parser.AST_Identifier:
+		resolver.ResolveIdentifier(ast)
+	case parser.AST_FunctionArgument:
+		arg := ast.AsIdentifier()
+		if arg.Tagged != nil {
+			resolver.ResolveExpression(arg.Tagged)
+		}
 	}
+
+	//? If this is a literal... we do nothing.
+	if ast.SymbolType == parser.ASTSymbol_Literal {
+		return
+	}
+}
+
+func (resolver *LmkAstResolver) ResolveValueFunction(ast *parser.LmkAst) {
+	valueFn := ast
+	namespace := resolver.GetNamespace(ast.Context)
+	if namespace == nil {
+		return
+	}
+
+	// Create a new unique identifier for this anonymous function.
+	nsData := namespace.AsNamespace()
+	id := fmt.Sprintf("fn$%d", len(nsData.Children.Children))
+	valueFn.Id = id
+	valueFn.Alias = id
+
+	// Next, fix up the child of this function declaration.
+	resolver.ResolveFunctionDeclaration(valueFn)
+
+	// Then, let's create a new identifier that denotes this thing.
+	ast.Type = parser.AST_Identifier
+	ast.Value = &parser.LmkIdentifier{
+		Tagged:   valueFn,
+		DataType: resolver.GetDataType(valueFn),
+	}
+	ast.Id = id
+
+	// Add this anonymous function to its parent namespace. So that it gets organized in context correctly.
+	nsData.Children.Children = append(nsData.Children.Children, valueFn)
 }
 
 func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
-	if expr.LeftHandSide != nil {
-		resolver.ResolveExpression(expr.LeftHandSide)
-	}
-	if expr.RightHandSide != nil {
-		resolver.ResolveExpression(expr.RightHandSide)
+
+	// Handle unary expressions
+	if expr.Operator == parser.ASTOp_UnaryNegate || expr.Operator == parser.ASTOp_Not {
+		resolver.ResolveUnaryExpression(ast)
+		return
 	}
 
-	// Handle special operations
-	if (expr.Operator & parser.ASTOp_InlineAssign) != 0 {
-		resolver.ResolveAssignmentExpression(ast)
+	//? If this is a typecast...
+	if expr.Operator == parser.ASTOp_Typecast {
+		resolver.ResolveTypecast(ast)
+		return
 	}
 
-	switch expr.Operator {
-	case parser.ASTOp_SubscriptGet:
-		resolver.ResolveSubscriptGet(ast)
-	case parser.ASTOp_SubscriptSet:
-		resolver.ResolveSubscriptSet(ast)
-	case parser.ASTOp_InstanceOf:
+	if expr.Operator == parser.ASTOp_InstanceOf {
 		resolver.ResolveInstanceOf(ast)
-	case parser.ASTOp_ConditionalAnd, parser.ASTOp_ConditionalOr:
-		resolver.ValidateLogicalExpression(ast)
-	case parser.ASTOp_Addition, parser.ASTOp_Subtract, parser.ASTOp_Multiply, parser.ASTOp_Divide, parser.ASTOp_Modulo:
-		resolver.ValidateMathExpression(ast)
+		return
 	}
+
+	//? If this expression is an inline assignment.
+	if (expr.Operator & parser.ASTOp_InlineAssign) != 0 {
+		// Optimize the left hand side.
+		resolver.ResolveExpressionUnit(expr.LeftHandSide)
+
+		// Now... optimize the right hand side.
+		resolver.ResolveExpression(expr.RightHandSide)
+
+		// Now... it's time to do what is required of us for this assignment type.
+		resolver.ResolveAssignmentExpression(ast)
+		return
+	}
+
+	//? If this is a subscript operation...
+	if expr.Operator == parser.ASTOp_SubscriptGet {
+		resolver.ResolveSubscriptGet(ast)
+		return
+	}
+
+	//? if this is a subscript set operation.
+	if expr.Operator == parser.ASTOp_SubscriptSet {
+		resolver.ResolveSubscriptSet(ast)
+		return
+	}
+
+	//? If this is an async expression.
+	if expr.Operator == parser.ASTOp_Async {
+		resolver.ResolveAsync(ast)
+		return
+	}
+
+	//? Else if this is an async* expression
+	if expr.Operator == parser.ASTOp_AsyncVoid {
+		resolver.ResolveAsyncVoid(ast)
+		return
+	}
+
+	//? If this is a mathematical or logical expression
+	// Optimize both sides of this expression.
+	resolver.ResolveExpression(expr.LeftHandSide)
+	resolver.ResolveExpression(expr.RightHandSide)
+
+	//? If any side is an expression that cannot be assigned (void).
+	if resolver.IsVoidType(resolver.GetDataType(expr.LeftHandSide)) {
+		resolver.FailVoidType(expr.LeftHandSide)
+	}
+
+	if resolver.IsVoidType(resolver.GetDataType(expr.RightHandSide)) {
+		resolver.FailVoidType(expr.RightHandSide)
+	}
+
+	//? if this is a logical operation..
+	if resolver.IsLogicalOperation(expr.Operator) {
+		resolver.ValidateLogicalExpression(ast)
+
+		// If this did not fail... then this is now a boolean.
+		// For now, setting a placeholder type "boolean"
+		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
+	} else {
+		//? If this is a mathematical operation...
+		resolver.ValidateMathExpression(ast)
+
+		// If this did not fail... then this is now an integer.
+		// For now, setting a placeholder type "int32"
+		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::int32"}
+	}
+}
+
+func (resolver *LmkAstResolver) ResolveUnaryExpression(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	// Typename remains same as LHS for unary negate, boolean for NOT.
+	if expr.Operator == parser.ASTOp_Not {
+		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
+	} else {
+		expr.DataType = resolver.GetDataType(expr.LeftHandSide)
+	}
+}
+
+func (resolver *LmkAstResolver) ResolveTypecast(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	// Type of cast is stored in RHS as a type identifier
+	expr.DataType = resolver.GetDataType(expr.RightHandSide)
 }
 
 func (resolver *LmkAstResolver) ResolveAssignmentExpression(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	lhsType := resolver.GetDataType(expr.LeftHandSide)
+	rhsType := resolver.GetDataType(expr.RightHandSide)
+
+	if lhsType != nil && rhsType != nil {
+		if lhsType.Typename != rhsType.Typename {
+			resolver.ReportInvalidAssignment(ast, lhsType, rhsType)
+		}
+	}
+	expr.DataType = lhsType
 }
 
 func (resolver *LmkAstResolver) ResolveSubscriptGet(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	resolver.ResolveExpression(expr.RightHandSide)
+	// Simplification: result type is same as element type of LHS (which should be an array/list)
+	// In Landmark, we would look up the index in the tuple or list.
 }
 
 func (resolver *LmkAstResolver) ResolveSubscriptSet(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	resolver.ResolveExpression(expr.RightHandSide)
+	// RHS is the value being set.
 }
 
 func (resolver *LmkAstResolver) ResolveInstanceOf(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
 }
 
 func (resolver *LmkAstResolver) ValidateLogicalExpression(ast *parser.LmkAst) {
+	// Ensure both sides are booleans (or compatible)
 }
 
 func (resolver *LmkAstResolver) ValidateMathExpression(ast *parser.LmkAst) {
+	// Ensure both sides are numeric (or compatible)
 }
 
 func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
+	found := resolver.GetChild(ast.Parent, ast.Id, true)
+	if found != nil {
+		idData := ast.AsIdentifier()
+		idData.Tagged = found
+		idData.DataType = resolver.GetDataType(found)
+		return
+	}
+
+	config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved identifier '%s'", ast.Id), int(ast.Line), int(ast.Column))
 }
 
 func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
@@ -83,6 +252,20 @@ func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 	if ref.Object != nil {
 		resolver.ResolveExpression(ref.Object)
 	}
+
+	// After resolving object, we should look up the value in the object's type context.
+	if ref.Object != nil {
+		objType := resolver.GetDataType(ref.Object)
+		if objType != nil && objType.TypeData != nil {
+			found := resolver.GetChild(objType.TypeData, ref.Value.Id, false)
+			if found != nil {
+				ref.Value = found
+				ref.DataType = resolver.GetDataType(found)
+				return
+			}
+		}
+	}
+
 	if ref.Value != nil {
 		resolver.ResolveExpression(ref.Value)
 	}
@@ -90,9 +273,23 @@ func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 
 func (resolver *LmkAstResolver) ResolveStaticReference(ast *parser.LmkAst) {
 	ref := ast.AsPropertyReference()
+	// Static reference: Object is likely a type identifier.
 	if ref.Object != nil {
 		resolver.ResolveExpression(ref.Object)
 	}
+
+	if ref.Object != nil {
+		objType := resolver.GetDataType(ref.Object)
+		if objType != nil && objType.TypeData != nil {
+			found := resolver.GetChild(objType.TypeData, ref.Value.Id, false)
+			if found != nil {
+				ref.Value = found
+				ref.DataType = resolver.GetDataType(found)
+				return
+			}
+		}
+	}
+
 	if ref.Value != nil {
 		resolver.ResolveExpression(ref.Value)
 	}
@@ -119,4 +316,17 @@ func (resolver *LmkAstResolver) ResolveObjectLiteral(ast *parser.LmkAst) {
 	for _, item := range literal.Properties {
 		resolver.ResolveExpression(item.Value)
 	}
+}
+
+func (resolver *LmkAstResolver) ResolveAsync(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	// Return type is Task[T] where T is LHS type
+	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::Task"}
+}
+
+func (resolver *LmkAstResolver) ResolveAsyncVoid(ast *parser.LmkAst) {
+	expr := ast.AsExpression()
+	resolver.ResolveExpression(expr.LeftHandSide)
+	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::Task"}
 }

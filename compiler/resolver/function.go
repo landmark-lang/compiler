@@ -1,6 +1,10 @@
 package resolver
 
-import "lmc/compiler/parser"
+import (
+	"fmt"
+	"lmc/compiler/parser"
+	"lmc/config"
+)
 
 func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 	// Initialize the context for this function.
@@ -32,14 +36,121 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 	}
 }
 
-func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
+func (resolver *LmkAstResolver) FixFunctionCall(ast *parser.LmkAst) {
 	callData := ast.AsFunctionCall()
-	if callData.Tagged != nil {
-		resolver.ResolveExpression(callData.Tagged)
+	fnId := callData.FunctionIdentifier
+	if fnId == nil {
+		return
 	}
-	if callData.FunctionIdentifier != nil {
-		for _, arg := range callData.FunctionIdentifier.Args {
-			resolver.ResolveExpression(arg)
+
+	// First, create a new signature.
+	fnId.Signature = "fn("
+
+	// Next, we iterate on every argument inside the function call.
+	for i, arg := range fnId.Args {
+		// If this is mutable...
+		if (arg.Flags & parser.ASTFlag_Mutable) != 0 {
+			fnId.Signature += "mut "
+		}
+
+		// Fix the argument.
+		resolver.ResolveExpression(arg)
+
+		// Get its data type
+		dataType := resolver.GetDataType(arg)
+		if dataType != nil {
+			fnId.Signature += dataType.Typename
+		} else {
+			fnId.Signature += "unknown"
+		}
+
+		//? If we are not at the end of the arguments, append a comma
+		if i != len(fnId.Args)-1 {
+			fnId.Signature += ", "
 		}
 	}
+
+	// Push the final closing parenthesis.
+	fnId.Signature += ")"
+}
+
+func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
+	// First, fix the function call.
+	resolver.FixFunctionCall(ast)
+
+	callData := ast.AsFunctionCall()
+	fnId := callData.FunctionIdentifier
+	if fnId == nil {
+		return
+	}
+
+	// Try looking for this in its current scope...
+	usedParent := ast.Parent
+	for usedParent != nil &&
+		usedParent.Type != parser.AST_Identifier &&
+		usedParent.Type != parser.AST_FunctionDeclaration &&
+		usedParent.Type != parser.AST_If &&
+		usedParent.Type != parser.AST_While &&
+		usedParent.Type != parser.AST_Else &&
+		usedParent.Type != parser.AST_When &&
+		usedParent.Type != parser.AST_Forever {
+		usedParent = usedParent.Parent
+	}
+
+	found := resolver.GetChild(usedParent, fnId.Tag, true)
+
+	if found != nil {
+		older := found
+
+		// This is fine.
+		matched := resolver.MatchPureFunction(older, fnId)
+		if matched != nil {
+			callData.Tagged = matched
+			fn := matched.AsFunction()
+			callData.DataType = fn.ReturnType
+			return
+		}
+
+		// Look for it as a variadic function.
+		matched = resolver.MatchVariadicFunction(older, fnId)
+		if matched != nil {
+			dataType := resolver.GetDataType(matched)
+			if dataType != nil && dataType.TypeData != nil {
+				fnType := dataType.TypeData.Value.(*parser.LmkFunctionalType)
+				callData.Tagged = matched
+				callData.DataType = fnType.ReturnType
+				fnId.Signature = fnType.Signature
+				return
+			}
+		}
+	}
+
+	// The namespaces in this parser...
+	// In Go implementation, we search in CurrentContext and its parents if needed?
+	// The C implementation iterates over ALL namespaces in the parser.
+	// For now, let's use our MatchFunctionInNamespace on the current namespace and built-ins.
+
+	context := resolver.CurrentContext()
+	if context != nil {
+		matched := resolver.MatchFunctionInNamespace(context.Functions, fnId)
+		if matched != nil {
+			callData.Tagged = matched
+			if matched.Type == parser.AST_VariableDeclaration || (matched.Scope&parser.ASTScope_Local) != 0 {
+				dataType := resolver.GetDataType(matched)
+				if dataType != nil && dataType.TypeData != nil {
+					fnType := dataType.TypeData.Value.(*parser.LmkFunctionalType)
+					callData.DataType = fnType.ReturnType
+					fnId.Signature = fnType.Signature
+				}
+			} else {
+				fn := matched.AsFunction()
+				callData.DataType = fn.ReturnType
+				//callData.Typename = fn.ReturnType.Typename // In C it uses returnType->alias
+			}
+			return
+		}
+	}
+
+	// Report error if not found
+	config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved function call '%s%s'", fnId.Tag, fnId.Signature), int(ast.Line), int(ast.Column))
 }

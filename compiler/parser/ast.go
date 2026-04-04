@@ -392,6 +392,12 @@ const (
 	// This is used to get the typename of a given variable as a string.
 	ASTOp_Typename
 
+	// This is the async operator.
+	ASTOp_Async
+
+	// This is the async* operator.
+	ASTOp_AsyncVoid
+
 	//  An inline assignment. (=)
 	ASTOp_InlineAssign = (1 << 28)
 
@@ -583,7 +589,7 @@ type LmkObjectProperty struct {
 	Value *LmkAst
 }
 
-// A structure that represents an object literal in Landmark at compile time.
+// LmkObjectLiteral A structure that represents an object literal in Landmark at compile time.
 type LmkObjectLiteral struct {
 	// The data type of this object literal.
 	DataType *LmkDataType
@@ -592,9 +598,9 @@ type LmkObjectLiteral struct {
 	Properties []LmkObjectProperty
 }
 
-// A structure that represents a function invocation in Landmark at compile-time.
+// LmkFunctionCall A structure that represents a function invocation in Landmark at compile-time.
 type LmkFunctionCall struct {
-	// The function that this function call tagged.
+	// The function that this function calls tagged.
 	Tagged *LmkAst
 
 	// The ID of the function that we have parsed for this function call.
@@ -607,7 +613,7 @@ type LmkFunctionCall struct {
 	GenericTemplate *LmkGenericTemplate
 }
 
-// A structure representing the runtime representation of a static or object property reference at compile-time.
+// LmkPropertyReference A structure representing the runtime representation of a static or object property reference at compile-time.
 type LmkPropertyReference struct {
 	// The AST that represents the object that we are referencing a property of. This is going to be nil for static references when we have not started the optimization process for the ASTs
 	Object *LmkAst
@@ -621,7 +627,7 @@ type LmkPropertyReference struct {
 	DataType *LmkDataType
 }
 
-// A structure that represents a base in Landmark at compile time.
+// LmkBase A structure that represents a base in Landmark at compile time.
 type LmkBase struct {
 	// The unique identifier of this base.
 	Identifier string

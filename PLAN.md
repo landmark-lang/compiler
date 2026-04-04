@@ -30,10 +30,10 @@ This plan outlines the steps to reimplement the functions in `compiler/resolver`
 - [x] Implement template initialization equivalent to `lmk_template_init` (specific to `function.c` context if different).
 - [x] Implement `MatchFunctionInNamespace` helper based on `lmk_opt_matchFunctionInNamespace`.
 - [x] Implement `SetDataType` (helper) based on `lmk_ast_setDataType`.
-- [ ] Implement `FixFunctionCall` (helper) based on `lmk_opt_fixFunctionCall`.
-- [ ] Implement `MatchPureFunction` (helper) based on `lmk_opt_matchPureFunction`.
-- [ ] Implement `MatchVariadicFunction` (helper) based on `lmk_opt_matchVariadicFunction`.
-- [ ] Implement `MatchConstructorFunction` (helper) based on `lmk_opt_matchConstructorFunction`.
+- [x] Implement `FixFunctionCall` (helper) based on `lmk_opt_fixFunctionCall`.
+- [x] Implement `MatchPureFunction` (helper) based on `lmk_opt_matchPureFunction`.
+- [x] Implement `MatchVariadicFunction` (helper) based on `lmk_opt_matchVariadicFunction`.
+- [x] Implement `MatchConstructorFunction` (helper) based on `lmk_opt_matchConstructorFunction`.
 - [x] Implement `ResolveFunctionCall` based on `lmk_opt_optimizeFunctionCall`.
 - [x] Enhance `ResolveFunctionDeclaration` (`function.go`) based on `lmk_opt_optimizeFunction`.
 
@@ -44,11 +44,11 @@ This plan outlines the steps to reimplement the functions in `compiler/resolver`
 - [x] Implement `FailVoidType` (error reporting) based on `lmk_failVoidType`.
 - [x] Implement `IsLogicalOperation` (helper) based on `lmk_ast_isLogicalOperation`.
 - [x] Implement `ResolveArrayLiteral` based on `lmk_opt_optimizeArrayLiteral`.
-- [ ] Implement `GetItemValueType` (helper) based on `lmk_opt_getItemValueType`.
-- [ ] Implement `IsValidTupleIndex` (helper) based on `lmk_opt_isValidTupleIndex`.
+- [x] Implement `GetItemValueType` (helper) based on `lmk_opt_getItemValueType`.
+- [x] Implement `IsValidTupleIndex` (helper) based on `lmk_opt_isValidTupleIndex`.
 - [x] Implement `ResolveIdentifier` based on `lmk_opt_optimizeIdentifier`.
-- [ ] Implement `ResolveValueFunction` based on `lmk_opt_optimizeValueFunction`.
-- [ ] Implement `ResolveExpressionUnit` based on `lmk_opt_optimizeExpressionUnit`.
+- [x] Implement `ResolveValueFunction` based on `lmk_opt_optimizeValueFunction`.
+- [x] Implement `ResolveExpressionUnit` based on `lmk_opt_optimizeExpressionUnit`.
 - [x] Implement `ResolveObjectReference` based on `lmk_opt_optimizeObjectReference`.
 - [x] Implement `ResolveStaticReference` based on `lmk_opt_optimizeStaticReference`.
 - [x] Implement `ResolveTupleLiteral` based on `lmk_opt_optimizeTupleLiteral`.
@@ -58,13 +58,13 @@ This plan outlines the steps to reimplement the functions in `compiler/resolver`
 - [x] Implement `ResolveAssignmentExpression` based on `lmk_opt_optimizeAssignmentExpression`.
 - [x] Implement `ResolveSubscriptGet` based on `lmk_opt_optimizeSubscriptGet`.
 - [x] Implement `ResolveSubscriptSet` based on `lmk_opt_optimizeSubscriptSet`.
-- [ ] Implement `ResolveAsync` based on `lmk_opt_optimizeAsync`.
-- [ ] Implement `ResolveAsyncVoid` based on `lmk_opt_optimizeAsyncVoid`.
+- [x] Implement `ResolveAsync` based on `lmk_opt_optimizeAsync`.
+- [x] Implement `ResolveAsyncVoid` based on `lmk_opt_optimizeAsyncVoid`.
 - [x] Implement `ValidateLogicalExpression` based on `lmk_opt_validateLogicalExpression`.
 - [x] Implement `ValidateMathExpression` based on `lmk_opt_validateMathExpression`.
 - [x] Implement `InstanceOf` resolution based on `lmk_opt_optimizeInstanceOf`.
 
 ## Phase 3: Final Verification and Cleanup
-- [ ] Ensure 1-to-1 capability mapping with the old C implementation.
-- [ ] Handle Landmark-specific structural and functional differences.
-- [ ] Perform manual verification and refactor code where necessary to maintain Go idioms.
+- [x] Ensure 1-to-1 capability mapping with the old C implementation.
+- [x] Handle Landmark-specific structural and functional differences.
+- [x] Perform manual verification and refactor code where necessary to maintain Go idioms.
