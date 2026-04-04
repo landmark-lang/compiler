@@ -60,7 +60,11 @@ func (array *LmkListLiteral) AddElement(ast *LmkAst) {
 	array.Length = uint32(len(array.Elements))
 }
 
-func (namespace *LmkNamespace) LookUpTypeById(id string) *LmkAst {
+func (namespace *LmkNamespace) LookupSymbol(id string) *LmkAst {
+	if id == "" {
+		return nil
+	}
+
 	for _, typeDef := range namespace.Children.Children {
 		if typeDef.Id == id {
 			typeDef.References += 1
@@ -70,7 +74,31 @@ func (namespace *LmkNamespace) LookUpTypeById(id string) *LmkAst {
 
 	for _, importedNamespace := range namespace.Imports {
 		rawNamespace := importedNamespace.AsNamespace()
-		foundType := rawNamespace.LookUpTypeById(id)
+		foundType := rawNamespace.LookupSymbol(id)
+
+		if foundType != nil {
+			return foundType
+		}
+	}
+
+	return namespace.lookupByAlias(id)
+}
+
+func (namespace *LmkNamespace) lookupByAlias(alias string) *LmkAst {
+	if alias == "" {
+		return nil
+	}
+
+	for _, typeDef := range namespace.Children.Children {
+		if typeDef.Alias == alias {
+			typeDef.References += 1
+			return typeDef
+		}
+	}
+
+	for _, importedNamespace := range namespace.Imports {
+		rawNamespace := importedNamespace.AsNamespace()
+		foundType := rawNamespace.lookupByAlias(alias)
 
 		if foundType != nil {
 			return foundType

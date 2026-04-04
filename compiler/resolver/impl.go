@@ -22,7 +22,7 @@ func (resolver *LmkAstResolver) GetTypeByName(name string) *parser.LmkAst {
 
 	if currentCtx != nil {
 		namespace := currentCtx.Ast.GetSourceNamespace()
-		return namespace.AsNamespace().LookUpTypeById(name)
+		return namespace.AsNamespace().LookupSymbol(name)
 	}
 
 	return nil
@@ -165,7 +165,7 @@ func (resolver *LmkAstResolver) GetDataType(ast *parser.LmkAst) *parser.LmkDataT
 	}
 
 	switch ast.Type {
-	case parser.AST_Identifier:
+	case parser.AST_Identifier, parser.AST_FunctionArgument:
 		return ast.AsIdentifier().DataType
 	case parser.AST_Expression:
 		return ast.AsExpression().DataType
@@ -179,6 +179,10 @@ func (resolver *LmkAstResolver) GetDataType(ast *parser.LmkAst) *parser.LmkDataT
 		return ast.AsObjectLiteral().DataType
 	case parser.AST_ListLiteral:
 		return ast.AsListLiteral().DataType
+	case parser.AST_StringLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("string").ToEquivalentType()
+	default:
+		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unexpected AST type '%d'", ast.ResolvedType), int(ast.Line), int(ast.Column))
 	}
 
 	return nil
@@ -239,6 +243,10 @@ func (resolver *LmkAstResolver) GetItemValueType(dataType *parser.LmkDataType) p
 			return parser.ValueType_Template
 		case parser.AST_FunctionalType:
 			return parser.ValueType_Functional
+		case parser.AST_TypeAlias:
+			return parser.ValueType_TypeAlias
+		default:
+			return parser.ValueType_Concrete
 		}
 	}
 
@@ -334,10 +342,14 @@ func (resolver *LmkAstResolver) GetChild(parent *parser.LmkAst, id string, recur
 }
 
 func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser.LmkFunctionID) *parser.LmkAst {
-	if ast.Type != parser.AST_FunctionDeclaration {
+	if !ast.IsOfType(parser.AST_FunctionDeclaration) {
 		return nil
 	}
 
+	//? Resolve the function declaration first.
+	resolver.ResolveFunctionDeclaration(ast)
+
+	//? now, go ahead.
 	fn := ast.AsFunction()
 	var found *parser.LmkAst
 
@@ -368,10 +380,14 @@ func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser
 		if fn.Identifier.Signature == id.Signature {
 			return ast
 		}
+
+		fmt.Printf("Looking for \"%s\" but found \"%s\" from %s\n", lookingFor, fn.Identifier.Signature, ast.Id)
 	} else {
 		if fn.Identifier.Signature == id.Signature {
 			return ast
 		}
+
+		fmt.Printf("Looking for \"%s\" but found \"%s\" from %s\n", id.Signature, fn.Identifier.Signature, ast.Id)
 	}
 
 	return found
@@ -399,10 +415,15 @@ func (resolver *LmkAstResolver) SetDataType(ast *parser.LmkAst, dataType *parser
 	if ast == nil {
 		return
 	}
+
+	if dataType.Typename == "" {
+		dataType.Typename = dataType.TypeData.Alias
+	}
+
 	switch ast.Type {
 	case parser.AST_Expression:
 		ast.AsExpression().DataType = dataType
-	case parser.AST_Identifier:
+	case parser.AST_Identifier, parser.AST_FunctionArgument:
 		ast.AsIdentifier().DataType = dataType
 	case parser.AST_FunctionCall:
 		ast.AsFunctionCall().DataType = dataType
@@ -410,6 +431,10 @@ func (resolver *LmkAstResolver) SetDataType(ast *parser.LmkAst, dataType *parser
 		ast.AsObjectLiteral().DataType = dataType
 	case parser.AST_ListLiteral:
 		ast.AsListLiteral().DataType = dataType
+	case parser.AST_StringLiteral, parser.AST_IntLiteral, parser.AST_FloatLiteral, parser.AST_CharacterLiteral:
+		return
+	default:
+		config.PrintCompilerError(ast.Source, fmt.Sprintf("Cannot set data type on AST node of type '%d'", ast.Type), int(ast.Line), int(ast.Column))
 	}
 }
 

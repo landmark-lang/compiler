@@ -10,7 +10,7 @@ func (resolver *LmkAstResolver) ResolveStringLiteral(literal *parser.LmkAst) {
 	var strDataType *parser.LmkDataType
 
 	if foundOne == nil {
-		strClass := literal.GetSourceNamespace().AsNamespace().LookUpTypeById("string")
+		strClass := literal.GetSourceNamespace().AsNamespace().LookupSymbol("string")
 
 		if strClass == nil {
 			config.PrintCompilerError(literal.Source, "Cannot find string class. Incomplete stdlib definition.", int(literal.Line), int(literal.Column))

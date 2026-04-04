@@ -20,13 +20,48 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 
 	// Resolve the return type of this function.
 	if fnData.ReturnType != nil {
+		config.PrintWarning(fmt.Sprintf("Resolving return type for \"%s\" at [%d,%d]", ast.Id, ast.Line, ast.Column))
 		resolver.ResolveType(fnData.ReturnType)
 	}
 
-	// Resolve the parameters of this function.
-	for _, param := range fnData.Identifier.Args {
-		resolver.ResolveVariableDeclaration(param)
+	//? Now, we build the function signature.
+	fnId := fnData.Identifier
+	if fnId == nil {
+		return
 	}
+
+	// First, create a new signature.
+	fnId.Tag = ast.Id
+	fnId.Signature = "fn("
+
+	// Next, we iterate on every argument inside the function call.
+	for i, arg := range fnId.Args {
+		// If this is mutable...
+		if (arg.Flags & parser.ASTFlag_Mutable) != 0 {
+			fnId.Signature += "mut "
+		}
+
+		// Fix the argument.
+		resolver.ResolveVariableDeclaration(arg)
+
+		// Get its data type
+		dataType := resolver.GetDataType(arg)
+		if dataType != nil {
+			fnId.Signature += dataType.Typename
+		} else {
+			fnId.Signature += "unknown"
+		}
+
+		//? If we are not at the end of the arguments, append a comma
+		if i != len(fnId.Args)-1 {
+			fnId.Signature += ", "
+		}
+	}
+
+	// Push the final closing parenthesis.
+	fnId.Signature += ")"
+
+	config.PrintWarning(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
 
 	// Resolve the body of this function.
 	if fnData.Children != nil {

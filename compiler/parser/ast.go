@@ -16,7 +16,7 @@ type ParentAST interface {
 }
 
 const (
-	AST_Expression = iota
+	AST_Expression LmkAstType = iota
 
 	// This is a 64-bit integer literal.
 	AST_IntLiteral
@@ -937,9 +937,13 @@ func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParen
 
 	// Then, we check if any of the children of this AST match the predicate.
 	if astChildren, hasChildren := ast.Value.(ParentAST); hasChildren {
-		for _, child := range astChildren.GetChildren().Children {
-			if predicate(child) {
-				return child
+		children := astChildren.GetChildren()
+
+		if children != nil {
+			for _, child := range children.Children {
+				if predicate(child) {
+					return child
+				}
 			}
 		}
 	}
@@ -958,10 +962,14 @@ func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParen
 	return nil
 }
 
-// A helper function used to check if an AST is of an object type.
+// IsObjectType A helper function used to check if an AST is of an object type.
 func (ast *LmkAst) IsObjectType() bool {
 	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
 		(ast.Id == "any" || ast.Id == "Context" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
+}
+
+func (ast *LmkAst) IsReferenceType() bool {
+	return ast.Type == AST_ClassDeclaration && (ast.Id == "any" || ast.Id == "Ref" || ast.Id == "ByteArray")
 }
 
 func (fnId *LmkFunctionID) addArg(ast *LmkAst) {
@@ -1713,11 +1721,14 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	// For function declarations...
 	case AST_FunctionDeclaration:
 		{
+			fnId := new(LmkFunctionID)
+			fnId.Args = make([]*LmkAst, 0, 4)
+
 			value := new(LmkFunction)
 			value.ReturnType = nil
 			value.Children = nil
 			value.GenericTemplate = nil
-			value.Identifier = new(LmkFunctionID)
+			value.Identifier = fnId
 			value.Locals = 0
 
 			// Bind this

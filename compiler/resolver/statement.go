@@ -1,6 +1,8 @@
 package resolver
 
-import "lmc/compiler/parser"
+import (
+	"lmc/compiler/parser"
+)
 
 func (resolver *LmkAstResolver) ResolveStatement(ast *parser.LmkAst) {
 	switch ast.Type {
@@ -52,6 +54,10 @@ func (resolver *LmkAstResolver) ResolveReturn(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveVariableDeclaration(ast *parser.LmkAst) {
 	varData := ast.AsVariable()
 
+	if varData.DataType != nil {
+		resolver.ResolveType(varData.DataType)
+	}
+
 	if varData.InitialValue != nil {
 		//? If this is a namespace that we are assigning to this variable.
 		if varData.InitialValue.Type == parser.AST_Namespace {
@@ -74,9 +80,5 @@ func (resolver *LmkAstResolver) ResolveVariableDeclaration(ast *parser.LmkAst) {
 				resolver.ReportInvalidAssignment(ast, varData.DataType, rhsType)
 			}
 		}
-	}
-
-	if varData.DataType != nil {
-		resolver.ResolveType(varData.DataType)
 	}
 }

@@ -32,6 +32,8 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 		resolver.ResolveObjectReference(ast)
 	case parser.AST_StaticReference:
 		resolver.ResolveStaticReference(ast)
+	case parser.AST_VariableDeclaration:
+		resolver.ResolveVariableDeclaration(ast)
 	case parser.AST_Expression:
 		resolver.ResolveExpression(ast)
 	case parser.AST_TupleLiteral:
@@ -52,7 +54,14 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 		arg := ast.AsIdentifier()
 		if arg.Tagged != nil {
 			resolver.ResolveExpression(arg.Tagged)
+		} else {
+			config.PrintCompilerError(ast.Source, "Unresolved function argument", int(ast.Line), int(ast.Column))
+			return
 		}
+
+		arg.DataType = resolver.GetDataType(arg.Tagged)
+	default:
+		return
 	}
 
 	//? If this is a literal... we do nothing.
@@ -166,14 +175,14 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 
 		// If this did not fail... then this is now a boolean.
 		// For now, setting a placeholder type "boolean"
-		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
+		expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("boolean").ToEquivalentType()
 	} else {
 		//? If this is a mathematical operation...
 		resolver.ValidateMathExpression(ast)
 
 		// If this did not fail... then this is now an integer.
 		// For now, setting a placeholder type "int32"
-		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::int32"}
+		expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("int32").ToEquivalentType()
 	}
 }
 
@@ -182,7 +191,7 @@ func (resolver *LmkAstResolver) ResolveUnaryExpression(ast *parser.LmkAst) {
 	resolver.ResolveExpression(expr.LeftHandSide)
 	// Typename remains same as LHS for unary negate, boolean for NOT.
 	if expr.Operator == parser.ASTOp_Not {
-		expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
+		expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("boolean").ToEquivalentType()
 	} else {
 		expr.DataType = resolver.GetDataType(expr.LeftHandSide)
 	}
@@ -226,7 +235,7 @@ func (resolver *LmkAstResolver) ResolveSubscriptSet(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveInstanceOf(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)
-	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::boolean"}
+	expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("boolean").ToEquivalentType()
 }
 
 func (resolver *LmkAstResolver) ValidateLogicalExpression(ast *parser.LmkAst) {
@@ -240,9 +249,12 @@ func (resolver *LmkAstResolver) ValidateMathExpression(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
 	found := resolver.GetChild(ast.Parent, ast.Id, true)
 	if found != nil {
+		resolver.ResolveExpression(found)
+
 		idData := ast.AsIdentifier()
 		idData.Tagged = found
 		idData.DataType = resolver.GetDataType(found)
+		config.PrintWarning(fmt.Sprintf("Resolved type '%s' for identifier '%s'", idData.DataType.Typename, ast.Id))
 		return
 	}
 
@@ -251,9 +263,14 @@ func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
 
 func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 	ref := ast.AsPropertyReference()
-	if ref.Object != nil {
-		resolver.ResolveExpression(ref.Object)
+
+	if ref.Value == nil || ref.Object == nil {
+		config.PrintCompilerError(ast.Source, "Invalid object reference", int(ast.Line), int(ast.Column))
+		return
 	}
+
+	//? Resolve the both sides of it.
+	resolver.ResolveExpression(ref.Object)
 
 	// After resolving object, we should look up the value in the object's type context.
 	if ref.Object != nil {
@@ -266,10 +283,6 @@ func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 				return
 			}
 		}
-	}
-
-	if ref.Value != nil {
-		resolver.ResolveExpression(ref.Value)
 	}
 }
 
@@ -324,11 +337,11 @@ func (resolver *LmkAstResolver) ResolveAsync(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)
 	// Return type is Task[T] where T is LHS type
-	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::Task"}
+	expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("Task").ToEquivalentType()
 }
 
 func (resolver *LmkAstResolver) ResolveAsyncVoid(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)
-	expr.DataType = &parser.LmkDataType{Typename: "std::lmk::base::Task"}
+	expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("Task").ToEquivalentType()
 }

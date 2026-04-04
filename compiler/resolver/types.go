@@ -74,6 +74,104 @@ func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataTy
 }
 
 func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType) {
+	_, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
+
+	if dataType.TypeData != nil {
+		return
+	}
+
+	namespace := currentCtx.Ast.GetSourceNamespace()
+	typeData := namespace.AsNamespace().LookupSymbol(dataType.Id)
+
+	if typeData == nil {
+		config.PrintError(fmt.Sprintf("Type %s not found in namespace %s", dataType.Id, namespace.Alias))
+		return
+	}
+
+	if typeData.ResolvedType == parser.AST_BaseImplementation {
+		resolver.ResolveBaseImplementation(typeData)
+		return
+	}
+
+	if typeData.Alias == "" {
+		config.PrintError(fmt.Sprintf("Type %d does not contain a type alias", typeData.ResolvedType))
+		return
+	}
+
+	dataType.TypeData = typeData
+	dataType.IsReferenceType = typeData.IsReferenceType()
+	dataType.ValueType = parser.ValueType_Concrete
+}
+
+func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.LmkDataType) (enclosingClass *parser.LmkAst, currentCtx *parser.LmkResolvedContext) {
+
+	currentCtx = resolver.CurrentContext()
+
+	if currentCtx == nil {
+		config.PrintError(fmt.Sprintf("No current context for type %s", dataType.Id))
+		return
+	}
+
+	currentAst := currentCtx.Ast
+
+	if currentAst == nil {
+		config.PrintError(fmt.Sprintf("No current ast for type %s", dataType.Id))
+		return
+	}
+
+	//? Get the value
+	enclosingClass = currentAst.GetValueInScopeUntil(func(ast *parser.LmkAst) bool { return ast.IsClassType() }, true)
+
+	//? If we have a class, we need to check if it is a base implementation.
+	if enclosingClass != nil {
+		var genericTemplate *parser.LmkGenericTemplate
+		switch enclosingClass.ResolvedType {
+		case parser.AST_ClassDeclaration:
+			genericTemplate = enclosingClass.AsClass().GenericTemplate
+		case parser.AST_EnumDeclaration:
+			genericTemplate = enclosingClass.AsEnum().GenericTemplate
+		case parser.AST_BaseDeclaration:
+			genericTemplate = enclosingClass.AsBase().GenericTemplate
+		default:
+			config.PrintError(fmt.Sprintf("Unknown class type %d for enclosing class %s", enclosingClass.ResolvedType, enclosingClass.Id))
+			return
+		}
+
+		if genericTemplate != nil {
+			args := genericTemplate.GetList()
+
+			if len(args) == 0 {
+				config.PrintError(fmt.Sprintf("Generic template of enclosing class %s is empty.", enclosingClass.Id))
+				return
+			}
+
+			for _, arg := range args {
+				if arg.ValueType != parser.ValueType_Template {
+					resolver.ResolveType(arg)
+				}
+
+				if arg.Id == dataType.Id {
+					typeData := arg.TypeData
+					dataType.TypeData = typeData
+					dataType.IsReferenceType = typeData.IsReferenceType()
+					dataType.ValueType = arg.ValueType
+					return
+				}
+			}
+		}
+
+		return
+	}
+
+	return
+}
+
+func (resolver *LmkAstResolver) ResolveFromGenericTemplate(dataType *parser.LmkDataType) {
+	enclosingClass, _ := resolver.tryResolveWithGenericTemplate(dataType)
+
+	if enclosingClass == nil {
+		config.PrintError(fmt.Sprintf("No enclosing class found for type %s. Cannot resolve from generic template.", dataType.Id))
+	}
 }
 
 func (resolver *LmkAstResolver) ResolveTupleType(dataType *parser.LmkDataType) {
@@ -97,7 +195,17 @@ func (resolver *LmkAstResolver) ResolveGenericType(dataType *parser.LmkDataType)
 }
 
 func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
-	fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, dataType.Typename)
+	id := dataType.Typename
+	if dataType.Typename == "" {
+		id = dataType.Id
+	}
+	fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, id)
+
+	if dataType.TypeData != nil {
+		fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+		return
+	}
+
 	switch dataType.ValueType {
 	case parser.ValueType_Functional:
 		resolver.ResolveFunctionalType(dataType)
@@ -106,8 +214,12 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	case parser.ValueType_Tuple:
 		resolver.ResolveTupleType(dataType)
 	case parser.ValueType_Template:
-		resolver.ResolveGenericType(dataType)
+		resolver.ResolveFromGenericTemplate(dataType)
 	default:
 		config.PrintError(fmt.Sprintf("Unresolvable value type for datatype in %s: %d", resolver.CurrentNamespace.Source, dataType.ValueType))
+	}
+
+	if dataType.TypeData != nil {
+		config.PrintWarning(fmt.Sprintf("Resolved type %s with value type %d and runtime alias %s", id, dataType.ValueType, dataType.TypeData.Alias))
 	}
 }

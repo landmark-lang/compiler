@@ -289,6 +289,7 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 		}
 
 		//? Add this to our list of parameters.
+		ast.AsIdentifier().Tagged = arg
 		fnId.addArg(ast)
 		token = parser.next()
 
