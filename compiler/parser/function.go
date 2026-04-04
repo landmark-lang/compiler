@@ -10,7 +10,7 @@ func (parser *LmkParser) initFunctionIdentifier(token *LmkToken) *LmkFunctionID 
 	fnId.Tag = "" + token.Value
 	fnId.Uid = "" + token.Value
 	fnId.Generics = nil
-	fnId.Args = make([]*LmkAst, 0)
+	fnId.Args = make([]*LmkAst, 0, 4)
 	return fnId
 }
 
@@ -89,11 +89,11 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 				param.Flags |= ASTFlag_Mutable
 			}
 
-			// Eat the this keyword and then advance.
+			// Eat the 'this' keyword and then advance.
 			parser.eat(TokenThis, "the 'this' keyword to refer to the contextual instance of the class or base it resides in")
 			token = parser.next()
 
-			// Add the
+			// Add the argument
 			function.Identifier.addArg(param)
 
 			// If this is not a closing parenthesis, then eat the comma
@@ -218,14 +218,16 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 	token := parser.eat(TokenIdentifier, "a valid identifier that denotes the name of the function that is being called")
 
 	// Create the AST.
+	fnId := parser.initFunctionIdentifier(token)
 	ast := InitAST(AST_FunctionCall, context, parent, token.Line, token.Column)
+
 	fnCall := ast.AsFunctionCall()
-	fnCall.FunctionIdentifier = parser.initFunctionIdentifier(token)
+	fnCall.FunctionIdentifier = fnId
+
 	ast.Id = fnCall.FunctionIdentifier.Uid
 	ast.setAlias(context)
 
 	// Extract our function identifier.
-	fnId := parser.initFunctionIdentifier(token)
 
 	// Look ahead.
 	token = parser.next()
@@ -249,16 +251,16 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 	for token.TokenType != TokenRParen {
 		var flags uint32 = 0
 
-		// Is this a pass by mutable reference?
+		// Is this a pass-by mutable reference?
 		if token.TokenType == TokenMutable {
 			parser.eat(TokenMutable, "a mutable reference indicator 'mut'")
 			flags |= ASTFlag_Mutable | ASTFlag_Reference
 			token = parser.next()
 		}
 
-		// Is this a  pass by reference?
+		// Is this a pass-by reference?
 		if token.TokenType == TokenReference {
-			parser.eat(TokenReference, "???")
+			parser.eat(TokenReference, "a reference indicator 'ref'")
 			flags |= ASTFlag_Reference
 			token = parser.next()
 		}
@@ -270,6 +272,7 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 		// If this is undefined...
 		if arg == nil {
 			config.PrintCompilerError(parser.File, "The argument is not defined.", int(token.Line), int(token.Column))
+			return nil
 		}
 
 		// This is fine.

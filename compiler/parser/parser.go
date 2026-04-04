@@ -207,7 +207,7 @@ func (parser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint3
 			}
 		case TokenExternal:
 			// If this is not in the right place.
-			if !parent.isOfType(AST_Namespace) {
+			if !parent.IsOfType(AST_Namespace) {
 				config.PrintCompilerError(parser.File, "Unexpected use of the 'external' keyword outside of a namespace.", int(token.Line), int(token.Column))
 			}
 

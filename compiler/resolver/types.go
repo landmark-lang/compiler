@@ -1,10 +1,59 @@
 package resolver
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"lmc/compiler/parser"
 	"lmc/config"
 )
+
+var typeID uint64 = 0
+
+func (resolver *LmkAstResolver) GetRuntimeAlias(alias, prefix string) string {
+	sha256.New().Write([]byte(alias))
+	return fmt.Sprintf("%s_%x", prefix, sha256.Sum256([]byte(alias)))
+}
+
+func (resolver *LmkAstResolver) GetTypeMetadataByAlias(alias string) *LmkTypeMetadata {
+	metadata, ok := resolver.TypeAliasMap[alias]
+
+	if !ok {
+		return nil
+	}
+
+	return metadata
+}
+
+func (resolver *LmkAstResolver) AddTypeMetadata(alias string, dataType *parser.LmkDataType) {
+	typeID += 1
+
+	if dataType.TypeData == nil {
+		config.PrintError(fmt.Sprintf("Type data is nil for type %s", alias))
+		return
+	}
+
+	prefix := "type"
+	ast := dataType.TypeData
+
+	if ast.IsClassType() {
+		prefix = "class$type"
+	} else if ast.IsOfType(parser.AST_TupleType) {
+		prefix = "tuple$type"
+	} else if ast.IsOfType(parser.AST_FunctionalType) {
+		prefix = "fn$type"
+	} else if ast.IsOfType(parser.AST_GenericType) {
+		prefix = "template$type"
+	} else if ast.IsOfType(parser.AST_TypeAlias) {
+		prefix = "alias$type"
+	}
+
+	resolver.TypeAliasMap[alias] = &LmkTypeMetadata{
+		Alias:        alias,
+		TypeID:       typeID,
+		RuntimeAlias: resolver.GetRuntimeAlias(alias, prefix),
+		TypeNode:     dataType,
+	}
+}
 
 func (resolver *LmkAstResolver) ResolveTypeAlias(typeAlias *parser.LmkTypeAlias) {
 }

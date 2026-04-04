@@ -168,7 +168,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 			directive.Arg1 = identifier
 
 			enclosingLoop := parent.FindParent(func(la *LmkAst) bool {
-				isLoop := la.isOfType(AST_While) || la.isOfType(AST_Forever)
+				isLoop := la.IsOfType(AST_While) || la.IsOfType(AST_Forever)
 				return isLoop && la.AsConditional().Label == identifier.Id
 			})
 
@@ -196,7 +196,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 			directive.Arg1 = identifier
 
 			enclosingLoop := parent.FindParent(func(la *LmkAst) bool {
-				isLoop := la.isOfType(AST_While) || la.isOfType(AST_Forever)
+				isLoop := la.IsOfType(AST_While) || la.IsOfType(AST_Forever)
 				return isLoop && la.AsConditional().Label == identifier.Id
 			})
 

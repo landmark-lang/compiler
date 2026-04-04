@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"lmc/config"
 	"strings"
 )
 
@@ -37,6 +38,22 @@ func initDataType(name string) *LmkDataType {
 	dataType.Typename = ""
 	dataType.Id = name
 	return dataType
+}
+
+func (ast *LmkAst) ToEquivalentType() *LmkDataType {
+	if ast.IsOfType(AST_TypeAlias) {
+		return ast.AsTypeAlias().Mapping
+	}
+
+	if ast.IsClassType() {
+		dataType := initDataType(ast.Id)
+		dataType.Typename = ast.Alias
+		dataType.TypeData = ast
+		return dataType
+	}
+
+	config.PrintCompilerError(ast.Source, "Unhandled type generation case.", int(ast.Line), int(ast.Column))
+	return nil
 }
 
 func (dataType *LmkDataType) String() string {
@@ -200,11 +217,11 @@ func (parser *LmkParser) parseTypeAlias(context *LmkAst) *LmkAst {
 	parser.eat(TokenTypeDeclaration, "the 'type' keyword to start the declaration of this type alias")
 
 	typeAlias := ast.AsTypeAlias()
-	typeAlias.alias = parser.parseTypeIdentifier(context, context)
+	typeAlias.Alias = parser.parseTypeIdentifier(context, context)
 
-	//? Eat the equals sign and move forward.
+	//? Eat the equal sign and move forward.
 	parser.eat(TokenAssignEqual, "an equals sign `=` to separate the alias from the type it aliases")
-	typeAlias.mapping = parser.parseTypeIdentifier(context, context)
+	typeAlias.Mapping = parser.parseTypeIdentifier(context, context)
 	parser.parseEndOfStatement()
 
 	//? Eat the consumable tokens.

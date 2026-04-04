@@ -2,7 +2,7 @@ package resolver
 
 import "lmc/compiler/parser"
 
-// This struct contains metadata about a type that is needed for emitting code. It is used by the
+// LmkTypeMetadata This struct contains metadata about a type that is needed for emitting code. It is used by the
 // resolver to store information about types that is needed for emitting code, and it is used by the
 // emitter to determine where to put the emitted code and for error reporting.
 type LmkTypeMetadata struct {
@@ -15,9 +15,9 @@ type LmkTypeMetadata struct {
 	TypeID uint64
 
 	// The runtime type alias of this type. This is used for determining where to put the emitted code
-	// and for error reporting. This is actually contained inside of an LmkDataType as we need to be
+	// and for error reporting. This is actually contained inside an LmkDataType as we need to be
 	// able to optimize the general consumption of this. This would be mangled and emitted as part
-	// of the type's definition, and then used for things like function signatures and struct definitions
+	// of the type's definition and then used for things like function signatures and struct definitions
 	// that reference this type.
 	RuntimeAlias string
 

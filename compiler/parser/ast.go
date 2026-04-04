@@ -459,8 +459,8 @@ type LmkGenericTemplate struct {
 // This is a structure that represents a type alias. This is basically a way of saying "this type is just a shorthand for this other type".
 // It is useful for when you want to have a more convenient way of writing a type that is cumbersome to write in its own regard.
 type LmkTypeAlias struct {
-	alias   *LmkDataType
-	mapping *LmkDataType
+	Alias   *LmkDataType
+	Mapping *LmkDataType
 }
 
 type LmkDataType struct {
@@ -875,12 +875,12 @@ func (ast *LmkAst) IsNumberType() bool {
 // Helper function used to set the alias of a given entity using a specific namespace as the context.
 func (ast *LmkAst) setAlias(context *LmkAst) {
 	// If this is of a class-like type.
-	isClassType := context.isOfType(AST_ClassDeclaration) || context.isOfType(AST_BaseDeclaration) || context.isOfType(AST_EnumDeclaration)
+	isClassType := context.IsOfType(AST_ClassDeclaration) || context.IsOfType(AST_BaseDeclaration) || context.IsOfType(AST_EnumDeclaration)
 
 	// If this is of a class type and this is not static
 	if isClassType && (ast.Flags&ASTFlag_Static) == 0 {
 		ast.Alias = context.Alias + "."
-	} else if isClassType || context.isOfType(AST_Namespace) {
+	} else if isClassType || context.IsOfType(AST_Namespace) {
 		ast.Alias = context.Alias + "::"
 	} else {
 		ast.Alias = "@"
@@ -895,7 +895,7 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 func (ast *LmkAst) GetGlobalVariableUntil(name string, checkParents bool) *LmkAst {
 	namespace := ast.AsNamespace()
 	for _, child := range namespace.Children.Children {
-		if child.Id == name && child.isOfType(AST_VariableDeclaration) {
+		if child.Id == name && child.IsOfType(AST_VariableDeclaration) {
 			return child
 		}
 	}
@@ -1064,7 +1064,7 @@ func (ast *LmkAst) TerminateDuplicateUsedInScope(other *LmkAst) {
 }
 
 // A helper function used to assert if an AST matches the type required of it.
-func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
+func (ast *LmkAst) IsOfType(expectedType LmkAstType) bool {
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
@@ -1079,7 +1079,7 @@ func (ast *LmkAst) isInvalidFunctionArgument() bool {
 
 // A helper function used to terminate the compiler when what we found is not find the type we expect to.
 func (ast *LmkAst) assertType(expectedType LmkAstType) {
-	if !ast.isOfType(expectedType) {
+	if !ast.IsOfType(expectedType) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
 	}
 }
@@ -1113,7 +1113,7 @@ func (ast *LmkAst) AsVariable() *LmkVariable {
 // the AST. This could also be used to retrieve the raw value of a function argument. VERY useful when storing function arguments for later reuse.
 func (ast *LmkAst) AsIdentifier() *LmkIdentifier {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_Identifier) || ast.isOfType(AST_FunctionArgument)) {
+	if !(ast.IsOfType(AST_Identifier) || ast.IsOfType(AST_FunctionArgument)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_Identifier, ast.ResolvedType))
 	}
 
@@ -1197,7 +1197,7 @@ func (ast *LmkAst) AsGenericType() *LmkGenericType {
 }
 
 func (ast *LmkAst) GetSourceNamespace() *LmkAst {
-	if ast.isOfType(AST_Namespace) {
+	if ast.IsOfType(AST_Namespace) {
 		return ast
 	}
 
@@ -1208,7 +1208,7 @@ func (ast *LmkAst) GetSourceNamespace() *LmkAst {
 // as the value of the AST. This does not need to be a block of code. Most times, it just typically is a list of ASTs.
 func (ast *LmkAst) AsBlock() *LmkBlock {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_TupleType) || ast.isOfType(AST_TupleLiteral)) {
+	if !(ast.IsOfType(AST_TupleType) || ast.IsOfType(AST_TupleLiteral)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TupleType, ast.ResolvedType))
 	}
 
@@ -1263,7 +1263,7 @@ func (ast *LmkAst) AsFunction() *LmkFunction {
 // conditional control structure as the value of the AST. It is usually something like a
 func (ast *LmkAst) AsConditional() *LmkConditional {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_If) || ast.isOfType(AST_Else) || ast.isOfType(AST_Forever) || ast.isOfType(AST_While) || ast.isOfType(AST_When)) {
+	if !(ast.IsOfType(AST_If) || ast.IsOfType(AST_Else) || ast.IsOfType(AST_Forever) || ast.IsOfType(AST_While) || ast.IsOfType(AST_When)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_If, ast.ResolvedType))
 	}
 
@@ -1283,7 +1283,7 @@ func (ast *LmkAst) AsConditional() *LmkConditional {
 // as the value of the AST.
 func (ast *LmkAst) AsFunctionCall() *LmkFunctionCall {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_FunctionCall) || ast.isOfType(AST_Annotation)) {
+	if !(ast.IsOfType(AST_FunctionCall) || ast.IsOfType(AST_Annotation)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_If, ast.ResolvedType))
 	}
 
@@ -1393,7 +1393,7 @@ func (ast *LmkAst) AsBaseImplementation() *LmkBaseImplementation {
 // not find a property reference as the value of the AST.
 func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_ObjectReference) || ast.isOfType(AST_StaticReference)) {
+	if !(ast.IsOfType(AST_ObjectReference) || ast.IsOfType(AST_StaticReference)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_ObjectReference, ast.ResolvedType))
 	}
 
@@ -1412,7 +1412,7 @@ func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
 // A helper function used to retrieve the value of an AST as a type name. Would throw a compile time error if it does not find a type name as the value of the AST.
 func (ast *LmkAst) AsTypeName() *LmkDataType {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_TypeIdentifier) || ast.isOfType(AST_TypeAlias) && ast.SymbolType&ASTSymbol_TypeIdentifier != 0) {
+	if !(ast.IsOfType(AST_TypeIdentifier) || ast.IsOfType(AST_TypeAlias) && ast.SymbolType&ASTSymbol_TypeIdentifier != 0) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' (type alias) or  '%d' (type identifier) but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TypeAlias, AST_TypeIdentifier, ast.ResolvedType))
 	}
 
@@ -1468,8 +1468,8 @@ func (ast *LmkAst) AsNamespace() *LmkNamespace {
 // might be very well needed.
 func (ast *LmkAst) AsLiteral() string {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_BooleanLiteral) || ast.isOfType(AST_FloatLiteral) || ast.isOfType(AST_IntLiteral) ||
-		ast.isOfType(AST_LongLiteral) || ast.isOfType(AST_NullLiteral) || ast.isOfType(AST_StringLiteral) || ast.isOfType(AST_CharacterLiteral)) {
+	if !(ast.IsOfType(AST_BooleanLiteral) || ast.IsOfType(AST_FloatLiteral) || ast.IsOfType(AST_IntLiteral) ||
+		ast.IsOfType(AST_LongLiteral) || ast.IsOfType(AST_NullLiteral) || ast.IsOfType(AST_StringLiteral) || ast.IsOfType(AST_CharacterLiteral)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_StringLiteral, ast.ResolvedType))
 	}
 
@@ -1550,8 +1550,20 @@ func (ast *LmkAst) FindParent(predicate func(*LmkAst) bool) *LmkAst {
 // This is just a wrapper around FindParent.
 func (ast *LmkAst) FindParentWithType(astType LmkAstType) *LmkAst {
 	return ast.FindParent(func(parent *LmkAst) bool {
-		return parent.isOfType(astType)
+		return parent.IsOfType(astType)
 	})
+}
+
+func (ast *LmkAst) FindByID(id string) *LmkAst {
+	if ast.Id == id {
+		return ast
+	}
+
+	if ast.Parent != nil {
+		return ast.Parent.FindByID(id)
+	}
+
+	return nil
 }
 
 // Helper function used to remove the receiver of a function just to make life easier for us.

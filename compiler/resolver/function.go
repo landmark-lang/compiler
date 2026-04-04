@@ -152,5 +152,5 @@ func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
 	}
 
 	// Report error if not found
-	config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved function call '%s%s'", fnId.Tag, fnId.Signature), int(ast.Line), int(ast.Column))
+	config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved function call '%s %s'", fnId.Tag, fnId.Signature), int(ast.Line), int(ast.Column))
 }

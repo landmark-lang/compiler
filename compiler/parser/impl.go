@@ -37,7 +37,7 @@ func (variant *LmkEnumVariant) AddParameter(param *LmkDataType) {
 }
 
 func (ast *LmkAst) IsClassType() bool {
-	return ast.isOfType(AST_ClassDeclaration) || ast.isOfType(AST_BaseDeclaration) || ast.isOfType(AST_EnumDeclaration) || ast.isOfType(AST_BaseImplementation)
+	return ast.IsOfType(AST_ClassDeclaration) || ast.IsOfType(AST_BaseDeclaration) || ast.IsOfType(AST_EnumDeclaration) || ast.IsOfType(AST_BaseImplementation)
 }
 
 func (ast *LmkObjectLiteral) AddProperty(name string, value *LmkAst) {

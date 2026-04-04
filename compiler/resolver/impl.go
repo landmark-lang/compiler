@@ -17,6 +17,17 @@ func NewResolver(lmkParser *parser.LmkParser) *LmkAstResolver {
 	return resolver
 }
 
+func (resolver *LmkAstResolver) GetTypeByName(name string) *parser.LmkAst {
+	currentCtx := resolver.CurrentContext()
+
+	if currentCtx != nil {
+		namespace := currentCtx.Ast.GetSourceNamespace()
+		return namespace.AsNamespace().LookUpTypeById(name)
+	}
+
+	return nil
+}
+
 func (resolver *LmkAstResolver) PushContext(ast *parser.LmkAst) *parser.LmkResolvedContext {
 	astContext := &parser.LmkResolvedContext{
 		Ast:        ast,
@@ -97,6 +108,8 @@ func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
 					resolver.ResolveNamespace(item)
 					context.AddNamespace(item)
 				}
+			default:
+				config.PrintCompilerError(item.Source, fmt.Sprintf("Unexpected item of type '%s' in namespace", item.Alias), int(item.Line), int(item.Column))
 			}
 		}
 	}

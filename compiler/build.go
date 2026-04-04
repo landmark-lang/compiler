@@ -8,7 +8,7 @@ import (
 	"lmc/compiler/parser"
 	"lmc/compiler/resolver"
 	"lmc/config"
-	lmk_util "lmc/util"
+	lmkUtil "lmc/util"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -91,7 +91,7 @@ func buildClangTarget() string {
 	return target
 }
 
-// This function is used to compile Landmark programs using the command line arguments.
+// BuildPackage This function is used to compile Landmark programs using the command line arguments.
 func BuildPackage(install bool) {
 	args := os.Args[2:]
 	timeStart := time.Now().UnixMilli()
@@ -99,7 +99,7 @@ func BuildPackage(install bool) {
 	// If they have no arguments.
 	if len(args) < 1 {
 		fmt.Println("Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.")
-		lmk_util.PrintHelp()
+		lmkUtil.PrintHelp()
 		os.Exit(2)
 	}
 
@@ -219,9 +219,9 @@ func BuildPackage(install bool) {
 
 			if config.PanicOnError == "true" {
 				panic(r)
-			} else {
-				os.Exit(1)
 			}
+
+			os.Exit(1)
 		}
 	}()
 
@@ -233,7 +233,7 @@ func BuildPackage(install bool) {
 	// Counting the number of artifacts we have built...
 	totalNamespaces := len(lmkParser.Namespaces)
 
-	// Now, crete the target.
+	// Now, create the target.
 	var target = LmkBuildTarget{
 		total:   uint(totalNamespaces),
 		current: 1,
@@ -246,16 +246,16 @@ func BuildPackage(install bool) {
 
 	//? Now, create the emitter instance.
 	if totalNamespaces > 0 {
-		resolver := resolver.NewResolver(lmkParser)
-		emitter := emitter.NewEmitter(lmkParser, resolver)
+		lmkResolver := resolver.NewResolver(lmkParser)
+		lmkEmitter := emitter.NewEmitter(lmkParser, lmkResolver)
 
 		// First, resolve the main namespace.
-		resolver.ResolveNamespace(emitter.MainNamespaceNode)
+		lmkResolver.ResolveNamespace(lmkEmitter.MainNamespaceNode)
 
 		// Now... print the status of this action.
 		for i := 0; i < totalNamespaces; i++ {
 			namespace := lmkParser.Namespaces[i]
-			emitter.EmitNamespace(namespace)
+			lmkEmitter.EmitNamespace(namespace)
 
 			// Update the current progress
 			updateProgressBar(&target)
@@ -277,6 +277,7 @@ func BuildPackage(install bool) {
 
 		// This is fair.
 		config.PrintError(config.RuntimeError.Error())
+		return
 	}
 
 	// We wait for this to finish.
@@ -289,6 +290,7 @@ func BuildPackage(install bool) {
 
 		// This is fair.
 		config.PrintError(config.RuntimeError.Error())
+		return
 	}
 
 	if result.ExitCode() != 0 {

@@ -18,7 +18,7 @@ func (parser *LmkParser) parseStaticPropertyReference(parent *LmkAst, context *L
 		object = parser.parseTypeUtilization(parent, context)
 	} else {
 		variable := importedNamespace.AsVariable()
-		if variable == nil || variable.InitialValue == nil || !variable.InitialValue.isOfType(AST_Namespace) {
+		if variable == nil || variable.InitialValue == nil || !variable.InitialValue.IsOfType(AST_Namespace) {
 			parser.rewind(1)
 			object = parser.parseTypeUtilization(parent, context)
 		} else {

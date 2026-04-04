@@ -46,6 +46,8 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 		resolver.ResolveFunctionCall(ast)
 	case parser.AST_Identifier:
 		resolver.ResolveIdentifier(ast)
+	case parser.AST_StringLiteral:
+		resolver.ResolveStringLiteral(ast)
 	case parser.AST_FunctionArgument:
 		arg := ast.AsIdentifier()
 		if arg.Tagged != nil {
