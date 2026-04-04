@@ -1,0 +1,116 @@
+import "self:helpers/text";
+import "self:demo";
+
+export
+fn onPanic(err: Error): boolean {
+	// We just say we handled the error. Last last, nothing go spoil.
+	return true;
+}
+
+type Modulator = fn() => tuple(int32, string);
+
+internal
+enum SomeEnum[type T] {
+	Variant1(string, T),
+	Variant2,
+	Variant3,
+}
+
+internal
+fn testPassReference(reference: Ref[Environment]) {
+	// After dereferencing...
+	let env = reference.deref();
+
+	// Let us get the arguments.
+	let mut i = 0;
+	let mut f = 0.001; // Should throw an unused token error.
+
+	// Get the arguments out.
+	let args = env.arguments();
+
+	// Print each argument 1 by 1.
+	while i < args.size() {
+		// Retrieve the item
+		let item = args[i];
+
+		// Now, print out this one.
+		Console::printLine(item);
+
+		// Increment.
+		i += 1;
+	}
+}
+
+internal
+class SomeClass {
+	internal public
+	val: int32;
+
+	internal public
+	tp: tuple(int32, int32);
+
+	internal public
+	fun: fn(int32);
+
+	internal public
+	fn doYeah(mut this) {
+		Console::printLine("JoJo. Konno Dio-sama desu?");
+
+		this.fun = fn(value: int32) {
+			Console::printLine(value as string);
+		};
+
+		this.fun(33);
+	}
+}
+
+internal
+class TestClass {
+	// This is fair enough
+	internal public
+	some: SomeClass;
+
+	// This is fair enough.
+	internal public
+	tp: tuple(int32, SomeClass);
+}
+
+fn main(env: mut Environment) {
+	// Print this one.
+	let mut str = "   Hello";
+	str.append(0x1F5FA);
+	str.append("   from Landmark!     ");
+	str = str.trim();
+	Console::print("Str is \"");
+	Console::print(str);
+	Console::printLine("\".");
+
+	// Next, we test multiple references.
+	let mut test: TestClass;
+
+	// Now we pull out the big ones.
+	test.some.tp.$0 = 1;
+
+	//
+	let code = typeof(int32);
+	let name = typename(int32);
+
+	//? If this is a test class.
+	if test is TestClass {
+		Console::printLine("Yeah bro");
+	}
+
+	// Test the pass by reference
+	testPassReference(ref env);
+
+	// This is fair.
+	let str1 = "Hello hellish hell";
+	let tester = str1.removeAll("ell");
+
+	// Print this.
+	Console::printLine(tester);
+
+	// Now we fly.
+	test.tp.$1.doYeah();
+	test.tp.$1.fun(380_000);
+}
