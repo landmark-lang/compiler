@@ -53,6 +53,9 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 	case parser.AST_FunctionArgument:
 		arg := ast.AsIdentifier()
 		if arg.Tagged != nil {
+			if config.DebugMode {
+				config.PrintWarning(fmt.Sprintf("Resolving function argument of type %d at [%d, %d] in %s", arg.Tagged.ResolvedType, ast.Line, ast.Column, ast.Source))
+			}
 			resolver.ResolveExpression(arg.Tagged)
 		} else {
 			config.PrintCompilerError(ast.Source, "Unresolved function argument", int(ast.Line), int(ast.Column))

@@ -2,13 +2,13 @@ package parser
 
 type LmkBindingPower int
 
-type statementHandler func(p *LmkParser) *LmkAst
-type nudHandler func(parent, context *LmkAst) *LmkAst
-type ledHandler func(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst
+type StatementHandler func(p *LmkParser) *LmkAst
+type NudHandler func(parent, context *LmkAst) *LmkAst
+type LedHandler func(parent, context, left *LmkAst, bp LmkBindingPower) *LmkAst
 
-type statementLookup map[LmkTokenType]statementHandler
-type nudLookup map[LmkTokenType]nudHandler
-type ledLookup map[LmkTokenType]ledHandler
+type statementLookup map[LmkTokenType]StatementHandler
+type nudLookup map[LmkTokenType]NudHandler
+type ledLookup map[LmkTokenType]LedHandler
 type bpLookup map[LmkTokenType]LmkBindingPower
 
 var bpLookupTable = bpLookup{}
@@ -37,32 +37,32 @@ func (parser *LmkParser) GetBindingPower(tokenType LmkTokenType) LmkBindingPower
 	return BindingPowerNone
 }
 
-func (parser *LmkParser) Nud(tokenType LmkTokenType, handler nudHandler) {
+func (parser *LmkParser) Nud(tokenType LmkTokenType, handler NudHandler) {
 	nudLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = BindingPowerPrimary
 }
 
-func (parser *LmkParser) Led(tokenType LmkTokenType, handler ledHandler, power LmkBindingPower) {
+func (parser *LmkParser) Led(tokenType LmkTokenType, handler LedHandler, power LmkBindingPower) {
 	ledLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = power
 }
 
-func (parser *LmkParser) Statement(tokenType LmkTokenType, handler statementHandler, power LmkBindingPower) {
+func (parser *LmkParser) Statement(tokenType LmkTokenType, handler StatementHandler, power LmkBindingPower) {
 	statementLookupTable[tokenType] = handler
 	bpLookupTable[tokenType] = power
 }
 
-func (parser *LmkParser) GetNud(tokenType LmkTokenType) (nudHandler, bool) {
+func (parser *LmkParser) GetNud(tokenType LmkTokenType) (NudHandler, bool) {
 	handler, exists := nudLookupTable[tokenType]
 	return handler, exists
 }
 
-func (parser *LmkParser) GetLed(tokenType LmkTokenType) (ledHandler, bool) {
+func (parser *LmkParser) GetLed(tokenType LmkTokenType) (LedHandler, bool) {
 	handler, exists := ledLookupTable[tokenType]
 	return handler, exists
 }
 
-func (parser *LmkParser) GetStatement(tokenType LmkTokenType) (statementHandler, bool) {
+func (parser *LmkParser) GetStatement(tokenType LmkTokenType) (StatementHandler, bool) {
 	handler, exists := statementLookupTable[tokenType]
 	return handler, exists
 }

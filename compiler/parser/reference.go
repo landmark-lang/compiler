@@ -140,5 +140,5 @@ func (parser *LmkParser) parseObjectPropertyReference(parent, context, lhs *LmkA
 	ref.Object = lhs
 	ref.Value = parser.parseIdentifierExpression(parent, context)
 	ast.ResolvedType = ref.Value.ResolvedType
-	return lhs
+	return ast
 }
