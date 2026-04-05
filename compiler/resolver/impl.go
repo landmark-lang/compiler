@@ -192,6 +192,20 @@ func (resolver *LmkAstResolver) GetDataType(ast *parser.LmkAst) *parser.LmkDataT
 		return ast.AsListLiteral().DataType
 	case parser.AST_StringLiteral:
 		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("string").ToEquivalentType()
+	case parser.AST_IntLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("int").ToEquivalentType()
+	case parser.AST_BooleanLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("boolean").ToEquivalentType()
+	case parser.AST_ContextLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("Context").ToEquivalentType()
+	case parser.AST_CharacterLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("byte").ToEquivalentType()
+	case parser.AST_FloatLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("float").ToEquivalentType()
+	case parser.AST_LongLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("int128").ToEquivalentType()
+	case parser.AST_NullLiteral:
+		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("any").ToEquivalentType()
 	default:
 		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unexpected AST type '%d'", ast.ResolvedType), int(ast.Line), int(ast.Column))
 	}
@@ -337,6 +351,9 @@ func (resolver *LmkAstResolver) GetChild(parent *parser.LmkAst, id string, recur
 		if cond.Children != nil {
 			children = cond.Children.Children
 		}
+	default:
+		config.PrintCompilerError(parent.Source, fmt.Sprintf("Unexpected parent type '%d'", parent.Type), int(parent.Line), int(parent.Column))
+		return nil
 	}
 
 	for _, child := range children {
@@ -392,13 +409,17 @@ func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser
 			return ast
 		}
 
-		fmt.Printf("Looking for \"%s\" but found \"%s\" from %s\n", lookingFor, fn.Identifier.Signature, ast.Id)
+		if config.DebugMode {
+			config.PrintWarning(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", lookingFor, fn.Identifier.Signature, ast.Id))
+		}
 	} else {
 		if fn.Identifier.Signature == id.Signature {
 			return ast
 		}
 
-		fmt.Printf("Looking for \"%s\" but found \"%s\" from %s\n", id.Signature, fn.Identifier.Signature, ast.Id)
+		if config.DebugMode {
+			config.PrintWarning(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", id.Signature, fn.Identifier.Signature, ast.Id))
+		}
 	}
 
 	return found

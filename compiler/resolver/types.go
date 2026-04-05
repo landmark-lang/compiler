@@ -225,10 +225,14 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	if dataType.Typename == "" {
 		id = dataType.Id
 	}
-	fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, id)
+	if config.DebugMode {
+		fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, id)
+	}
 
 	if dataType.TypeData != nil {
-		fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+		if config.DebugMode {
+			fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+		}
 		return
 	}
 

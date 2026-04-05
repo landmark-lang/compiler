@@ -79,7 +79,7 @@ func (resolver *LmkAstResolver) ResolveValueFunction(ast *parser.LmkAst) {
 
 	// Create a new unique identifier for this anonymous function.
 	nsData := namespace.AsNamespace()
-	id := fmt.Sprintf("fn$%d", len(nsData.Children.Children))
+	id := fmt.Sprintf("fn$_%p", ast)
 	valueFn.Id = id
 	valueFn.Alias = id
 
@@ -120,10 +120,10 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 
 	//? If this expression is an inline assignment.
 	if (expr.Operator & parser.ASTOp_InlineAssign) != 0 {
-		// Optimize the left hand side.
+		// Optimize the left-hand side.
 		resolver.ResolveExpressionUnit(expr.LeftHandSide)
 
-		// Now... optimize the right hand side.
+		// Now... optimize the right-hand side.
 		resolver.ResolveExpression(expr.RightHandSide)
 
 		// Now... it's time to do what is required of us for this assignment type.
@@ -155,7 +155,7 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 		return
 	}
 
-	//? If this is a mathematical or logical expression
+	//? If this is a mathematical or logical expression,
 	// Optimize both sides of this expression.
 	resolver.ResolveExpression(expr.LeftHandSide)
 	resolver.ResolveExpression(expr.RightHandSide)
@@ -169,7 +169,7 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 		resolver.FailVoidType(expr.RightHandSide)
 	}
 
-	//? if this is a logical operation..
+	//? If this is a logical operation...
 	if resolver.IsLogicalOperation(expr.Operator) {
 		resolver.ValidateLogicalExpression(ast)
 
@@ -189,7 +189,7 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveUnaryExpression(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)
-	// Typename remains same as LHS for unary negate, boolean for NOT.
+	// Typename remains same as LHS for unary negating, boolean for NOT.
 	if expr.Operator == parser.ASTOp_Not {
 		expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("boolean").ToEquivalentType()
 	} else {
@@ -263,6 +263,10 @@ func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 	ref := ast.AsPropertyReference()
 
+	if config.DebugMode {
+		fmt.Printf("Resolving object reference '%s.%s'\n", ref.Object.Id, ref.Value.Id)
+	}
+
 	if ref.Value == nil || ref.Object == nil {
 		config.PrintCompilerError(ast.Source, "Invalid object reference", int(ast.Line), int(ast.Column))
 		return
@@ -270,19 +274,25 @@ func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 
 	//? Resolve the both sides of it.
 	resolver.ResolveExpression(ref.Object)
+	objType := resolver.GetDataType(ref.Object)
+
+	if objType == nil {
+		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved object type for '%s'", ref.Object.Id), int(ast.Line), int(ast.Column))
+		return
+	}
 
 	// After resolving object, we should look up the value in the object's type context.
-	if ref.Object != nil {
-		objType := resolver.GetDataType(ref.Object)
-		if objType != nil && objType.TypeData != nil {
-			found := resolver.GetChild(objType.TypeData, ref.Value.Id, false)
-			if found != nil {
-				ref.Value = found
-				ref.DataType = resolver.GetDataType(found)
-				return
-			}
-		}
+	found := resolver.GetChild(objType.TypeData, ref.Value.Id, false)
+
+	//? No such symbol error.
+	if found == nil {
+		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved property '%s' in object '%s'", ref.Value.Id, ref.Object.Id), int(ast.Line), int(ast.Column))
+		return
 	}
+
+	//? We found it.
+	ref.Value = found
+	ref.DataType = resolver.GetDataType(found)
 }
 
 func (resolver *LmkAstResolver) ResolveStaticReference(ast *parser.LmkAst) {

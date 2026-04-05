@@ -26,7 +26,7 @@ var LandmarkStdPath string
 var LandmarkLibPath string
 var LandmarkUtilPath string
 
-// The parser that is currently being used to parse this program. We use this to retrieve, information about the manifest and other stuff like
+// ProgramParser The parser that is currently being used to parse this program. We use this to retrieve, information about the manifest and other stuff like
 // that from the parser.
 var ProgramParser any
 
@@ -99,7 +99,7 @@ type LmkPackageManifest struct {
 	/*
 		 What build type is this? You know, this is because of a very important question about
 		 how the package should behave. If it is an app, a library, or plugin. A library gets
-		 statically compiled into the same executable as the app or library that references it
+		 statically compiled into the same executable as the app or library that references it,
 		 but a plugin however gets compiled separately and would ship with a separate ELF file that
 		 is bundled in the app that would use it.
 

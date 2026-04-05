@@ -60,7 +60,9 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 	// Push the final closing parenthesis.
 	fnId.Signature += ")"
 
-	config.PrintWarning(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
+	if config.DebugMode {
+		config.PrintWarning(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
+	}
 
 	// Resolve the body of this function.
 	if fnData.Children != nil {
