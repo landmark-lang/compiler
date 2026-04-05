@@ -75,7 +75,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 			param.Id = "this"
 
 			// This is how we do it then.
-			value.DataType = initDataType("Self")
+			value.DataType = initDataType("Self", int(param.Line), int(param.Column))
 			value.DataType.ValueType = ValueType_Concrete
 			value.DataType.IsReferenceType = true
 			param.Flags |= ASTFlag_Reference
@@ -172,7 +172,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 		function.ReturnType = parser.parseTypeIdentifier(parent, context)
 		token = parser.next()
 	} else {
-		function.ReturnType = initDataType("fn")
+		function.ReturnType = initDataType("fn", int(ast.Line), int(ast.Column))
 		function.ReturnType.ValueType = ValueType_Concrete
 	}
 

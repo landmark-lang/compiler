@@ -29,11 +29,13 @@ func (rc *LmkResolvedContext) AddValue(fn *LmkAst) {
 	rc.Values = append(rc.Values, fn)
 }
 
-func initDataType(name string) *LmkDataType {
+func initDataType(name string, line, column int) *LmkDataType {
 	dataType := new(LmkDataType)
 	dataType.IsReferenceType = false
 	dataType.Template = nil
 	dataType.TypeData = nil
+	dataType.Line = line
+	dataType.Column = column
 	dataType.ValueType = ValueType_Concrete
 	dataType.Typename = ""
 	dataType.Id = name
@@ -41,12 +43,16 @@ func initDataType(name string) *LmkDataType {
 }
 
 func (ast *LmkAst) ToEquivalentType() *LmkDataType {
+	if ast == nil {
+		return nil
+	}
+
 	if ast.IsOfType(AST_TypeAlias) {
 		return ast.AsTypeAlias().Mapping
 	}
 
 	if ast.IsClassType() {
-		dataType := initDataType(ast.Id)
+		dataType := initDataType(ast.Id, int(ast.Line), int(ast.Column))
 		dataType.Typename = ast.Alias
 		dataType.TypeData = ast
 		return dataType
@@ -82,7 +88,7 @@ func (parser *LmkParser) parseFunctionType(parent, context *LmkAst) *LmkDataType
 	fnType := ast.AsFunctionalType()
 
 	aliasBuilder := strings.Builder{}
-	dataType := initDataType("")
+	dataType := initDataType("", int(ast.Line), int(ast.Column))
 	dataType.ValueType = ValueType_Functional
 	dataType.IsReferenceType = true
 	aliasBuilder.WriteString("fn(")
@@ -145,7 +151,7 @@ func (parser *LmkParser) parseTupleType(parent, context *LmkAst) *LmkDataType {
 	tupleType := ast.AsBlock()
 
 	aliasBuilder := strings.Builder{}
-	dataType := initDataType("")
+	dataType := initDataType("", int(ast.Line), int(ast.Column))
 	dataType.ValueType = ValueType_Tuple
 	dataType.IsReferenceType = true
 	aliasBuilder.WriteString("tuple(")
@@ -187,7 +193,7 @@ func (parser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDataTy
 	//? If this is bound to the type of the enclosing class (post implementation)
 	switch token.TokenType {
 	case TokenSelf:
-		dataType = initDataType(token.Value)
+		dataType = initDataType(token.Value, int(token.Line), int(token.Column))
 		dataType.ValueType = ValueType_Concrete
 		parser.eat(TokenSelf, "The `Self` keyword must be used in the context of a class or base.")
 	case TokenFunction:
@@ -196,7 +202,7 @@ func (parser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDataTy
 		dataType = parser.parseTupleType(parent, context)
 	default:
 		// This is a type identifier.
-		dataType = initDataType(token.Value)
+		dataType = initDataType(token.Value, int(token.Line), int(token.Column))
 		dataType.ValueType = ValueType_Concrete
 		parser.eat(TokenIdentifier, "an identifier that denotes the name of a type")
 		token = parser.next()

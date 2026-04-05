@@ -62,7 +62,7 @@ func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 
 	// Moving forward, configure the data type.
 	rawValue := ast.AsEnumVariant()
-	rawValue.DataType = initDataType(enum.Id)
+	rawValue.DataType = initDataType(enum.Id, int(ast.Line), int(ast.Column))
 	rawValue.DataType.TypeData = enum
 	rawValue.DataType.Typename = enum.Alias
 	rawValue.DataType.ValueType = ValueType_Concrete

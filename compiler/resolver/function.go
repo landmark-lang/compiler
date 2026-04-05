@@ -20,7 +20,6 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 
 	// Resolve the return type of this function.
 	if fnData.ReturnType != nil {
-		config.PrintWarning(fmt.Sprintf("Resolving return type for \"%s\" at [%d,%d]", ast.Id, ast.Line, ast.Column))
 		resolver.ResolveType(fnData.ReturnType)
 	}
 

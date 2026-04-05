@@ -171,22 +171,22 @@ const (
 )
 
 const (
-	// This is something that names a type that is a function. Well... what I mean is that when you declare a
+	// ValueType_Functional This is something that names a type that is a function. Well... what I mean is that when you declare a
 	// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
 	// through the pain of keeping your value as is.
 	ValueType_Functional = 20
 
-	// Landmark-y speak for this is an instance of a class so you can suck it.
+	// ValueType_Concrete Landmark-y speak for this is an instance of a class so you can suck it.
 	ValueType_Concrete = 40
 
-	// This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
+	// ValueType_Tuple This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
 	ValueType_Tuple = 60
 
-	// This denotes a type that is the identifier for some placeholder type that would probably come
+	// ValueType_Template This denotes a type that is the identifier for some placeholder type that would probably come
 	// around later.
 	ValueType_Template = 80
 
-	// This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
+	// ValueType_TypeAlias This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
 	ValueType_TypeAlias = 100
 )
 
@@ -472,6 +472,9 @@ type LmkDataType struct {
 
 	// The ID of this data type. The very simplified name of the data type.
 	Id string
+
+	// The address of this data type.
+	Line, Column int
 
 	// What category of data type is the type that this represents?
 	ValueType LmkValueType
@@ -890,7 +893,7 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 	ast.Alias += ast.Id
 }
 
-// Helper function used to retrieve a global variable declaration from a given namespace. And
+// GetGlobalVariableUntil Helper function used to retrieve a global variable declaration from a given namespace. And
 // optionally, its imports.
 func (ast *LmkAst) GetGlobalVariableUntil(name string, checkParents bool) *LmkAst {
 	namespace := ast.AsNamespace()
@@ -911,18 +914,69 @@ func (ast *LmkAst) GetGlobalVariableUntil(name string, checkParents bool) *LmkAs
 	return nil
 }
 
-// Helper function used to retrieve a global variable declaration from a given namespace. Does not attempt to check imports.
+func (ast *LmkAst) GetChildren() *LmkBlock {
+	if astChildren, hasChildren := ast.Value.(ParentAST); hasChildren {
+		children := astChildren.GetChildren()
+
+		if children != nil {
+			return children
+		}
+	}
+
+	return nil
+}
+
+func (ast *LmkAst) GetMatchingSymbol(predicate func(*LmkAst) bool) *LmkAst {
+	//? If this is not defined
+	if ast == nil {
+		return nil
+	}
+
+	//? First, we check if this AST matches the predicate.
+	if predicate(ast) {
+		return ast
+	}
+
+	//? If this has no parent...
+	if ast.Parent == nil {
+		return nil
+	}
+
+	//? If the parent is a namespace...
+	if ast.Parent.IsOfType(AST_Namespace) {
+		namespace := ast.Parent.AsNamespace()
+		children := namespace.GetChildren()
+		for _, child := range children.Children {
+			if predicate(child) {
+				return child
+			}
+		}
+
+		if len(namespace.Imports) != 0 {
+			for _, imp := range namespace.Imports {
+				if found := imp.GetMatchingSymbol(predicate); found != nil {
+					return found
+				}
+			}
+		}
+	}
+
+	// Okay then
+	return ast.Parent.GetMatchingSymbol(predicate)
+}
+
+// GetGlobalVariable Helper function used to retrieve a global variable declaration from a given namespace. Does not attempt to check imports.
 func (ast *LmkAst) GetGlobalVariable(name string) *LmkAst {
 	return ast.GetGlobalVariableUntil(name, false)
 }
 
-// Helper function used to retrieve a value from a given context if we find it in this
+// GetValueInScope Helper function used to retrieve a value from a given context if we find it in this
 // scope. Does not attempt to check parents.
 func (ast *LmkAst) GetValueInScope(predicate func(*LmkAst) bool) *LmkAst {
 	return ast.GetValueInScopeUntil(predicate, false)
 }
 
-// / Helper function used to retrieve a value from a given context if we find it in this
+// GetValueInScopeUntil Helper function used to retrieve a value from a given context if we find it in this
 // scope. Returns the first ast that matches a predicate. It can also check parents if needed
 func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParents bool) *LmkAst {
 	// If this is not defined

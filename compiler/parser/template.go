@@ -138,15 +138,15 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 				token = parser.next()
 			}
 
-			typeData = initDataType(typeAST.Id)
+			typeData = initDataType(typeAST.Id, int(token.Line), int(token.Column))
 			typeData.IsReferenceType = false
 			typeData.Template = nil
 			typeData.TypeData = typeAST
 			typeData.ValueType = ValueType_Template
 			typeData.Typename = typeAST.Alias
 		case TokenGenericWildcard:
-			parser.eat(TokenGenericWildcard, "the '?' token to denote an unsatisfied generic type in this template")
-			typeData = initDataType("?")
+			genWild := parser.eat(TokenGenericWildcard, "the '?' token to denote an unsatisfied generic type in this template")
+			typeData = initDataType("?", int(genWild.Line), int(genWild.Column))
 			typeData.IsReferenceType = false
 			typeData.Template = nil
 			typeData.TypeData = nil

@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"lmc/compiler/parser"
 	"lmc/config"
+	"sync"
 )
 
 func NewResolver(lmkParser *parser.LmkParser) *LmkAstResolver {
 	resolver := &LmkAstResolver{
+		mu:              sync.RWMutex{},
 		Parser:          lmkParser,
 		Contexts:        make([]*parser.LmkResolvedContext, 0),
 		TypeMetadataMap: make(map[uint64]*LmkTypeMetadata),
@@ -29,6 +31,9 @@ func (resolver *LmkAstResolver) GetTypeByName(name string) *parser.LmkAst {
 }
 
 func (resolver *LmkAstResolver) PushContext(ast *parser.LmkAst) *parser.LmkResolvedContext {
+	resolver.mu.Lock()
+	defer resolver.mu.Unlock()
+
 	astContext := &parser.LmkResolvedContext{
 		Ast:        ast,
 		Functions:  make([]*parser.LmkAst, 0, 4),
@@ -45,12 +50,18 @@ func (resolver *LmkAstResolver) PushContext(ast *parser.LmkAst) *parser.LmkResol
 }
 
 func (resolver *LmkAstResolver) PopContext() {
+	resolver.mu.Lock()
+	defer resolver.mu.Unlock()
+
 	if len(resolver.Contexts) > 0 {
 		resolver.Contexts = resolver.Contexts[:len(resolver.Contexts)-1]
 	}
 }
 
 func (resolver *LmkAstResolver) CurrentContext() *parser.LmkResolvedContext {
+	resolver.mu.RLock()
+	defer resolver.mu.RUnlock()
+
 	if len(resolver.Contexts) == 0 {
 		return nil
 	}

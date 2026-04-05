@@ -56,6 +56,18 @@ func (resolver *LmkAstResolver) AddTypeMetadata(alias string, dataType *parser.L
 }
 
 func (resolver *LmkAstResolver) ResolveTypeAlias(typeAlias *parser.LmkTypeAlias) {
+	if typeAlias.Mapping == nil {
+		config.PrintError(fmt.Sprintf("Type alias %s has no mapping", typeAlias.Alias))
+		return
+	}
+
+	if typeAlias.Alias == nil {
+		config.PrintError(fmt.Sprintf("Type alias %s has no alias", typeAlias.Mapping))
+		return
+	}
+
+	resolver.ResolveType(typeAlias.Alias)
+	resolver.ResolveType(typeAlias.Mapping)
 }
 
 func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataType) {
@@ -74,9 +86,23 @@ func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataTy
 }
 
 func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType) {
-	_, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
+	enclosingClass, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
 
-	if dataType.TypeData != nil {
+	if dataType.TypeData != nil || currentCtx == nil {
+		return
+	}
+
+	if dataType.Id == "Self" {
+		if enclosingClass == nil {
+			config.PrintCompilerError(currentCtx.Ast.Source, "Unexpected 'Self' type reference outside of an enclosing class", dataType.Line, dataType.Column)
+			return
+		}
+
+		dataType.TypeData = enclosingClass
+		dataType.Typename = enclosingClass.Alias
+		dataType.IsReferenceType = enclosingClass.IsReferenceType()
+
+		// TODO: Think of how to perform generic substitution here.
 		return
 	}
 
@@ -99,12 +125,12 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 	}
 
 	dataType.TypeData = typeData
+	dataType.Typename = typeData.Alias
 	dataType.IsReferenceType = typeData.IsReferenceType()
 	dataType.ValueType = parser.ValueType_Concrete
 }
 
 func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.LmkDataType) (enclosingClass *parser.LmkAst, currentCtx *parser.LmkResolvedContext) {
-
 	currentCtx = resolver.CurrentContext()
 
 	if currentCtx == nil {
@@ -120,7 +146,7 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 	}
 
 	//? Get the value
-	enclosingClass = currentAst.GetValueInScopeUntil(func(ast *parser.LmkAst) bool { return ast.IsClassType() }, true)
+	enclosingClass = currentAst.GetMatchingSymbol(func(ast *parser.LmkAst) bool { return ast.IsClassType() })
 
 	//? If we have a class, we need to check if it is a base implementation.
 	if enclosingClass != nil {
@@ -158,9 +184,9 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 					return
 				}
 			}
-		}
 
-		return
+			return
+		}
 	}
 
 	return
@@ -217,9 +243,5 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 		resolver.ResolveFromGenericTemplate(dataType)
 	default:
 		config.PrintError(fmt.Sprintf("Unresolvable value type for datatype in %s: %d", resolver.CurrentNamespace.Source, dataType.ValueType))
-	}
-
-	if dataType.TypeData != nil {
-		config.PrintWarning(fmt.Sprintf("Resolved type %s with value type %d and runtime alias %s", id, dataType.ValueType, dataType.TypeData.Alias))
 	}
 }

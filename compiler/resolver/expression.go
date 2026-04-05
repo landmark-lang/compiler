@@ -254,7 +254,6 @@ func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
 		idData := ast.AsIdentifier()
 		idData.Tagged = found
 		idData.DataType = resolver.GetDataType(found)
-		config.PrintWarning(fmt.Sprintf("Resolved type '%s' for identifier '%s'", idData.DataType.Typename, ast.Id))
 		return
 	}
 

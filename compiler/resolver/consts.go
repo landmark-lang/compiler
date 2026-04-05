@@ -1,6 +1,9 @@
 package resolver
 
-import "lmc/compiler/parser"
+import (
+	"lmc/compiler/parser"
+	"sync"
+)
 
 // LmkTypeMetadata This struct contains metadata about a type that is needed for emitting code. It is used by the
 // resolver to store information about types that is needed for emitting code, and it is used by the
@@ -28,6 +31,9 @@ type LmkTypeMetadata struct {
 }
 
 type LmkAstResolver struct {
+	// Our mutual exclusion lock.
+	mu sync.RWMutex
+
 	// The parser that is used for resolving types and symbols.
 	Parser *parser.LmkParser
 

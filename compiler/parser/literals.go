@@ -90,7 +90,7 @@ func (parser *LmkParser) parseFunctionLiteral(parent *LmkAst, context *LmkAst) *
 		function.ReturnType = parser.parseTypeIdentifier(parent, context)
 		token = parser.next()
 	} else {
-		function.ReturnType = initDataType("fn")
+		function.ReturnType = initDataType("fn", int(ast.Line), int(ast.Column))
 		function.ReturnType.ValueType = ValueType_Concrete
 	}
 
