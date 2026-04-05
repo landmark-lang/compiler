@@ -64,6 +64,11 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 		config.PrintWarning(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
 	}
 
+	//? If this is a foreign function, we leave.
+	if ast.Flags&parser.ASTFlag_External != 0 {
+		return
+	}
+
 	// Resolve the body of this function.
 	if fnData.Children != nil {
 		for _, item := range fnData.Children.Children {
@@ -85,8 +90,13 @@ func (resolver *LmkAstResolver) FixFunctionCall(ast *parser.LmkAst) {
 	// Next, we iterate on every argument inside the function call.
 	for i, arg := range fnId.Args {
 		// If this is mutable...
+		mutable, reference := false, false
 		if (arg.Flags & parser.ASTFlag_Mutable) != 0 {
-			fnId.Signature += "mut "
+			mutable = true
+		}
+
+		if (arg.Flags & parser.ASTFlag_Reference) != 0 {
+			reference = true
 		}
 
 		// Fix the argument.
@@ -95,6 +105,14 @@ func (resolver *LmkAstResolver) FixFunctionCall(ast *parser.LmkAst) {
 		// Get its data type
 		dataType := resolver.GetDataType(arg)
 		if dataType != nil {
+			if reference {
+				dataType.Typename = "&" + dataType.Typename
+			}
+
+			if mutable {
+				dataType.Typename = "mut " + dataType.Typename
+			}
+
 			fnId.Signature += dataType.Typename
 		} else {
 			fnId.Signature += "unknown"

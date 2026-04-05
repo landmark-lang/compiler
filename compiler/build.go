@@ -249,6 +249,9 @@ func BuildPackage(install bool) {
 		lmkResolver := resolver.NewResolver(lmkParser)
 		lmkEmitter := emitter.NewEmitter(lmkParser, lmkResolver)
 
+		// Preprocess all namespaces (e.g., handle base implementations)
+		lmkResolver.Preprocess()
+
 		// First, resolve the main namespace.
 		lmkResolver.ResolveNamespace(lmkEmitter.MainNamespaceNode)
 

@@ -253,8 +253,8 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 
 		// Is this a pass-by mutable reference?
 		if token.TokenType == TokenMutable {
-			parser.eat(TokenMutable, "a mutable reference indicator 'mut'")
-			flags |= ASTFlag_Mutable | ASTFlag_Reference
+			parser.eat(TokenMutable, "a mutable indicator 'mut'")
+			flags |= ASTFlag_Mutable
 			token = parser.next()
 		}
 
@@ -276,16 +276,11 @@ func (parser *LmkParser) parseFunctionCall(parent *LmkAst, context *LmkAst) *Lmk
 		}
 
 		// This is fine.
-		arg.Flags = flags
+		ast.Flags = flags
 
 		//? If this does not denote a valid argument...
 		if arg.isInvalidFunctionArgument() {
 			config.PrintCompilerError(parser.File, "Invalid argument value type. Expected a variable, field, function call, or function declaration.", int(token.Line), int(token.Column))
-		}
-
-		//? If this was passed as a mutable something and the value is not mutable...
-		if (flags&ASTFlag_Mutable) != 0 && (arg.Flags&ASTFlag_Mutable) == 0 {
-			config.PrintCompilerError(parser.File, "Invalid argument value type. Expected a mutable reference.", int(token.Line), int(token.Column))
 		}
 
 		//? Add this to our list of parameters.

@@ -119,6 +119,10 @@ func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
 					resolver.ResolveNamespace(item)
 					context.AddNamespace(item)
 				}
+			case parser.AST_BaseImplementation:
+				{
+					// Already handled by preprocessing phase in preprocessor.go
+				}
 			default:
 				config.PrintCompilerError(item.Source, fmt.Sprintf("Unexpected item of type '%s' in namespace", item.Alias), int(item.Line), int(item.Column))
 			}
@@ -206,6 +210,10 @@ func (resolver *LmkAstResolver) GetDataType(ast *parser.LmkAst) *parser.LmkDataT
 		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("int128").ToEquivalentType()
 	case parser.AST_NullLiteral:
 		return ast.GetSourceNamespace().AsNamespace().LookupSymbol("any").ToEquivalentType()
+	case parser.AST_TypeIdentifier:
+		dataType := ast.AsTypeName()
+		resolver.ResolveType(dataType)
+		return dataType
 	default:
 		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unexpected AST type '%d'", ast.ResolvedType), int(ast.Line), int(ast.Column))
 	}
@@ -351,6 +359,13 @@ func (resolver *LmkAstResolver) GetChild(parent *parser.LmkAst, id string, recur
 		if cond.Children != nil {
 			children = cond.Children.Children
 		}
+
+	case parser.AST_BaseImplementation:
+		impl := parent.AsBaseImplementation()
+		if impl.Children != nil {
+			children = impl.Children.Children
+		}
+
 	default:
 		config.PrintCompilerError(parent.Source, fmt.Sprintf("Unexpected parent type '%d'", parent.Type), int(parent.Line), int(parent.Column))
 		return nil

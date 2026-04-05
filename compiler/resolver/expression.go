@@ -53,9 +53,6 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 	case parser.AST_FunctionArgument:
 		arg := ast.AsIdentifier()
 		if arg.Tagged != nil {
-			if config.DebugMode {
-				config.PrintWarning(fmt.Sprintf("Resolving function argument of type %d at [%d, %d] in %s", arg.Tagged.ResolvedType, ast.Line, ast.Column, ast.Source))
-			}
 			resolver.ResolveExpression(arg.Tagged)
 		} else {
 			config.PrintCompilerError(ast.Source, "Unresolved function argument", int(ast.Line), int(ast.Column))
@@ -203,7 +200,6 @@ func (resolver *LmkAstResolver) ResolveUnaryExpression(ast *parser.LmkAst) {
 func (resolver *LmkAstResolver) ResolveTypecast(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)
-	// Type of cast is stored in RHS as a type identifier
 	expr.DataType = resolver.GetDataType(expr.RightHandSide)
 }
 
@@ -265,10 +261,6 @@ func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
 
 func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 	ref := ast.AsPropertyReference()
-
-	if config.DebugMode {
-		fmt.Printf("Resolving object reference '%s.%s'\n", ref.Object.Id, ref.Value.Id)
-	}
 
 	if ref.Value == nil || ref.Object == nil {
 		config.PrintCompilerError(ast.Source, "Invalid object reference", int(ast.Line), int(ast.Column))

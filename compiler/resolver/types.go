@@ -158,6 +158,8 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 			genericTemplate = enclosingClass.AsEnum().GenericTemplate
 		case parser.AST_BaseDeclaration:
 			genericTemplate = enclosingClass.AsBase().GenericTemplate
+		case parser.AST_BaseImplementation:
+			genericTemplate = enclosingClass.AsBaseImplementation().Class.Template
 		default:
 			config.PrintError(fmt.Sprintf("Unknown class type %d for enclosing class %s", enclosingClass.ResolvedType, enclosingClass.Id))
 			return

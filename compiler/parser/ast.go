@@ -1577,7 +1577,7 @@ func InitBlock() *LmkBlock {
 	return block
 }
 
-// Helper function used to add a child to a block.
+// AddChild Helper function used to add a child to a block.
 func (block *LmkBlock) AddChild(ast *LmkAst) {
 	block.Children = append(block.Children, ast)
 }

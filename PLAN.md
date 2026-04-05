@@ -68,3 +68,11 @@ This plan outlines the steps to reimplement the functions in `compiler/resolver`
 - [x] Ensure 1-to-1 capability mapping with the old C implementation.
 - [x] Handle Landmark-specific structural and functional differences.
 - [x] Perform manual verification and refactor code where necessary to maintain Go idioms.
+
+## Phase 4: Preprocessing and Generics
+- [x] Create `compiler/resolver/preprocessor.go` and implement `Preprocess` for all namespaces.
+- [x] Move and enhance `ResolveBaseImplementation` logic into the preprocessing phase.
+- [x] Integrate the `Preprocess` step into the `BuildPackage` flow in `compiler/build.go`.
+- [x] Create `compiler/resolver/generics.go` as a stub for generic substitutions (with TODO for reliable implementation).
+- [x] Ensure `ResolveBaseImplementation` correctly imports code from the implementation to the underlying class.
+- [x] Update `ResolveNamespace` in `impl.go` to skip `AST_BaseImplementation` as it is now preprocessed.
