@@ -1,6 +1,6 @@
 package parser
 
-func (parser *LmkParser) parseStaticPropertyReference(parent *LmkAst, context *LmkAst) *LmkAst {
+func (parser *LmkParser) parseStaticPropertyReference(parent, context *LmkAst) *LmkAst {
 	token := parser.next()
 	switch token.TokenType {
 	case TokenSelf:
@@ -125,16 +125,11 @@ func (parser *LmkParser) parseIdentifierExpression(parent *LmkAst, context *LmkA
 	// Look ahead.
 	token = parser.next()
 
-	//? If this is a dot operator, then this is a property reference.
-	if token.TokenType == TokenDotClass {
-		ast = parser.parseObjectPropertyReference(parent, context, ast)
-	}
-
 	// Return this one.
 	return ast
 }
 
-func (parser *LmkParser) parseObjectPropertyReference(parent, context, lhs *LmkAst) *LmkAst {
+func (parser *LmkParser) parseObjectPropertyReference(parent, context, lhs *LmkAst, _ LmkBindingPower) *LmkAst {
 	parser.eat(TokenDotClass, "the dot operator '.' to signify a property reference")
 
 	token := parser.next()

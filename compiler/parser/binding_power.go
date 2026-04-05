@@ -115,4 +115,5 @@ func (parser *LmkParser) createTokenLookups() {
 
 	// Seventh, for the greater expressions
 	parser.Led(TokenAs, parser.parseBinaryExpression, BindingPowerTypecast)
+	parser.Led(TokenDotClass, parser.parseObjectPropertyReference, BindingPowerPrimary)
 }
