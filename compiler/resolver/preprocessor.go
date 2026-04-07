@@ -23,15 +23,30 @@ func (resolver *LmkAstResolver) preprocessNamespace(ast *parser.LmkAst) {
 	defer resolver.PopContext()
 
 	ns := ast.AsNamespace()
+
+	if ns.Preprocessed {
+		return
+	}
+
 	if ns.Children != nil {
 		for _, child := range ns.Children.Children {
 			if child.Type == parser.AST_BaseImplementation {
 				resolver.ResolveBaseImplementation(child)
 			} else if child.Type == parser.AST_Namespace {
 				resolver.preprocessNamespace(child)
+			} else if child.Type == parser.AST_VariableDeclaration && child.AsVariable().InitialValue.IsOfType(parser.AST_Namespace) {
+				resolver.ResolveNamespace(child.AsVariable().InitialValue)
 			}
 		}
 	}
+
+	if ns.Imports != nil {
+		for _, imp := range ns.Imports {
+			resolver.preprocessNamespace(imp)
+		}
+	}
+
+	ns.Preprocessed = true
 }
 
 func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
@@ -62,11 +77,21 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 		return
 	}
 
-	resolvedClass := resolvedClassData.AsClass()
+	if resolvedBaseData.AsBase().GenericTemplate != nil && baseImplData.Base.Template == nil {
+		config.PrintWarning(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the base type does", resolvedBaseData.Alias, resolvedClassData.Alias))
+		baseImplData.Base.Template = resolvedBaseData.AsBase().GenericTemplate
+	}
 
-	// Handle generic substitutions if needed
-	// TODO: Perform generic substitutions here if possible
+	if resolvedClassData.AsClass().GenericTemplate != nil && baseImplData.Class.Template == nil {
+		config.PrintWarning(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the base implementation does", resolvedBaseData.Alias, resolvedClassData.Alias))
+		baseImplData.Class.Template = resolvedClassData.AsClass().GenericTemplate
+	}
+
+	resolvedClass := resolvedClassData.AsClass()
 	children := baseImplData.Children
+
+	//? This is now computed
+	baseImplData.Computed = true
 
 	//? This is fine too.
 	if children == nil {
@@ -89,6 +114,4 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 
 		resolvedClass.Children.AddChild(child)
 	}
-
-	baseImplData.Computed = true
 }
