@@ -82,19 +82,19 @@ type LmkPackageManifest struct {
 
 	  You see, that is because, I wanted flexibility.
 	*/
-	Name string
+	Name string `json:"name,omitempty"`
 
 	/*
 	  The human readable name that this should fly with. What name you want the users and anybody
 	  who uses it to see. Kind of.
 	*/
-	PrettyName string
+	PrettyName string `json:"pretty_name,omitempty"`
 
 	/*
 	  The version of the app, as a string. This is not really used for version management behind
 	  the scenes. It's only what should be specified when a user tries to pull some version.
 	*/
-	Version string
+	Version string `json:"version,omitempty"`
 
 	/*
 		 What build type is this? You know, this is because of a very important question about
@@ -144,7 +144,7 @@ type LmkPackageManifest struct {
 		it. And, even if you do, it would be useless to you because you would not be able to reference
 		it.
 	*/
-	Type string
+	Type string `json:"type,omitempty"`
 
 	/*
 	  An unsigned integer representing the exact version code of this package that is being held.
@@ -152,65 +152,65 @@ type LmkPackageManifest struct {
 	  working with. This should be increased by units of 1 so you don't waste numbers in between
 	  here and there.
 	*/
-	VersionCode uint64
+	VersionCode uint64 `json:"version_code,omitempty"`
 
 	/*
 	   A short description of what your package is capable of. This is just included for the
 	  fun of it.
 	*/
-	Description string
+	Description string `json:"description,omitempty"`
 
 	/*
 	  The author's name or some social link to the author's profile somewhere. I'd suggest you
 	  keep this as the URL of your GitHub, or StackOverflow URL — it could even be something
 	  similar.
 	*/
-	Author string
+	Author string `json:"author,omitempty"`
 
 	/*
 	  Is this library or app exclusive to you who created it, and anybody else you to permit
 	  to use it?
 	*/
-	Private bool
+	Private bool `json:"private,omitempty"`
 
 	/*
 	  The URL of the remote repository of the source code of this package.
 	*/
-	Repo string
+	Repo string `json:"repo,omitempty"`
 
 	/*
 	  The URL to some website or remote document that contains the complete description of this
 	  package.
 	*/
-	Docs string
+	Docs string `json:"docs,omitempty"`
 
 	/*
 	  The kind of LICENSE this thing has.
 	*/
-	License LmkPackageLicense
+	License LmkPackageLicense `json:"license"`
 
 	/*
 		The information about the requirements the Landmark Compiler should meet before being able
 		to parse, compile, and/or import this package.
 	*/
-	Lmk LmkCompilerVersion
+	Lmk LmkCompilerVersion `json:"lmk"`
 
 	/*
 	  The list of dependencies for this package.
 	*/
-	Dependencies []LmkPackageDependency
+	Dependencies []LmkPackageDependency `json:"dependencies,omitempty"`
 
 	/*
 	  This is the list of dependencies required to build this project. Basically, these are the dependencies that
 	  would never get updated by the compiler. The programmer would need to do that his or herself.
 	*/
-	DevDependencies []LmkPackageDependency
+	DevDependencies []LmkPackageDependency `json:"dev_dependencies,omitempty"`
 
 	/*
 	  The different distributions and the namespaces they include or remove from the end
 	  result.
 	*/
-	Dist []LmkPackageDistro
+	Dist []LmkPackageDistro `json:"dist,omitempty"`
 }
 
 // This is used to retrieve a development dependency using its name.

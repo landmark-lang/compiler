@@ -1,7 +1,7 @@
 package parser
 
-func (class *LmkBase) GetChildren() *LmkBlock {
-	return class.Children
+func (lmkBase *LmkBase) GetChildren() *LmkBlock {
+	return lmkBase.Children
 }
 
 func (impl *LmkBaseImplementation) GetChildren() *LmkBlock {
@@ -51,13 +51,13 @@ func (ast *LmkObjectLiteral) AddProperty(name string, value *LmkAst) {
 	})
 }
 
-func (array *LmkListLiteral) AddElement(ast *LmkAst) {
-	if array.Elements == nil {
-		array.Elements = []*LmkAst{}
+func (lmkListLiteral *LmkListLiteral) AddElement(ast *LmkAst) {
+	if lmkListLiteral.Elements == nil {
+		lmkListLiteral.Elements = []*LmkAst{}
 	}
 
-	array.Elements = append(array.Elements, ast)
-	array.Length = uint32(len(array.Elements))
+	lmkListLiteral.Elements = append(lmkListLiteral.Elements, ast)
+	lmkListLiteral.Length = uint32(len(lmkListLiteral.Elements))
 }
 
 func (namespace *LmkNamespace) LookupSymbol(id string) *LmkAst {

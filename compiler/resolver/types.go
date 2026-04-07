@@ -85,6 +85,10 @@ func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataTy
 	}
 }
 
+// ResolveConcreteType Resolves a concrete type by looking it up in the current namespace and handling special cases
+// like 'Self'.
+//
+// TODO: Think of how to perform generic substitution here.
 func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType) {
 	enclosingClass, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
 
@@ -101,8 +105,6 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 		dataType.TypeData = enclosingClass
 		dataType.Typename = enclosingClass.Alias
 		dataType.IsReferenceType = enclosingClass.IsReferenceType()
-
-		// TODO: Think of how to perform generic substitution here.
 		return
 	}
 
@@ -117,6 +119,10 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 	if typeData.ResolvedType == parser.AST_BaseImplementation {
 		resolver.ResolveBaseImplementation(typeData)
 		return
+	}
+
+	if dataType.Template != nil {
+		typeData = resolver.SubstituteTypeTemplate(typeData, dataType.Template)
 	}
 
 	if typeData.Alias == "" {
@@ -231,21 +237,26 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 		fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, id)
 	}
 
-	if dataType.TypeData != nil {
-		if config.DebugMode {
-			fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
-		}
-		return
-	}
-
 	switch dataType.ValueType {
 	case parser.ValueType_Functional:
 		resolver.ResolveFunctionalType(dataType)
-	case parser.ValueType_Concrete:
-		resolver.ResolveConcreteType(dataType)
 	case parser.ValueType_Tuple:
 		resolver.ResolveTupleType(dataType)
+	case parser.ValueType_Concrete:
+		if dataType.TypeData != nil {
+			if config.DebugMode {
+				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+			}
+			return
+		}
+		resolver.ResolveConcreteType(dataType)
 	case parser.ValueType_Template:
+		if dataType.TypeData != nil {
+			if config.DebugMode {
+				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+			}
+			return
+		}
 		resolver.ResolveFromGenericTemplate(dataType)
 	default:
 		config.PrintError(fmt.Sprintf("Unresolvable value type for datatype in %s: %d", resolver.CurrentNamespace.Source, dataType.ValueType))

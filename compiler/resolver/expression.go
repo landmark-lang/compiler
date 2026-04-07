@@ -246,7 +246,7 @@ func (resolver *LmkAstResolver) ValidateMathExpression(ast *parser.LmkAst) {
 }
 
 func (resolver *LmkAstResolver) ResolveIdentifier(ast *parser.LmkAst) {
-	found := resolver.GetChild(ast.Parent, ast.Id, true)
+	found := resolver.GetChild(ast.GetParentWithChildren(), ast.Id, true)
 	if found != nil {
 		resolver.ResolveExpression(found)
 

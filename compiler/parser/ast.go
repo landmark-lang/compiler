@@ -15,6 +15,10 @@ type ParentAST interface {
 	GetChildren() *LmkBlock
 }
 
+type GenericsProvider interface {
+	GetGenericTemplate() *LmkGenericTemplate
+}
+
 const (
 	AST_Expression LmkAstType = iota
 
@@ -535,7 +539,7 @@ type LmkBlock struct {
 	Children []*LmkAst
 }
 
-// A structure that represents a list literal in Landmark.
+// LmkListLiteral A structure that represents a list literal in Landmark.
 type LmkListLiteral struct {
 	// The data type of this list literal.
 	DataType *LmkDataType
@@ -547,7 +551,7 @@ type LmkListLiteral struct {
 	Length uint32
 
 	// The type constraint of this list. Kind of is a generic template because it
-	// makes the thing a little more beautiful and it is technically a template utilization.
+	// makes the thing a little more beautiful, and it is technically template utilization.
 	Constraint *LmkGenericTemplate
 }
 
@@ -611,9 +615,6 @@ type LmkFunctionCall struct {
 
 	// The data type of this function call.
 	DataType *LmkDataType
-
-	// The generic template associated with this function call that should be substituted for a generic function.
-	GenericTemplate *LmkGenericTemplate
 }
 
 // LmkPropertyReference A structure representing the runtime representation of a static or object property reference at compile-time.
@@ -732,14 +733,17 @@ type LmkEnumVariant struct {
 
 // This is a structure that represents a namespace.
 type LmkNamespace struct {
-	// These are the children inside of this namespace.
+	// These are the children inside this namespace.
 	Children *LmkBlock
 
-	// These are the list of imported namespaces inside of this namespace.
+	// These are the list of imported namespaces inside this namespace.
 	Imports []*LmkAst
 
-	// This is the number of globals inside of this namespace.
+	// This is the number of globals inside this namespace.
 	Globals uint32
+
+	// Has this been preprocessed?
+	Preprocessed bool
 }
 
 // A structure that represents an abstract syntax tree at compile time.
@@ -926,6 +930,18 @@ func (ast *LmkAst) GetChildren() *LmkBlock {
 	return nil
 }
 
+func (ast *LmkAst) GetGenericTemplate() *LmkGenericTemplate {
+	if generics, hasGenerics := ast.Value.(GenericsProvider); hasGenerics {
+		children := generics.GetGenericTemplate()
+
+		if children != nil {
+			return children
+		}
+	}
+
+	return nil
+}
+
 func (ast *LmkAst) GetMatchingSymbol(predicate func(*LmkAst) bool) *LmkAst {
 	//? If this is not defined
 	if ast == nil {
@@ -1014,6 +1030,32 @@ func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParen
 	}
 
 	return nil
+}
+
+// IsParentType A helper function used to check if an AST is of a parent type. This is useful for when we want to check
+// if an AST has children or not.
+func (ast *LmkAst) IsParentType() bool {
+	_, hasChildren := ast.Value.(ParentAST)
+	return hasChildren
+}
+
+// IsGenericsProvider
+func (ast *LmkAst) IsGenericsProvider() bool {
+	_, hasGenerics := ast.Value.(GenericsProvider)
+	return hasGenerics
+}
+
+// GetParentWithChildren A helper function used to retrieve the parent of an AST if it has children.
+func (ast *LmkAst) GetParentWithChildren() *LmkAst {
+	if ast.Parent == nil {
+		return nil
+	}
+
+	if ast.Parent.IsParentType() {
+		return ast.Parent
+	}
+
+	return ast.Parent.GetParentWithChildren()
 }
 
 // IsObjectType A helper function used to check if an AST is of an object type.
@@ -1127,6 +1169,9 @@ func (ast *LmkAst) TerminateDuplicateUsedInScope(other *LmkAst) {
 
 // A helper function used to assert if an AST matches the type required of it.
 func (ast *LmkAst) IsOfType(expectedType LmkAstType) bool {
+	if ast == nil {
+		return false
+	}
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
@@ -1677,7 +1722,6 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value := new(LmkFunctionCall)
 			value.DataType = nil
 			value.FunctionIdentifier = nil
-			value.GenericTemplate = nil
 			value.Tagged = nil
 
 			// Bind this.
