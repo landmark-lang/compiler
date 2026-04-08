@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"fmt"
 	"lmc/compiler/parser"
 	"lmc/config"
 )
@@ -16,6 +17,8 @@ func (resolver *LmkAstResolver) SubstituteTypeTemplate(ast *parser.LmkAst, templ
 		config.PrintWarning("Found stub generics implementation")
 		return ast
 	}
+
+	config.PrintWarning(fmt.Sprintf("Substituting type template for AST node: %p vs %p", template, ast.GetGenericTemplate()))
 
 	return ast
 }
