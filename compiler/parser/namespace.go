@@ -54,20 +54,17 @@ func (parser *LmkParser) importFromStdlib(context *LmkAst, name string) *LmkAst 
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
 	namespaceId = strings.ToLower(namespaceId)
 
-	//? Only if we are allowed to import...
-	if parser.acquireImportLock(namespaceId) {
-		//? If we find this import.
-		if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
-			config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
-			return foundImport
-		}
-
-		// Switch our context up.
-		parser.File = fname
-
-		// Parse the namespace in question.
-		namespace = parser.Parse(fname, false, namespaceId)
+	//? If we find this import.
+	if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
+		config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
+		return foundImport
 	}
+
+	// Switch our context up.
+	parser.File = fname
+
+	// Parse the namespace in question.
+	namespace = parser.Parse(fname, false, namespaceId)
 
 	// Restore the state.
 	parser.Tokens = oldTokens
@@ -120,18 +117,16 @@ func (parser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
 	namespaceId = strings.ToLower(namespaceId)
 
 	//? Only if we are allowed to import...
-	if parser.acquireImportLock(namespaceId) {
-		if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
-			config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
-			return foundImport
-		}
-
-		// Switch our context up.
-		parser.File = fname
-
-		// Parse the namespace in question.
-		namespace = parser.Parse(fname, false, namespaceId)
+	if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
+		config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
+		return foundImport
 	}
+
+	// Switch our context up.
+	parser.File = fname
+
+	// Parse the namespace in question.
+	namespace = parser.Parse(fname, false, namespaceId)
 
 	// Restore the state.
 	parser.Tokens = oldTokens
@@ -211,15 +206,13 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 	namespaceId = strings.ToLower(namespaceId)
 
 	//? Only if we are allowed to import...
-	if parser.acquireImportLock(namespaceId) {
-		if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
-			config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
-			return foundImport
-		}
-
-		// Parse the namespace in question.
-		namespace = parser.Parse(fname, false, namespaceId)
+	if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
+		config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
+		return foundImport
 	}
+
+	// Parse the namespace in question.
+	namespace = parser.Parse(fname, false, namespaceId)
 
 	// Restore the state.
 	parser.Root = oldRoot
@@ -269,20 +262,17 @@ func (parser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAs
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
 	namespaceId = strings.ToLower(namespaceId)
 
-	//? Only if we are allowed to import...
-	if parser.acquireImportLock(namespaceId) {
-		//? If we find this import.
-		if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
-			config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
-			return foundImport
-		}
-
-		// Switch our context up.
-		parser.File = fname
-
-		// Parse the namespace in question.
-		namespace = parser.Parse(fname, false, namespaceId)
+	//? If we find this import.
+	if foundImport := context.AsNamespace().getImport(namespaceId); foundImport != nil {
+		config.PrintCompilerWarning(fname, "Skipping an import because this import has already been made at this scope.", 1, 1)
+		return foundImport
 	}
+
+	// Switch our context up.
+	parser.File = fname
+
+	// Parse the namespace in question.
+	namespace = parser.Parse(fname, false, namespaceId)
 
 	// Restore the state.
 	parser.Tokens = oldTokens
@@ -403,6 +393,11 @@ func (parser *LmkParser) parseStatementInNamespace(context *LmkAst) *LmkAst {
 
 // Utility function used to parse a namespace using its ID. It is worth noting that this simplifies the process a whole lot.
 func (parser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
+	if alreadyFound := parser.getImportLock(namespaceId); alreadyFound != nil {
+		return alreadyFound
+	}
+
+	//? Initialize a new AST.
 	ast := InitAST(AST_Namespace, nil, nil, 1, 1)
 	namespace := ast.AsNamespace()
 
@@ -415,6 +410,9 @@ func (parser *LmkParser) parseNamespace(namespaceId string) *LmkAst {
 	if !strings.HasPrefix(namespaceId, "std::") {
 		ast.AsNamespace().Imports = append(ast.AsNamespace().Imports, parser.importFromStdlib(ast, "std:std"))
 	}
+
+	//? Now, acquire the relevant lock with this guy.
+	parser.acquireImportLock(namespaceId, ast)
 
 	// Get the current token.
 	token := parser.next()

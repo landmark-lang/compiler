@@ -54,7 +54,7 @@ type LmkParser struct {
 
 	// All the files that have been imported by this parser so far. Used to prevent race conditions and duplicating
 	// logic needlessly
-	importMeta map[string]bool
+	importMeta map[string]*LmkAst
 }
 
 // Head Helper function used to eat a token of a given type. If the token is not of the expected type, then this would throw an error. This is used to make sure that the syntax of the code is correct.
@@ -247,15 +247,25 @@ func (parser *LmkParser) eatModifiers(parent *LmkAst) (flags uint32, scope uint3
 	}
 }
 
-func (parser *LmkParser) acquireImportLock(namespaceId string) bool {
-	_, wasFound := parser.importMeta[namespaceId]
-
-	if wasFound {
-		return false
+func (parser *LmkParser) acquireImportLock(namespaceId string, ast *LmkAst) {
+	if parser.hasImportLock(namespaceId) {
+		return
 	}
 
-	parser.importMeta[namespaceId] = true
-	return true
+	parser.importMeta[namespaceId] = ast
+}
+
+func (parser *LmkParser) releaseImportLock(namespaceId string) {
+	delete(parser.importMeta, namespaceId)
+}
+
+func (parser *LmkParser) hasImportLock(namespaceId string) bool {
+	_, wasFound := parser.importMeta[namespaceId]
+	return wasFound
+}
+
+func (parser *LmkParser) getImportLock(namespaceId string) *LmkAst {
+	return parser.importMeta[namespaceId]
 }
 
 // Parse Helper function used to parse a given file. Check if the file is the main file in that given context.
@@ -350,7 +360,7 @@ func CreateParser() *LmkParser {
 		importCursor: 0,
 		tokenCursor:  0,
 		sourceMeta:   make(map[string]lmkutil.LmkSourceReader),
-		importMeta:   make(map[string]bool),
+		importMeta:   make(map[string]*LmkAst),
 	}
 
 	// Configure the token lookups.
