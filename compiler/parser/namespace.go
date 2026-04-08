@@ -92,7 +92,7 @@ func (parser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
 
 	// Find the necessary file.
 	fname := strings.Replace(name, "self:", string(os.PathSeparator), 1)
-	fname = importPath + fname + ".lmk"
+	fname = path.Clean(importPath + fname + ".lmk")
 
 	// Check if the file exists.
 	_, err = os.Stat(fname)
@@ -110,7 +110,7 @@ func (parser *LmkParser) importFromSelf(context *LmkAst, name string) *LmkAst {
 	oldCursor := parser.tokenCursor
 
 	// Do the string replacement jobs...
-	namespaceId := strings.ReplaceAll(name, "self:", parser.Manifest.Name+"::")
+	namespaceId := strings.ReplaceAll(name, "self:", parser.Manifest.Name+":")
 	namespaceId = strings.ReplaceAll(namespaceId, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")
@@ -170,7 +170,7 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 	// Now, let us parse this one to maintain state.
 	_, err := os.ReadDir(fname)
 
-	//? If the standard library is not in this installation....
+	//? If the standard library is not in this installation...
 	if err != nil && errors.Is(err, fs.ErrNotExist) {
 		config.PrintError(fmt.Sprintf("Could not find the version '%s' of the dependency \"%s\" installed locally. Try running 'lmk get all'", importInfo.Version, fname))
 	}
@@ -189,7 +189,7 @@ func (parser *LmkParser) importFromLibrary(context *LmkAst, name string) *LmkAst
 	// Check if the file exists.
 	_, err = os.Stat(fname)
 
-	//? If the standard library is not in this installation....
+	//? If the standard library is not in this installation...
 	if err != nil && errors.Is(err, fs.ErrNotExist) {
 		config.PrintError(fmt.Sprintf("Bad import. The specified import file (which is '%s') does not exist.", fname))
 	}
@@ -241,7 +241,7 @@ func (parser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAs
 	// Check if the file exists.
 	_, err = os.Stat(fname)
 
-	//? If the standard library is not in this installation....
+	//? If the standard library is not in this installation...
 	if err != nil && errors.Is(err, fs.ErrNotExist) {
 		config.PrintError(fmt.Sprintf("Bad import. The specified import file (which is '%s') does not exist.", fname))
 	}
@@ -256,7 +256,7 @@ func (parser *LmkParser) importWithRelative(context *LmkAst, name string) *LmkAs
 	// Do the string replacement jobs...
 	namespaceId, _ := strings.CutPrefix(fname, parser.Root)
 	namespaceId, _ = strings.CutPrefix(namespaceId, string(os.PathSeparator))
-	namespaceId = parser.Manifest.Name + "::" + strings.TrimSuffix(namespaceId, ".lmk")
+	namespaceId = parser.Manifest.Name + ":" + strings.TrimSuffix(namespaceId, ".lmk")
 	namespaceId = strings.ReplaceAll(namespaceId, ":", "::")
 	namespaceId = strings.ReplaceAll(namespaceId, "/", "::")
 	namespaceId, _ = strings.CutSuffix(namespaceId, ".lmk")

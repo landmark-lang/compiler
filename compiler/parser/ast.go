@@ -1080,7 +1080,7 @@ func (fnId *LmkFunctionID) addArg(ast *LmkAst) {
 	fnId.Args = append(fnId.Args, ast)
 }
 
-// A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
+// GetExpectedLocation A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
 // runtime or standard library.
 func (ast *LmkAst) GetExpectedLocation() string {
 	switch ast.Id {
