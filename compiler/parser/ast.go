@@ -806,6 +806,7 @@ func IsLegalIdentifier(id string) bool {
 	case // First the numeric types.
 		"byte",
 		"int",
+		"complex",
 		"int16",
 		"int32",
 		"int64",
@@ -835,7 +836,7 @@ func IsLegalIdentifier(id string) bool {
 
 		// Fourth, the Async Tasks abstractions
 		"Stream",
-		"Runnable",
+		"Promise",
 		"Thread",
 		"Event",
 
@@ -846,12 +847,19 @@ func IsLegalIdentifier(id string) bool {
 
 		// Sixth, the standard behavior implementations
 		"From",
+		"Into",
 		"Assignable",
 		"Box",
 		"Collection",
 		"IndexedCollection",
 		"Iterable",
 		"Sliceable",
+		"Droppable",
+		"ReferenceType",
+		"NumberType",
+		"Negatable",
+		"Comparable",
+		"Evaluatable",
 
 		// Seventh, the error handling types and control flow types.
 		"Error",
@@ -872,7 +880,7 @@ func IsLegalIdentifier(id string) bool {
 // Helper function used to check if an AST denotes a number type.
 func (ast *LmkAst) IsNumberType() bool {
 	switch ast.Id {
-	case "byte", "int", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint", "uint16", "uint32", "uint64", "uint128":
+	case "byte", "int", "complex", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint", "uint16", "uint32", "uint64", "uint128":
 		return true
 	default:
 		return false
@@ -1076,54 +1084,60 @@ func (fnId *LmkFunctionID) addArg(ast *LmkAst) {
 // runtime or standard library.
 func (ast *LmkAst) GetExpectedLocation() string {
 	switch ast.Id {
-	// First, for the fundamental ones.
-	case "byte",
-		"int",
-		"int16",
-		"int32",
-		"int64",
-		"int128",
-		"float32",
-		"float64",
-		"float128",
-		"uint",
-		"uint16",
-		"uint32",
-		"uint64",
-		"uint128",
-
-		// Second, the reference types.
-		"boolean",
-		"any",
-		"string",
-		"HashTable",
-		"KeyPair",
-		"tuple",
-		"fn",
-		"List",
-		"Vector",
-		"ByteArray",
-
-		// Third, the Box types.
-		"Ref",
-		"Context",
-
-		// Fourth, the Async Tasks abstractions
-		"Stream",
-		"Runnable",
-
-		// Fifth, the reflection oriented things
-		"LmkSymbol",
-		"LmkSymbolType",
-
-		// Sixth, the standard behavior implementations
-		"From",
-		"Assignable",
-		"Box",
-
-		// Seventh, for control flow types.
-		"Never":
+	// First, for the fundamental interfaces.
+	case "From", "Into", "Assignable", "Box", "Droppable", "ReferenceType", "NumberType",
+		"Negatable", "Comparable", "Evaluatable":
 		return "std::lmk::base"
+
+	// Second, the integer types.
+	case "byte", "int", "int16", "int32", "int64", "int128", "uint", "uint16", "uint32", "uint64", "uint128":
+		return "std::lmk::integer"
+
+	// Third, the floating point types.
+	case "float32", "float64", "float128":
+		return "std::lmk::float"
+
+	// Fourth, for complex numbers
+	case "complex":
+		return "std::lmk::complex"
+
+	// Fifth, the boolean type.
+	case "boolean":
+		return "std::lmk::boolean"
+
+	// Sixth, for the core types.
+	case "tuple", "fn", "Never":
+		return "std::lmk::core"
+
+	// Seventh, for the core type
+	case "any":
+		return "std::lmk::any"
+
+	// Eighth, for the string type
+	case "string":
+		return "std::lmk::string"
+
+	// Ninth, for the collection types.
+	case "KeyPair":
+		return "std::collection::map"
+	case "HashTable":
+		return "std::collection::dictionary"
+	case "List", "Vector":
+		return "std::collection::linear"
+
+	// Tenth, for the memory types.
+	case "ByteArray", "Ref":
+		return "std::lmk::memory"
+
+	// Eleventh, for the context types.
+	case "Context":
+		return "std::lmk::context"
+
+	// Twelfth, for the reflection types.
+	case
+		"LmkSymbol",
+		"LmkSymbolType":
+		return "std::lmk::reflect"
 
 	// Second, for the iterators and iterables
 	case "Iterable", "Iterator":
@@ -1137,13 +1151,15 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	case "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible":
 		return "std::lmk::collection"
 
-	// Fifth, if it is for threads and runnables
+	// Fourth, the Async Tasks abstractions
+	case "Stream":
+		return "std::async::stream"
+	case "Promise":
+		return "std::async::task"
 	case "Thread":
-		return "std::task::runnable"
-
-	// Sixth, if it is for events...
+		return "std::async::thread"
 	case "Event":
-		return "std::task::event"
+		return "std::async::event"
 
 	// Seventh, if it is for core functions...
 	case "onPanic", "awaitThread", "main":
