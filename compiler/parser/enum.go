@@ -20,7 +20,7 @@ func (parser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, sco
 	ast.Id = token.Value
 	ast.setAlias(context)
 
-	// If this is some special identifier....
+	// If this is some special identifier...
 	if !IsLegalIdentifier(token.Value) {
 		if context.Alias != ast.GetExpectedLocation() {
 			config.PrintCompilerError(parser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), context.Alias), int(token.Line), int(token.Column))
@@ -35,7 +35,7 @@ func (parser *LmkParser) parseEnumDeclaration(context *LmkAst, flags uint32, sco
 
 	//? If the next value is a left bracket, then this is an enum with a generic template.
 	if token.TokenType == TokenLBracket {
-		enum.GenericTemplate = parser.parseGenerics(context, context)
+		enum.GenericTemplate = parser.parseGenerics(ast, context)
 	}
 
 	// Eat the block
@@ -71,7 +71,7 @@ func (parser *LmkParser) parseEnumVariant(enum *LmkAst) *LmkAst {
 	ast.Id = token.Value
 	ast.setAlias(enum)
 
-	// If this is some special identifier....
+	// If this is some special identifier...
 	if !IsLegalIdentifier(token.Value) {
 		if enum.Context.Alias != ast.GetExpectedLocation() {
 			config.PrintCompilerError(parser.File, fmt.Sprintf("Illegal identifier. The identifier '%s' is reserved for use in '%s' but found '%s'. This distribution of the Landmark development environment does not follow the required standards.", token.Value, ast.GetExpectedLocation(), enum.Context.Alias), int(token.Line), int(token.Column))

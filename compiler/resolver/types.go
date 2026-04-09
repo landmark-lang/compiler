@@ -113,6 +113,12 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 			return
 		}
 
+		if enclosingClass.ResolvedType == parser.AST_BaseImplementation {
+			resolver.ResolveBaseImplementation(enclosingClass)
+			enclosingClass = enclosingClass.AsBaseImplementation().Class.TypeData
+		}
+
+		//? okay then.
 		dataType.TypeData = enclosingClass
 		dataType.Typename = enclosingClass.Alias
 		dataType.IsReferenceType = enclosingClass.IsReferenceType()
@@ -198,7 +204,6 @@ TryWithClass:
 			config.PrintError(fmt.Sprintf("Unknown class type %d for enclosing class %s", enclosingClass.ResolvedType, enclosingClass.Id))
 			return
 		}
-
 	}
 
 ResolveWithTemplate:

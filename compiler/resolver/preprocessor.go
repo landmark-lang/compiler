@@ -50,6 +50,10 @@ func (resolver *LmkAstResolver) preprocessNamespace(ast *parser.LmkAst) {
 }
 
 func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	baseImplData := ast.AsBaseImplementation()
 
 	if baseImplData.Computed {
@@ -114,4 +118,6 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 
 		resolvedClass.Children.AddChild(child)
 	}
+
+	ast.Resolved = true
 }

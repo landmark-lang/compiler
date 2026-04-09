@@ -49,7 +49,7 @@ func (parser *LmkParser) parseFunctionDeclaration(parent *LmkAst, context *LmkAs
 
 	//? If this has a template declaration
 	if token.TokenType == TokenLBracket {
-		function.GenericTemplate = parser.parseGenerics(parent, context)
+		function.GenericTemplate = parser.parseGenerics(ast, context)
 	}
 
 	// Eat the opening parenthesis and move forward.

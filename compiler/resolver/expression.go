@@ -301,7 +301,7 @@ func (resolver *LmkAstResolver) ResolveObjectReference(ast *parser.LmkAst) {
 
 	//? No such symbol error.
 	if found == nil {
-		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved property '%s' in object '%s'", ref.Value.Id, ref.Object.Id), int(ast.Line), int(ast.Column))
+		config.PrintCompilerError(ast.Source, fmt.Sprintf("Unresolved property '%s' in object '%s' of type '%s'", ref.Value.Id, ref.Object.Id, objType.TypeData.Alias), int(ast.Line), int(ast.Column))
 		return
 	}
 

@@ -145,25 +145,6 @@ func (resolver *LmkAstResolver) ResolveAttribute(ast *parser.LmkAst) {
 	}
 }
 
-func (resolver *LmkAstResolver) ResolveEnum(ast *parser.LmkAst) {
-	enumData := ast.AsEnum()
-	if enumData.Children == nil {
-		return
-	}
-
-	for _, child := range enumData.Children.Children {
-		if child.DoesTypeMatch(parser.AST_EnumVariant) {
-			variant := child.AsEnumVariant()
-			if variant.DataType != nil {
-				resolver.ResolveType(variant.DataType)
-			}
-			for _, param := range variant.Parameters {
-				resolver.ResolveType(param)
-			}
-		}
-	}
-}
-
 func (resolver *LmkAstResolver) ResolveGenericTemplate(template *parser.LmkGenericTemplate) {
 	if template == nil {
 		return
@@ -367,7 +348,7 @@ func (resolver *LmkAstResolver) GetChild(parent *parser.LmkAst, id string, recur
 		}
 
 	default:
-		config.PrintCompilerError(parent.Source, fmt.Sprintf("Unexpected parent type '%d'", parent.Type), int(parent.Line), int(parent.Column))
+
 		return nil
 	}
 

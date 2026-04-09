@@ -125,6 +125,11 @@ func (parser *LmkParser) parseIdentifierExpression(parent *LmkAst, context *LmkA
 	// Look ahead.
 	token = parser.next()
 
+	//? If this is finding a dot
+	if token.TokenType == TokenDotClass {
+		ast = parser.parseObjectPropertyReference(parent, context, ast, BindingPowerPrimary)
+	}
+
 	// Return this one.
 	return ast
 }
