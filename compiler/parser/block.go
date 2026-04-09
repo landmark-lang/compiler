@@ -15,7 +15,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 		// First, eat the `if` token.
 		parser.eat(TokenIf, "the 'if' keyword to start an if expression")
 
-		// Next, create the if AST.
+		// Next, create the 'if' AST.
 		ast = InitAST(AST_If, context, parent, token.Line, token.Column)
 		control := ast.AsConditional()
 
