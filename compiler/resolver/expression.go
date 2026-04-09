@@ -11,6 +11,10 @@ func (resolver *LmkAstResolver) ResolveExpression(ast *parser.LmkAst) {
 		return
 	}
 
+	if ast.Resolved {
+		return
+	}
+
 	// If this is not an expression but an expression unit...
 	if ast.Type != parser.AST_Expression {
 		resolver.ResolveExpressionUnit(ast)
@@ -18,6 +22,7 @@ func (resolver *LmkAstResolver) ResolveExpression(ast *parser.LmkAst) {
 	}
 
 	resolver.ResolveBinaryExpression(ast)
+	ast.Resolved = true
 }
 
 func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
@@ -71,6 +76,10 @@ func (resolver *LmkAstResolver) ResolveExpressionUnit(ast *parser.LmkAst) {
 }
 
 func (resolver *LmkAstResolver) ResolveValueFunction(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	valueFn := ast
 	namespace := resolver.GetNamespace(ast.Context)
 	if namespace == nil {
@@ -96,9 +105,14 @@ func (resolver *LmkAstResolver) ResolveValueFunction(ast *parser.LmkAst) {
 
 	// Add this anonymous function to its parent namespace. So that it gets organized in context correctly.
 	nsData.Children.Children = append(nsData.Children.Children, valueFn)
+	ast.Resolved = true
 }
 
 func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	expr := ast.AsExpression()
 
 	// Handle unary expressions
@@ -184,6 +198,9 @@ func (resolver *LmkAstResolver) ResolveBinaryExpression(ast *parser.LmkAst) {
 		// For now, setting a placeholder type "int32"
 		expr.DataType = ast.GetSourceNamespace().AsNamespace().LookupSymbol("int32").ToEquivalentType()
 	}
+
+	// This has been resolved
+	ast.Resolved = true
 }
 
 func (resolver *LmkAstResolver) ResolveUnaryExpression(ast *parser.LmkAst) {
@@ -216,6 +233,9 @@ func (resolver *LmkAstResolver) ResolveAssignmentExpression(ast *parser.LmkAst) 
 	expr.DataType = lhsType
 }
 
+// ResolveSubscriptGet resolves a subscript get operation for accessing elements in an array or list within an AST node.
+// TODO: This should actually review to see if the data type on the left-hand side implements the necessary base for this
+// TODO| to work. Namely the IndexedCollection base.
 func (resolver *LmkAstResolver) ResolveSubscriptGet(ast *parser.LmkAst) {
 	expr := ast.AsExpression()
 	resolver.ResolveExpression(expr.LeftHandSide)

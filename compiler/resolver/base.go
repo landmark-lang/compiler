@@ -5,6 +5,11 @@ import (
 )
 
 func (resolver *LmkAstResolver) ResolveBase(ast *parser.LmkAst) {
+	//? If this has been resolved, leave.
+	if ast.Resolved {
+		return
+	}
+
 	// Initialize the context for this base.
 	context := resolver.PushContext(ast)
 	defer resolver.PopContext()
@@ -29,4 +34,6 @@ func (resolver *LmkAstResolver) ResolveBase(ast *parser.LmkAst) {
 			context.AddFunction(child)
 		}
 	}
+
+	ast.Resolved = true
 }

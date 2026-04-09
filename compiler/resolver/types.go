@@ -55,6 +55,19 @@ func (resolver *LmkAstResolver) AddTypeMetadata(alias string, dataType *parser.L
 	}
 }
 
+func (resolver *LmkAstResolver) ResolveTypeIdentifier(typeIdentifier *parser.LmkAst) {
+	if typeIdentifier == nil {
+		return
+	}
+
+	if !typeIdentifier.IsOfType(parser.AST_TypeIdentifier) {
+		config.PrintError(fmt.Sprintf("Invalid type identifier: %s", typeIdentifier.Id))
+		return
+	}
+
+	resolver.ResolveType(typeIdentifier.AsTypeName())
+}
+
 func (resolver *LmkAstResolver) ResolveTypeAlias(typeAlias *parser.LmkTypeAlias) {
 	if typeAlias.Mapping == nil {
 		config.PrintError(fmt.Sprintf("Type alias %s has no mapping", typeAlias.Alias))
@@ -74,8 +87,8 @@ func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataTy
 	if dataType.TypeData != nil {
 		fnType := dataType.TypeData.AsFunctionalType()
 		if fnType != nil {
-			for _, param := range fnType.Params {
-				resolver.ResolveVariableDeclaration(param)
+			for _, dataType := range fnType.Params {
+				resolver.ResolveTypeIdentifier(dataType)
 			}
 
 			if fnType.ReturnType != nil {
@@ -86,11 +99,9 @@ func (resolver *LmkAstResolver) ResolveFunctionalType(dataType *parser.LmkDataTy
 }
 
 // ResolveConcreteType Resolves a concrete type by looking it up in the current namespace and handling special cases
-// like 'Self'.
-//
-// TODO: Think of how to perform generic substitution here.
+// like 'Self'. It also handles generic templates.
 func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType) {
-	enclosingClass, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
+	enclosingClass, _, currentCtx := resolver.tryResolveWithGenericTemplate(dataType)
 
 	if dataType.TypeData != nil || currentCtx == nil {
 		return
@@ -136,8 +147,9 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 	dataType.ValueType = parser.ValueType_Concrete
 }
 
-func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.LmkDataType) (enclosingClass *parser.LmkAst, currentCtx *parser.LmkResolvedContext) {
+func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.LmkDataType) (enclosingClass *parser.LmkAst, enclosingFunction *parser.LmkAst, currentCtx *parser.LmkResolvedContext) {
 	currentCtx = resolver.CurrentContext()
+	var genericTemplate *parser.LmkGenericTemplate
 
 	if currentCtx == nil {
 		config.PrintError(fmt.Sprintf("No current context for type %s", dataType.Id))
@@ -145,6 +157,7 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 	}
 
 	currentAst := currentCtx.Ast
+	triedFunction := false
 
 	if currentAst == nil {
 		config.PrintError(fmt.Sprintf("No current ast for type %s", dataType.Id))
@@ -152,11 +165,26 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 	}
 
 	//? Get the value
+	enclosingFunction = currentAst.GetMatchingSymbol(func(ast *parser.LmkAst) bool { return ast.IsOfType(parser.AST_FunctionDeclaration) })
+
+	//? If there is an enclosing function, we need to check if it is a generic implementation.
+	if enclosingFunction != nil {
+		genericTemplate = enclosingFunction.AsFunction().GenericTemplate
+
+		//? If there is a generic template, we need to try with it.
+		if genericTemplate != nil {
+			triedFunction = true
+			goto ResolveWithTemplate
+		}
+	}
+
+	//? Try with the enclosing class.
+TryWithClass:
+	triedFunction = false
 	enclosingClass = currentAst.GetMatchingSymbol(func(ast *parser.LmkAst) bool { return ast.IsClassType() })
 
 	//? If we have a class, we need to check if it is a base implementation.
 	if enclosingClass != nil {
-		var genericTemplate *parser.LmkGenericTemplate
 		switch enclosingClass.ResolvedType {
 		case parser.AST_ClassDeclaration:
 			genericTemplate = enclosingClass.AsClass().GenericTemplate
@@ -171,40 +199,47 @@ func (resolver *LmkAstResolver) tryResolveWithGenericTemplate(dataType *parser.L
 			return
 		}
 
-		if genericTemplate != nil {
-			args := genericTemplate.GetList()
+	}
 
-			if len(args) == 0 {
-				config.PrintError(fmt.Sprintf("Generic template of enclosing class %s is empty.", enclosingClass.Id))
-				return
-			}
+ResolveWithTemplate:
+	if genericTemplate != nil {
+		args := genericTemplate.GetList()
 
-			for _, arg := range args {
-				if arg.ValueType != parser.ValueType_Template {
-					resolver.ResolveType(arg)
-				}
-
-				if arg.Id == dataType.Id {
-					typeData := arg.TypeData
-					dataType.TypeData = typeData
-					dataType.IsReferenceType = typeData.IsReferenceType()
-					dataType.ValueType = arg.ValueType
-					return
-				}
-			}
-
+		if len(args) == 0 {
+			config.PrintError(fmt.Sprintf("Generic template of enclosing class %s is empty.", enclosingClass.Id))
 			return
 		}
+
+		for _, arg := range args {
+			if arg.ValueType != parser.ValueType_Template {
+				resolver.ResolveType(arg)
+			}
+
+			if arg.Id == dataType.Id {
+				typeData := arg.TypeData
+				dataType.TypeData = typeData
+				dataType.IsReferenceType = typeData.IsReferenceType()
+				dataType.ValueType = arg.ValueType
+				return
+			}
+		}
+
+		//? If our last attempt was trying with a function...
+		if triedFunction {
+			goto TryWithClass
+		}
+
+		return
 	}
 
 	return
 }
 
 func (resolver *LmkAstResolver) ResolveFromGenericTemplate(dataType *parser.LmkDataType) {
-	enclosingClass, _ := resolver.tryResolveWithGenericTemplate(dataType)
+	enclosingClass, enclosingFunction, _ := resolver.tryResolveWithGenericTemplate(dataType)
 
-	if enclosingClass == nil {
-		config.PrintError(fmt.Sprintf("No enclosing class found for type %s. Cannot resolve from generic template.", dataType.Id))
+	if enclosingClass == nil && enclosingFunction == nil {
+		config.PrintError(fmt.Sprintf("No enclosing class or function found for type %s. Cannot resolve from generic template.", dataType.Id))
 	}
 }
 

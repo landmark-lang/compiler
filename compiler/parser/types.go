@@ -132,7 +132,7 @@ func (parser *LmkParser) parseFunctionType(parent, context *LmkAst) *LmkDataType
 		aliasBuilder.WriteString(returnType.String())
 	} else {
 		fnType.ReturnType = nil
-		aliasBuilder.WriteString("null")
+		aliasBuilder.WriteString("fn")
 	}
 
 	dataType.Typename = aliasBuilder.String()
@@ -190,7 +190,7 @@ func (parser *LmkParser) parseTypeIdentifier(parent, context *LmkAst) *LmkDataTy
 	//? How we go about doing it.
 	var dataType *LmkDataType = nil
 
-	//? If this is bound to the type of the enclosing class (post implementation)
+	//? If this is bound to the type of the enclosing class (post-implementation)
 	switch token.TokenType {
 	case TokenSelf:
 		dataType = initDataType(token.Value, int(token.Line), int(token.Column))

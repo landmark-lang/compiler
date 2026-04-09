@@ -3,6 +3,11 @@ package resolver
 import "lmc/compiler/parser"
 
 func (resolver *LmkAstResolver) ResolveClass(ast *parser.LmkAst) {
+	//? If this has been resolved, leave.
+	if ast.Resolved {
+		return
+	}
+
 	// Initialize the context for this class.
 	context := resolver.PushContext(ast)
 	defer resolver.PopContext()
@@ -27,4 +32,7 @@ func (resolver *LmkAstResolver) ResolveClass(ast *parser.LmkAst) {
 			context.AddValue(child)
 		}
 	}
+
+	//? Set the resolved flag to true to avoid re-resolving this class in the future.
+	ast.Resolved = true
 }

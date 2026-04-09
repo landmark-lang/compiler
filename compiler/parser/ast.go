@@ -793,6 +793,9 @@ type LmkAst struct {
 	// This is the value of this AST. It can be anything but internally MUST be a valid AST value structure.
 	Value any
 
+	// Has this been resolved?
+	Resolved bool
+
 	// The number of references made to this AST. We use this for optimization and to highlight unused variables, classes, and structures.
 	References uint32
 
@@ -1090,7 +1093,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		return "std::lmk::base"
 
 	// Second, the integer types.
-	case "byte", "int", "int16", "int32", "int64", "int128", "uint", "uint16", "uint32", "uint64", "uint128":
+	case "int16", "int32", "int64", "int128", "uint16", "uint32", "uint64", "uint128":
 		return "std::lmk::integer"
 
 	// Third, the floating point types.
@@ -1101,12 +1104,12 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	case "complex":
 		return "std::lmk::complex"
 
-	// Fifth, the boolean type.
-	case "boolean":
-		return "std::lmk::boolean"
+	// Fifth, if it is for collections and their traits
+	case "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible":
+		return "std::lmk::collection"
 
 	// Sixth, for the core types.
-	case "tuple", "fn", "Never":
+	case "tuple", "boolean", "fn", "Never", "byte", "int", "uint":
 		return "std::lmk::core"
 
 	// Seventh, for the core type
@@ -1146,10 +1149,6 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	// Third, if it is for results, errors, or error kinds
 	case "Error", "Result", "ErrorKind":
 		return "std::lmk::result"
-
-	// Fourth, if it is for collections and their traits
-	case "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible":
-		return "std::lmk::collection"
 
 	// Fourth, the Async Tasks abstractions
 	case "Stream":
@@ -1713,6 +1712,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	ast.Emitted = false
 	ast.ResolvedType = astType
 	ast.Line = line
+	ast.Resolved = false
 	ast.Column = column
 
 	//? If this is fine...
