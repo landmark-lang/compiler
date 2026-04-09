@@ -69,6 +69,10 @@ func (resolver *LmkAstResolver) CurrentContext() *parser.LmkResolvedContext {
 }
 
 func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	// Initialize the context for this namespace.
 	context := resolver.PushContext(ast)
 	defer resolver.PopContext()
@@ -130,6 +134,7 @@ func (resolver *LmkAstResolver) ResolveNamespace(ast *parser.LmkAst) {
 	}
 
 	resolver.CurrentNamespace = oldNamespace
+	ast.Resolved = true
 }
 
 func (resolver *LmkAstResolver) ResolveAttribute(ast *parser.LmkAst) {
@@ -488,6 +493,9 @@ func (resolver *LmkAstResolver) MatchFunctionInNamespace(ns *parser.LmkAst, id *
 }
 
 func (resolver *LmkAstResolver) GetTypeByAlias(alias string) *LmkTypeMetadata {
+	resolver.mu.RLock()
+	defer resolver.mu.RUnlock()
+
 	resolvedType := resolver.TypeAliasMap[alias]
 	return resolvedType
 }

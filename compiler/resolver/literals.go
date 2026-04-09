@@ -6,7 +6,7 @@ import (
 )
 
 func (resolver *LmkAstResolver) ResolveStringLiteral(literal *parser.LmkAst) {
-	foundOne := resolver.GetTypeMetadataByAlias("std::lmk::base::string")
+	foundOne := resolver.GetTypeMetadataByAlias("std::lmk::string::string")
 	var strDataType *parser.LmkDataType
 
 	if foundOne == nil {
@@ -18,7 +18,7 @@ func (resolver *LmkAstResolver) ResolveStringLiteral(literal *parser.LmkAst) {
 		}
 
 		strDataType = strClass.ToEquivalentType()
-		resolver.AddTypeMetadata(strClass.Alias, strDataType)
+		resolver.AddTypeMetadata(strClass.Alias, strClass.Id, strDataType)
 	} else {
 		strDataType = foundOne.TypeNode
 	}

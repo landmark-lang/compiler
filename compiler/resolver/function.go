@@ -7,6 +7,10 @@ import (
 )
 
 func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	// Initialize the context for this function.
 	resolver.PushContext(ast)
 	defer resolver.PopContext()
@@ -75,6 +79,8 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 			resolver.ResolveStatement(item)
 		}
 	}
+
+	ast.Resolved = true
 }
 
 func (resolver *LmkAstResolver) FixFunctionCall(ast *parser.LmkAst) {
@@ -129,6 +135,10 @@ func (resolver *LmkAstResolver) FixFunctionCall(ast *parser.LmkAst) {
 }
 
 func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	// First, fix the function call.
 	resolver.FixFunctionCall(ast)
 
@@ -162,6 +172,7 @@ func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
 			callData.Tagged = matched
 			fn := matched.AsFunction()
 			callData.DataType = fn.ReturnType
+			ast.Resolved = true
 			return
 		}
 
@@ -174,6 +185,7 @@ func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
 				callData.Tagged = matched
 				callData.DataType = fnType.ReturnType
 				fnId.Signature = fnType.Signature
+				ast.Resolved = true
 				return
 			}
 		}
@@ -201,6 +213,7 @@ func (resolver *LmkAstResolver) ResolveFunctionCall(ast *parser.LmkAst) {
 				callData.DataType = fn.ReturnType
 				//callData.Typename = fn.ReturnType.Typename // In C it uses returnType->alias
 			}
+			ast.Resolved = true
 			return
 		}
 	}

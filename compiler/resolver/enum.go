@@ -15,6 +15,10 @@ func (resolver *LmkAstResolver) ResolveEnumVariant(ast *parser.LmkAst) {
 }
 
 func (resolver *LmkAstResolver) ResolveEnum(ast *parser.LmkAst) {
+	if ast.Resolved {
+		return
+	}
+
 	resolver.PushContext(ast)
 	defer resolver.PopContext()
 
@@ -32,4 +36,6 @@ func (resolver *LmkAstResolver) ResolveEnum(ast *parser.LmkAst) {
 			resolver.ResolveFunctionDeclaration(child)
 		}
 	}
+
+	ast.Resolved = true
 }

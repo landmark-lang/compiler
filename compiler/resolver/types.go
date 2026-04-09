@@ -18,13 +18,18 @@ func (resolver *LmkAstResolver) GetTypeMetadataByAlias(alias string) *LmkTypeMet
 	metadata, ok := resolver.TypeAliasMap[alias]
 
 	if !ok {
+		for id, mapping := range resolver.TypeAliasMap {
+			if mapping.Alias == alias || id == alias {
+				return mapping
+			}
+		}
 		return nil
 	}
 
 	return metadata
 }
 
-func (resolver *LmkAstResolver) AddTypeMetadata(alias string, dataType *parser.LmkDataType) {
+func (resolver *LmkAstResolver) AddTypeMetadata(alias, id string, dataType *parser.LmkDataType) {
 	typeID += 1
 
 	if dataType.TypeData == nil {
@@ -47,7 +52,7 @@ func (resolver *LmkAstResolver) AddTypeMetadata(alias string, dataType *parser.L
 		prefix = "alias$type"
 	}
 
-	resolver.TypeAliasMap[alias] = &LmkTypeMetadata{
+	resolver.TypeAliasMap[id] = &LmkTypeMetadata{
 		Alias:        alias,
 		TypeID:       typeID,
 		RuntimeAlias: resolver.GetRuntimeAlias(alias, prefix),
@@ -283,22 +288,36 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	case parser.ValueType_Tuple:
 		resolver.ResolveTupleType(dataType)
 	case parser.ValueType_Concrete:
-		if dataType.TypeData != nil {
+		foundType := dataType.TypeData
+		if foundMeta := resolver.GetTypeMetadataByAlias(id); foundType == nil && foundMeta != nil {
+			foundType = foundMeta.TypeNode.TypeData
+		}
+
+		if foundType != nil {
 			if config.DebugMode {
-				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, foundType.Alias)
 			}
 			return
 		}
 		resolver.ResolveConcreteType(dataType)
 	case parser.ValueType_Template:
-		if dataType.TypeData != nil {
+		foundType := dataType.TypeData
+		if foundMeta := resolver.GetTypeMetadataByAlias(id); foundType == nil && foundMeta != nil {
+			foundType = foundMeta.TypeNode.TypeData
+		}
+
+		if foundType != nil {
 			if config.DebugMode {
-				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, dataType.TypeData.Alias)
+				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, foundType.Alias)
 			}
 			return
 		}
 		resolver.ResolveFromGenericTemplate(dataType)
 	default:
 		config.PrintError(fmt.Sprintf("Unresolvable value type for datatype in %s: %d", resolver.CurrentNamespace.Source, dataType.ValueType))
+	}
+
+	if dataType.TypeData != nil {
+		resolver.AddTypeMetadata(dataType.TypeData.Alias, dataType.TypeData.Id, dataType)
 	}
 }
