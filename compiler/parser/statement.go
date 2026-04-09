@@ -132,7 +132,43 @@ func (parser *LmkParser) parseComplexExpressionWith(parent, context *LmkAst, bp 
 
 	var left *LmkAst = nil
 
-	if !exists {
+	if bp == BindingPowerNone && token.TokenType == TokenMatch {
+		parser.eat(TokenMatch, "the 'match' keyword to start a match expression")
+		left = InitAST(AST_MatchBlock, context, parent, token.Line, token.Column)
+		match := left.AsMatchBlock()
+
+		//? Move forward and parse the conditional.
+		match.Conditional = parser.parseExpression(parent, context)
+		match.IsExpression = false
+
+		//? Move forward and parse the branches.
+		parser.eat(TokenLBrace, "the opening brace '{' to denote the start of the match branches")
+		token = parser.next()
+
+		//? Continue until we reach the end.
+		for token.TokenType != TokenRBrace {
+			branchTag := parser.parseIdentifierExpression(parent, context)
+			branch := InitBlock()
+
+			//? Advance.
+			parser.eat(TokenArrow, "the '=>' token to denote the start of a branch")
+			token = parser.next()
+
+			//? Parse the expression on the right-hand side.
+			returnValue := parser.parseComplexExpression(left, context)
+			branch.AddChild(returnValue)
+			match.Entries[branchTag] = branch
+
+			//? Okay then.
+			if token.TokenType != TokenRBrace {
+				parser.eat(TokenComma, "a comma ',' to separate the branches of this match expression")
+			}
+
+			token = parser.next()
+		}
+
+		parser.eat(TokenRBrace, "the closing brace '}' to denote the end of the match branches")
+	} else if !exists {
 		left = parser.parseComplexExpressionUnit(parent, context)
 	} else {
 		left = nudHandler(parent, context)

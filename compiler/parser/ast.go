@@ -142,6 +142,10 @@ const (
 	// inside the closure. This closure should assert if the result is an error and then do something when it is.
 	AST_When
 
+	// A match block is a structure that allows for pattern matching on values. It is similar to a `switch` statement in
+	// other languages, but with more powerful pattern matching capabilities.
+	AST_MatchBlock
+
 	// A `while` loop. This goes without saying.
 	AST_While
 
@@ -533,6 +537,13 @@ type LmkGenericType struct {
 	Constraint *LmkDataType
 }
 
+// A structure that represents a match body
+type LmkMatchBody struct {
+	IsExpression bool
+	Conditional  *LmkAst
+	Entries      map[*LmkAst]*LmkBlock
+}
+
 // A structure that represents how blocks of code are represented and handled at compile time.
 type LmkBlock struct {
 	// These are the children in this block of code.
@@ -869,6 +880,7 @@ func IsLegalIdentifier(id string) bool {
 		"Result",
 		"ErrorKind",
 		"Never",
+		"Optional",
 
 		// Last, the standard functions.
 		"main",
@@ -1147,7 +1159,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		return "std::lmk::iterable"
 
 	// Third, if it is for results, errors, or error kinds
-	case "Error", "Result", "ErrorKind":
+	case "Error", "Result", "ErrorKind", "Optional":
 		return "std::lmk::result"
 
 	// Fourth, the Async Tasks abstractions
@@ -1607,6 +1619,21 @@ func (ast *LmkAst) AsLiteral() string {
 	return found
 }
 
+func (ast *LmkAst) AsMatchBlock() *LmkMatchBody {
+	ast.assertType(AST_MatchBlock)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkMatchBody)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t when we expected %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a functional type. Would throw a compile time error if it does not find a functional type
 // as the value of the AST.
 func (ast *LmkAst) AsObjectLiteral() *LmkObjectLiteral {
@@ -1900,6 +1927,17 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			value.Signature = "fn"
 
 			// Bind this
+			ast.Value = value
+		}
+
+	// For match blocks.
+	case AST_MatchBlock:
+		{
+			value := new(LmkMatchBody)
+			value.Entries = make(map[*LmkAst]*LmkBlock)
+			value.Conditional = nil
+
+			ast.SymbolType = ASTSymbol_Literal
 			ast.Value = value
 		}
 

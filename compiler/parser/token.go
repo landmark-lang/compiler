@@ -258,10 +258,7 @@ func (token *LmkToken) IsOperator() bool {
 }
 
 func (token *LmkToken) IsIdentifier() bool {
-	return token.TokenType == TokenIdentifier ||
-		token.TokenType == TokenThis ||
-		token.TokenType == TokenSelf ||
-		token.TokenType == TokenTupleItem
+	return token.TokenType == TokenIdentifier || token.TokenType == TokenThis || token.TokenType == TokenTupleItem
 }
 
 func (token *LmkToken) IsAssignment() bool {
