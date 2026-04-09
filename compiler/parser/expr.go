@@ -5,22 +5,19 @@ import (
 	"lmc/config"
 )
 
-func createPropertyReference() *LmkPropertyReference {
-	value := new(LmkPropertyReference)
-	value.Value = nil
-	return value
-}
-
 func (parser *LmkParser) parseSingleIdentifier(parent *LmkAst, context *LmkAst) *LmkAst {
 	// We should have our identifier.
 	token := parser.next()
 
 	//? If this is not a valid identification type...
 	if !token.IsIdentifier() {
-		parser.eat(token.TokenType, "a valid identifier")
+		config.PrintCompilerError(parser.File, fmt.Sprintf("Expected a valid identifier but got %s", token.Value), int(token.Line), int(token.Column))
+		return nil
 	}
 
 	parser.eat(token.TokenType, "a valid identifier")
+
+	// Create the AST.
 	ast := InitAST(AST_Identifier, context, parent, token.Line, token.Column)
 	ast.Id = token.Value
 	ast.setAlias(parent) // TODO: Wait to see if this is actually okay.

@@ -22,6 +22,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 		//? If this failed.
 		if control == nil {
 			config.PrintCompilerError(parser.File, "Failed to create the if statement.", int(token.Line), int(token.Column))
+			return nil
 		}
 
 		control.Condition = parser.parseExpression(parent, context)
@@ -50,6 +51,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 			//? If this failed.
 			if elseBranch == nil {
 				config.PrintCompilerError(parser.File, "Failed to create the else branch of this if statement.", int(token.Line), int(token.Column))
+				return nil
 			}
 
 			token = parser.next()
@@ -73,6 +75,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 		//? If this failed.
 		if control == nil {
 			config.PrintCompilerError(parser.File, "Failed to create the when statement.", int(token.Line), int(token.Column))
+			return nil
 		}
 
 		control.Condition = parser.parseExpression(parent, context)
@@ -97,6 +100,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 		//? If this failed.
 		if control == nil {
 			config.PrintCompilerError(parser.File, "Failed to create the while statement.", int(token.Line), int(token.Column))
+			return nil
 		}
 
 		control.Condition = parser.parseExpression(parent, context)
@@ -112,6 +116,38 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 			control.Children = InitBlock()
 			control.Children.AddChild(parser.parseStatementInFunction(ast, context, TokenFunction))
 		}
+
+	case TokenMatch:
+		parser.eat(TokenMatch, "the 'match' keyword to start a match expression")
+		ast = InitAST(AST_MatchBlock, context, parent, token.Line, token.Column)
+		match := ast.AsMatchBlock()
+
+		//? Move forward and parse the conditional.
+		match.Conditional = parser.parseExpression(parent, context)
+		match.IsExpression = false
+
+		//? Move forward and parse the branches.
+		parser.eat(TokenLBrace, "the opening brace '{' to denote the start of the match branches")
+		token = parser.next()
+
+		//? Continue until we reach the end.
+		for token.TokenType != TokenRBrace {
+			branchTag := parser.parseIdentifierExpression(parent, context)
+			token = parser.next()
+			branch := parser.parseBlock(ast, context, TokenFunction)
+
+			match.Entries[branchTag] = branch
+			token = parser.next()
+
+			if token.TokenType != TokenRBrace {
+				parser.eat(TokenComma, "a comma ',' to separate the branches of this match expression")
+			}
+
+			token = parser.next()
+		}
+
+		parser.eat(TokenRBrace, "the closing brace '}' to denote the end of the match branches")
+
 	case TokenForever:
 		parser.eat(TokenForever, "the 'forever' keyword to start a forever loop")
 
@@ -121,6 +157,7 @@ func (parser *LmkParser) parseStatementInFunction(parent *LmkAst, context *LmkAs
 		//? If this failed.
 		if control == nil {
 			config.PrintCompilerError(parser.File, "Failed to create the forever statement.", int(token.Line), int(token.Column))
+			return nil
 		}
 
 		token = parser.next()
