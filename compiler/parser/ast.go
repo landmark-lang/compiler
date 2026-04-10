@@ -843,6 +843,7 @@ func IsLegalIdentifier(id string) bool {
 		"tuple",
 		"fn",
 		"List",
+		"Array",
 
 		// Third, the Box types.
 		"Ref",
@@ -1137,8 +1138,10 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		return "std::collection::map"
 	case "HashTable":
 		return "std::collection::dictionary"
-	case "List", "Vector":
+	case "List":
 		return "std::collection::linear"
+	case "Array":
+		return "std::lmk::array"
 
 	// Tenth, for the memory types.
 	case "ByteArray", "Ref":
