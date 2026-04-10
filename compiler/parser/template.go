@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"lmc/config"
 	"strings"
 )
@@ -73,7 +74,7 @@ func (generics *LmkGenericTemplate) IsPartiallySatisfied() bool {
 }
 
 func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGenericTemplate {
-	// This is our raw templateLmkAst
+	// This is our raw template LmkAst
 	parser.eat(TokenLBracket, "the '[' token to start the argument list for this generics template")
 
 	// The value of the template as a literal.
@@ -104,8 +105,7 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 			// This is fine.
 			typeAST := InitAST(AST_GenericType, context, parent, token.Line, token.Column)
 			typeAST.Id = token.Value
-			typeAST.Alias = "$$"
-			typeAST.Alias += token.Value
+			typeAST.Alias = fmt.Sprintf("%s_$$%s", parent.Alias, token.Value)
 
 			// Then we get the generic type.
 			generics := typeAST.AsGenericType()
@@ -190,5 +190,6 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 }
 
 func (generics *LmkGenericTemplate) IsSatisfiedBy(substitute *LmkGenericTemplate) bool {
+	_ = substitute
 	panic("Not implemented yet")
 }

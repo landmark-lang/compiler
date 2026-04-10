@@ -215,7 +215,7 @@ ResolveWithTemplate:
 	if genericTemplate != nil {
 		args := genericTemplate.GetList()
 
-		if len(args) == 0 {
+		if len(args) == 0 && enclosingClass != nil {
 			config.PrintError(fmt.Sprintf("Generic template of enclosing class %s is empty.", enclosingClass.Id))
 			return
 		}
@@ -227,10 +227,15 @@ ResolveWithTemplate:
 
 			if arg.Id == dataType.Id {
 				typeData := arg.TypeData
+				dataType.Line = int(typeData.Line)
+				dataType.Column = int(typeData.Column)
 				dataType.TypeData = typeData
+				dataType.Typename = arg.Typename
 				dataType.IsReferenceType = typeData.IsReferenceType()
 				dataType.ValueType = arg.ValueType
 				return
+			} else if arg.Id == "?" {
+				config.PrintError(fmt.Sprintf("Generic template of enclosing class %s is empty", arg.Id))
 			}
 		}
 
@@ -290,7 +295,13 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	case parser.ValueType_Concrete:
 		foundType := dataType.TypeData
 		if foundMeta := resolver.GetTypeMetadataByAlias(id); foundType == nil && foundMeta != nil {
-			foundType = foundMeta.TypeNode.TypeData
+			foundDataType := foundMeta.TypeNode
+			foundType = foundDataType.TypeData
+
+			dataType.TypeData = foundType
+			dataType.Typename = foundDataType.Typename
+			dataType.IsReferenceType = foundDataType.IsReferenceType
+			dataType.ValueType = foundDataType.ValueType
 		}
 
 		if foundType != nil {
@@ -303,12 +314,18 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	case parser.ValueType_Template:
 		foundType := dataType.TypeData
 		if foundMeta := resolver.GetTypeMetadataByAlias(id); foundType == nil && foundMeta != nil {
-			foundType = foundMeta.TypeNode.TypeData
+			foundDataType := foundMeta.TypeNode
+			foundType = foundDataType.TypeData
+
+			dataType.TypeData = foundType
+			dataType.Typename = foundDataType.Typename
+			dataType.IsReferenceType = foundDataType.IsReferenceType
+			dataType.ValueType = foundDataType.ValueType
 		}
 
 		if foundType != nil {
 			if config.DebugMode {
-				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, foundType.Alias)
+				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, id)
 			}
 			return
 		}
@@ -317,7 +334,7 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 		config.PrintError(fmt.Sprintf("Unresolvable value type for datatype in %s: %d", resolver.CurrentNamespace.Source, dataType.ValueType))
 	}
 
-	if dataType.TypeData != nil {
-		resolver.AddTypeMetadata(dataType.TypeData.Alias, dataType.TypeData.Id, dataType)
+	if dataType.TypeData != nil && id != "Self" {
+		resolver.AddTypeMetadata(dataType.TypeData.Alias, id, dataType)
 	}
 }
