@@ -66,9 +66,7 @@ func (parser *LmkParser) parseExpressionUnit(parent *LmkAst, context *LmkAst) *L
 	token := parser.next()
 
 	//? Only log this in debug mode.
-	if config.PanicOnError == "true" {
-		//fmt.Printf("Parsing expression unit '%s'\n", token.String())
-	}
+	// config.PrintDebug("Parsing expression unit '%s'", token.String())
 
 	var ast *LmkAst = nil
 

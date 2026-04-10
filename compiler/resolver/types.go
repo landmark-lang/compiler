@@ -66,7 +66,7 @@ func (resolver *LmkAstResolver) ResolveTypeIdentifier(typeIdentifier *parser.Lmk
 	}
 
 	if !typeIdentifier.IsOfType(parser.AST_TypeIdentifier) {
-		config.PrintError(fmt.Sprintf("Invalid type identifier: %s", typeIdentifier.Id))
+		config.PrintCompilerError(typeIdentifier.Source, fmt.Sprintf("Invalid type identifier: %s", typeIdentifier.Id), int(typeIdentifier.Line), int(typeIdentifier.Column))
 		return
 	}
 
@@ -134,7 +134,7 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 	typeData := namespace.AsNamespace().LookupSymbol(dataType.Id)
 
 	if typeData == nil {
-		config.PrintError(fmt.Sprintf("Type %s not found in namespace %s", dataType.Id, namespace.Alias))
+		config.PrintCompilerError(namespace.Source, fmt.Sprintf("Type %s not found in namespace %s", dataType.Id, namespace.Alias), dataType.Line, dataType.Column)
 		return
 	}
 
@@ -283,9 +283,7 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	if dataType.Typename == "" {
 		id = dataType.Id
 	}
-	if config.DebugMode {
-		fmt.Printf("(%s) TYPE --> %s\n", resolver.CurrentNamespace.Source, id)
-	}
+	config.PrintDebug("(%s) TYPE --> %s", resolver.CurrentNamespace.Source, id)
 
 	switch dataType.ValueType {
 	case parser.ValueType_Functional:
@@ -305,9 +303,7 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 		}
 
 		if foundType != nil {
-			if config.DebugMode {
-				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, foundType.Alias)
-			}
+			config.PrintDebug("(%s) TYPE DATA --> %s", resolver.CurrentNamespace.Source, foundType.Alias)
 			return
 		}
 		resolver.ResolveConcreteType(dataType)
@@ -324,9 +320,7 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 		}
 
 		if foundType != nil {
-			if config.DebugMode {
-				fmt.Printf("(%s) TYPE DATA --> %s\n", resolver.CurrentNamespace.Source, id)
-			}
+			config.PrintDebug("(%s) TYPE DATA --> %s", resolver.CurrentNamespace.Source, id)
 			return
 		}
 		resolver.ResolveFromGenericTemplate(dataType)

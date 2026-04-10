@@ -63,10 +63,7 @@ func (resolver *LmkAstResolver) ResolveFunctionDeclaration(ast *parser.LmkAst) {
 
 	// Push the final closing parenthesis.
 	fnId.Signature += ")"
-
-	if config.DebugMode {
-		config.PrintWarning(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
-	}
+	config.PrintDebug(fmt.Sprintf("Resolving function '%s' with signature '%s' and args count %d with return type \"%s\"", fnId.Tag, fnId.Signature, len(fnId.Args), fnData.ReturnType.Typename))
 
 	//? If this is a foreign function, we leave.
 	if ast.Flags&parser.ASTFlag_External != 0 {

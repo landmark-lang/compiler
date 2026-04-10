@@ -88,7 +88,7 @@ type LmkPackageManifest struct {
 	  The human readable name that this should fly with. What name you want the users and anybody
 	  who uses it to see. Kind of.
 	*/
-	PrettyName string `json:"pretty_name,omitempty"`
+	PrettyName string `json:"prettyName,omitempty"`
 
 	/*
 	  The version of the app, as a string. This is not really used for version management behind
@@ -152,7 +152,7 @@ type LmkPackageManifest struct {
 	  working with. This should be increased by units of 1 so you don't waste numbers in between
 	  here and there.
 	*/
-	VersionCode uint64 `json:"version_code,omitempty"`
+	VersionCode uint64 `json:"versionCode,omitempty"`
 
 	/*
 	   A short description of what your package is capable of. This is just included for the
@@ -204,7 +204,7 @@ type LmkPackageManifest struct {
 	  This is the list of dependencies required to build this project. Basically, these are the dependencies that
 	  would never get updated by the compiler. The programmer would need to do that his or herself.
 	*/
-	DevDependencies []LmkPackageDependency `json:"dev_dependencies,omitempty"`
+	DevDependencies []LmkPackageDependency `json:"devDependencies,omitempty"`
 
 	/*
 	  The different distributions and the namespaces they include or remove from the end

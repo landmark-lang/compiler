@@ -14,11 +14,11 @@ func (resolver *LmkAstResolver) SubstituteTypeTemplate(ast *parser.LmkAst, templ
 	}
 
 	if template == ast.GetGenericTemplate() {
-		config.PrintWarning("Found stub generics implementation")
+		config.PrintDebug("Found stub generics implementation")
 		return ast
 	}
 
-	config.PrintWarning(fmt.Sprintf("Substituting type template for AST node: %p vs %p", template, ast.GetGenericTemplate()))
+	config.PrintDebug(fmt.Sprintf("Substituting type template for AST node: %p vs %p", template, ast.GetGenericTemplate()))
 
 	return ast
 }

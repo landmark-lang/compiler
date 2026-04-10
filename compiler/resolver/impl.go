@@ -409,18 +409,13 @@ func (resolver *LmkAstResolver) MatchPureFunction(ast *parser.LmkAst, id *parser
 		if fn.Identifier.Signature == id.Signature {
 			return ast
 		}
-
-		if config.DebugMode {
-			config.PrintWarning(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", lookingFor, fn.Identifier.Signature, ast.Id))
-		}
+		config.PrintDebug(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", lookingFor, fn.Identifier.Signature, ast.Id))
 	} else {
 		if fn.Identifier.Signature == id.Signature {
 			return ast
 		}
 
-		if config.DebugMode {
-			config.PrintWarning(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", id.Signature, fn.Identifier.Signature, ast.Id))
-		}
+		config.PrintDebug(fmt.Sprintf("Looking for \"%s\" but found \"%s\" from %s", id.Signature, fn.Identifier.Signature, ast.Id))
 	}
 
 	return found

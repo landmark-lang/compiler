@@ -2,7 +2,6 @@ package parser
 
 import (
 	"fmt"
-	"lmc/config"
 )
 
 func (parser *LmkParser) parseIdentifierInStatement(parent *LmkAst, context *LmkAst) *LmkAst {
@@ -101,9 +100,7 @@ func (parser *LmkParser) parseComplexExpressionUnit(parent *LmkAst, context *Lmk
 	token := parser.next()
 
 	//? Only log this in debug mode.
-	if config.PanicOnError == "true" {
-		//fmt.Printf("Parsing complex expression unit '%s'\n", token.String())
-	}
+	// config.PrintDebug("Parsing complex expression unit '%s'", token.String())
 
 	var ast *LmkAst = nil
 

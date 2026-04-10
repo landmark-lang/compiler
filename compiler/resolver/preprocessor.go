@@ -82,12 +82,12 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 	}
 
 	if resolvedBaseData.AsBase().GenericTemplate != nil && baseImplData.Base.Template == nil {
-		config.PrintWarning(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the base type does", resolvedBaseData.Alias, resolvedClassData.Alias))
+		config.PrintDebug(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the base type does", resolvedBaseData.Alias, resolvedClassData.Alias))
 		baseImplData.Base.Template = resolvedBaseData.AsBase().GenericTemplate
 	}
 
 	if resolvedClassData.AsClass().GenericTemplate != nil && baseImplData.Class.Template == nil {
-		config.PrintWarning(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the class does", resolvedBaseData.Alias, resolvedClassData.Alias))
+		config.PrintDebug(fmt.Sprintf("Base implementation '%s' for '%s' does not have a generic template, but the class does", resolvedBaseData.Alias, resolvedClassData.Alias))
 		baseImplData.Class.Template = resolvedClassData.AsClass().GenericTemplate
 	}
 

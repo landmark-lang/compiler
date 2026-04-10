@@ -369,22 +369,31 @@ func CreateParser() *LmkParser {
 	//? If we are in debug mode, we want to print out the manifest of the current project.
 	if config.DebugMode {
 		fmt.Printf("📦 \033[34mManifest for %s:\033[0m\n", parser.Manifest.Name)
-	}
-	fmt.Printf("  - Version: %s\n", parser.Manifest.Version)
-	fmt.Printf("  - Description: %s\n", parser.Manifest.Description)
-	fmt.Printf("  - Author: %s\n", parser.Manifest.Author)
-	fmt.Printf("  - License: %s\n", parser.Manifest.License)
 
-	if len(parser.Manifest.Dependencies) > 0 {
-		fmt.Printf("  - Dependencies:\n")
-		for i := 0; i < len(parser.Manifest.Dependencies); i += 1 {
-			dep := parser.Manifest.Dependencies[i]
-			fmt.Printf("    - %s\n", dep.Name)
-			fmt.Printf("      - Version: %s\n", dep.Version)
-			fmt.Printf("      - Description: %s\n", dep.Dist)
+		fmt.Printf("  - Version: %s\n", parser.Manifest.Version)
+		fmt.Printf("  - Description: %s\n", parser.Manifest.Description)
+		fmt.Printf("  - Author: %s\n", parser.Manifest.Author)
+		fmt.Printf("  - License: %s\n", parser.Manifest.License)
+
+		if len(parser.Manifest.Dependencies) > 0 {
+			fmt.Printf("  - Dependencies:\n")
+			for _, dep := range parser.Manifest.Dependencies {
+				fmt.Printf("	- %s\n", dep.Name)
+				fmt.Printf("	  - Version: %s\n", dep.Version)
+				fmt.Printf("	  - Distribution: %s\n", dep.Dist)
+			}
+		} else {
+			fmt.Printf("  - Dependencies: None\n")
 		}
-	} else {
-		fmt.Printf("  - Dependencies: None\n")
+
+		if len(parser.Manifest.DevDependencies) > 0 {
+			fmt.Printf("  - BuildDependencies:\n")
+			for _, dep := range parser.Manifest.DevDependencies {
+				fmt.Printf("    - %s\n", dep.Name)
+				fmt.Printf("      - Version: %s\n", dep.Version)
+				fmt.Printf("      - Distribution: %s\n", dep.Dist)
+			}
+		}
 	}
 
 	// Return

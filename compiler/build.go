@@ -149,7 +149,7 @@ func BuildPackage(install bool) {
 	if config.PackageManifest.Type == "app" {
 		mainFile = config.WorkingDirectory + "/src/main.lmk"
 	} else {
-		println(config.PackageManifest.Type)
+		fmt.Printf("Building package of type: %s", config.PackageManifest.Type)
 		mainFile = config.WorkingDirectory + "/src/test.lmk"
 	}
 
