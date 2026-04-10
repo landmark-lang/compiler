@@ -174,6 +174,8 @@ func (resolver *LmkAstResolver) GetDataType(ast *parser.LmkAst) *parser.LmkDataT
 		return ast.AsFunction().ReturnType
 	case parser.AST_VariableDeclaration:
 		return ast.AsVariable().DataType
+	case parser.AST_StaticReference, parser.AST_ObjectReference:
+		return ast.AsPropertyReference().DataType
 	case parser.AST_FunctionCall:
 		return ast.AsFunctionCall().DataType
 	case parser.AST_ObjectLiteral:

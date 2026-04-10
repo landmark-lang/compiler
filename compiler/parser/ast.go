@@ -1121,12 +1121,12 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		return "std::lmk::collection"
 
 	// Sixth, for the core types.
-	case "tuple", "boolean", "fn", "Never", "byte", "int", "uint":
+	case "tuple", "any", "boolean", "fn", "Never", "byte", "int", "uint":
 		return "std::lmk::core"
 
-	// Seventh, for the core type
-	case "any":
-		return "std::lmk::any"
+	// Seventh, if it is for results, errors, or error kinds
+	case "Error", "Result", "ErrorKind", "Optional":
+		return "std::lmk::result"
 
 	// Eighth, for the string type
 	case "string":
@@ -1154,15 +1154,11 @@ func (ast *LmkAst) GetExpectedLocation() string {
 		"LmkSymbolType":
 		return "std::lmk::reflect"
 
-	// Second, for the iterators and iterables
+	// Thirteenth, for the iterators and iterables
 	case "Iterable", "Iterator":
 		return "std::lmk::iterable"
 
-	// Third, if it is for results, errors, or error kinds
-	case "Error", "Result", "ErrorKind", "Optional":
-		return "std::lmk::result"
-
-	// Fourth, the Async Tasks abstractions
+	// Fourteenth, the Async Tasks abstractions
 	case "Stream":
 		return "std::async::stream"
 	case "Promise":
@@ -1172,7 +1168,7 @@ func (ast *LmkAst) GetExpectedLocation() string {
 	case "Event":
 		return "std::async::event"
 
-	// Seventh, if it is for core functions...
+	// Finally, if it is for core functions...
 	case "onPanic", "awaitThread", "main":
 		lmkParser, _ := config.ProgramParser.(*LmkParser)
 		return lmkParser.Manifest.Name + "::main"
