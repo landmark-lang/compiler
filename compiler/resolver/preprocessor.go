@@ -102,6 +102,12 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 		return
 	}
 
+	//? This is the base we are currently implementing in scope.
+	oldBase := resolvedClass.ImplementedBase
+	resolvedClass.ImplementedBase = resolvedBaseData
+	resolvedClass.AddImplementedBase(resolvedBaseData)
+
+	//? Now, resolve the children.
 	for _, child := range children.Children {
 		// Before resolving, we might need to substitute generics in the child.
 
@@ -119,5 +125,6 @@ func (resolver *LmkAstResolver) ResolveBaseImplementation(ast *parser.LmkAst) {
 		resolvedClass.Children.AddChild(child)
 	}
 
+	resolvedClass.ImplementedBase = oldBase
 	ast.Resolved = true
 }

@@ -188,8 +188,3 @@ func (parser *LmkParser) parseGenerics(parent *LmkAst, context *LmkAst) *LmkGene
 	// Return the compiled template at the end.
 	return value
 }
-
-func (generics *LmkGenericTemplate) IsSatisfiedBy(substitute *LmkGenericTemplate) bool {
-	_ = substitute
-	panic("Not implemented yet")
-}

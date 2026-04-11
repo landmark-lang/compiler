@@ -148,7 +148,7 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 	}
 
 	if dataType.Template != nil {
-		typeData = resolver.SubstituteTypeTemplate(typeData, dataType.Template)
+		typeData = resolver.SubstituteTypeTemplate(typeData, dataType.Template, dataType)
 	}
 
 	if typeData.Alias == "" {

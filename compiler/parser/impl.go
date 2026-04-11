@@ -107,3 +107,18 @@ func (namespace *LmkNamespace) lookupByAlias(alias string) *LmkAst {
 
 	return nil
 }
+
+// AddImplementedBase Helper function used to add a dependency to a class.
+func (class *LmkClass) AddImplementedBase(dependency *LmkAst) {
+	class.Dependencies = append(class.Dependencies, dependency)
+}
+
+// HasDependency Check if we have any dependency that matches the alias given.
+func (class *LmkClass) HasDependency(alias string) bool {
+	for _, dependency := range class.Dependencies {
+		if dependency.Alias == alias {
+			return true
+		}
+	}
+	return false
+}
