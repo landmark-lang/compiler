@@ -143,6 +143,10 @@ func (resolver *LmkAstResolver) ResolveConcreteType(dataType *parser.LmkDataType
 		return
 	}
 
+	if dataType.Template == nil && typeData.GetGenericTemplate() != nil {
+		dataType.Template = typeData.GetGenericTemplate()
+	}
+
 	if dataType.Template != nil {
 		typeData = resolver.SubstituteTypeTemplate(typeData, dataType.Template)
 	}

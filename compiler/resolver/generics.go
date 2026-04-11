@@ -1,7 +1,6 @@
 package resolver
 
 import (
-	"fmt"
 	"lmc/compiler/parser"
 	"lmc/config"
 )
@@ -18,7 +17,7 @@ func (resolver *LmkAstResolver) SubstituteTypeTemplate(ast *parser.LmkAst, templ
 		return ast
 	}
 
-	config.PrintDebug(fmt.Sprintf("Substituting type template for AST node: %p vs %p", template, ast.GetGenericTemplate()))
+	config.PrintDebug("Substituting type template for AST node: %p vs %p", template, ast.GetGenericTemplate())
 
 	return ast
 }
