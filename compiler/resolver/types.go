@@ -329,6 +329,9 @@ func (resolver *LmkAstResolver) ResolveType(dataType *parser.LmkDataType) {
 	}
 
 	if dataType.TypeData != nil && id != "Self" {
+		if dataType.ValueType == parser.ValueType_Template {
+			id = dataType.Typename
+		}
 		resolver.AddTypeMetadata(dataType.TypeData.Alias, id, dataType)
 	}
 }
