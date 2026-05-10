@@ -373,6 +373,12 @@ pub struct LmkNamespace {
     pub globals: u32,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LmkTypeAlias {
+    pub alias: String,
+    pub mapping: String,
+}
+
 impl LmkNamespace {
     pub fn get_import<'a>(&self, arena: &'a AstArena, alias: &str) -> Option<&'a AstNode> {
         for &id in &self.imports {
@@ -408,6 +414,7 @@ pub enum AstValue {
     GenericType(Box<LmkGenericType>),
     PropertyReference(Box<LmkPropertyReference>),
     Directive(Box<LmkDirective>),
+    TypeAlias(Box<LmkTypeAlias>),
 }
 
 // ── The AST node ──────────────────────────────────────────────────────────────
@@ -548,6 +555,13 @@ impl AstNode {
     pub fn as_property_reference(&self) -> Option<&LmkPropertyReference> {
         match &self.value {
             AstValue::PropertyReference(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    pub fn as_type_alias(&self) -> Option<&LmkTypeAlias> {
+        match &self.value {
+            AstValue::TypeAlias(t) => Some(t),
             _ => None,
         }
     }
@@ -734,6 +748,7 @@ fn default_value_for(kind: AstKind) -> AstValue {
         AstKind::TupleLiteral | AstKind::ListLiteral | AstKind::TupleType => {
             AstValue::Block(Box::new(LmkBlock::new()))
         }
+        AstKind::TypeAlias => AstValue::TypeAlias(Box::default()),
         _ => AstValue::None,
     }
 }

@@ -93,9 +93,68 @@ impl Parser {
 
     // ── Type alias ────────────────────────────────────────────────────────────
 
-    /// Placeholder for type-alias parsing (marked TODO in the Go source).
-    pub fn parse_type_alias(&mut self, _arena: &mut AstArena, _context: NodeId) {
-        // TODO (M5): parse `typename Foo = SomeType;`
+    /// Parse a namespace-level type alias declaration:
+    /// `type AliasName = ExistingType;`.
+    pub fn parse_type_alias(
+        &mut self,
+        arena: &mut AstArena,
+        context: NodeId,
+        ast_flags: u32,
+        ast_scope: u32,
+    ) -> ParseResult<NodeId> {
+        self.eat(TokenKind::TypeDeclaration, "the 'type' keyword")?;
+        let alias_tok =
+            self.eat(TokenKind::Identifier, "a valid identifier for the type alias name")?;
+        self.eat(TokenKind::AssignEqual, "an '=' in the type alias declaration")?;
+
+        let mut mapping_tokens = Vec::new();
+        while !matches!(self.next().kind, TokenKind::Semicolon | TokenKind::Eof) {
+            mapping_tokens.push(self.next().value.clone());
+            self.cursor += 1;
+        }
+
+        if mapping_tokens.is_empty() {
+            return Err(self.error(
+                "PARSE-NS-006",
+                format!(
+                    "Type alias '{}' must include a mapped target type before ';'.",
+                    alias_tok.value
+                ),
+            ));
+        }
+
+        self.parse_end_of_statement()?;
+        let mapping = mapping_tokens.join(" ");
+
+        let id = arena.init_ast(
+            AstKind::TypeAlias,
+            self.file.clone(),
+            Some(context),
+            Some(context),
+            alias_tok.span.line,
+            alias_tok.span.column,
+        );
+        {
+            let ctx_alias = arena
+                .get(context)
+                .map(|n| n.alias.clone())
+                .unwrap_or_default();
+            let ctx_kind = arena
+                .get(context)
+                .map(|n| n.kind)
+                .unwrap_or(AstKind::Namespace);
+            let node = arena.get_mut(id).unwrap();
+            node.id = alias_tok.value.clone();
+            node.alias = node.compute_alias(&ctx_alias, ctx_kind, false);
+            node.scope = ast_scope;
+            node.flags = ast_flags;
+
+            if let AstValue::TypeAlias(ref mut type_alias) = node.value {
+                type_alias.alias = alias_tok.value;
+                type_alias.mapping = mapping;
+            }
+        }
+        Ok(id)
     }
 
     // ── Namespace-level statement dispatch ────────────────────────────────────
@@ -122,6 +181,9 @@ impl Parser {
             }
             TokenKind::Class => {
                 Some(self.parse_class_declaration(arena, context, ast_flags, ast_scope)?)
+            }
+            TokenKind::TypeDeclaration => {
+                Some(self.parse_type_alias(arena, context, ast_flags, ast_scope)?)
             }
             _ => None,
         };
@@ -184,9 +246,6 @@ impl Parser {
                             self.cursor += 1;
                         }
                     }
-                }
-                TokenKind::Typename => {
-                    self.parse_type_alias(arena, ns_id);
                 }
                 _ => {
                     match self.parse_statement_in_namespace(arena, ns_id) {
@@ -489,5 +548,58 @@ fn normalize_path(path: &str) -> String {
         format!("/{}", result)
     } else {
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::PackageManifest;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn parses_namespace_type_alias_declaration() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after unix epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("lmk_parser_type_alias_{unique}"));
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(&main_file, "type Modulator = fn() => tuple(int32, string);\n")
+            .expect("write source file");
+
+        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let children = namespace
+            .as_namespace()
+            .expect("namespace payload")
+            .children
+            .children
+            .clone();
+        assert_eq!(children.len(), 1, "expected one namespace child");
+
+        let type_alias_node = arena.get(children[0]).expect("type alias node exists");
+        assert_eq!(type_alias_node.kind, AstKind::TypeAlias);
+        assert_eq!(type_alias_node.id, "Modulator");
+        let type_alias = type_alias_node
+            .as_type_alias()
+            .expect("type alias payload should exist");
+        assert_eq!(type_alias.alias, "Modulator");
+        assert_eq!(type_alias.mapping, "fn ( ) => tuple ( int32 , string )");
     }
 }
