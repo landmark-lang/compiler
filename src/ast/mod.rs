@@ -167,20 +167,21 @@ pub const FLAG_NATIVE: u32 = flags::NATIVE;
 // ── AST scope modifiers ───────────────────────────────────────────────────────
 
 pub mod scope {
-    pub const INTERNAL: u32 = 1 << 0;
-    pub const DECLARED: u32 = 1 << 1;
-    pub const PUBLIC: u32 = 1 << 2;
-    pub const EXCLUSIVE: u32 = 1 << 3;
-    pub const CLASSIFIED: u32 = 1 << 4;
+    pub const LOCAL: u32 = 1 << 1;
+    pub const DECLARED: u32 = 1 << 2;
+    pub const INTERNAL: u32 = 1 << 3;
+    pub const EXCLUSIVE: u32 = 1 << 4;
+    pub const CLASSIFIED: u32 = 1 << 5;
+    pub const PUBLIC: u32 = 1 << 12;
 }
 
-// Top-level scope constants (Go-style naming)
-pub const SCOPE_LOCAL: u32 = 1 << 1;
-pub const SCOPE_DECLARED: u32 = 1 << 2;
-pub const SCOPE_INTERNAL: u32 = 1 << 3;
-pub const SCOPE_EXCLUSIVE: u32 = 1 << 4;
-pub const SCOPE_CLASSIFIED: u32 = 1 << 5;
-pub const SCOPE_PUBLIC: u32 = 1 << 12;
+// Top-level scope constants (Go-style naming, mirroring the scope module)
+pub const SCOPE_LOCAL: u32 = scope::LOCAL;
+pub const SCOPE_DECLARED: u32 = scope::DECLARED;
+pub const SCOPE_INTERNAL: u32 = scope::INTERNAL;
+pub const SCOPE_EXCLUSIVE: u32 = scope::EXCLUSIVE;
+pub const SCOPE_CLASSIFIED: u32 = scope::CLASSIFIED;
+pub const SCOPE_PUBLIC: u32 = scope::PUBLIC;
 
 // ── Value type constants ──────────────────────────────────────────────────────
 
@@ -379,6 +380,31 @@ pub struct LmkTypeAlias {
     pub mapping: String,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct LmkBaseImplementation {
+    pub class: Option<DataType>,
+    pub base: Option<DataType>,
+    pub children: LmkBlock,
+    pub computed: bool,
+}
+
+/// An enum variant declaration (inside an `enum { … }` body).
+/// Each variant may carry zero or more positional data types.
+#[derive(Debug, Clone, Default)]
+pub struct LmkEnumVariant {
+    pub data_type: Option<DataType>,
+    pub parameters: Vec<DataType>,
+}
+
+/// The body of a `match` expression or statement.
+#[derive(Debug, Clone, Default)]
+pub struct LmkMatchBody {
+    pub is_expression: bool,
+    pub conditional: Option<NodeId>,
+    /// Each arm: pattern-node → block of children.
+    pub entries: Vec<(NodeId, LmkBlock)>,
+}
+
 impl LmkNamespace {
     pub fn get_import<'a>(&self, arena: &'a AstArena, alias: &str) -> Option<&'a AstNode> {
         for &id in &self.imports {
@@ -415,6 +441,9 @@ pub enum AstValue {
     PropertyReference(Box<LmkPropertyReference>),
     Directive(Box<LmkDirective>),
     TypeAlias(Box<LmkTypeAlias>),
+    BaseImplementation(Box<LmkBaseImplementation>),
+    EnumVariant(Box<LmkEnumVariant>),
+    MatchBody(Box<LmkMatchBody>),
 }
 
 // ── The AST node ──────────────────────────────────────────────────────────────
@@ -566,12 +595,145 @@ impl AstNode {
         }
     }
 
+    pub fn as_variable(&self) -> Option<&LmkVariable> {
+        match &self.value {
+            AstValue::Variable(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn as_variable_mut(&mut self) -> Option<&mut LmkVariable> {
+        match &mut self.value {
+            AstValue::Variable(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    pub fn as_identifier(&self) -> Option<&LmkIdentifier> {
+        match &self.value {
+            AstValue::Identifier(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub fn as_identifier_mut(&mut self) -> Option<&mut LmkIdentifier> {
+        match &mut self.value {
+            AstValue::Identifier(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub fn as_generic_type(&self) -> Option<&LmkGenericType> {
+        match &self.value {
+            AstValue::GenericType(g) => Some(g),
+            _ => None,
+        }
+    }
+
+    pub fn as_functional_type(&self) -> Option<&LmkFunctionalType> {
+        match &self.value {
+            AstValue::FunctionalType(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn as_functional_type_mut(&mut self) -> Option<&mut LmkFunctionalType> {
+        match &mut self.value {
+            AstValue::FunctionalType(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn as_object_literal(&self) -> Option<&LmkObjectLiteral> {
+        match &self.value {
+            AstValue::ObjectLiteral(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    pub fn as_block(&self) -> Option<&LmkBlock> {
+        match &self.value {
+            AstValue::Block(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_block_mut(&mut self) -> Option<&mut LmkBlock> {
+        match &mut self.value {
+            AstValue::Block(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_base_implementation(&self) -> Option<&LmkBaseImplementation> {
+        match &self.value {
+            AstValue::BaseImplementation(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_base_implementation_mut(&mut self) -> Option<&mut LmkBaseImplementation> {
+        match &mut self.value {
+            AstValue::BaseImplementation(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_enum_variant(&self) -> Option<&LmkEnumVariant> {
+        match &self.value {
+            AstValue::EnumVariant(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn as_enum_variant_mut(&mut self) -> Option<&mut LmkEnumVariant> {
+        match &mut self.value {
+            AstValue::EnumVariant(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn as_match_body(&self) -> Option<&LmkMatchBody> {
+        match &self.value {
+            AstValue::MatchBody(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    pub fn as_match_body_mut(&mut self) -> Option<&mut LmkMatchBody> {
+        match &mut self.value {
+            AstValue::MatchBody(m) => Some(m),
+            _ => None,
+        }
+    }
+
+    pub fn as_function_call_mut(&mut self) -> Option<&mut LmkFunctionCall> {
+        match &mut self.value {
+            AstValue::FunctionCall(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn as_class_mut(&mut self) -> Option<&mut LmkClass> {
+        match &mut self.value {
+            AstValue::Class(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn as_function_mut(&mut self) -> Option<&mut LmkFunction> {
+        match &mut self.value {
+            AstValue::Function(f) => Some(f),
+            _ => None,
+        }
+    }
+
     // ── Identifier / number type checks ──────────────────────────────────
 
     pub fn is_number_type(&self) -> bool {
         matches!(
             self.id.as_str(),
-            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
+            "byte" | "int" | "complex" | "int16" | "int32" | "int64" | "int128"
                 | "float32" | "float64" | "float128"
                 | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
         )
@@ -582,18 +744,28 @@ impl AstNode {
     pub fn is_legal_identifier(id: &str) -> bool {
         !matches!(
             id,
-            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
+            // Numeric types
+            "byte" | "int" | "complex" | "int16" | "int32" | "int64" | "int128"
                 | "float32" | "float64" | "float128"
                 | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
-                | "boolean" | "any" | "string" | "HashTable" | "KeyPair"
-                | "tuple" | "fn" | "List"
-                | "Ref" | "Lifetime"
-                | "Stream" | "Runnable" | "Thread" | "Event"
-                | "LmkSymbol" | "ByteArray" | "LmkSymbolType"
-                | "From" | "Assignable" | "Box" | "Collection"
+            // Reference / collection types
+            | "boolean" | "any" | "string" | "HashTable" | "KeyPair"
+                | "tuple" | "fn" | "List" | "Array"
+            // Box / context types
+            | "Ref" | "Context"
+            // Async task abstractions
+            | "Stream" | "Promise" | "Thread" | "Event"
+            // Reflection types
+            | "LmkSymbol" | "ByteArray" | "LmkSymbolType"
+            // Standard behavior interfaces
+            | "From" | "Into" | "Assignable" | "Box" | "Collection"
                 | "IndexedCollection" | "Iterable" | "Sliceable"
-                | "Error" | "Result" | "ErrorKind"
-                | "main" | "onPanic" | "awaitThread"
+                | "Droppable" | "ReferenceType" | "NumberType"
+                | "Negatable" | "Comparable" | "Evaluatable"
+            // Error handling / control-flow types
+            | "Error" | "Result" | "ErrorKind" | "Never" | "Optional"
+            // Standard functions
+            | "main" | "onPanic" | "awaitThread"
         )
     }
 
@@ -601,22 +773,72 @@ impl AstNode {
     /// expected to be declared (mirrors `GetExpectedLocation`).
     pub fn expected_location(id: &str) -> &'static str {
         match id {
-            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
-            | "float32" | "float64" | "float128"
-            | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
-            | "boolean" | "any" | "string" | "HashTable" | "KeyPair"
-            | "tuple" | "fn" | "List" | "Vector" | "ByteArray"
-            | "Ref" | "Lifetime"
-            | "LmkSymbol" | "LmkSymbolType"
-            | "From" | "Assignable" | "Box" => "std::lmk::base",
+            // Standard behavior interfaces
+            "From" | "Into" | "Assignable" | "Box" | "Droppable"
+            | "ReferenceType" | "NumberType" | "Negatable" | "Comparable"
+            | "Evaluatable" => "std::lmk::base",
 
+            // Integer types
+            "int16" | "int32" | "int64" | "int128"
+            | "uint16" | "uint32" | "uint64" | "uint128" => "std::lmk::integer",
+
+            // Floating point types
+            "float32" | "float64" | "float128" => "std::lmk::float",
+
+            // Complex numbers
+            "complex" => "std::lmk::complex",
+
+            // Collection traits
+            "Collection" | "IndexedCollection" | "Sliceable"
+            | "Sortable" | "Reducible" => "std::lmk::collection",
+
+            // Core primitives
+            "tuple" | "any" | "boolean" | "fn" | "Never"
+            | "byte" | "int" | "uint" => "std::lmk::core",
+
+            // Result / error types
+            "Error" | "Result" | "ErrorKind" | "Optional" => "std::lmk::result",
+
+            // String type
+            "string" => "std::lmk::string",
+
+            // Map collection
+            "KeyPair" => "std::collection::map",
+
+            // Dictionary collection
+            "HashTable" => "std::collection::dictionary",
+
+            // Linear collection
+            "List" => "std::collection::linear",
+
+            // Array type
+            "Array" => "std::lmk::array",
+
+            // Memory types
+            "ByteArray" | "Ref" => "std::lmk::memory",
+
+            // Context type
+            "Context" => "std::lmk::context",
+
+            // Reflection types
+            "LmkSymbol" | "LmkSymbolType" => "std::lmk::reflect",
+
+            // Iterables
             "Iterable" | "Iterator" => "std::lmk::iterable",
-            "Error" | "Result" | "ErrorKind" => "std::lmk::result",
-            "Collection" | "IndexedCollection" | "Sliceable" | "Sortable" | "Reducible" => {
-                "std::lmk::collection"
-            }
-            "Thread" => "std::task::runnable",
-            "Event" => "std::task::event",
+
+            // Async stream
+            "Stream" => "std::async::stream",
+
+            // Async task
+            "Promise" => "std::async::task",
+
+            // Async thread
+            "Thread" => "std::async::thread",
+
+            // Async event
+            "Event" => "std::async::event",
+
+            // No expectation for everything else
             _ => "?????",
         }
     }
@@ -721,6 +943,24 @@ fn default_value_for(kind: AstKind) -> AstValue {
             children: LmkBlock::new(),
             ..Default::default()
         })),
+        AstKind::BaseImplementation => AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
+            children: LmkBlock::new(),
+            ..Default::default()
+        })),
+        AstKind::EnumVariant => AstValue::EnumVariant(Box::new(LmkEnumVariant {
+            parameters: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::MatchBlock => AstValue::MatchBody(Box::new(LmkMatchBody {
+            entries: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::FunctionalType => AstValue::FunctionalType(Box::new(LmkFunctionalType {
+            signature: "fn".to_owned(),
+            params: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::Identifier | AstKind::FunctionArgument => AstValue::Identifier(Box::default()),
         AstKind::VariableDeclaration => AstValue::Variable(Box::default()),
         AstKind::GenericType => AstValue::GenericType(Box::new(LmkGenericType {
             filters: Vec::new(),
@@ -740,7 +980,8 @@ fn default_value_for(kind: AstKind) -> AstValue {
         | AstKind::BooleanLiteral
         | AstKind::StringLiteral
         | AstKind::CharacterLiteral
-        | AstKind::NullLiteral => AstValue::Literal(String::new()),
+        | AstKind::NullLiteral
+        | AstKind::ContextLiteral => AstValue::Literal(String::new()),
         AstKind::ObjectLiteral => AstValue::ObjectLiteral(Box::new(LmkObjectLiteral {
             properties: Vec::new(),
             ..Default::default()
@@ -749,6 +990,14 @@ fn default_value_for(kind: AstKind) -> AstValue {
             AstValue::Block(Box::new(LmkBlock::new()))
         }
         AstKind::TypeAlias => AstValue::TypeAlias(Box::default()),
+        AstKind::If | AstKind::Else | AstKind::When | AstKind::While | AstKind::Forever => {
+            AstValue::Conditional(Box::default())
+        }
+        AstKind::Directive => AstValue::Directive(Box::new(LmkDirective {
+            arg1: None,
+            arg2: None,
+            kind: DirectiveKind::None,
+        })),
         _ => AstValue::None,
     }
 }
@@ -762,7 +1011,11 @@ fn default_symbol_type_for(kind: AstKind) -> SymbolType {
         | AstKind::StringLiteral
         | AstKind::CharacterLiteral
         | AstKind::NullLiteral
-        | AstKind::ObjectLiteral => SymbolType::Literal,
+        | AstKind::ContextLiteral
+        | AstKind::ObjectLiteral
+        | AstKind::MatchBlock => SymbolType::Literal,
+        AstKind::TypeIdentifier | AstKind::TypeAlias => SymbolType::TypeIdentifier,
+        AstKind::Identifier | AstKind::FunctionArgument => SymbolType::Identifier,
         _ => SymbolType::Expression,
     }
 }

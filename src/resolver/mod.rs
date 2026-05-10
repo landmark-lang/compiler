@@ -181,7 +181,11 @@ pub fn normalize_path(path: &str) -> String {
     for seg in path.split('/') {
         match seg {
             "" | "." => {}
-            ".." => { parts.pop(); }
+            ".." => {
+                if !parts.is_empty() {
+                    parts.pop();
+                }
+            }
             other => parts.push(other),
         }
     }
