@@ -1,0 +1,728 @@
+/// Complete Landmark compile-time AST type system.
+///
+/// Design choices vs. the Go implementation:
+/// - `AstValue` is a proper Rust enum (no `any` / type-erasure).
+/// - Nodes are stored in an `AstArena` and referenced by `NodeId`, avoiding
+///   Rc/RefCell cycles while still supporting back-references (parent /
+///   context).
+/// - All flag / scope / operator values are typed Rust constants rather than
+///   untyped integer literals.
+
+// ── Node identity ─────────────────────────────────────────────────────────────
+
+/// Stable reference into an `AstArena`.  `NULL_NODE` is the sentinel for
+/// absent pointers (replaces Go's `nil`).
+pub type NodeId = usize;
+pub const NULL_NODE: NodeId = usize::MAX;
+
+// ── Node kind ─────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum AstKind {
+    // Top-level / structural
+    Namespace,
+    BaseDeclaration,
+    BaseImplementation,
+    ClassDeclaration,
+    EnumDeclaration,
+    FunctionDeclaration,
+    FunctionArgument,
+    VariableDeclaration,
+
+    // Expressions
+    Expression,
+    Identifier,
+    FunctionCall,
+    ObjectReference,
+    StaticReference,
+    Annotation,
+
+    // Literals
+    IntLiteral,
+    LongLiteral,
+    FloatLiteral,
+    BooleanLiteral,
+    StringLiteral,
+    CharacterLiteral,
+    NullLiteral,
+    TupleLiteral,
+    ArrayLiteral,
+    ObjectLiteral,
+
+    // Type nodes
+    FunctionalType,
+    TupleType,
+    GenericType,
+    AttributeDeclaration,
+
+    // Control flow
+    If,
+    Else,
+    While,
+    Forever,
+    When,
+    Directive,
+
+    // Misc
+    Subscript,
+}
+
+// ── Operator enum ─────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AstOp {
+    Addition,
+    Subtract,
+    Divide,
+    DivideFloor,
+    Multiply,
+    Modulo,
+    UnaryNegate,
+    Lesser,
+    LesserOrEqual,
+    Greater,
+    GreaterOrEqual,
+    ConditionalAnd,
+    ConditionalOr,
+    Equals,
+    NotEquals,
+    Not,
+    And,
+    Xor,
+    Or,
+    LeftShift,
+    RightShift,
+    InstanceOf,
+    Typecast,
+    TupleDereference,
+    ObjectReference,
+    StaticReference,
+    SubscriptGet,
+    SubscriptSet,
+    Async,
+    AsyncVoid,
+    SizeOf,
+    TypeOf,
+    Typename,
+
+    // Assignment family — carry a base op combined with the inline-assign bit.
+    InlineAssign,
+    AssignConstruct,
+    AssignAdd,
+    AssignSubtract,
+    AssignMultiply,
+    AssignRemainder,
+    AssignDivide,
+}
+
+// ── Directive type ────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DirectiveKind {
+    Return,
+    Break,
+    Continue,
+    Defer,
+}
+
+// ── Symbol type ───────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum SymbolType {
+    #[default]
+    None,
+    Literal,
+    Variable,
+    Function,
+    Class,
+    Base,
+    Enum,
+    Namespace,
+}
+
+// ── AST flags ─────────────────────────────────────────────────────────────────
+
+pub mod flags {
+    pub const UNSAFE: u32 = 1 << 29;
+    pub const MUTABLE: u32 = 1 << 28;
+    pub const FINAL: u32 = 1 << 27;
+    pub const STATIC: u32 = 1 << 26;
+    pub const LOCKED: u32 = 1 << 25;
+    pub const REFERENCE: u32 = 1 << 24;
+    pub const EXTERNAL: u32 = 1 << 23;
+    pub const EXPORTED: u32 = 1 << 22;
+    pub const NATIVE: u32 = 1 << 19;
+}
+
+// ── AST scope modifiers ───────────────────────────────────────────────────────
+
+pub mod scope {
+    pub const INTERNAL: u32 = 1 << 0;
+    pub const DECLARED: u32 = 1 << 1;
+    pub const PUBLIC: u32 = 1 << 2;
+    pub const EXCLUSIVE: u32 = 1 << 3;
+    pub const CLASSIFIED: u32 = 1 << 4;
+}
+
+// ── Payload types ─────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone)]
+pub struct GenericTemplate {
+    pub list: Vec<NodeId>,
+    pub unsatisfied_entries: u32,
+    pub is_declaration: bool,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct UnionType {
+    pub types: Vec<DataType>,
+    pub initialized: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct DataType {
+    pub type_data: Option<NodeId>,
+    pub typename: String,
+    pub value_type: ValueType,
+    pub template: Option<Box<GenericTemplate>>,
+    pub is_reference_type: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ValueType {
+    #[default]
+    Unknown,
+    Primitive,
+    Object,
+    Functional,
+    Tuple,
+    Union,
+    Generic,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkVariable {
+    pub data_type: Option<DataType>,
+    pub initial_value: Option<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkIdentifier {
+    pub data_type: Option<DataType>,
+    pub tagged: Option<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkFunctionalType {
+    pub signature: String,
+    pub params: Vec<NodeId>,
+    pub flags: u32,
+    pub return_type: Option<DataType>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkGenericType {
+    pub disallow: bool,
+    pub filters: Vec<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkBlock {
+    pub children: Vec<NodeId>,
+}
+
+impl LmkBlock {
+    pub fn new() -> Self {
+        Self { children: Vec::with_capacity(4) }
+    }
+
+    pub fn add(&mut self, id: NodeId) {
+        self.children.push(id);
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct FunctionId {
+    pub tag: String,
+    pub signature: String,
+    pub generics: Option<Box<GenericTemplate>>,
+    pub is_constructor_invocation: bool,
+    pub params: Vec<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkFunction {
+    pub identifier: Option<FunctionId>,
+    pub locals: u32,
+    pub return_type: Option<DataType>,
+    pub generic_template: Option<Box<GenericTemplate>>,
+    pub params: Vec<NodeId>,
+    pub children: LmkBlock,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkConditional {
+    pub condition: Option<NodeId>,
+    pub children: LmkBlock,
+    pub branch: Option<NodeId>,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ObjectProperty {
+    pub name: String,
+    pub value: Option<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkObjectLiteral {
+    pub data_type: Option<DataType>,
+    pub properties: Vec<ObjectProperty>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkFunctionCall {
+    pub tagged: Option<NodeId>,
+    pub function_identifier: Option<FunctionId>,
+    pub data_type: Option<DataType>,
+    pub generic_template: Option<Box<GenericTemplate>>,
+    pub arguments: Vec<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkPropertyReference {
+    pub name: String,
+    pub is_static: bool,
+    /// Head of this reference chain (index into arena).
+    pub head: Option<NodeId>,
+    pub previous: Option<NodeId>,
+    pub next: Option<NodeId>,
+    pub value: Option<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkBase {
+    pub identifier: String,
+    pub generic_template: Option<Box<GenericTemplate>>,
+    pub children: LmkBlock,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkClass {
+    pub identifier: String,
+    pub implemented_base: Option<NodeId>,
+    pub generic_template: Option<Box<GenericTemplate>>,
+    pub children: LmkBlock,
+    pub fields: u32,
+    pub original: Option<NodeId>,
+    pub dependencies: Vec<NodeId>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkEnum {
+    pub variants: u32,
+    pub children: LmkBlock,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkExpression {
+    pub left: Option<NodeId>,
+    pub right: Option<NodeId>,
+    pub operator: Option<AstOp>,
+    pub data_type: Option<DataType>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LmkDirective {
+    pub arg1: Option<NodeId>,
+    pub arg2: Option<NodeId>,
+    pub kind: DirectiveKind,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkNamespace {
+    pub children: LmkBlock,
+    pub imports: Vec<NodeId>,
+    pub globals: u32,
+}
+
+impl LmkNamespace {
+    pub fn get_import<'a>(&self, arena: &'a AstArena, alias: &str) -> Option<&'a AstNode> {
+        for &id in &self.imports {
+            if let Some(node) = arena.get(id) {
+                if node.alias == alias {
+                    return Some(node);
+                }
+            }
+        }
+        None
+    }
+}
+
+// ── AstValue — replaces Go's `any` ───────────────────────────────────────────
+
+#[derive(Debug, Clone)]
+pub enum AstValue {
+    None,
+    Literal(String),
+    Namespace(Box<LmkNamespace>),
+    Function(Box<LmkFunction>),
+    Class(Box<LmkClass>),
+    Base(Box<LmkBase>),
+    Enum(Box<LmkEnum>),
+    Variable(Box<LmkVariable>),
+    Identifier(Box<LmkIdentifier>),
+    Expression(Box<LmkExpression>),
+    Conditional(Box<LmkConditional>),
+    FunctionCall(Box<LmkFunctionCall>),
+    ObjectLiteral(Box<LmkObjectLiteral>),
+    Block(Box<LmkBlock>),
+    FunctionalType(Box<LmkFunctionalType>),
+    GenericType(Box<LmkGenericType>),
+    PropertyReference(Box<LmkPropertyReference>),
+    Directive(Box<LmkDirective>),
+}
+
+// ── The AST node ──────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone)]
+pub struct AstNode {
+    pub source: String,
+    pub line: u32,
+    pub column: u32,
+    pub kind: AstKind,
+    pub resolved_kind: AstKind,
+    pub flags: u32,
+    pub scope: u32,
+    pub emitted: bool,
+    pub alias: String,
+    pub id: String,
+    /// Index of the enclosing namespace/class context.
+    pub context: Option<NodeId>,
+    pub parent: Option<NodeId>,
+    pub symbol_type: SymbolType,
+    pub value: AstValue,
+    pub references: u32,
+}
+
+impl AstNode {
+    pub fn is_of_kind(&self, kind: AstKind) -> bool {
+        self.kind == kind || self.resolved_kind == kind
+    }
+
+    pub fn is_class_like(&self) -> bool {
+        matches!(
+            self.kind,
+            AstKind::ClassDeclaration | AstKind::BaseDeclaration | AstKind::EnumDeclaration
+        )
+    }
+
+    /// Compute the `alias` string for a newly declared symbol, mirroring
+    /// `setAlias` in the Go AST.
+    pub fn compute_alias(&self, context_alias: &str, context_kind: AstKind, is_static: bool) -> String {
+        let separator = if context_kind == AstKind::Namespace {
+            "::"
+        } else if matches!(
+            context_kind,
+            AstKind::ClassDeclaration | AstKind::BaseDeclaration | AstKind::EnumDeclaration
+        ) && !is_static
+        {
+            "."
+        } else if matches!(
+            context_kind,
+            AstKind::ClassDeclaration | AstKind::BaseDeclaration | AstKind::EnumDeclaration
+        ) {
+            "::"
+        } else {
+            return format!("@{}", self.id);
+        };
+        format!("{}{}{}", context_alias, separator, self.id)
+    }
+
+    // ── Typed accessors (mirror Go's AsXxx methods) ───────────────────────
+
+    pub fn as_namespace(&self) -> Option<&LmkNamespace> {
+        match &self.value {
+            AstValue::Namespace(ns) => Some(ns),
+            _ => None,
+        }
+    }
+
+    pub fn as_namespace_mut(&mut self) -> Option<&mut LmkNamespace> {
+        match &mut self.value {
+            AstValue::Namespace(ns) => Some(ns),
+            _ => None,
+        }
+    }
+
+    pub fn as_function(&self) -> Option<&LmkFunction> {
+        match &self.value {
+            AstValue::Function(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn as_class(&self) -> Option<&LmkClass> {
+        match &self.value {
+            AstValue::Class(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn as_base(&self) -> Option<&LmkBase> {
+        match &self.value {
+            AstValue::Base(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_enum(&self) -> Option<&LmkEnum> {
+        match &self.value {
+            AstValue::Enum(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn as_expression(&self) -> Option<&LmkExpression> {
+        match &self.value {
+            AstValue::Expression(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    pub fn as_literal(&self) -> Option<&str> {
+        match &self.value {
+            AstValue::Literal(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn as_directive(&self) -> Option<&LmkDirective> {
+        match &self.value {
+            AstValue::Directive(d) => Some(d),
+            _ => None,
+        }
+    }
+
+    pub fn as_conditional(&self) -> Option<&LmkConditional> {
+        match &self.value {
+            AstValue::Conditional(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn as_function_call(&self) -> Option<&LmkFunctionCall> {
+        match &self.value {
+            AstValue::FunctionCall(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn as_property_reference(&self) -> Option<&LmkPropertyReference> {
+        match &self.value {
+            AstValue::PropertyReference(r) => Some(r),
+            _ => None,
+        }
+    }
+
+    // ── Identifier / number type checks ──────────────────────────────────
+
+    pub fn is_number_type(&self) -> bool {
+        matches!(
+            self.id.as_str(),
+            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
+                | "float32" | "float64" | "float128"
+                | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
+        )
+    }
+
+    /// Returns `false` for identifiers that are reserved for well-known
+    /// builtin symbols (mirrors `IsLegalIdentifier`).
+    pub fn is_legal_identifier(id: &str) -> bool {
+        !matches!(
+            id,
+            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
+                | "float32" | "float64" | "float128"
+                | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
+                | "boolean" | "any" | "string" | "HashTable" | "KeyPair"
+                | "tuple" | "fn" | "List"
+                | "Ref" | "Lifetime"
+                | "Stream" | "Runnable" | "Thread" | "Event"
+                | "LmkSymbol" | "ByteArray" | "LmkSymbolType"
+                | "From" | "Assignable" | "Box" | "Collection"
+                | "IndexedCollection" | "Iterable" | "Sliceable"
+                | "Error" | "Result" | "ErrorKind"
+                | "main" | "onPanic" | "awaitThread"
+        )
+    }
+
+    /// The canonical stdlib namespace where a given builtin identifier is
+    /// expected to be declared (mirrors `GetExpectedLocation`).
+    pub fn expected_location(id: &str) -> &'static str {
+        match id {
+            "byte" | "int" | "int16" | "int32" | "int64" | "int128"
+            | "float32" | "float64" | "float128"
+            | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
+            | "boolean" | "any" | "string" | "HashTable" | "KeyPair"
+            | "tuple" | "fn" | "List" | "Vector" | "ByteArray"
+            | "Ref" | "Lifetime"
+            | "LmkSymbol" | "LmkSymbolType"
+            | "From" | "Assignable" | "Box" => "std::lmk::base",
+
+            "Iterable" | "Iterator" => "std::lmk::iterable",
+            "Error" | "Result" | "ErrorKind" => "std::lmk::result",
+            "Collection" | "IndexedCollection" | "Sliceable" | "Sortable" | "Reducible" => {
+                "std::lmk::collection"
+            }
+            "Thread" => "std::task::runnable",
+            "Event" => "std::task::event",
+            _ => "?????",
+        }
+    }
+}
+
+// ── Arena ─────────────────────────────────────────────────────────────────────
+
+/// Flat storage for all AST nodes produced during a single compilation unit.
+/// Nodes are addressed by `NodeId` (index into `nodes`).
+#[derive(Debug, Default)]
+pub struct AstArena {
+    nodes: Vec<AstNode>,
+}
+
+impl AstArena {
+    pub fn new() -> Self {
+        Self { nodes: Vec::with_capacity(128) }
+    }
+
+    /// Allocate a new node and return its `NodeId`.
+    pub fn alloc(&mut self, node: AstNode) -> NodeId {
+        let id = self.nodes.len();
+        self.nodes.push(node);
+        id
+    }
+
+    pub fn get(&self, id: NodeId) -> Option<&AstNode> {
+        self.nodes.get(id)
+    }
+
+    pub fn get_mut(&mut self, id: NodeId) -> Option<&mut AstNode> {
+        self.nodes.get_mut(id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodes.is_empty()
+    }
+}
+
+// ── Node factory — mirrors `InitAST` ─────────────────────────────────────────
+
+impl AstArena {
+    pub fn init_ast(
+        &mut self,
+        kind: AstKind,
+        source: impl Into<String>,
+        context: Option<NodeId>,
+        parent: Option<NodeId>,
+        line: u32,
+        column: u32,
+    ) -> NodeId {
+        let value = default_value_for(kind);
+        let source = source.into();
+
+        let node = AstNode {
+            source,
+            line,
+            column,
+            kind,
+            resolved_kind: kind,
+            flags: 0,
+            scope: 0,
+            emitted: false,
+            alias: String::new(),
+            id: String::new(),
+            context,
+            parent,
+            symbol_type: default_symbol_type_for(kind),
+            value,
+            references: 0,
+        };
+        self.alloc(node)
+    }
+}
+
+fn default_value_for(kind: AstKind) -> AstValue {
+    match kind {
+        AstKind::Namespace => AstValue::Namespace(Box::new(LmkNamespace {
+            children: LmkBlock::new(),
+            imports: Vec::new(),
+            globals: 0,
+        })),
+        AstKind::FunctionDeclaration => AstValue::Function(Box::new(LmkFunction {
+            children: LmkBlock::new(),
+            params: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::ClassDeclaration => AstValue::Class(Box::new(LmkClass {
+            children: LmkBlock::new(),
+            dependencies: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::BaseDeclaration => AstValue::Base(Box::new(LmkBase {
+            children: LmkBlock::new(),
+            ..Default::default()
+        })),
+        AstKind::EnumDeclaration => AstValue::Enum(Box::new(LmkEnum {
+            children: LmkBlock::new(),
+            ..Default::default()
+        })),
+        AstKind::VariableDeclaration => AstValue::Variable(Box::default()),
+        AstKind::GenericType => AstValue::GenericType(Box::new(LmkGenericType {
+            filters: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::FunctionCall | AstKind::Annotation => AstValue::FunctionCall(Box::new(LmkFunctionCall {
+            arguments: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::Expression => AstValue::Expression(Box::default()),
+        AstKind::ObjectReference | AstKind::StaticReference => {
+            AstValue::PropertyReference(Box::default())
+        }
+        AstKind::IntLiteral
+        | AstKind::LongLiteral
+        | AstKind::FloatLiteral
+        | AstKind::BooleanLiteral
+        | AstKind::StringLiteral
+        | AstKind::CharacterLiteral
+        | AstKind::NullLiteral => AstValue::Literal(String::new()),
+        AstKind::ObjectLiteral => AstValue::ObjectLiteral(Box::new(LmkObjectLiteral {
+            properties: Vec::new(),
+            ..Default::default()
+        })),
+        AstKind::TupleLiteral | AstKind::ArrayLiteral | AstKind::TupleType => {
+            AstValue::Block(Box::new(LmkBlock::new()))
+        }
+        _ => AstValue::None,
+    }
+}
+
+fn default_symbol_type_for(kind: AstKind) -> SymbolType {
+    match kind {
+        AstKind::IntLiteral
+        | AstKind::LongLiteral
+        | AstKind::FloatLiteral
+        | AstKind::BooleanLiteral
+        | AstKind::StringLiteral
+        | AstKind::CharacterLiteral
+        | AstKind::NullLiteral
+        | AstKind::ObjectLiteral => SymbolType::Literal,
+        _ => SymbolType::None,
+    }
+}

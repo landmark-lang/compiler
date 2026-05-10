@@ -1,0 +1,292 @@
+pub mod base;
+pub mod class;
+pub mod function;
+pub mod namespace;
+
+use crate::ast::{flags, scope, AstKind, NodeId};
+use crate::config::{Diagnostic, DiagnosticDomain, PackageManifest};
+use crate::model::span::SourceSpan;
+use crate::model::token::{Token, TokenKind};
+
+// ── Parse error ───────────────────────────────────────────────────────────────
+
+/// A fatal parse error that aborts the current parse path.  Non-fatal errors
+/// are accumulated in `Parser::diagnostics`.
+#[derive(Debug, Clone)]
+pub struct ParseError {
+    pub diagnostic: Diagnostic,
+}
+
+impl ParseError {
+    fn new(diagnostic: Diagnostic) -> Self {
+        Self { diagnostic }
+    }
+}
+
+pub type ParseResult<T> = Result<T, ParseError>;
+
+// ── Import-job tracking (cycle detection) ─────────────────────────────────────
+
+#[derive(Debug, Clone, Default)]
+struct ImportJobs {
+    jobs: Vec<Option<String>>,
+}
+
+impl ImportJobs {
+    fn contains(&self, path: &str) -> bool {
+        self.jobs.iter().any(|j| j.as_deref() == Some(path))
+    }
+
+    fn create(&mut self, path: String) -> usize {
+        let id = self.jobs.len();
+        self.jobs.push(Some(path));
+        id
+    }
+
+    fn remove(&mut self, id: usize) {
+        if let Some(slot) = self.jobs.get_mut(id) {
+            *slot = None;
+        }
+    }
+}
+
+// ── Parser state ──────────────────────────────────────────────────────────────
+
+pub struct Parser {
+    // Per-file parser state.
+    pub file: String,
+    pub current_directory: String,
+    pub tokens: Vec<Token>,
+    pub cursor: usize,
+
+    // Project-wide state.
+    pub root: String,
+    pub manifest: PackageManifest,
+
+    // Collected namespaces and diagnostics.
+    pub namespaces: Vec<NodeId>,
+    pub diagnostics: Vec<Diagnostic>,
+
+    // Cycle detection.
+    import_jobs: ImportJobs,
+
+    // Count of files skipped because their checksum was unchanged.
+    pub skipped_files: usize,
+}
+
+impl Parser {
+    // ── Constructor ───────────────────────────────────────────────────────────
+
+    pub fn new(root: impl Into<String>, manifest: PackageManifest) -> Self {
+        let root = root.into();
+        let current_directory = root.clone() + "/src";
+        Self {
+            file: String::new(),
+            current_directory,
+            tokens: Vec::new(),
+            cursor: 0,
+            root,
+            manifest,
+            namespaces: Vec::new(),
+            diagnostics: Vec::new(),
+            import_jobs: ImportJobs::default(),
+            skipped_files: 0,
+        }
+    }
+
+    // ── Diagnostic helpers ────────────────────────────────────────────────────
+
+    fn current_span(&self) -> SourceSpan {
+        if let Some(tok) = self.tokens.get(self.cursor) {
+            tok.span.clone()
+        } else {
+            SourceSpan::new(&self.file, 0, 0, 0, 0)
+        }
+    }
+
+    fn last_span(&self) -> SourceSpan {
+        if let Some(tok) = self.tokens.last() {
+            tok.span.clone()
+        } else {
+            SourceSpan::new(&self.file, 0, 0, 0, 0)
+        }
+    }
+
+    pub fn error(&self, code: &'static str, message: impl Into<String>) -> ParseError {
+        let diag = Diagnostic::error(code, DiagnosticDomain::Syntax, message, self.current_span());
+        ParseError::new(diag)
+    }
+
+    pub fn error_at(&self, code: &'static str, message: impl Into<String>, span: SourceSpan) -> ParseError {
+        let diag = Diagnostic::error(code, DiagnosticDomain::Syntax, message, span);
+        ParseError::new(diag)
+    }
+
+    pub fn emit_warning(&mut self, code: &'static str, message: impl Into<String>) {
+        let span = self.current_span();
+        self.diagnostics
+            .push(Diagnostic::warning(code, DiagnosticDomain::Syntax, message, span));
+    }
+
+    // ── Token navigation ──────────────────────────────────────────────────────
+
+    /// Return the token at `cursor + ahead` without consuming it.
+    /// Returns an EOF token if out of bounds.
+    pub fn peek(&self, ahead: usize) -> &Token {
+        let idx = self.cursor + ahead;
+        if idx < self.tokens.len() {
+            &self.tokens[idx]
+        } else {
+            self.tokens.last().expect("token stream must end with EOF")
+        }
+    }
+
+    /// Return the current token without consuming it.
+    pub fn next(&self) -> &Token {
+        self.peek(0)
+    }
+
+    /// Consume and return the current token, asserting its kind.
+    /// Emits a diagnostic and returns an `Err` if the kind doesn't match.
+    pub fn eat(&mut self, expected: TokenKind, message: &str) -> ParseResult<Token> {
+        let count = self.tokens.len();
+        if self.cursor >= count
+            || self.tokens[self.cursor].kind == TokenKind::Eof
+        {
+            let span = self.last_span();
+            return Err(self.error_at("PARSE-001", "Unexpected end of file", span));
+        }
+
+        let tok = self.tokens[self.cursor].clone();
+        if tok.kind != expected {
+            let msg = format!("Unexpected token '{}'. Expected {}", tok.value, message);
+            return Err(self.error("PARSE-002", msg));
+        }
+        self.cursor += 1;
+        Ok(tok)
+    }
+
+    /// Consume the mandatory end-of-statement semicolon.
+    pub fn parse_end_of_statement(&mut self) -> ParseResult<()> {
+        self.eat(TokenKind::Semicolon, "a semicolon ';' at the end of this statement")?;
+        Ok(())
+    }
+
+    // ── Modifier parser ───────────────────────────────────────────────────────
+
+    /// Consume leading access and flag modifiers, returning `(flags, scope)`.
+    ///
+    /// Fixes the Go bug where the return values were declared in the wrong
+    /// order and then swapped at the call site.
+    pub fn eat_modifiers(
+        &mut self,
+        parent_kind: Option<AstKind>,
+    ) -> ParseResult<(u32, u32)> {
+        let mut ast_flags: u32 = 0;
+        let mut ast_scope: u32 = 0;
+
+        loop {
+            let tok = self.next().clone();
+            match tok.kind {
+                TokenKind::ScopeNamespace => {
+                    if (ast_scope & scope::INTERNAL != 0) || (ast_scope & scope::DECLARED != 0) {
+                        return Err(self.error(
+                            "PARSE-010",
+                            "Duplicate use of a namespace-level access modifier on one symbol.",
+                        ));
+                    }
+                    if tok.value == "internal" {
+                        ast_scope |= scope::INTERNAL;
+                    } else {
+                        ast_scope |= scope::DECLARED;
+                    }
+                    self.cursor += 1;
+                }
+                TokenKind::Unsafe => {
+                    if ast_flags & flags::UNSAFE != 0 {
+                        return Err(self.error(
+                            "PARSE-011",
+                            "Duplicate use of the 'unsafe' keyword on a single symbol.",
+                        ));
+                    }
+                    ast_flags |= flags::UNSAFE;
+                    self.cursor += 1;
+                }
+                TokenKind::ScopeClass => {
+                    let is_class_ctx = parent_kind.map_or(false, |k| {
+                        matches!(
+                            k,
+                            AstKind::ClassDeclaration
+                                | AstKind::BaseDeclaration
+                                | AstKind::EnumDeclaration
+                        )
+                    });
+                    if !is_class_ctx {
+                        return Err(self.error(
+                            "PARSE-012",
+                            "Unexpected use of class-level access modifier outside of a class, base, or enum.",
+                        ));
+                    }
+                    if (ast_scope & scope::PUBLIC != 0)
+                        || (ast_scope & scope::EXCLUSIVE != 0)
+                        || (ast_scope & scope::CLASSIFIED != 0)
+                    {
+                        return Err(self.error(
+                            "PARSE-013",
+                            "Duplicate use of a class-level access modifier on one symbol.",
+                        ));
+                    }
+                    ast_scope |= match tok.value.as_str() {
+                        "public" => scope::PUBLIC,
+                        "exclusive" => scope::EXCLUSIVE,
+                        _ => scope::CLASSIFIED,
+                    };
+                    self.cursor += 1;
+                }
+                TokenKind::External => {
+                    if parent_kind != Some(AstKind::Namespace) {
+                        return Err(self.error(
+                            "PARSE-014",
+                            "Unexpected use of the 'external' keyword outside of a namespace.",
+                        ));
+                    }
+                    if ast_flags & flags::EXTERNAL != 0 {
+                        return Err(self.error(
+                            "PARSE-015",
+                            "Duplicate use of the 'external' keyword on a single symbol.",
+                        ));
+                    }
+                    ast_flags |= flags::EXTERNAL;
+                    self.cursor += 1;
+                }
+                TokenKind::Export => {
+                    if ast_flags & flags::EXPORTED != 0 {
+                        return Err(self.error(
+                            "PARSE-016",
+                            "Duplicate use of the 'export' keyword on a single symbol.",
+                        ));
+                    }
+                    ast_flags |= flags::EXPORTED;
+                    self.cursor += 1;
+                }
+                _ => break,
+            }
+        }
+
+        Ok((ast_flags, ast_scope))
+    }
+
+    // ── Import-job management ─────────────────────────────────────────────────
+
+    pub fn has_import_job(&self, path: &str) -> bool {
+        self.import_jobs.contains(path)
+    }
+
+    pub fn create_import_job(&mut self, path: String) -> usize {
+        self.import_jobs.create(path)
+    }
+
+    pub fn remove_import_job(&mut self, id: usize) {
+        self.import_jobs.remove(id);
+    }
+}
