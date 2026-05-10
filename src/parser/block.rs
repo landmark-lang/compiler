@@ -10,7 +10,7 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<NodeId> {
         let id = arena.init_ast(
-            AstKind::TupleType,
+            AstKind::TupleLiteral,
             self.file.clone(),
             Some(context),
             Some(parent),

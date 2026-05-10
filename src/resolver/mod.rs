@@ -141,11 +141,14 @@ pub fn uri_to_file_path(
                 // produce the path pattern; the parser resolves the version.
                 .working_directory
                 .as_str();
+            // TODO(stable-parity): resolve exact dependency version from manifest
+            // once BuildConfig exposes dependency metadata directly.
+            let resolved_version = "0";
             format!(
                 "{}/lib/{}/{}/src/{}.lmk",
                 dep_info,
                 dep,
-                "0", // version code resolved at parse time
+                resolved_version,
                 rest.replace('/', "/")
             )
         }
