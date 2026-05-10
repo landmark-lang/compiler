@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"lmc/compiler/emitter"
 	"lmc/compiler/parser"
+	"lmc/compiler/resolver"
 	"lmc/config"
-	lmk_util "lmc/util"
+	lmkUtil "lmc/util"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -60,7 +62,7 @@ func updateProgressBar(target *LmkBuildTarget) {
 	if target.current == target.total {
 		fmt.Println()
 	} else {
-		// Incement this.
+		// Increment this.
 		target.current += 1
 	}
 }
@@ -77,18 +79,19 @@ func buildClangTarget() string {
 	}
 
 	//? If this is Linux...
-	if runtime.GOOS == "linux" {
+	switch runtime.GOOS {
+	case "linux":
 		target += "-linux-musl"
-	} else if runtime.GOOS == "windows" {
+	case "windows":
 		target += "-windows"
-	} else if runtime.GOOS == "darwin" {
+	case "darwin":
 		target += "-darwin"
 	}
 
 	return target
 }
 
-// This function is used to compile Landmark programs using the command line arguments.
+// BuildPackage This function is used to compile Landmark programs using the command line arguments.
 func BuildPackage(install bool) {
 	args := os.Args[2:]
 	timeStart := time.Now().UnixMilli()
@@ -96,7 +99,7 @@ func BuildPackage(install bool) {
 	// If they have no arguments.
 	if len(args) < 1 {
 		fmt.Println("Invalid use of the compiler. You are required to pass at least one argument to this executable. For more information, type \"lmc help\" to read our documentation on how to use the Landmark compiler.")
-		lmk_util.PrintHelp()
+		lmkUtil.PrintHelp()
 		os.Exit(2)
 	}
 
@@ -146,7 +149,7 @@ func BuildPackage(install bool) {
 	if config.PackageManifest.Type == "app" {
 		mainFile = config.WorkingDirectory + "/src/main.lmk"
 	} else {
-		println(config.PackageManifest.Type)
+		fmt.Printf("Building package of type: %s", config.PackageManifest.Type)
 		mainFile = config.WorkingDirectory + "/src/test.lmk"
 	}
 
@@ -208,6 +211,21 @@ func BuildPackage(install bool) {
 
 	//* Now we can start compiling...
 	lmkParser := parser.CreateParser()
+
+	// In any case where we panic, we want to make sure that we report the file and line number of the error. Therefore, we defer a function that checks for panics and reports them in a nice way.
+	defer func() {
+		if r := recover(); r != nil {
+			config.PrintWarning(fmt.Sprintf("Compiler died while processing \"%s\" the token '%s'", lmkParser.File, lmkParser.Head().String()))
+
+			if config.PanicOnError == "true" {
+				panic(r)
+			}
+
+			os.Exit(1)
+		}
+	}()
+
+	// Now, we parse the main file.
 	config.ProgramParser = lmkParser
 	lmkParser.Main = mainFile
 	lmkParser.Parse(mainFile, true, lmkParser.Manifest.Name+"::"+strings.ReplaceAll(mainFile[len(lmkParser.Root)+1:len(mainFile)-4], string(os.PathSeparator), "::"))
@@ -215,7 +233,7 @@ func BuildPackage(install bool) {
 	// Counting the number of artifacts we have built...
 	totalNamespaces := len(lmkParser.Namespaces)
 
-	// Now, crete the target.
+	// Now, create the target.
 	var target = LmkBuildTarget{
 		total:   uint(totalNamespaces),
 		current: 1,
@@ -226,10 +244,27 @@ func BuildPackage(install bool) {
 		fmt.Printf("✅ \033[32;3mSkipped %d unchanged files (Building %d files)\033[0m\n", lmkParser.GetSkippedFiles(), target.total)
 	}
 
-	// Now... print the status of this action.
-	for i := 0; i < totalNamespaces; i++ {
-		// Update the current progress
-		updateProgressBar(&target)
+	//? Now, create the emitter instance.
+	if totalNamespaces > 0 {
+		lmkResolver := resolver.NewResolver(lmkParser)
+		lmkEmitter := emitter.NewEmitter(lmkParser, lmkResolver)
+
+		// Preprocess all namespaces (e.g., handle base implementations)
+		lmkResolver.Preprocess()
+
+		// First, resolve the main namespace.
+		lmkResolver.ResolveNamespace(lmkEmitter.MainNamespaceNode)
+
+		// Now... print the status of this action.
+		for i := 0; i < totalNamespaces; i++ {
+			namespace := lmkParser.Namespaces[i]
+			lmkEmitter.EmitNamespace(namespace)
+
+			// Update the current progress
+			updateProgressBar(&target)
+		}
+	} else {
+		fmt.Printf("✅ \033[32;3mNo files needed to be built for %s\033[0m\n", config.PackageManifest.PrettyName)
 	}
 
 	// Now, we push this.
@@ -245,6 +280,7 @@ func BuildPackage(install bool) {
 
 		// This is fair.
 		config.PrintError(config.RuntimeError.Error())
+		return
 	}
 
 	// We wait for this to finish.
@@ -257,13 +293,18 @@ func BuildPackage(install bool) {
 
 		// This is fair.
 		config.PrintError(config.RuntimeError.Error())
+		return
 	}
 
 	if result.ExitCode() != 0 {
-		fmt.Printf("\033[33m📢📢📢🚨🚨🚨🪳 Bug Alert:\nIf you are seeing this, the assembler has failed with the status '%d'. Please create an issue and attach a screenshot of the message that the assembler has given. If you cannot attach a sceenshot, copy the message. That is fine too.\n\033[0m", result.ExitCode())
+		fmt.Printf("\033[33m📢📢📢🚨🚨🚨🪳 Bug Alert:\nIf you are seeing this, the assembler has failed with the status '%d'. Please create an issue and attach a screenshot of the message that the assembler has given. If you cannot attach a screenshot, copy the message. That is fine too.\n\033[0m", result.ExitCode())
 	} else {
 		// This is fair.
 		timeEnd := time.Now().UnixMilli()
-		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.Name, lineCount, float32(timeEnd-timeStart)/1000)
+		config.RuntimeError = lmkParser.WriteChecksums()
+		if config.RuntimeError != nil {
+			config.PrintWarning("Failed to write checksums: " + config.RuntimeError.Error())
+		}
+		fmt.Printf("✅ \033[32;3mBuilt %d of %d files from %s successfully\033[0m (%d LOC in %.3f seconds)\n", totalNamespaces-lmkParser.GetSkippedFiles(), totalNamespaces, config.PackageManifest.PrettyName, lineCount, float32(timeEnd-timeStart)/1000)
 	}
 }

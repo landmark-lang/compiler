@@ -1,6 +1,0 @@
-#!/usr/bin/sh
-# First, build the app.
-go build
-
-# Second, move this app to the necessary place.
-mv lmc ../bin/lmc
