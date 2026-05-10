@@ -4,30 +4,31 @@ import (
 	"fmt"
 	"lmc/config"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	utf8 "unicode/utf8"
 )
 
-func (lmkParser *LmkParser) retreat(cursor *int, column *int) {
+func (parser *LmkParser) retreat(cursor *int, column *int) {
 	*cursor -= 1
 	*column -= 1
 }
 
-func (lmkParser *LmkParser) nextTokenChar(content string, cursor *int, line *int, column *int) byte {
+func (parser *LmkParser) nextTokenChar(content string, cursor *int, line *int, column *int) byte {
 	*cursor += 1
 	*column += 1
 
 	if *cursor >= len(content) {
-		lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+		parser.terminateUnexpectedEndOfFile(*line, *column)
 	}
 
 	// Just fetch lmkParser.
 	return content[*cursor]
 }
 
-func (lmkParser *LmkParser) terminateUnexpectedEndOfFile(line int, column int) {
-	config.PrintCompilerError(lmkParser.File, "Unexpected end of file found while tokenizing this file", line, column)
+func (parser *LmkParser) terminateUnexpectedEndOfFile(line int, column int) {
+	config.PrintCompilerError(parser.File, "Unexpected end of file found while tokenizing this file", line, column)
 }
 
 func handleNewLine(line *int, column *int) {
@@ -36,7 +37,7 @@ func handleNewLine(line *int, column *int) {
 }
 
 // A utility function used to consumes block comments. This is recursive so it IS possible to consume nested comments.
-func (lmkParser *LmkParser) consumeBlockComment(index *int, line *int, column *int, content string) {
+func (parser *LmkParser) consumeBlockComment(index *int, line *int, column *int, content string) {
 	*index += 2
 	*column += 2
 	length := len(content)
@@ -45,7 +46,7 @@ func (lmkParser *LmkParser) consumeBlockComment(index *int, line *int, column *i
 	for {
 		//? If the index is beyond bounds..
 		if *index >= length {
-			lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+			parser.terminateUnexpectedEndOfFile(*line, *column)
 		}
 
 		// Since it is not beyond bounds, retrieve the current character.
@@ -61,7 +62,7 @@ func (lmkParser *LmkParser) consumeBlockComment(index *int, line *int, column *i
 
 			//? Check if it is out of bounds again...
 			if *index >= length {
-				lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+				parser.terminateUnexpectedEndOfFile(*line, *column)
 			}
 
 			// Get the next thing
@@ -77,7 +78,7 @@ func (lmkParser *LmkParser) consumeBlockComment(index *int, line *int, column *i
 
 			//? Check if it is out of bounds again...
 			if *index >= length {
-				lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+				parser.terminateUnexpectedEndOfFile(*line, *column)
 			}
 
 			// Get the next thing
@@ -85,7 +86,7 @@ func (lmkParser *LmkParser) consumeBlockComment(index *int, line *int, column *i
 
 			//? If that next thing is the close of this block comment...
 			if currentChar == '*' {
-				lmkParser.consumeBlockComment(index, line, column, content)
+				parser.consumeBlockComment(index, line, column, content)
 			}
 		} else {
 			*index += 1
@@ -102,7 +103,7 @@ func isAlphanumeric(b byte) bool {
 	return unicode.IsLetter(rune(b)) || unicode.IsNumber(rune(b))
 }
 
-func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, start uint32, end uint32) *LmkToken {
+func (parser *LmkParser) getSymbolToken(token string, line int, column int, start uint32, end uint32) *LmkToken {
 	var tokenType LmkTokenType
 
 	switch token {
@@ -115,17 +116,17 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 	case "as":
 		tokenType = TokenAs
 	case "type":
-		tokenType = TokenTypeId
+		tokenType = TokenTypeDeclaration
 	case "typename":
 		tokenType = TokenTypename
+	case "typeof":
+		tokenType = TokenTypeOf
 	case "is":
 		tokenType = TokenInstanceOf
 	case "let":
 		tokenType = TokenLet
 	case "union":
 		tokenType = TokenUnion
-	case "typeof":
-		tokenType = TokenTypeOf
 	case "impl":
 		tokenType = TokenImplement
 	case "return":
@@ -138,6 +139,8 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenExport
 	case "unsafe":
 		tokenType = TokenUnsafe
+	case "final":
+		tokenType = TokenFinal
 	case "enum":
 		tokenType = TokenEnum
 	case "fn":
@@ -164,8 +167,6 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenElse
 	case "match":
 		tokenType = TokenMatch
-	case "async":
-		tokenType = TokenAsync
 	case "defer":
 		tokenType = TokenDefer
 	case "ref":
@@ -180,6 +181,8 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 		tokenType = TokenSuper
 	case "__declared", "internal":
 		tokenType = TokenScopeNamespace
+	case "__local", "__static", "__object":
+		tokenType = TokenLiteralContext
 	case "public", "exclusive", "classified":
 		tokenType = TokenScopeClass
 	case "true", "false":
@@ -193,7 +196,7 @@ func (lmkParser *LmkParser) getSymbolToken(token string, line int, column int, s
 	return CreateToken(tokenType, line, column, token, start, end)
 }
 
-func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, column *int, isMultiline bool) string {
+func (parser *LmkParser) handleCharacter(str string, index *int, line *int, column *int, isMultiline bool) string {
 	var value string
 	currentChar := str[*index]
 	length := len(str)
@@ -210,7 +213,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 			switch nextChar {
 			// If this is the end of the file...
 			case 0:
-				lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+				parser.terminateUnexpectedEndOfFile(*line, *column)
 
 			//? If this is a new line...
 			case 'n':
@@ -288,7 +291,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 
 						//? If this is out of bounds...
 						if *index >= length {
-							lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+							parser.terminateUnexpectedEndOfFile(*line, *column)
 						}
 
 						// Move forward.
@@ -304,7 +307,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 				}
 
 			//? Now, if this is a unicode escape sequence
-			case 'u':
+			case 'u', 'U':
 				{
 					// Skip over all that has to do with the escape sequence.
 					*index += 2
@@ -312,7 +315,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 
 					//? If this is out of bounds...
 					if *index >= length {
-						lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+						parser.terminateUnexpectedEndOfFile(*line, *column)
 					}
 
 					// The hex code representing this unicode character.
@@ -330,7 +333,7 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 
 						//? If this is out of bounds...
 						if *index >= length {
-							lmkParser.terminateUnexpectedEndOfFile(*line, *column)
+							parser.terminateUnexpectedEndOfFile(*line, *column)
 						}
 
 						// Advance the current character.
@@ -340,25 +343,20 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 					//? If this is not a valid hex code
 					if (len(characterCode) > 6 || len(characterCode) < 4) &&
 						config.WarningLevel < config.WarningLevelNone {
-						config.PrintCompilerWarning(lmkParser.File, fmt.Sprintf("Found a malformed Unicode character literal 'U+%s'. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", characterCode), *line, *column)
+						config.PrintCompilerWarning(parser.File, fmt.Sprintf("Found a malformed Unicode character literal 'U+%s'. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", characterCode), *line, *column)
 						characterCode = "0001"
 					}
 
-					// Get the decoding results.
-					runeValue, _ := utf8.DecodeRuneInString(characterCode)
-
-					//? If this is an error
-					if runeValue == utf8.RuneError && config.WarningLevel < config.WarningLevelNone {
-						config.PrintCompilerWarning(lmkParser.File, fmt.Sprintf("Found a malformed Unicode character literal 'U+%s'. Unicode codepoints can only be 4 to 6 bytes in length and should be in the range U+0001 to the range U+10FFFF. Skipping.", characterCode), *line, *column)
-					}
+					// Encoding value.
+					utf8Value, _ := strconv.ParseInt(characterCode, 16, 32)
 
 					// Now we reduce value.
-					value = string(runeValue)
+					value = string(utf8.AppendRune(nil, rune(utf8Value)))
 				}
 
 			default:
 				//
-				config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected escape character '%s'", string(nextChar)), *line, *column)
+				config.PrintCompilerError(parser.File, fmt.Sprintf("Unexpected escape character '%s'", string(nextChar)), *line, *column)
 			}
 		}
 	} else if unicode.IsSpace(rune(currentChar)) {
@@ -377,23 +375,24 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 			}
 
 			//
-			if currentChar == '\n' {
+			switch currentChar {
+			case '\n':
 				// Push this to the string literal.
 				value = "\\n"
-			} else if currentChar == '\r' {
+			case '\r':
 				// Push this to the string literal.
 				value = "\\r"
-			} else if currentChar == '\t' {
+			case '\t':
 				// Push this to the string literal.
 				value = "\\t"
-			} else if currentChar == '\f' {
+			case '\f':
 				// Push this to the string literal.
 				value = "\\f"
-			} else if currentChar == '\b' {
+			case '\b':
 				value = "\\b"
-			} else if currentChar == '\v' {
+			case '\v':
 				value = "\\v"
-			} else {
+			default:
 				value = string(currentChar)
 			}
 		} else {
@@ -423,15 +422,11 @@ func (lmkParser *LmkParser) handleCharacter(str string, index *int, line *int, c
 	return value
 }
 
-func (lmkParser *LmkParser) tokenize(content string) {
+func (parser *LmkParser) tokenize(content string) {
 	tokens := make([]*LmkToken, 0, 32)
 	length := len(content)
 	line := 1
 	column := 1
-	lesser := uint32(0)
-
-	// Is the lexer currently reading type identifiers?
-	readingTypeIdentifier := false
 
 	// Let us start this way.
 	for i := 0; i < length; i += 1 {
@@ -439,7 +434,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 		// If we found a forward slash...
 		if currentChar == '/' {
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			// If we found a line comment...
 			if next == '/' {
@@ -468,7 +463,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 					column += 1
 				}
 			} else if next == '*' {
-				lmkParser.consumeBlockComment(&i, &line, &column, content)
+				parser.consumeBlockComment(&i, &line, &column, content)
 			} else if next == '~' {
 				start := uint32(i)
 				tokens = append(tokens, CreateToken(TokenDivideFloor, line, column, "/~", start, start+1))
@@ -486,7 +481,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			} else {
 				start := uint32(i)
 				tokens = append(tokens, CreateToken(TokenDivide, line, column, "/", start, start))
-				lmkParser.retreat(&i, &column) // Move backward.
+				parser.retreat(&i, &column) // Move backward.
 
 				// Increment the column bro
 				column += 1
@@ -506,7 +501,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 				// Move forward in life.
 				if index >= length {
-					lmkParser.terminateUnexpectedEndOfFile(line, column)
+					parser.terminateUnexpectedEndOfFile(line, column)
 				}
 
 				// Move forward by 1
@@ -530,7 +525,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				value = strings.ReplaceAll(value, "_", "")
 				tokens = append(tokens, CreateToken(TokenLiteralFloat, line, column-len(value), value, start, end))
 			} else {
-				config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token \"%s\". Expected an integer literal or a floating-point literal", value), line, column)
+				config.PrintCompilerError(parser.File, fmt.Sprintf("Unexpected token \"%s\". Expected an integer literal or a floating-point literal", value), line, column)
 			}
 		} else if currentChar == '`' || currentChar == '"' {
 			// The kind of delimiter that opened this up.
@@ -546,7 +541,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			for {
 				//? If this go out of bounds, throw an error
 				if i >= length {
-					lmkParser.terminateUnexpectedEndOfFile(line, column)
+					parser.terminateUnexpectedEndOfFile(line, column)
 				}
 
 				// Fetch the current char
@@ -556,7 +551,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				if currentChar == opener {
 					break
 				} else {
-					value = value + lmkParser.handleCharacter(content, &i, &line, &column, opener == '`')
+					value = value + parser.handleCharacter(content, &i, &line, &column, opener == '`')
 				}
 			}
 
@@ -572,11 +567,11 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			column += 1
 
 			// Get the value of this character literal.
-			value := lmkParser.handleCharacter(content, &i, &line, &column, false)
+			value := parser.handleCharacter(content, &i, &line, &column, false)
 
 			//? Get the next token...
 			if content[i] != '\'' {
-				config.PrintCompilerError(lmkParser.File, "This character literal is too long.", line, column)
+				config.PrintCompilerError(parser.File, "This character literal is too long.", line, column)
 			}
 
 			end := uint32(i)
@@ -600,16 +595,11 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 				// If this is out of bounds
 				if i >= length {
-					lmkParser.terminateUnexpectedEndOfFile(line, column)
+					parser.terminateUnexpectedEndOfFile(line, column)
 				}
 
 				// Move forward.
 				currentChar = content[i]
-			}
-
-			//? If what comes next is a
-			if content[i] == '<' {
-				readingTypeIdentifier = !readingTypeIdentifier
 			}
 
 			// Move backward.
@@ -619,21 +609,22 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			end := uint32(i)
 
 			// Now we append this identifier type token. No matter what it is.
-			tokens = append(tokens, lmkParser.getSymbolToken(value, line, column, start, end))
+			tokens = append(tokens, parser.getSymbolToken(value, line, column, start, end))
 		} else if unicode.IsSpace(rune(currentChar)) {
 			// Go to another line.
-			if currentChar == '\n' {
+			switch currentChar {
+			case '\n':
 				handleNewLine(&line, &column)
-			} else if currentChar == '\t' {
+			case '\t':
 				column += 4
-			} else if currentChar == ' ' {
+			case ' ':
 				column += 1
-			} else if currentChar == '\r' {
+			case '\r':
 				column = 1
 			}
 		} else if currentChar == '$' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 			var value string
 
 			//? If this is a tuple item...
@@ -649,7 +640,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 					//? If out of bounds.
 					if i >= length {
-						lmkParser.terminateUnexpectedEndOfFile(line, column)
+						parser.terminateUnexpectedEndOfFile(line, column)
 					}
 
 					// Fetch this.
@@ -676,7 +667,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 					//? If out of bounds.
 					if i >= length {
-						lmkParser.terminateUnexpectedEndOfFile(line, column)
+						parser.terminateUnexpectedEndOfFile(line, column)
 					}
 
 					// Fetch this.
@@ -690,32 +681,29 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				end := uint32(i)
 
 				// Push the token
-				if value == "$local" || value == "$static" || value == "$object" {
-					tokens = append(tokens, CreateToken(TokenLiteralLifetime, line, column, value, start, end))
-				} else {
-					tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
-				}
+				tokens = append(tokens, CreateToken(TokenLabel, line, column, value, start, end))
 			} else {
-				config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected token '%c'. Expecting a decimal digit for a tuple item or a valid identifier character for a label.", next), line, column)
+				config.PrintCompilerError(parser.File, fmt.Sprintf("Unexpected token '%c'. Expecting a decimal digit for a tuple item or a valid identifier character for a label.", next), line, column)
 			}
 		} else if currentChar == ':' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			// Let's see... if the next is also a colon
-			if next == ':' {
+			switch next {
+			case ':':
 				tokens = append(tokens, CreateToken(TokenStaticReference, line, column, "::", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '=' {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenAssignLabel, line, column, ":=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenColon, line, column, ":", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Leave it at that.
 				column += 1
@@ -723,26 +711,26 @@ func (lmkParser *LmkParser) tokenize(content string) {
 		} else if currentChar == ';' {
 			tokens = append(tokens, CreateToken(TokenSemicolon, line, column, ";", uint32(i), uint32(i)))
 
-			lesser = 0
 			column += 1
 		} else if currentChar == '=' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If this is another equality symbol
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenLogicalEquals, line, column, "==", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '>' {
+			case '>':
 				tokens = append(tokens, CreateToken(TokenArrow, line, column, "=>", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenAssignEqual, line, column, "=", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Just increase the column at the end of the day.
 				column += 1
@@ -768,7 +756,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			column += 1
 		} else if currentChar == '+' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '=' {
@@ -778,14 +766,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenPlus, line, column, "+", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '-' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '=' {
@@ -795,14 +783,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenMinus, line, column, "-", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '*' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '=' {
@@ -812,14 +800,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenMultiply, line, column, "*", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '%' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '=' {
@@ -829,14 +817,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenModulus, line, column, "%", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '!' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '=' {
@@ -846,7 +834,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenNot, line, column, "!", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
@@ -859,7 +847,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			column += 1
 		} else if currentChar == '|' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is another pipe sign
 			if next == '|' {
@@ -869,14 +857,14 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenBitwiseOr, line, column, "|", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '&' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
 			if next == '&' {
@@ -886,73 +874,56 @@ func (lmkParser *LmkParser) tokenize(content string) {
 				column += 1
 			} else {
 				tokens = append(tokens, CreateToken(TokenBitwiseAnd, line, column, "&", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
 			}
 		} else if currentChar == '<' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenLesserOrEqual, line, column, "<=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '<' {
+			case '<':
 				tokens = append(tokens, CreateToken(TokenBitwiseLShift, line, column, "<<", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else {
+			default:
 				tokens = append(tokens, CreateToken(TokenLesser, line, column, "<", start, start))
-				lmkParser.retreat(&i, &column)
+				parser.retreat(&i, &column)
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-				lesser = lesser + 1
 			}
 		} else if currentChar == '>' {
 			start := uint32(i)
-			next := lmkParser.nextTokenChar(content, &i, &line, &column)
+			next := parser.nextTokenChar(content, &i, &line, &column)
 
 			//? If the next symbol is an equality sign
-			if next == '=' {
+			switch next {
+			case '=':
 				tokens = append(tokens, CreateToken(TokenGreaterOrEqual, line, column, ">=", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-			} else if next == '>' {
-				//? If there are generics we are currently reading
-				if lesser > 0 && readingTypeIdentifier {
-					lesser -= 1
-
-					//? If there are no more opening tags to parse...
-					if lesser == 0 {
-						readingTypeIdentifier = false
-					}
-
-					// Add this token
-					tokens = append(tokens, CreateToken(TokenGreater, line, column, ">", start, start))
-					lmkParser.retreat(&i, &column)
-
-					// Increase the column by the amount of characters we consumed in extra.
-					column += 1
-				} else {
-					tokens = append(tokens, CreateToken(TokenBitwiseRShift, line, column, ">>", start, start+1))
-
-					// Increase the column by the amount of characters we consumed in extra.
-					column += 1
-				}
-			} else {
-				tokens = append(tokens, CreateToken(TokenGreater, line, column, ">", start, start))
-				lmkParser.retreat(&i, &column)
+			case '>':
+				tokens = append(tokens, CreateToken(TokenBitwiseRShift, line, column, ">>", start, start+1))
 
 				// Increase the column by the amount of characters we consumed in extra.
 				column += 1
-				lesser = lesser + 1
+			default:
+				tokens = append(tokens, CreateToken(TokenGreater, line, column, ">", start, start))
+				parser.retreat(&i, &column)
+
+				// Increase the column by the amount of characters we consumed in extra.
+				column += 1
 			}
 		} else if currentChar == '(' {
 			start := uint32(i)
@@ -974,7 +945,7 @@ func (lmkParser *LmkParser) tokenize(content string) {
 			column += 1
 		} else if currentChar == ']' {
 			start := uint32(i)
-			tokens = append(tokens, CreateToken(TokenLBracket, line, column, "]", start, start))
+			tokens = append(tokens, CreateToken(TokenRBracket, line, column, "]", start, start))
 
 			// Increase the column count by 1
 			column += 1
@@ -990,8 +961,13 @@ func (lmkParser *LmkParser) tokenize(content string) {
 
 			// Increase the column count by 1
 			column += 1
+		} else if currentChar == '?' {
+			start := uint32(i)
+			tokens = append(tokens, CreateToken(TokenGenericWildcard, line, column, "?", start, start))
+
+			column += 1
 		} else {
-			config.PrintCompilerError(lmkParser.File, fmt.Sprintf("Unexpected character '%c'. This is an invalid character and it cannot be used to compose any Landmark tokens.", currentChar), line, column)
+			config.PrintCompilerError(parser.File, fmt.Sprintf("Unexpected character '%c'. This is an invalid character and it cannot be used to compose any Landmark tokens.", currentChar), line, column)
 		}
 	}
 
@@ -999,6 +975,6 @@ func (lmkParser *LmkParser) tokenize(content string) {
 	tokens = append(tokens, CreateToken(TokenEof, line, column, "", uint32(length-1), uint32(length-1)))
 
 	// Return lmkParser after you are done.
-	lmkParser.Tokens = tokens
-	lmkParser.tokenCursor = 0
+	parser.Tokens = tokens
+	parser.tokenCursor = 0
 }

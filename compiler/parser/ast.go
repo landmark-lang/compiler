@@ -11,8 +11,16 @@ type LmkValueType int
 type LmkOp int
 type LmkDirectiveType int
 
+type ParentAST interface {
+	GetChildren() *LmkBlock
+}
+
+type GenericsProvider interface {
+	GetGenericTemplate() *LmkGenericTemplate
+}
+
 const (
-	AST_Expression = iota
+	AST_Expression LmkAstType = iota
 
 	// This is a 64-bit integer literal.
 	AST_IntLiteral
@@ -35,11 +43,14 @@ const (
 	// This is a floating point literal.
 	AST_FloatLiteral
 
-	// This is an array literal. Technically it is a List literal.
-	AST_ArrayLiteral
+	// This is a list literal.
+	AST_ListLiteral
 
 	// This is a tuple literal.
 	AST_TupleLiteral
+
+	// This is a context literal. This is a special type of literal that is used to denote the context of a given piece of code. It is typically used in error messages and other things that require the context of a piece of code to be known.
+	AST_ContextLiteral
 
 	// This is an object literal. It kinda looks like JSON but... weird.
 	AST_ObjectLiteral
@@ -52,10 +63,6 @@ const (
 	// This is a variable declaration. It can be at any scope so... it is usually a good idea to check
 	// what scope it might reside.
 	AST_VariableDeclaration
-
-	// ?--Parsed
-	// This is the declaration of an attribute (those fancy `#thing` things).
-	AST_AttributeDeclaration
 
 	// ?--Parsed
 	// This is the declaration of a `base`. Technically it is the declaration of a `basic` type. Which
@@ -77,6 +84,12 @@ const (
 	// that do not exactly have any tagged values. What I mean by tagged values is that unlike in probably every
 	// other language enum variants in Landmark cannot be assigned a concrete value. They are their own value.
 	AST_EnumDeclaration
+
+	// ?-- Parsed
+	// This is the declaration of an enum variant. We have them as their own special type because
+	// enum variants in Landmark are kind of like Rust's. They are functional and are meant to be
+	// a means to replace union types.
+	AST_EnumVariant
 
 	// ?--Parsed
 	// This is the declaration of a function. It is worth noting that functions in Landmark are kind of
@@ -101,6 +114,10 @@ const (
 	AST_Identifier
 
 	// ?--Parsed
+	// An abstract syntax tree that represents the declaration of an attribute.
+	AST_AttributeDeclaration
+
+	// ?--Parsed
 	// An AST that denotes the annotation of a simple
 	AST_Annotation
 
@@ -110,9 +127,6 @@ const (
 	// An AST that denotes a reference to some value at a static access level. Basically some
 	// identifier and then a '::'
 	AST_StaticReference
-
-	// An AST that denotes a range of values. S**t.
-	AST_Range
 
 	// This is an if block.
 	AST_If
@@ -127,6 +141,10 @@ const (
 	// from the way Landmark does stuff. The best way to take advantage of this behavior is to create a closure inside of a function and then put the `when` structure
 	// inside the closure. This closure should assert if the result is an error and then do something when it is.
 	AST_When
+
+	// A match block is a structure that allows for pattern matching on values. It is similar to a `switch` statement in
+	// other languages, but with more powerful pattern matching capabilities.
+	AST_MatchBlock
 
 	// A `while` loop. This goes without saying.
 	AST_While
@@ -156,35 +174,28 @@ const (
 	// This is an AST that represents a type declaration
 	AST_TypeAlias
 
-	// This is an AST that represents a union type declaration.
-	AST_UnionType
+	// This is an AST that represents a 1 level abstraction over a data type
+	AST_TypeIdentifier
 )
 
 const (
-	// This constant basically is there just to remind us that whatever data type this is is probably unbeknownst to us yet. Meaning, there is not very much
-	// we can do with the value that has this data type just yet.
-	ValueType_Unknown = 0
-
-	// This is something that names a type that is a function. Well... what I mean is that when you declare a
+	// ValueType_Functional This is something that names a type that is a function. Well... what I mean is that when you declare a
 	// variable or constant that looks something like `let function: fn(string, int);` this guy is the one that goes
 	// through the pain of keeping your value as is.
 	ValueType_Functional = 20
 
-	// Landmark-y speak for this is an instance of a class so you can suck it.
+	// ValueType_Concrete Landmark-y speak for this is an instance of a class so you can suck it.
 	ValueType_Concrete = 40
 
-	// This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
+	// ValueType_Tuple This is a tuple as a type. Basically it would look something like `tuple(int, string)`.
 	ValueType_Tuple = 60
 
-	// This denotes a type that is the identifier for some placeholder type that would probably come
+	// ValueType_Template This denotes a type that is the identifier for some placeholder type that would probably come
 	// around later.
 	ValueType_Template = 80
 
-	// This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
+	// ValueType_TypeAlias This is a data type that represents a type alias. This means that it is a datatype that is a shorthand for another datatype.
 	ValueType_TypeAlias = 100
-
-	// This is a data type that represents a typed-union. This is typically useful when you wish to cast a
-	ValueType_TypeUnion = 120
 )
 
 const (
@@ -196,9 +207,6 @@ const (
 
 	// This symbol is an identifier.
 	ASTSymbol_Identifier
-
-	// This symbol is a constructor.
-	ASTSymbol_Constructor
 
 	// This symbol is a field.
 	ASTSymbol_Field
@@ -212,7 +220,10 @@ const (
 	// This is a function parameter or argument.
 	ASTSymbol_Parameter
 
-	// This is the name of a data type.
+	// This is an AST that represents a type identifier. This is only used during the first
+	// pass of parsing. It is kind of our way of knowing that the AST denotes a type so that we can come
+	// back later during the "type-assignment and binding" phase of compilation to lookup the correct type and replace
+	// the reference with what is proper. Simply put, the name of a data type.
 	ASTSymbol_TypeIdentifier
 )
 
@@ -286,6 +297,9 @@ const (
 	// This means that this is something that should not get name spoofed. Essentially, it is something that the name
 	// should be emitted as is.
 	ASTFlag_Exported = (1 << 22)
+
+	// This means that this AST should be evaluated at compile-time.
+	ASTFlag_Comptime = (1 << 21)
 
 	// A native class. This is used to understand how to emit the C code for a given class.
 	ASTFlag_Native = (1 << 19)
@@ -377,17 +391,6 @@ const (
 	// This is a subscript set operation... a subscript operation followed by an assignment symbol.
 	ASTOp_SubscriptSet
 
-	// This is a `async` statement. This is used to make any synchronous function asynchronous but as a
-	// Runnable<T>. A runnable is the default structure used for asynchronous programming and it represents a
-	// single thread of execution that can be waited upon to return its values. For a function to be passed as
-	// a runnable, it is not allowed to have more than 1 argument. If you need it to, pass a List as the arguments.
-	ASTOp_Async
-
-	// This is a `async*` statement. This is used to make any synchronous function asynchronous as no return
-	// type. Useful when there is a process that needs to be run in parallel that we however do not really want
-	// to take note of.
-	ASTOp_AsyncVoid
-
 	// This is the sizeof(T) operator used to get the size of a data type.
 	ASTOp_SizeOf
 
@@ -397,25 +400,31 @@ const (
 	// This is used to get the typename of a given variable as a string.
 	ASTOp_Typename
 
-	// @brief An inline assignment
+	// This is the async operator.
+	ASTOp_Async
+
+	// This is the async* operator.
+	ASTOp_AsyncVoid
+
+	//  An inline assignment. (=)
 	ASTOp_InlineAssign = (1 << 28)
 
-	// This is the operator that is used for a constructive assignment.
+	// This is the operator that is used for a constructive assignment. :=
 	ASTOp_AssignConstruct = ASTOp_InlineAssign | ASTOp_Equals
 
-	// This is the operator that is used for additive assignment.
+	// This is the operator that is used for additive assignment. +=
 	ASTOp_AssignAdd = ASTOp_Addition | ASTOp_InlineAssign
 
-	// This is the operator that is used for subtractive assignment.
+	// This is the operator that is used for subtractive assignment. -=
 	ASTOp_AssignSubtract = ASTOp_Subtract | ASTOp_InlineAssign
 
-	// This is the operator that is used for a multiplicative assignment.
+	// This is the operator that is used for a multiplicative assignment. *=
 	ASTOp_AssignMultiply = ASTOp_Multiply | ASTOp_InlineAssign
 
-	// This is the operator that is used for a remainder assignment.
+	// This is the operator that is used for a remainder assignment. %=
 	ASTOp_AssignRemainder = ASTOp_Modulo | ASTOp_InlineAssign
 
-	// This is the operator that is used for a divisive assignment.
+	// This is the operator that is used for a divisive assignment. /=
 	ASTOp_AssignDivide = ASTOp_Divide | ASTOp_InlineAssign
 )
 
@@ -429,54 +438,61 @@ type LmkFunctionID struct {
 	// well you are right, it does. It basically looks like the declaration of a function as a value.
 	Signature string
 
+	// The full name of this function. A mixture of the tag and signature sort of.
+	Uid string
+
 	// The template that might be bound with this function as its it.
 	Generics *LmkGenericTemplate
 
-	//  Does this function ID invoke a constructor?
-	IsConstructorInvocation bool
-
 	// The parameters of this function.
-	Params []*LmkAst
+	Args []*LmkAst
 }
 
 // This is a structure that represents a generic template useful for
 type LmkGenericTemplate struct {
 	// The list of entries inside this template.
-	List []*LmkAst
+	list []*LmkDataType
 
 	// The number of entries in this template that are not satisfied.
-	UnsatisfiedEntries uint32
-
-	// Is this a template declaration or utilization?
-	IsDeclaration bool
+	unsatisfiedEntries uint32
 
 	// The string representation of this template's raw form. Useful when trying to match template data to a template's utilization
-	Value string
+	value string
+
+	// The list of ALL ASTS that implement this generic template. This is useful for when we need to check if a given AST
+	// satisfies this generic template. Or, when we want to emit code for all of the ASTs that implement this generic template.
+	implementations []*LmkAst
 }
 
-// This is a structure representing a union type in Landmark at compile-time
-type LmkUnionType struct {
-	// This is used to keep track of the types in this typed union.
-	Types []*LmkDataType
-
-	// Has this type union been initialized?
-	Initialized bool
+// This is a structure that represents a type alias. This is basically a way of saying "this type is just a shorthand for this other type".
+// It is useful for when you want to have a more convenient way of writing a type that is cumbersome to write in its own regard.
+type LmkTypeAlias struct {
+	Alias   *LmkDataType
+	Mapping *LmkDataType
 }
 
 type LmkDataType struct {
 	// The AST that actually represents this data type. Useful for retrieving information like its scope, and other things.
 	TypeData *LmkAst
 
-	// The fully qualified name for this data type.
+	// The fully qualified name for this data type. It should include
 	Typename string
+
+	// The ID of this data type. The very simplified name of the data type.
+	Id string
+
+	// The address of this data type.
+	Line, Column int
 
 	// What category of data type is the type that this represents?
 	ValueType LmkValueType
 
-	// The template that this data type holds. Useful for bases, and classes.
+	// The template that this data type holds. Useful for bases, and classes. Contains the parsed template
+	// utilization and is how we go about resolving and substituting generics.
 	Template *LmkGenericTemplate
 
-	// Is this a reference type
+	// Is this a reference type? Used internally to optimize some cases and assert the possibilities of certain
+	// syntactical maneuvers
 	IsReferenceType bool
 }
 
@@ -490,7 +506,7 @@ type LmkVariable struct {
 
 // A structure that represents the way identifiers are understood by the parser at compile time.
 type LmkIdentifier struct {
-	// The data type of the AST that this thing has tagged.
+	// The data type of the AST that this thing has tagged. In situations where this is inside a type identifier, this stores structured
 	DataType *LmkDataType
 
 	// The AST that this identifier is tagging.
@@ -516,14 +532,38 @@ type LmkGenericType struct {
 	// For the list of possibilities we kept as a value, should we allow, or disallow?
 	Disallow bool
 
-	// The list of entires that can be considered filters for this Template.
-	Filters []*LmkAst
+	// The list of entires that can be considered filters for this Template. The generic constraints for it
+	// technically speaking.
+	Constraint *LmkDataType
+}
+
+// A structure that represents a match body
+type LmkMatchBody struct {
+	IsExpression bool
+	Conditional  *LmkAst
+	Entries      map[*LmkAst]*LmkBlock
 }
 
 // A structure that represents how blocks of code are represented and handled at compile time.
 type LmkBlock struct {
 	// These are the children in this block of code.
 	Children []*LmkAst
+}
+
+// LmkListLiteral A structure that represents a list literal in Landmark.
+type LmkListLiteral struct {
+	// The data type of this list literal.
+	DataType *LmkDataType
+
+	// The elements in this list literal.
+	Elements []*LmkAst
+
+	// The number of elements in this list literal.
+	Length uint32
+
+	// The type constraint of this list. Kind of is a generic template because it
+	// makes the thing a little more beautiful, and it is technically template utilization.
+	Constraint *LmkGenericTemplate
 }
 
 // A structure that represents a function in Landmark at compile-time.
@@ -539,9 +579,6 @@ type LmkFunction struct {
 
 	//  This is the template on this function.
 	GenericTemplate *LmkGenericTemplate
-
-	//  These are the parameters on this Abstract syntax tree.
-	Params []*LmkAst
 
 	// This is the block of code that represents the body of this function.
 	Children *LmkBlock
@@ -562,24 +599,26 @@ type LmkConditional struct {
 	Label string
 }
 
-// A structure that represents an object literal in Landmark at compile time.
+type LmkObjectProperty struct {
+	// The name of the property...
+	Name string
+
+	// It's value.
+	Value *LmkAst
+}
+
+// LmkObjectLiteral A structure that represents an object literal in Landmark at compile time.
 type LmkObjectLiteral struct {
 	// The data type of this object literal.
 	DataType *LmkDataType
 
 	// This is a structure representing a keypair for a property and its value in an object literal.
-	Properties []struct {
-		// The name of the property...
-		Name string
-
-		// It's value.
-		Value *LmkAst
-	}
+	Properties []LmkObjectProperty
 }
 
-// A structure that represents a function invocation in Landmark at compile-time.
+// LmkFunctionCall A structure that represents a function invocation in Landmark at compile-time.
 type LmkFunctionCall struct {
-	// The function that this function call tagged.
+	// The function that this function calls tagged.
 	Tagged *LmkAst
 
 	// The ID of the function that we have parsed for this function call.
@@ -587,40 +626,23 @@ type LmkFunctionCall struct {
 
 	// The data type of this function call.
 	DataType *LmkDataType
-
-	// The generic template associated with this function call that should be substituted for a generic function.
-	GenericTemplate *LmkGenericTemplate
-
-	// The arguments passed to this function call.
-	Arguments []*LmkAst
 }
 
-// A structure representing the runtime representation of a static or object property reference at compile-time.
+// LmkPropertyReference A structure representing the runtime representation of a static or object property reference at compile-time.
 type LmkPropertyReference struct {
-	// The identifier of this reference.
-	Name string
-
-	// Is this a static property reference?
-	IsStatic bool
-
-	// This is the previous one for this object reference. Used to know what came before this one. This would be nil for
-	// the head of this object reference.
-	Previous *LmkPropertyReference
-
-	// The next object reference in the line. The last child would be the one with this as nil.
-	Next *LmkPropertyReference
-
-	// This is the one at the top of this object reference. We use this value to keep track of the base type
-	// for any object reference.
-	Head *LmkPropertyReference
+	// The AST that represents the object that we are referencing a property of. This is going to be nil for static references when we have not started the optimization process for the ASTs
+	Object *LmkAst
 
 	// The AST that we found which best describes this child. Typically, this would point to abstract things like
 	// namespaces, fields, variables, and so on. This is going to be nil for object references when we have not
 	// started the optimization process for the ASTs
 	Value *LmkAst
+
+	/// The data type of this property reference. This is useful for optimization and for type checking.
+	DataType *LmkDataType
 }
 
-// A structure that represents a base in Landmark at compile time.
+// LmkBase A structure that represents a base in Landmark at compile time.
 type LmkBase struct {
 	// The unique identifier of this base.
 	Identifier string
@@ -662,6 +684,9 @@ type LmkEnum struct {
 	// The number of variants in this enumeration.
 	Variants uint32
 
+	// The generic template for this enum if it is a generic enum.
+	GenericTemplate *LmkGenericTemplate
+
 	// These are the variants inside of the enum that were declared in its scope.
 	Children *LmkBlock
 }
@@ -693,16 +718,43 @@ type LmkDirective struct {
 	Type LmkDirectiveType
 }
 
-// This is a structure that represents a namespace.
-type LmkNamespace struct {
-	// These are the children inside of this namespace.
+// This is a structure that represents the implementation of a base inside of class.
+type LmkBaseImplementation struct {
+	// The class that Base is currently being implemented on. The class to modify with this
+	// implementation of a base.
+	Class *LmkDataType
+
+	// The base that should be implemented in this class in question.
+	Base *LmkDataType
+
+	// The body of code inside of this base implementation.
 	Children *LmkBlock
 
-	// These are the list of imported namespaces inside of this namespace.
+	// Has this base implementation been computed?
+	Computed bool
+}
+
+// This is a structure that represents a single enum variant inside of a class.
+type LmkEnumVariant struct {
+	DataType *LmkDataType
+
+	// This is the block of code that represents the body of this function.
+	Parameters []*LmkDataType
+}
+
+// This is a structure that represents a namespace.
+type LmkNamespace struct {
+	// These are the children inside this namespace.
+	Children *LmkBlock
+
+	// These are the list of imported namespaces inside this namespace.
 	Imports []*LmkAst
 
-	// This is the number of globals inside of this namespace.
+	// This is the number of globals inside this namespace.
 	Globals uint32
+
+	// Has this been preprocessed?
+	Preprocessed bool
 }
 
 // A structure that represents an abstract syntax tree at compile time.
@@ -732,7 +784,7 @@ type LmkAst struct {
 	Emitted bool
 
 	// This AST as a context. This is only really important at the point where an AST is optimized.
-	AsContext *any
+	AsContext *LmkResolvedContext
 
 	// The fully qualified name for this AST.
 	Alias string
@@ -752,8 +804,14 @@ type LmkAst struct {
 	// This is the value of this AST. It can be anything but internally MUST be a valid AST value structure.
 	Value any
 
+	// Has this been resolved?
+	Resolved bool
+
 	// The number of references made to this AST. We use this for optimization and to highlight unused variables, classes, and structures.
 	References uint32
+
+	// The attributes of this AST. This is typically used to store the attributes of a class, base, or function.
+	Attributes []*LmkAst
 }
 
 // Helper function used to check if an AST is using a legal identifier
@@ -762,6 +820,7 @@ func IsLegalIdentifier(id string) bool {
 	case // First the numeric types.
 		"byte",
 		"int",
+		"complex",
 		"int16",
 		"int32",
 		"int64",
@@ -784,14 +843,15 @@ func IsLegalIdentifier(id string) bool {
 		"tuple",
 		"fn",
 		"List",
+		"Array",
 
 		// Third, the Box types.
 		"Ref",
-		"Lifetime",
+		"Context",
 
 		// Fourth, the Async Tasks abstractions
 		"Stream",
-		"Runnable",
+		"Promise",
 		"Thread",
 		"Event",
 
@@ -802,17 +862,26 @@ func IsLegalIdentifier(id string) bool {
 
 		// Sixth, the standard behavior implementations
 		"From",
+		"Into",
 		"Assignable",
 		"Box",
 		"Collection",
 		"IndexedCollection",
 		"Iterable",
 		"Sliceable",
+		"Droppable",
+		"ReferenceType",
+		"NumberType",
+		"Negatable",
+		"Comparable",
+		"Evaluatable",
 
-		// Seventh, the error handling types.
+		// Seventh, the error handling types and control flow types.
 		"Error",
 		"Result",
 		"ErrorKind",
+		"Never",
+		"Optional",
 
 		// Last, the standard functions.
 		"main",
@@ -827,7 +896,7 @@ func IsLegalIdentifier(id string) bool {
 // Helper function used to check if an AST denotes a number type.
 func (ast *LmkAst) IsNumberType() bool {
 	switch ast.Id {
-	case "byte", "int", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint", "uint16", "uint32", "uint64", "uint128":
+	case "byte", "int", "complex", "int16", "int32", "int64", "int128", "float32", "float64", "float128", "uint", "uint16", "uint32", "uint64", "uint128":
 		return true
 	default:
 		return false
@@ -837,12 +906,12 @@ func (ast *LmkAst) IsNumberType() bool {
 // Helper function used to set the alias of a given entity using a specific namespace as the context.
 func (ast *LmkAst) setAlias(context *LmkAst) {
 	// If this is of a class-like type.
-	isClassType := context.isOfType(AST_ClassDeclaration) || context.isOfType(AST_BaseDeclaration) || context.isOfType(AST_EnumDeclaration)
+	isClassType := context.IsOfType(AST_ClassDeclaration) || context.IsOfType(AST_BaseDeclaration) || context.IsOfType(AST_EnumDeclaration)
 
 	// If this is of a class type and this is not static
 	if isClassType && (ast.Flags&ASTFlag_Static) == 0 {
 		ast.Alias = context.Alias + "."
-	} else if isClassType || context.isOfType(AST_Namespace) {
+	} else if isClassType || context.IsOfType(AST_Namespace) {
 		ast.Alias = context.Alias + "::"
 	} else {
 		ast.Alias = "@"
@@ -852,83 +921,257 @@ func (ast *LmkAst) setAlias(context *LmkAst) {
 	ast.Alias += ast.Id
 }
 
-// A helper function used to check if a
-func (ast *LmkAst) IsObjectType() bool {
-	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
-		(ast.Id == "any" || ast.Id == "Lifetime" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
+// GetGlobalVariableUntil Helper function used to retrieve a global variable declaration from a given namespace. And
+// optionally, its imports.
+func (ast *LmkAst) GetGlobalVariableUntil(name string, checkParents bool) *LmkAst {
+	namespace := ast.AsNamespace()
+	for _, child := range namespace.Children.Children {
+		if child.Id == name && child.IsOfType(AST_VariableDeclaration) {
+			return child
+		}
+	}
+
+	if checkParents && len(namespace.Imports) != 0 {
+		for _, imp := range namespace.Imports {
+			if found := imp.GetGlobalVariableUntil(name, checkParents); found != nil {
+				return found
+			}
+		}
+	}
+
+	return nil
 }
 
-// A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
+func (ast *LmkAst) GetChildren() *LmkBlock {
+	if astChildren, hasChildren := ast.Value.(ParentAST); hasChildren {
+		children := astChildren.GetChildren()
+
+		if children != nil {
+			return children
+		}
+	}
+
+	return nil
+}
+
+func (ast *LmkAst) GetGenericTemplate() *LmkGenericTemplate {
+	if generics, hasGenerics := ast.Value.(GenericsProvider); hasGenerics {
+		children := generics.GetGenericTemplate()
+
+		if children != nil {
+			return children
+		}
+	}
+
+	return nil
+}
+
+func (ast *LmkAst) GetMatchingSymbol(predicate func(*LmkAst) bool) *LmkAst {
+	//? If this is not defined
+	if ast == nil {
+		return nil
+	}
+
+	//? First, we check if this AST matches the predicate.
+	if predicate(ast) {
+		return ast
+	}
+
+	//? If this has no parent...
+	if ast.Parent == nil {
+		return nil
+	}
+
+	//? If the parent is a namespace...
+	if ast.Parent.IsOfType(AST_Namespace) {
+		namespace := ast.Parent.AsNamespace()
+		children := namespace.GetChildren()
+		for _, child := range children.Children {
+			if predicate(child) {
+				return child
+			}
+		}
+
+		if len(namespace.Imports) != 0 {
+			for _, imp := range namespace.Imports {
+				if found := imp.GetMatchingSymbol(predicate); found != nil {
+					return found
+				}
+			}
+		}
+	}
+
+	// Okay then
+	return ast.Parent.GetMatchingSymbol(predicate)
+}
+
+// GetGlobalVariable Helper function used to retrieve a global variable declaration from a given namespace. Does not attempt to check imports.
+func (ast *LmkAst) GetGlobalVariable(name string) *LmkAst {
+	return ast.GetGlobalVariableUntil(name, false)
+}
+
+// GetValueInScope Helper function used to retrieve a value from a given context if we find it in this
+// scope. Does not attempt to check parents.
+func (ast *LmkAst) GetValueInScope(predicate func(*LmkAst) bool) *LmkAst {
+	return ast.GetValueInScopeUntil(predicate, false)
+}
+
+// GetValueInScopeUntil Helper function used to retrieve a value from a given context if we find it in this
+// scope. Returns the first ast that matches a predicate. It can also check parents if needed
+func (ast *LmkAst) GetValueInScopeUntil(predicate func(*LmkAst) bool, checkParents bool) *LmkAst {
+	// If this is not defined
+	if ast == nil {
+		return nil
+	}
+
+	// First, we check if this AST matches the predicate.
+	if predicate(ast) {
+		return ast
+	}
+
+	// Then, we check if any of the children of this AST match the predicate.
+	if astChildren, hasChildren := ast.Value.(ParentAST); hasChildren {
+		children := astChildren.GetChildren()
+
+		if children != nil {
+			for _, child := range children.Children {
+				if predicate(child) {
+					return child
+				}
+			}
+		}
+	}
+
+	// Then, we check if any of the parents of this AST match the predicate.
+	if ast.Parent != nil && checkParents {
+		found := ast.Parent.GetValueInScopeUntil(predicate, checkParents)
+
+		if found != nil && found.Scope&ASTScope_Public == 0 {
+			return ast.Parent.Parent.GetValueInScopeUntil(predicate, checkParents)
+		}
+
+		return found
+	}
+
+	return nil
+}
+
+// IsParentType A helper function used to check if an AST is of a parent type. This is useful for when we want to check
+// if an AST has children or not.
+func (ast *LmkAst) IsParentType() bool {
+	_, hasChildren := ast.Value.(ParentAST)
+	return hasChildren
+}
+
+// IsGenericsProvider
+func (ast *LmkAst) IsGenericsProvider() bool {
+	_, hasGenerics := ast.Value.(GenericsProvider)
+	return hasGenerics
+}
+
+// GetParentWithChildren A helper function used to retrieve the parent of an AST if it has children.
+func (ast *LmkAst) GetParentWithChildren() *LmkAst {
+	if ast.Parent == nil {
+		return nil
+	}
+
+	if ast.Parent.IsParentType() {
+		return ast.Parent
+	}
+
+	return ast.Parent.GetParentWithChildren()
+}
+
+// IsObjectType A helper function used to check if an AST is of an object type.
+func (ast *LmkAst) IsObjectType() bool {
+	return ast.Type == AST_ClassDeclaration && !ast.IsNumberType() &&
+		(ast.Id == "any" || ast.Id == "Context" || ast.Id == "boolean" || ast.Id == "fn" || ast.Id == "ByteArray")
+}
+
+func (ast *LmkAst) IsReferenceType() bool {
+	return ast.Type == AST_ClassDeclaration && (ast.Id == "any" || ast.Id == "Ref" || ast.Id == "ByteArray")
+}
+
+func (fnId *LmkFunctionID) addArg(ast *LmkAst) {
+	fnId.Args = append(fnId.Args, ast)
+}
+
+// GetExpectedLocation A helper function used to return the expected location of any data type or class. Usually, this is used for classes that are a part of the Landmark
 // runtime or standard library.
 func (ast *LmkAst) GetExpectedLocation() string {
 	switch ast.Id {
-	// First, for the fundamental ones.
-	case "byte",
-		"int",
-		"int16",
-		"int32",
-		"int64",
-		"int128",
-		"float32",
-		"float64",
-		"float128",
-		"uint",
-		"uint16",
-		"uint32",
-		"uint64",
-		"uint128",
-
-		// Second, the reference types.
-		"boolean",
-		"any",
-		"string",
-		"HashTable",
-		"KeyPair",
-		"tuple",
-		"fn",
-		"List",
-		"Vector",
-		"ByteArray",
-
-		// Third, the Box types.
-		"Ref",
-		"Lifetime",
-
-		// Fourth, the Async Tasks abstractions
-		"Stream",
-		"Runnable",
-
-		// Fifth, the reflection oriented things
-		"LmkSymbol",
-		"LmkSymbolType",
-
-		// Sixth, the standard behavior implementations
-		"From",
-		"Assignable",
-		"Box":
+	// First, for the fundamental interfaces.
+	case "From", "Into", "Assignable", "Box", "Droppable", "ReferenceType", "NumberType",
+		"Negatable", "Comparable", "Evaluatable":
 		return "std::lmk::base"
 
-	// Second, for the iterators and iterables
-	case "Iterable", "Iterator":
-		return "std::lmk::iterable"
+	// Second, the integer types.
+	case "int16", "int32", "int64", "int128", "uint16", "uint32", "uint64", "uint128":
+		return "std::lmk::integer"
 
-	// Third, if it is for results, errors, or error kinds
-	case "Error", "Result", "ErrorKind":
-		return "std::lmk::result"
+	// Third, the floating point types.
+	case "float32", "float64", "float128":
+		return "std::lmk::float"
 
-	// Fourth, if it is for collections and their traits
+	// Fourth, for complex numbers
+	case "complex":
+		return "std::lmk::complex"
+
+	// Fifth, if it is for collections and their traits
 	case "Collection", "IndexedCollection", "Sliceable", "Sortable", "Reducible":
 		return "std::lmk::collection"
 
-	// Fifth, if it is for threads and runnables
+	// Sixth, for the core types.
+	case "tuple", "any", "boolean", "fn", "Never", "byte", "int", "uint":
+		return "std::lmk::core"
+
+	// Seventh, if it is for results, errors, or error kinds
+	case "Error", "Result", "ErrorKind", "Optional":
+		return "std::lmk::result"
+
+	// Eighth, for the string type
+	case "string":
+		return "std::lmk::string"
+
+	// Ninth, for the collection types.
+	case "KeyPair":
+		return "std::collection::map"
+	case "HashTable":
+		return "std::collection::dictionary"
+	case "List":
+		return "std::collection::linear"
+	case "Array":
+		return "std::lmk::array"
+
+	// Tenth, for the memory types.
+	case "ByteArray", "Ref":
+		return "std::lmk::memory"
+
+	// Eleventh, for the context types.
+	case "Context":
+		return "std::lmk::context"
+
+	// Twelfth, for the reflection types.
+	case
+		"LmkSymbol",
+		"LmkSymbolType":
+		return "std::lmk::reflect"
+
+	// Thirteenth, for the iterators and iterables
+	case "Iterable", "Iterator":
+		return "std::lmk::iterable"
+
+	// Fourteenth, the Async Tasks abstractions
+	case "Stream":
+		return "std::async::stream"
+	case "Promise":
+		return "std::async::task"
 	case "Thread":
-		return "std::task::runnable"
-
-	// Sixth, if it is for events...
+		return "std::async::thread"
 	case "Event":
-		return "std::task::event"
+		return "std::async::event"
 
-	// Seventh, if it is for core functions...
+	// Finally, if it is for core functions...
 	case "onPanic", "awaitThread", "main":
 		lmkParser, _ := config.ProgramParser.(*LmkParser)
 		return lmkParser.Manifest.Name + "::main"
@@ -951,14 +1194,33 @@ func (ast *LmkAst) TerminateDuplicateUsedInScope(other *LmkAst) {
 }
 
 // A helper function used to assert if an AST matches the type required of it.
-func (ast *LmkAst) isOfType(expectedType LmkAstType) bool {
+func (ast *LmkAst) IsOfType(expectedType LmkAstType) bool {
+	if ast == nil {
+		return false
+	}
 	return ast.Type == expectedType || ast.ResolvedType == expectedType
 }
 
-// A helper function used to terminate the compiler when we found is not find the type we expect to.
+func (ast *LmkAst) DoesTypeMatch(expectedType LmkAstType) bool {
+	return ast.Type == expectedType
+}
+
+// A helper function used to check if an AST denotes a type that is in fact a proper function argument.
+func (ast *LmkAst) isInvalidFunctionArgument() bool {
+	return (ast.ResolvedType != AST_VariableDeclaration && ast.ResolvedType != AST_Identifier && ast.ResolvedType != AST_FunctionCall && ast.ResolvedType != AST_FunctionDeclaration && ast.SymbolType != ASTSymbol_Literal && ast.ResolvedType != AST_Expression) || ast.ResolvedType == AST_NullLiteral
+}
+
+// A helper function used to terminate the compiler when what we found is not find the type we expect to.
 func (ast *LmkAst) assertType(expectedType LmkAstType) {
-	if !ast.isOfType(expectedType) {
+	if !ast.IsOfType(expectedType) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
+	}
+}
+
+// A helper function used to terminate the compiler when what we found does not have the symbol type we expect it to.
+func (ast *LmkAst) assertSymbolType(expectedType LmkSymbolType) {
+	if ast.SymbolType&expectedType == 0 {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data symbol type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, expectedType, ast.ResolvedType))
 	}
 }
 
@@ -984,7 +1246,7 @@ func (ast *LmkAst) AsVariable() *LmkVariable {
 // the AST. This could also be used to retrieve the raw value of a function argument. VERY useful when storing function arguments for later reuse.
 func (ast *LmkAst) AsIdentifier() *LmkIdentifier {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_Identifier) || ast.isOfType(AST_FunctionArgument)) {
+	if !(ast.IsOfType(AST_Identifier) || ast.IsOfType(AST_FunctionArgument)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_Identifier, ast.ResolvedType))
 	}
 
@@ -1000,6 +1262,19 @@ func (ast *LmkAst) AsIdentifier() *LmkIdentifier {
 	return found
 }
 
+// A helper function used to retrieve the value of an AST as an enum variant type.
+func (ast *LmkAst) AsEnumVariant() *LmkEnumVariant {
+	ast.assertType(AST_EnumVariant)
+
+	found, ok := ast.Value.(*LmkEnumVariant)
+
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a functional type. Would throw a compile time error if it does not find a functional type
 // as the value of the AST.
 func (ast *LmkAst) AsFunctionalType() *LmkFunctionalType {
@@ -1008,6 +1283,24 @@ func (ast *LmkAst) AsFunctionalType() *LmkFunctionalType {
 
 	// What we found by its type.
 	found, ok := ast.Value.(*LmkFunctionalType)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
+// A helper function used to retrieve the value of an AST as a type alias. Would throw a compile time error if it does not find a type alias
+// as the value of the AST.
+func (ast *LmkAst) AsTypeAlias() *LmkTypeAlias {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_TypeAlias)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkTypeAlias)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1036,16 +1329,41 @@ func (ast *LmkAst) AsGenericType() *LmkGenericType {
 	return found
 }
 
+func (ast *LmkAst) GetSourceNamespace() *LmkAst {
+	if ast.IsOfType(AST_Namespace) {
+		return ast
+	}
+
+	return ast.Context
+}
+
 // A helper function used to retrieve the value of an AST as a block of code. Would throw a compile time error if it does not find a block of code
 // as the value of the AST. This does not need to be a block of code. Most times, it just typically is a list of ASTs.
 func (ast *LmkAst) AsBlock() *LmkBlock {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_TupleType) || ast.isOfType(AST_TupleLiteral) || ast.isOfType(AST_ArrayLiteral)) {
-		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_ArrayLiteral, ast.ResolvedType))
+	if !(ast.IsOfType(AST_TupleType) || ast.IsOfType(AST_TupleLiteral)) {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TupleType, ast.ResolvedType))
 	}
 
 	// What we found by its type.
 	found, ok := ast.Value.(*LmkBlock)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
+// A helper function used to retrieve the value of an AST as a list literal. Would throw a compile time error if it does not find a list literal
+func (ast *LmkAst) AsListLiteral() *LmkListLiteral {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_ListLiteral)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkListLiteral)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1078,7 +1396,7 @@ func (ast *LmkAst) AsFunction() *LmkFunction {
 // conditional control structure as the value of the AST. It is usually something like a
 func (ast *LmkAst) AsConditional() *LmkConditional {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_If) || ast.isOfType(AST_Else) || ast.isOfType(AST_Forever) || ast.isOfType(AST_While) || ast.isOfType(AST_When)) {
+	if !(ast.IsOfType(AST_If) || ast.IsOfType(AST_Else) || ast.IsOfType(AST_Forever) || ast.IsOfType(AST_While) || ast.IsOfType(AST_When)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_If, ast.ResolvedType))
 	}
 
@@ -1098,7 +1416,7 @@ func (ast *LmkAst) AsConditional() *LmkConditional {
 // as the value of the AST.
 func (ast *LmkAst) AsFunctionCall() *LmkFunctionCall {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_FunctionCall) || ast.isOfType(AST_Annotation)) {
+	if !(ast.IsOfType(AST_FunctionCall) || ast.IsOfType(AST_Annotation)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_If, ast.ResolvedType))
 	}
 
@@ -1186,16 +1504,53 @@ func (ast *LmkAst) AsExpression() *LmkExpression {
 	return found
 }
 
+// A helper function used to retrieve the value of an AST as an expression. Would throw a compile time error if it does not find an expression
+// as the value of the AST.
+func (ast *LmkAst) AsBaseImplementation() *LmkBaseImplementation {
+	// First, ensure it is of the right type.
+	ast.assertType(AST_BaseImplementation)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkBaseImplementation)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
 // A helper function used to retrieve the value of an AST as a static or object property reference. Would throw a compile time error if it does
 // not find a property reference as the value of the AST.
 func (ast *LmkAst) AsPropertyReference() *LmkPropertyReference {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_ObjectReference) || ast.isOfType(AST_StaticReference)) {
+	if !(ast.IsOfType(AST_ObjectReference) || ast.IsOfType(AST_StaticReference)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_ObjectReference, ast.ResolvedType))
 	}
 
 	// What we found by its type.
 	found, ok := ast.Value.(*LmkPropertyReference)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
+// A helper function used to retrieve the value of an AST as a type name. Would throw a compile time error if it does not find a type name as the value of the AST.
+func (ast *LmkAst) AsTypeName() *LmkDataType {
+	// First, ensure it is of the right type.
+	if !(ast.IsOfType(AST_TypeIdentifier) || ast.IsOfType(AST_TypeAlias) && ast.SymbolType&ASTSymbol_TypeIdentifier != 0) {
+		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' (type alias) or  '%d' (type identifier) but got '%d'.", ast.Source, ast.Line, ast.Column, AST_TypeAlias, AST_TypeIdentifier, ast.ResolvedType))
+	}
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkDataType)
 
 	// Next, we need to check if this was an okay cast.
 	if !ok {
@@ -1246,8 +1601,8 @@ func (ast *LmkAst) AsNamespace() *LmkNamespace {
 // might be very well needed.
 func (ast *LmkAst) AsLiteral() string {
 	// First, ensure it is of the right type.
-	if !(ast.isOfType(AST_BooleanLiteral) || ast.isOfType(AST_FloatLiteral) || ast.isOfType(AST_IntLiteral) ||
-		ast.isOfType(AST_LongLiteral) || ast.isOfType(AST_NullLiteral) || ast.isOfType(AST_StringLiteral) || ast.isOfType(AST_CharacterLiteral)) {
+	if !(ast.IsOfType(AST_BooleanLiteral) || ast.IsOfType(AST_FloatLiteral) || ast.IsOfType(AST_IntLiteral) ||
+		ast.IsOfType(AST_LongLiteral) || ast.IsOfType(AST_NullLiteral) || ast.IsOfType(AST_StringLiteral) || ast.IsOfType(AST_CharacterLiteral)) {
 		config.PrintError(fmt.Sprintf("[%s (%d, %d)] Unexpected data type code. Expected '%d' but got '%d'.", ast.Source, ast.Line, ast.Column, AST_StringLiteral, ast.ResolvedType))
 	}
 
@@ -1257,6 +1612,21 @@ func (ast *LmkAst) AsLiteral() string {
 	// Next, we need to check if this was an okay cast.
 	if !ok {
 		config.PrintError(fmt.Sprintf("Unexpected internal error found %t", ast.Value))
+	}
+
+	//? This is now valid
+	return found
+}
+
+func (ast *LmkAst) AsMatchBlock() *LmkMatchBody {
+	ast.assertType(AST_MatchBlock)
+
+	// What we found by its type.
+	found, ok := ast.Value.(*LmkMatchBody)
+
+	// Next, we need to check if this was an okay cast.
+	if !ok {
+		config.PrintError(fmt.Sprintf("Unexpected internal error found %t when we expected %t", ast.Value))
 	}
 
 	//? This is now valid
@@ -1293,9 +1663,55 @@ func InitBlock() *LmkBlock {
 	return block
 }
 
-// Helper function used to add a child to a block.
+// AddChild Helper function used to add a child to a block.
 func (block *LmkBlock) AddChild(ast *LmkAst) {
 	block.Children = append(block.Children, ast)
+}
+
+// Helper function used to recursively perform an action on each parent and ancestor of an AST.
+// This function would return the AST for which the given predicate returns true. If it does not find any, it would return nil.
+func (ast *LmkAst) ForEachParent(predicate func(*LmkAst) bool, action func(*LmkAst)) *LmkAst {
+	// If this is nil, we return nil.
+	if ast == nil {
+		return nil
+	}
+
+	//? If this satisfies the predicate, we perform the action and return this.
+	if predicate(ast) {
+		if action != nil {
+			action(ast)
+		}
+		return ast
+	}
+
+	//? Otherwise, we continue traversing up the tree.
+	return ast.Parent.ForEachParent(predicate, action)
+}
+
+// A helper function used to find the first parent and ancestor of an AST that satisfies a given
+// predicate. This is just a wrapper around ForEachParent.
+func (ast *LmkAst) FindParent(predicate func(*LmkAst) bool) *LmkAst {
+	return ast.ForEachParent(predicate, nil)
+}
+
+// A helper function used to find the first parent and ancestor of an AST that is of a given type.
+// This is just a wrapper around FindParent.
+func (ast *LmkAst) FindParentWithType(astType LmkAstType) *LmkAst {
+	return ast.FindParent(func(parent *LmkAst) bool {
+		return parent.IsOfType(astType)
+	})
+}
+
+func (ast *LmkAst) FindByID(id string) *LmkAst {
+	if ast.Id == id {
+		return ast
+	}
+
+	if ast.Parent != nil {
+		return ast.Parent.FindByID(id)
+	}
+
+	return nil
 }
 
 // Helper function used to remove the receiver of a function just to make life easier for us.
@@ -1322,6 +1738,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	ast.Emitted = false
 	ast.ResolvedType = astType
 	ast.Line = line
+	ast.Resolved = false
 	ast.Column = column
 
 	//? If this is fine...
@@ -1345,13 +1762,19 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_Annotation, AST_FunctionCall:
 		{
 			value := new(LmkFunctionCall)
-			value.Arguments = make([]*LmkAst, 0, 2)
 			value.DataType = nil
 			value.FunctionIdentifier = nil
-			value.GenericTemplate = nil
 			value.Tagged = nil
 
 			// Bind this.
+			ast.Value = value
+		}
+
+		// For enum variants
+	case AST_EnumVariant:
+		{
+			value := new(LmkEnumVariant)
+			value.Parameters = []*LmkDataType{}
 			ast.Value = value
 		}
 
@@ -1372,21 +1795,33 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_StaticReference, AST_ObjectReference:
 		{
 			value := new(LmkPropertyReference)
-			value.Head = value
-			value.Previous = nil
-			value.Next = nil
-			value.Name = ""
 			value.Value = nil
+			value.DataType = nil
+			value.Object = nil
 
 			// Bind this.
 			ast.Value = value
 		}
 
 	// For simplified literal types
-	case AST_BooleanLiteral, AST_FloatLiteral, AST_IntLiteral, AST_LongLiteral, AST_NullLiteral, AST_StringLiteral, AST_CharacterLiteral:
+	case AST_BooleanLiteral, AST_FloatLiteral, AST_IntLiteral,
+		AST_LongLiteral, AST_NullLiteral, AST_StringLiteral,
+		AST_CharacterLiteral, AST_ContextLiteral:
 		{
 			ast.SymbolType = ASTSymbol_Literal
 			ast.Value = ""
+		}
+
+	// For type identifiers.
+	case AST_TypeIdentifier:
+		{
+			ast.SymbolType = ASTSymbol_TypeIdentifier
+			ast.Value = nil
+		}
+	case AST_TypeAlias:
+		{
+			ast.SymbolType = ASTSymbol_TypeIdentifier
+			ast.Value = new(LmkTypeAlias)
 		}
 
 	// For object literals.
@@ -1394,10 +1829,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkObjectLiteral)
 			value.DataType = nil
-			value.Properties = make([]struct {
-				Name  string
-				Value *LmkAst
-			}, 0, 2)
+			value.Properties = nil
 
 			// Bind this
 			ast.Value = value
@@ -1420,7 +1852,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		{
 			value := new(LmkGenericType)
 			value.Disallow = false
-			value.Filters = make([]*LmkAst, 0, 1)
+			value.Constraint = nil
 
 			// Bind this
 			ast.Value = value
@@ -1429,13 +1861,15 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	// For function declarations...
 	case AST_FunctionDeclaration:
 		{
+			fnId := new(LmkFunctionID)
+			fnId.Args = make([]*LmkAst, 0, 4)
+
 			value := new(LmkFunction)
 			value.ReturnType = nil
-			value.Children = InitBlock()
+			value.Children = nil
 			value.GenericTemplate = nil
-			value.Identifier = nil
+			value.Identifier = fnId
 			value.Locals = 0
-			value.Params = make([]*LmkAst, 0, 1)
 
 			// Bind this
 			ast.Value = value
@@ -1445,9 +1879,22 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_BaseDeclaration:
 		{
 			value := new(LmkBase)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.GenericTemplate = nil
 			value.Identifier = ""
+
+			// Bind this
+			ast.Value = value
+		}
+
+	// For base implementation.
+	case AST_BaseImplementation:
+		{
+			value := new(LmkBaseImplementation)
+			value.Base = nil
+			value.Class = nil
+			value.Children = nil
+			value.Computed = false
 
 			// Bind this
 			ast.Value = value
@@ -1457,7 +1904,7 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 	case AST_ClassDeclaration:
 		{
 			value := new(LmkClass)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Dependencies = make([]*LmkAst, 0, 1)
 			value.Fields = 0
 			value.GenericTemplate = nil
@@ -1482,12 +1929,23 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 			ast.Value = value
 		}
 
+	// For match blocks.
+	case AST_MatchBlock:
+		{
+			value := new(LmkMatchBody)
+			value.Entries = make(map[*LmkAst]*LmkBlock)
+			value.Conditional = nil
+
+			ast.SymbolType = ASTSymbol_Literal
+			ast.Value = value
+		}
+
 	// For conditional control structures.
 	case AST_If, AST_Else, AST_When, AST_While, AST_Forever:
 		{
 			value := new(LmkConditional)
 			value.Branch = nil
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Condition = nil
 			value.Label = fmt.Sprintf("%p", ast)
 
@@ -1496,16 +1954,29 @@ func InitAST(astType LmkAstType, context *LmkAst, parent *LmkAst, line uint32, c
 		}
 
 	// For composite declarations
-	case AST_ArrayLiteral, AST_TupleLiteral, AST_TupleType:
+	case AST_TupleLiteral, AST_TupleType:
 		{
 			ast.Value = InitBlock()
+		}
+
+		// For array literals
+	case AST_ListLiteral:
+		{
+			value := new(LmkListLiteral)
+			value.Elements = make([]*LmkAst, 0, 1)
+			value.Constraint = nil
+			value.Length = 1
+			value.DataType = nil
+
+			// Bind this
+			ast.Value = value
 		}
 
 	// For enum declarations
 	case AST_EnumDeclaration:
 		{
 			value := new(LmkEnum)
-			value.Children = InitBlock()
+			value.Children = nil
 			value.Variants = 0
 
 			// Bind this
