@@ -766,6 +766,10 @@ impl<'src> Lexer<'src> {
                     self.advance();
                     tokens.push(self.make_token(TokenKind::RBrace, "}", start, tok_line, tok_col));
                 }
+                b'?' => {
+                    self.advance();
+                    tokens.push(self.make_token(TokenKind::GenericWildcard, "?", start, tok_line, tok_col));
+                }
 
                 other => {
                     self.emit_error(

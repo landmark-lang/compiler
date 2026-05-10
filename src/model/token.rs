@@ -110,4 +110,72 @@ impl Token {
             span,
         }
     }
+
+    pub fn is_literal(&self) -> bool {
+        matches!(
+            self.kind,
+            TokenKind::LiteralInt
+                | TokenKind::LiteralFloat
+                | TokenKind::LiteralString
+                | TokenKind::LiteralCharacter
+                | TokenKind::LiteralBoolean
+                | TokenKind::LiteralNull
+                | TokenKind::LiteralContext
+        )
+    }
+
+    pub fn is_binary_operator(&self) -> bool {
+        matches!(
+            self.kind,
+            TokenKind::Plus
+                | TokenKind::Minus
+                | TokenKind::Divide
+                | TokenKind::DivideFloor
+                | TokenKind::Multiply
+                | TokenKind::Modulus
+                | TokenKind::AssignPlus
+                | TokenKind::AssignMinus
+                | TokenKind::AssignDivide
+                | TokenKind::AssignMultiply
+                | TokenKind::AssignModulus
+                | TokenKind::As
+                | TokenKind::Lesser
+                | TokenKind::Greater
+                | TokenKind::LesserOrEqual
+                | TokenKind::GreaterOrEqual
+                | TokenKind::LogicalEquals
+                | TokenKind::LogicalNot
+                | TokenKind::LogicalAnd
+                | TokenKind::LogicalOr
+        )
+    }
+
+    pub fn is_unary_operator(&self) -> bool {
+        matches!(self.kind, TokenKind::Not | TokenKind::Minus)
+    }
+
+    pub fn is_operator(&self) -> bool {
+        self.is_binary_operator() || self.is_unary_operator()
+    }
+
+    pub fn is_identifier(&self) -> bool {
+        matches!(self.kind, TokenKind::Identifier | TokenKind::This | TokenKind::TupleItem)
+    }
+
+    pub fn is_assignment(&self) -> bool {
+        matches!(
+            self.kind,
+            TokenKind::AssignEqual
+                | TokenKind::AssignPlus
+                | TokenKind::AssignMinus
+                | TokenKind::AssignDivide
+                | TokenKind::AssignMultiply
+                | TokenKind::AssignModulus
+                | TokenKind::AssignLabel
+        )
+    }
+
+    pub fn is_literal_or_identifier(&self) -> bool {
+        self.is_literal() || self.kind == TokenKind::Identifier
+    }
 }

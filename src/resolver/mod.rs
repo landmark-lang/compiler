@@ -1,4 +1,19 @@
-/// Import URI resolver and namespace graph.
+pub mod base;
+pub mod class;
+pub mod consts;
+#[path = "enum.rs"]
+pub mod enum_;
+pub mod expression;
+pub mod function;
+pub mod generics;
+#[path = "impl.rs"]
+pub mod impls;
+pub mod literals;
+pub mod preprocessor;
+pub mod statement;
+pub mod types;
+
+/// Import URI resolver and namespace graph (legacy/shared resolver helpers).
 ///
 /// Responsibilities:
 /// - Canonicalize module IDs independent of path separators and platform.
@@ -6,8 +21,62 @@
 /// - Map URI forms (`std:`, `self:`, `dependency:`, relative) to file paths.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, RwLock};
 
+use crate::ast::{AstArena, DataType, NodeId, ValueType};
 use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain};
+use crate::parser::types::ResolvedContext;
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkTypeMetadata {
+    pub alias: String,
+    pub type_id: u64,
+    pub runtime_alias: String,
+    pub type_node: Option<DataType>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkAstResolver {
+    pub parser_root: String,
+    pub current_namespace: Option<NodeId>,
+    pub contexts: Vec<ResolvedContext>,
+    pub type_metadata_map: HashMap<u64, LmkTypeMetadata>,
+    pub type_alias_map: HashMap<String, LmkTypeMetadata>,
+    pub arena: Arc<RwLock<AstArena>>,
+}
+
+impl LmkAstResolver {
+    pub fn new(parser_root: impl Into<String>, arena: Arc<RwLock<AstArena>>) -> Self {
+        Self {
+            parser_root: parser_root.into(),
+            current_namespace: None,
+            contexts: Vec::new(),
+            type_metadata_map: HashMap::new(),
+            type_alias_map: HashMap::new(),
+            arena,
+        }
+    }
+
+    pub fn push_context(&mut self, context: ResolvedContext) {
+        self.contexts.push(context);
+    }
+
+    pub fn pop_context(&mut self) -> Option<ResolvedContext> {
+        self.contexts.pop()
+    }
+
+    pub fn current_context(&self) -> Option<&ResolvedContext> {
+        self.contexts.last()
+    }
+
+    pub fn get_data_type(&self, _ast: NodeId) -> Option<DataType> {
+        None
+    }
+
+    pub fn get_value_type(&self, ast: NodeId) -> ValueType {
+        self.get_data_type(ast).map(|t| t.value_type).unwrap_or(ValueType::Unknown)
+    }
+}
 
 // ── URI mode ──────────────────────────────────────────────────────────────────
 

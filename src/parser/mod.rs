@@ -1,7 +1,21 @@
 pub mod base;
+pub mod block;
+pub mod binding_power;
 pub mod class;
+#[path = "enum.rs"]
+pub mod enum_;
+pub mod expr;
 pub mod function;
+#[path = "impl.rs"]
+pub mod impls;
+pub mod literals;
 pub mod namespace;
+pub mod reference;
+pub mod statement;
+pub mod template;
+pub mod types;
+pub mod unit;
+pub mod attributes;
 
 use crate::ast::{flags, scope, AstKind, NodeId};
 use crate::config::{Diagnostic, DiagnosticDomain, PackageManifest};
