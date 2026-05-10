@@ -1,0 +1,345 @@
+pub mod base;
+pub mod class;
+pub mod consts;
+#[path = "enum.rs"]
+pub mod enum_;
+pub mod expression;
+pub mod function;
+pub mod generics;
+#[path = "impl.rs"]
+pub mod impls;
+pub mod literals;
+pub mod preprocessor;
+pub mod statement;
+pub mod types;
+
+/// Import URI resolver and namespace graph (legacy/shared resolver helpers).
+///
+/// Responsibilities:
+/// - Canonicalize module IDs independent of path separators and platform.
+/// - Detect import cycles with full chain reporting.
+/// - Map URI forms (`std:`, `self:`, `dependency:`, relative) to file paths.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, RwLock};
+
+use crate::ast::{AstArena, DataType, NodeId, ValueType};
+use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain};
+use crate::parser::types::ResolvedContext;
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkTypeMetadata {
+    pub alias: String,
+    pub type_id: u64,
+    pub runtime_alias: String,
+    pub type_node: Option<DataType>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LmkAstResolver {
+    pub parser_root: String,
+    pub current_namespace: Option<NodeId>,
+    pub contexts: Vec<ResolvedContext>,
+    pub type_metadata_map: HashMap<u64, LmkTypeMetadata>,
+    pub type_alias_map: HashMap<String, LmkTypeMetadata>,
+    pub arena: Arc<RwLock<AstArena>>,
+}
+
+impl LmkAstResolver {
+    pub fn new(parser_root: impl Into<String>, arena: Arc<RwLock<AstArena>>) -> Self {
+        Self {
+            parser_root: parser_root.into(),
+            current_namespace: None,
+            contexts: Vec::new(),
+            type_metadata_map: HashMap::new(),
+            type_alias_map: HashMap::new(),
+            arena,
+        }
+    }
+
+    pub fn push_context(&mut self, context: ResolvedContext) {
+        self.contexts.push(context);
+    }
+
+    pub fn pop_context(&mut self) -> Option<ResolvedContext> {
+        self.contexts.pop()
+    }
+
+    pub fn current_context(&self) -> Option<&ResolvedContext> {
+        self.contexts.last()
+    }
+
+    pub fn get_data_type(&self, _ast: NodeId) -> Option<DataType> {
+        None
+    }
+
+    pub fn get_value_type(&self, ast: NodeId) -> ValueType {
+        self.get_data_type(ast).map(|t| t.value_type).unwrap_or(ValueType::Unknown)
+    }
+}
+
+// ── URI mode ──────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportUriMode {
+    /// `std:path/to/module`
+    Stdlib,
+    /// `self:path/to/module`
+    SelfProject,
+    /// `dep_name:path/to/module`
+    Dependency(String),
+    /// Relative path (no `:` prefix)
+    Relative,
+}
+
+/// Parse a raw import URI string into its mode and the path segment.
+pub fn classify_uri(uri: &str) -> (ImportUriMode, &str) {
+    if let Some(rest) = uri.strip_prefix("std:") {
+        (ImportUriMode::Stdlib, rest)
+    } else if let Some(rest) = uri.strip_prefix("self:") {
+        (ImportUriMode::SelfProject, rest)
+    } else if let Some(colon) = uri.find(':') {
+        let dep = &uri[..colon];
+        let rest = &uri[colon + 1..];
+        (ImportUriMode::Dependency(dep.to_owned()), rest)
+    } else {
+        (ImportUriMode::Relative, uri)
+    }
+}
+
+// ── Namespace-ID canonicalization ─────────────────────────────────────────────
+
+/// Derive a stable namespace ID from a raw import URI.
+///
+/// Example: `"std:lmk/base"` → `"std::lmk::base"`.
+/// Trailing `.lmk` extension is stripped.
+pub fn uri_to_namespace_id(uri: &str) -> String {
+    uri.replace(':', "::")
+        .replace('/', "::")
+        .trim_end_matches(".lmk")
+        .to_owned()
+}
+
+/// Derive a stable file path from a raw import URI, given the compiler paths
+/// and the current file's directory (for relative imports).
+pub fn uri_to_file_path(
+    uri: &str,
+    current_dir: &str,
+    config: &BuildConfig,
+) -> Result<String, String> {
+    let (mode, rest) = classify_uri(uri);
+    let path = match mode {
+        ImportUriMode::Stdlib => {
+            format!("{}/{}.lmk", config.paths.std, rest.replace('/', "/"))
+        }
+        ImportUriMode::SelfProject => {
+            format!("{}/{}.lmk", current_dir, rest.replace('/', "/"))
+        }
+        ImportUriMode::Dependency(ref dep) => {
+            let dep_info = config
+                // BuildConfig doesn't hold the manifest directly; we just
+                // produce the path pattern; the parser resolves the version.
+                .working_directory
+                .as_str();
+            // TODO(stable-parity): resolve exact dependency version from manifest
+            // once BuildConfig exposes dependency metadata directly.
+            let resolved_version = "0";
+            format!(
+                "{}/lib/{}/{}/src/{}.lmk",
+                dep_info,
+                dep,
+                resolved_version,
+                rest.replace('/', "/")
+            )
+        }
+        ImportUriMode::Relative => {
+            normalize_path(&format!("{}/{}.lmk", current_dir, rest))
+        }
+    };
+    Ok(path)
+}
+
+// ── Import graph (cycle detection) ────────────────────────────────────────────
+
+/// A directed import graph used to detect cycles in the module dependency
+/// tree.  Nodes are namespace IDs (canonical strings).
+#[derive(Debug, Default)]
+pub struct ImportGraph {
+    /// adjacency list: from → set of tos
+    edges: HashMap<String, HashSet<String>>,
+}
+
+impl ImportGraph {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record that `from` imports `to`.
+    pub fn add_edge(&mut self, from: impl Into<String>, to: impl Into<String>) {
+        self.edges
+            .entry(from.into())
+            .or_default()
+            .insert(to.into());
+    }
+
+    /// Detect cycles and return the first cycle found as a path vector, or
+    /// `None` if the graph is acyclic.
+    pub fn find_cycle(&self) -> Option<Vec<String>> {
+        let mut visited: HashSet<String> = HashSet::new();
+        let mut stack: Vec<String> = Vec::new();
+
+        for start in self.edges.keys() {
+            if !visited.contains(start.as_str()) {
+                if let Some(cycle) = self.dfs(start, &mut visited, &mut stack) {
+                    return Some(cycle);
+                }
+            }
+        }
+        None
+    }
+
+    fn dfs(
+        &self,
+        node: &str,
+        visited: &mut HashSet<String>,
+        stack: &mut Vec<String>,
+    ) -> Option<Vec<String>> {
+        if stack.contains(&node.to_owned()) {
+            // Cycle detected — build the chain.
+            let start = stack.iter().position(|n| n == node).unwrap();
+            let mut cycle = stack[start..].to_vec();
+            cycle.push(node.to_owned());
+            return Some(cycle);
+        }
+        if visited.contains(node) {
+            return None;
+        }
+        visited.insert(node.to_owned());
+        stack.push(node.to_owned());
+
+        if let Some(neighbors) = self.edges.get(node) {
+            for neighbor in neighbors {
+                if let Some(cycle) = self.dfs(neighbor, visited, stack) {
+                    return Some(cycle);
+                }
+            }
+        }
+
+        stack.pop();
+        None
+    }
+
+    /// Produce diagnostics for any cycles found in the graph.
+    pub fn cycle_diagnostics(&self) -> Vec<Diagnostic> {
+        let mut diags = Vec::new();
+        if let Some(cycle) = self.find_cycle() {
+            let chain = cycle.join(" → ");
+            diags.push(Diagnostic::error(
+                "MODULE-001",
+                DiagnosticDomain::Module,
+                format!("Import cycle detected: {}", chain),
+                None,
+            ));
+        }
+        diags
+    }
+}
+
+// ── Path normalization ────────────────────────────────────────────────────────
+
+/// Collapse `.` and `..` segments (platform-independent, Unix-style).
+pub fn normalize_path(path: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if !parts.is_empty() {
+                    parts.pop();
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    let joined = parts.join("/");
+    if path.starts_with('/') {
+        format!("/{}", joined)
+    } else {
+        joined
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdlib_uri_mode() {
+        let (mode, rest) = classify_uri("std:lmk/base");
+        assert_eq!(mode, ImportUriMode::Stdlib);
+        assert_eq!(rest, "lmk/base");
+    }
+
+    #[test]
+    fn self_uri_mode() {
+        let (mode, rest) = classify_uri("self:utils/io");
+        assert_eq!(mode, ImportUriMode::SelfProject);
+        assert_eq!(rest, "utils/io");
+    }
+
+    #[test]
+    fn dependency_uri_mode() {
+        let (mode, rest) = classify_uri("mylib:core/api");
+        assert_eq!(mode, ImportUriMode::Dependency("mylib".into()));
+        assert_eq!(rest, "core/api");
+    }
+
+    #[test]
+    fn relative_uri_mode() {
+        let (mode, rest) = classify_uri("../helpers");
+        assert_eq!(mode, ImportUriMode::Relative);
+        assert_eq!(rest, "../helpers");
+    }
+
+    #[test]
+    fn namespace_id_from_uri() {
+        assert_eq!(uri_to_namespace_id("std:lmk/base"), "std::lmk::base");
+        assert_eq!(uri_to_namespace_id("self:app/main.lmk"), "self::app::main");
+        assert_eq!(uri_to_namespace_id("mylib:core/api"), "mylib::core::api");
+    }
+
+    #[test]
+    fn path_normalization() {
+        assert_eq!(normalize_path("/a/b/../c"), "/a/c");
+        assert_eq!(normalize_path("a/./b/c"), "a/b/c");
+        assert_eq!(normalize_path("a//b"), "a/b");
+    }
+
+    #[test]
+    fn cycle_detection_direct() {
+        let mut g = ImportGraph::new();
+        g.add_edge("a", "b");
+        g.add_edge("b", "a");
+        assert!(g.find_cycle().is_some());
+    }
+
+    #[test]
+    fn no_cycle() {
+        let mut g = ImportGraph::new();
+        g.add_edge("a", "b");
+        g.add_edge("b", "c");
+        assert!(g.find_cycle().is_none());
+    }
+
+    #[test]
+    fn cycle_detection_chain() {
+        let mut g = ImportGraph::new();
+        g.add_edge("a", "b");
+        g.add_edge("b", "c");
+        g.add_edge("c", "a");
+        let cycle = g.find_cycle().unwrap();
+        assert!(cycle.contains(&"a".to_owned()));
+        assert!(cycle.contains(&"b".to_owned()));
+        assert!(cycle.contains(&"c".to_owned()));
+    }
+}

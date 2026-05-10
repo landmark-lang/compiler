@@ -3,6 +3,7 @@
 
 # Anything that has been built in the SDK to test, should be ignored.
 bin/
+target/
 
 **/.gomod
 **/.gosum
