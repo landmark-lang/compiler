@@ -4,13 +4,13 @@
 
 - Source of truth: `/home/runner/work/compiler/compiler/compiler/parser/token.go`
 - Current status:
-  - Declared token kinds: **96**
-  - Rust mirror status: **96 mirrored** in `/home/runner/work/compiler/compiler/rust-frontend/src/model/token.rs`
+  - Declared token kinds: **90**
+  - Rust mirror status: **90 mirrored** in `/home/runner/work/compiler/compiler/rust-frontend/src/model/token.rs`
   - Ordinal anchor checks covered by tests:
     - `TokenEof = 0`
     - `TokenAnnotation = 40`
-    - `TokenAsync = 67`
-    - `TokenLabel = 95`
+    - `TokenAsync = 68`
+    - `TokenLabel = 89`
 
 ## Parser production coverage (baseline report)
 

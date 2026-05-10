@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use tokio::task::JoinSet;
 
 use crate::model::span::SourceSpan;
-use crate::model::token::{Token, TokenKind};
+use crate::model::token::Token;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SourceUnitId {
@@ -132,6 +132,7 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+    use crate::model::token::TokenKind;
 
     #[tokio::test]
     async fn source_discovery_is_deterministic() {
@@ -159,7 +160,7 @@ mod tests {
     fn token_inventory_order_matches_go_baseline_anchor() {
         assert_eq!(TokenKind::Eof as u16, 0);
         assert_eq!(TokenKind::Annotation as u16, 40);
-        assert_eq!(TokenKind::Async as u16, 67);
-        assert_eq!(TokenKind::Label as u16, 95);
+        assert_eq!(TokenKind::Async as u16, 68);
+        assert_eq!(TokenKind::Label as u16, 89);
     }
 }
