@@ -6,9 +6,216 @@
 /// - Print the progress bar.
 /// - Invoke the backend assembler.
 use std::env;
+use std::process::ExitStatus;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest};
+
+#[derive(Debug, Clone)]
+struct BuildPlan {
+    main_file: String,
+    output_dir: String,
+    executable: String,
+    zig: String,
+}
+
+#[derive(Debug, Clone)]
+struct ParseSummary {
+    errors: Vec<Diagnostic>,
+    total_namespaces: usize,
+    skipped_files: usize,
+}
+
+fn now_millis() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
+}
+
+fn build_error(code: &'static str, message: impl Into<String>) -> Vec<Diagnostic> {
+    vec![Diagnostic::error(
+        code,
+        DiagnosticDomain::Build,
+        message,
+        None,
+    )]
+}
+
+fn build_plan(config: &BuildConfig, manifest: &PackageManifest, install: bool) -> BuildPlan {
+    let main_file = if manifest.r#type == "app" {
+        format!("{}/src/main.lmk", config.working_directory)
+    } else {
+        format!("{}/src/test.lmk", config.working_directory)
+    };
+
+    let output_dir = if install {
+        format!("{}/bin", config.paths.root)
+    } else if config.debug_mode {
+        format!("{}/build/debug", config.working_directory)
+    } else {
+        format!("{}/build/release", config.working_directory)
+    };
+
+    let executable = format!("{}/{}", output_dir, manifest.name);
+    let zig = format!("{}/zig", config.paths.util);
+
+    BuildPlan {
+        main_file,
+        output_dir,
+        executable,
+        zig,
+    }
+}
+
+fn ensure_output_dir(output_dir: &str) -> Result<(), Vec<Diagnostic>> {
+    std::fs::create_dir_all(output_dir).map_err(|error| {
+        build_error(
+            "BUILD-002",
+            format!("Cannot create output directory '{}': {}", output_dir, error),
+        )
+    })
+}
+
+fn print_build_banner(config: &BuildConfig, manifest: &PackageManifest) {
+    if manifest.private {
+        eprintln!(
+            "🔒 \x1b[3mBuilding '{}' as a private package.\x1b[0m",
+            manifest.pretty_name
+        );
+    }
+
+    if config.debug_mode {
+        eprintln!(
+            "🪳 \x1b[3mBuilding version {} of '{}' in debug mode.\x1b[0m",
+            manifest.version, manifest.name
+        );
+    } else {
+        eprintln!(
+            "🎬 \x1b[3mBuilding version {} of '{}' in release mode.\x1b[0m",
+            manifest.version, manifest.name
+        );
+    }
+}
+
+fn run_parser(
+    config: &BuildConfig,
+    manifest: &PackageManifest,
+    main_file: &str,
+) -> ParseSummary {
+    let mut arena = crate::ast::AstArena::new();
+    let mut parser = crate::parser::Parser::new(&config.working_directory, manifest.clone());
+    let namespace_id = format!("{}::main", manifest.name);
+    let _ = parser.parse_file(&mut arena, main_file, true, &namespace_id);
+
+    let errors = parser
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.is_error())
+        .cloned()
+        .collect();
+
+    ParseSummary {
+        errors,
+        total_namespaces: parser.namespaces.len(),
+        skipped_files: parser.skipped_files,
+    }
+}
+
+fn print_skip_summary(summary: &ParseSummary) {
+    if summary.skipped_files > 0 {
+        eprintln!(
+            "✅ \x1b[32;3mSkipped {} unchanged files (building {} files)\x1b[0m",
+            summary.skipped_files,
+            summary
+                .total_namespaces
+                .saturating_sub(summary.skipped_files)
+        );
+    }
+}
+
+fn render_progress(total_namespaces: usize) {
+    let mut bar = ProgressBar::new(total_namespaces.max(1));
+    for _ in 0..total_namespaces {
+        bar.tick();
+    }
+}
+
+fn build_assembler_args(
+    config: &BuildConfig,
+    executable: &str,
+) -> Vec<String> {
+    let triple = build_target_triple();
+    let rt_include = format!("-I{}/lmk_rt/include", config.paths.util);
+    let rt_lib = format!("-L{}/lmk_rt", config.paths.util);
+    let rt_link = format!("-lrt_lmk.{}", triple);
+
+    let mut args = vec!["cc".into()];
+    if config.debug_mode {
+        args.push("-DNDEBUG".into());
+        args.push("-D_GLIBCXX_DEBUG".into());
+    } else {
+        args.push("-O3".into());
+    }
+
+    args.extend([
+        "-w".into(),
+        "-o".into(),
+        executable.to_owned(),
+        rt_include,
+        rt_lib,
+        format!("--target={}", triple),
+        rt_link,
+    ]);
+
+    args
+}
+
+fn run_assembler(zig: &str, args: &[String], working_dir: &str) -> Result<ExitStatus, Vec<Diagnostic>> {
+    let mut process = std::process::Command::new(zig)
+        .args(args)
+        .current_dir(working_dir)
+        .spawn()
+        .map_err(|error| {
+            build_error(
+                "BUILD-003",
+                format!("Failed to start assembler '{}': {}", zig, error),
+            )
+        })?;
+
+    process.wait().map_err(|error| {
+        build_error(
+            "BUILD-004",
+            format!("Assembler process error: {}", error),
+        )
+    })
+}
+
+fn print_build_result(
+    manifest: &PackageManifest,
+    summary: &ParseSummary,
+    time_start: u128,
+    status: ExitStatus,
+) {
+    let time_end = now_millis();
+
+    if !status.success() {
+        eprintln!(
+            "\x1b[33m📢🚨 Assembler failed with exit code {:?}. \
+             Please file a bug and attach the output above.\x1b[0m",
+            status.code()
+        );
+        return;
+    }
+
+    eprintln!(
+        "✅ \x1b[32;3mBuilt {}/{} files from '{}' successfully\x1b[0m (in {:.3}s)",
+        summary.total_namespaces.saturating_sub(summary.skipped_files),
+        summary.total_namespaces,
+        manifest.name,
+        (time_end - time_start) as f64 / 1000.0,
+    );
+}
 
 // ── Target triple ─────────────────────────────────────────────────────────────
 
@@ -29,8 +236,6 @@ pub fn build_target_triple() -> String {
     };
     format!("{}{}", arch, os)
 }
-
-// ── Progress bar ──────────────────────────────────────────────────────────────
 
 pub struct ProgressBar {
     pub total: usize,
@@ -63,7 +268,7 @@ impl ProgressBar {
         for _ in 0..empty {
             eprint!("▇");
         }
-        eprint!("  {} of {} objects built{}", self.current, self.total, reset);
+        eprint!("  {} of {} objects built {}", self.current, self.total, reset);
 
         if self.current == self.total {
             eprintln!();
@@ -73,174 +278,29 @@ impl ProgressBar {
     }
 }
 
-// ── Build session ─────────────────────────────────────────────────────────────
-
 /// Top-level build driver.  Mirrors `BuildPackage` in `build.go`.
 pub fn build_package(
     config: &BuildConfig,
     manifest: &PackageManifest,
     install: bool,
 ) -> Result<(), Vec<Diagnostic>> {
-    let time_start = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
+    let time_start = now_millis();
+    let plan = build_plan(config, manifest, install);
 
-    // Determine the entry-point file.
-    let main_file = if manifest.r#type == "app" {
-        format!("{}/src/main.lmk", config.working_directory)
-    } else {
-        format!("{}/src/test.lmk", config.working_directory)
-    };
+    ensure_output_dir(&plan.output_dir)?;
+    print_build_banner(config, manifest);
 
-    // Determine the output directory.
-    let output_dir = if install {
-        format!("{}/bin", config.paths.root)
-    } else if config.debug_mode {
-        format!("{}/build/debug", config.working_directory)
-    } else {
-        format!("{}/build/release", config.working_directory)
-    };
+    let summary = run_parser(config, manifest, &plan.main_file);
+    print_skip_summary(&summary);
+    render_progress(summary.total_namespaces);
 
-    if let Err(e) = std::fs::create_dir_all(&output_dir) {
-        return Err(vec![Diagnostic::error(
-            "BUILD-002",
-            DiagnosticDomain::Build,
-            format!("Cannot create output directory '{}': {}", output_dir, e),
-            None,
-        )]);
+    if !summary.errors.is_empty() {
+        return Err(summary.errors);
     }
 
-    if manifest.private {
-        eprintln!(
-            "🔒 \x1b[3mBuilding '{}' as a private package.\x1b[0m",
-            manifest.pretty_name
-        );
-    }
-
-    if config.debug_mode {
-        eprintln!(
-            "🪳 \x1b[3mBuilding version {} of '{}' in debug mode.\x1b[0m",
-            manifest.version, manifest.name
-        );
-    } else {
-        eprintln!(
-            "🎬 \x1b[3mBuilding version {} of '{}' in release mode.\x1b[0m",
-            manifest.version, manifest.name
-        );
-    }
-
-    // Run the parser.
-    let mut arena = crate::ast::AstArena::new();
-    let mut parser = crate::parser::Parser::new(&config.working_directory, manifest.clone());
-    let namespace_id = format!(
-        "{}::main",
-        manifest.name
-    );
-    let _ = parser.parse_file(&mut arena, &main_file, true, &namespace_id);
-
-    // Surface parse diagnostics.
-    let errors: Vec<Diagnostic> = parser
-        .diagnostics
-        .iter()
-        .filter(|d| d.is_error())
-        .cloned()
-        .collect();
-
-    let total_namespaces = parser.namespaces.len();
-    let skipped = parser.skipped_files;
-
-    if skipped > 0 {
-        eprintln!(
-            "✅ \x1b[32;3mSkipped {} unchanged files (building {} files)\x1b[0m",
-            skipped,
-            total_namespaces.saturating_sub(skipped)
-        );
-    }
-
-    // Progress bar.
-    let mut bar = ProgressBar::new(total_namespaces.max(1));
-    for _ in 0..total_namespaces {
-        bar.tick();
-    }
-
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-
-    // Assemble the zig cc command-line.
-    let zig = format!("{}/zig", config.paths.util);
-    let triple = build_target_triple();
-    let executable = format!("{}/{}", output_dir, manifest.name);
-    let rt_include = format!("-I{}/lmk_rt/include", config.paths.util);
-    let rt_lib = format!("-L{}/lmk_rt", config.paths.util);
-    let rt_link = format!("-lrt_lmk.{}", triple);
-
-    let mut args: Vec<String> = vec!["cc".into()];
-    if config.debug_mode {
-        args.push("-DNDEBUG".into());
-        args.push("-D_GLIBCXX_DEBUG".into());
-    } else {
-        args.push("-O3".into());
-    }
-    args.extend([
-        "-w".into(),
-        "-o".into(),
-        executable.clone(),
-        rt_include,
-        rt_lib,
-        format!("--target={}", triple),
-        rt_link,
-    ]);
-
-    let mut zig_proc = match std::process::Command::new(&zig)
-        .args(&args)
-        .current_dir(&config.paths.util)
-        .spawn()
-    {
-        Ok(p) => p,
-        Err(e) => {
-            return Err(vec![Diagnostic::error(
-                "BUILD-003",
-                DiagnosticDomain::Build,
-                format!("Failed to start assembler '{}': {}", zig, e),
-                None,
-            )]);
-        }
-    };
-
-    let status = match zig_proc.wait() {
-        Ok(s) => s,
-        Err(e) => {
-            return Err(vec![Diagnostic::error(
-                "BUILD-004",
-                DiagnosticDomain::Build,
-                format!("Assembler process error: {}", e),
-                None,
-            )]);
-        }
-    };
-
-    let time_end = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis();
-
-    if !status.success() {
-        eprintln!(
-            "\x1b[33m📢🚨 Assembler failed with exit code {:?}. \
-             Please file a bug and attach the output above.\x1b[0m",
-            status.code()
-        );
-    } else {
-        eprintln!(
-            "✅ \x1b[32;3mBuilt {}/{} files from '{}' successfully\x1b[0m (in {:.3}s)",
-            total_namespaces.saturating_sub(skipped),
-            total_namespaces,
-            manifest.name,
-            (time_end - time_start) as f64 / 1000.0,
-        );
-    }
+    let args = build_assembler_args(config, &plan.executable);
+    let status = run_assembler(&plan.zig, &args, &config.paths.util)?;
+    print_build_result(manifest, &summary, time_start, status);
 
     Ok(())
 }
@@ -248,6 +308,7 @@ pub fn build_package(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::CompilerPaths;
 
     #[test]
     fn target_triple_not_empty() {
@@ -261,5 +322,51 @@ mod tests {
         for _ in 0..3 {
             bar.tick(); // should not panic
         }
+    }
+
+    #[test]
+    fn build_plan_uses_main_file_and_debug_output_for_apps() {
+        let mut config = BuildConfig::new("/workspace/demo", CompilerPaths::from_root("/compiler"));
+        config.debug_mode = true;
+
+        let manifest = PackageManifest {
+            name: "demo".into(),
+            r#type: "app".into(),
+            ..PackageManifest::default()
+        };
+
+        let plan = build_plan(&config, &manifest, false);
+        assert_eq!(plan.main_file, "/workspace/demo/src/main.lmk");
+        assert_eq!(plan.output_dir, "/workspace/demo/build/debug");
+        assert_eq!(plan.executable, "/workspace/demo/build/debug/demo");
+        assert_eq!(plan.zig, "/compiler/util/zig");
+    }
+
+    #[test]
+    fn build_plan_uses_install_output_and_test_entry_for_non_apps() {
+        let config = BuildConfig::new("/workspace/lib", CompilerPaths::from_root("/compiler"));
+        let manifest = PackageManifest {
+            name: "libdemo".into(),
+            r#type: "library".into(),
+            ..PackageManifest::default()
+        };
+
+        let plan = build_plan(&config, &manifest, true);
+        assert_eq!(plan.main_file, "/workspace/lib/src/test.lmk");
+        assert_eq!(plan.output_dir, "/compiler/bin");
+        assert_eq!(plan.executable, "/compiler/bin/libdemo");
+    }
+
+    #[test]
+    fn assembler_args_include_target_and_output() {
+        let mut config = BuildConfig::new("/workspace/demo", CompilerPaths::from_root("/compiler"));
+        config.debug_mode = false;
+
+        let args = build_assembler_args(&config, "/workspace/demo/build/release/demo");
+        assert_eq!(args.first().map(String::as_str), Some("cc"));
+        assert!(args.iter().any(|arg| arg == "-O3"));
+        assert!(args.iter().any(|arg| arg == "-o"));
+        assert!(args.iter().any(|arg| arg == "/workspace/demo/build/release/demo"));
+        assert!(args.iter().any(|arg| arg.starts_with("--target=")));
     }
 }

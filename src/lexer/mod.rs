@@ -6,47 +6,30 @@ use std::path::Path;
 /// The complete Landmark lexer.  Mirrors `tokenize` + helpers from
 /// `compiler/parser/lexer.go`, with the following improvements:
 ///
-/// - Fixed bug: `]` is now emitted as `TokenKind::RBracket` (not `LBracket`).
-/// - Diagnostics are returned as structured `Diagnostic` values; no
-///   `process::exit` is called from inside the lexer.
-/// - Source positions (line / column / start / end) are tracked for every
-///   token.
 pub struct Lexer<'src> {
-    source: &'src str,
     file: String,
     bytes: &'src [u8],
     len: usize,
     pos: usize,
     line: u32,
     column: u32,
-    /// Whether we are currently inside a generic-angle (`<…>`) context.
-    reading_type_identifier: bool,
-    /// Count of unmatched `<` while inside a type-identifier context.
-    lesser_depth: u32,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl<'src> Lexer<'src> {
     pub fn new(source: &'src str, file: impl AsRef<Path>) -> Self {
         Self {
-            source,
             file: file.as_ref().to_string_lossy().into_owned(),
             bytes: source.as_bytes(),
             len: source.len(),
             pos: 0,
             line: 1,
             column: 1,
-            reading_type_identifier: false,
-            lesser_depth: 0,
             diagnostics: Vec::new(),
         }
     }
 
     // ── Internal helpers ─────────────────────────────────────────────────────
-
-    fn span(&self, start: usize, end: usize) -> SourceSpan {
-        SourceSpan::new(&self.file, self.line, self.column, start as u32, end as u32)
-    }
 
     fn span_at(&self, line: u32, col: u32, start: usize, end: usize) -> SourceSpan {
         SourceSpan::new(&self.file, line, col, start as u32, end as u32)
@@ -54,10 +37,6 @@ impl<'src> Lexer<'src> {
 
     fn peek_byte(&self, offset: usize) -> Option<u8> {
         self.bytes.get(self.pos + offset).copied()
-    }
-
-    fn current(&self) -> u8 {
-        self.bytes[self.pos]
     }
 
     fn advance(&mut self) {
@@ -119,6 +98,196 @@ impl<'src> Lexer<'src> {
         self.emit_error("Unterminated block comment.", self.line, self.column);
     }
 
+    fn consume_unicode_escape(&mut self) -> String {
+        let mut code = String::new();
+        while self.pos < self.len && is_hex_digit(self.bytes[self.pos]) {
+            code.push(self.bytes[self.pos] as char);
+            self.pos += 1;
+            self.column += 1;
+        }
+
+        if code.len() < 4 || code.len() > 6 {
+            self.emit_warning(
+                format!("Malformed Unicode codepoint 'U+{}'. Expected 4–6 hex digits.", code),
+                self.line,
+                self.column,
+            );
+        }
+
+        match u32::from_str_radix(&code, 16).ok().and_then(char::from_u32) {
+            Some(c) => c.to_string(),
+            None => {
+                self.emit_warning(
+                    format!("Invalid Unicode codepoint 'U+{}'.", code),
+                    self.line,
+                    self.column,
+                );
+                "\u{FFFD}".to_owned()
+            }
+        }
+    }
+
+    fn consume_escaped_whitespace(&mut self) {
+        while self.pos < self.len && (self.bytes[self.pos] as char).is_whitespace() {
+            if self.bytes[self.pos] == b'\n' {
+                self.handle_newline();
+            }
+            self.pos += 1;
+            self.column += 1;
+        }
+    }
+
+    fn consume_escape_sequence(&mut self) -> String {
+        if self.pos >= self.len {
+            self.emit_error(
+                "Unexpected end of file after escape '\\' character.",
+                self.line,
+                self.column,
+            );
+            return String::new();
+        }
+
+        let next = self.bytes[self.pos];
+        self.pos += 1;
+        self.column += 1;
+        match next {
+            b'n' => "\\n".to_owned(),
+            b'r' => "\\r".to_owned(),
+            b't' => "\\t".to_owned(),
+            b'b' => "\\b".to_owned(),
+            b'f' => "\\f".to_owned(),
+            b'v' => "\\v".to_owned(),
+            b'0' => "\\0".to_owned(),
+            b'"' => "\"".to_owned(),
+            b'\'' => "'".to_owned(),
+            b'\\' => "\\".to_owned(),
+            b'`' => "`".to_owned(),
+            b'u' => self.consume_unicode_escape(),
+            ws if (ws as char).is_whitespace() => {
+                self.consume_escaped_whitespace();
+                String::new()
+            }
+            other => {
+                self.emit_error(
+                    format!("Unexpected escape character '{}'.", other as char),
+                    self.line,
+                    self.column,
+                );
+                String::new()
+            }
+        }
+    }
+
+    fn consume_whitespace_character(&mut self, ch: u8, is_multiline: bool) -> String {
+        if ch == b'\n' {
+            self.handle_newline();
+        }
+        self.pos += 1;
+        if ch != b'\n' {
+            self.column += 1;
+        }
+
+        if is_multiline {
+            return match ch {
+                b'\n' => "\\n".to_owned(),
+                b'\r' => "\\r".to_owned(),
+                b'\t' => "\\t".to_owned(),
+                b'\x0C' => "\\f".to_owned(),
+                b'\x08' => "\\b".to_owned(),
+                b'\x0B' => "\\v".to_owned(),
+                _ => " ".to_owned(),
+            };
+        }
+
+        self.column += 1;
+        if ch == b' ' {
+            " ".to_owned()
+        } else {
+            String::new()
+        }
+    }
+
+    fn is_prefixed_integer(value: &str, prefixes: [&str; 2], pred: fn(u8) -> bool) -> Option<TokenKind> {
+        if !value.starts_with(prefixes[0]) && !value.starts_with(prefixes[1]) {
+            return None;
+        }
+
+        let rest = &value[2..];
+        if rest.is_empty() || !rest.bytes().all(|b| pred(b) || b == b'_') {
+            return None;
+        }
+
+        Some(TokenKind::LiteralInt)
+    }
+
+    fn normalized_number_candidate(value: &str) -> String {
+        value.trim_start_matches(['+', '-']).replace('_', "")
+    }
+
+    fn classify_decimal_or_float(value: &str) -> Option<TokenKind> {
+        let candidate = Self::normalized_number_candidate(value);
+        if candidate.is_empty() {
+            return None;
+        }
+
+        if value.contains('.') || value.contains('e') || value.contains('E') {
+            if is_valid_float_str(&candidate) {
+                return Some(TokenKind::LiteralFloat);
+            }
+            return None;
+        }
+
+        if candidate.bytes().all(|b| b.is_ascii_digit()) {
+            Some(TokenKind::LiteralInt)
+        } else {
+            None
+        }
+    }
+
+    fn consume_dollar_tuple_item(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
+        let mut value = String::new();
+        while self.pos < self.len && self.bytes[self.pos].is_ascii_digit() {
+            value.push(self.bytes[self.pos] as char);
+            self.pos += 1;
+            self.column += 1;
+        }
+        tokens.push(Token {
+            kind: TokenKind::TupleItem,
+            value,
+            span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+        });
+    }
+
+    fn consume_dollar_label_or_context(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        let mut value = String::new();
+        while self.pos < self.len {
+            let c = self.bytes[self.pos];
+            if (c as char).is_alphanumeric() || c == b'_' {
+                value.push(c as char);
+                self.pos += 1;
+                self.column += 1;
+            } else {
+                break;
+            }
+        }
+        let kind = if value == "$local" || value == "$static" || value == "$object" {
+            TokenKind::LiteralContext
+        } else {
+            TokenKind::Label
+        };
+        tokens.push(Token {
+            kind,
+            value,
+            span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+        });
+    }
+
     // ── Character / escape handling ──────────────────────────────────────────
 
     /// Process a single character value from inside a string or char literal.
@@ -132,100 +301,11 @@ impl<'src> Lexer<'src> {
         let ch = self.bytes[self.pos];
 
         if ch == b'\\' {
-            // Escape sequence.
             self.pos += 1;
             self.column += 1;
-            if self.pos >= self.len {
-                self.emit_error("Unexpected end of file after escape '\\' character.", self.line, self.column);
-                return String::new();
-            }
-            let next = self.bytes[self.pos];
-            self.pos += 1;
-            self.column += 1;
-            match next {
-                b'n' => "\\n".to_owned(),
-                b'r' => "\\r".to_owned(),
-                b't' => "\\t".to_owned(),
-                b'b' => "\\b".to_owned(),
-                b'f' => "\\f".to_owned(),
-                b'v' => "\\v".to_owned(),
-                b'0' => "\\0".to_owned(),
-                b'"' => "\"".to_owned(),
-                b'\'' => "'".to_owned(),
-                b'\\' => "\\".to_owned(),
-                b'`' => "`".to_owned(),
-                b'u' => {
-                    // Unicode escape: consume hex digits.
-                    let mut code = String::new();
-                    while self.pos < self.len && is_hex_digit(self.bytes[self.pos]) {
-                        code.push(self.bytes[self.pos] as char);
-                        self.pos += 1;
-                        self.column += 1;
-                    }
-                    if code.len() < 4 || code.len() > 6 {
-                        self.emit_warning(
-                            format!("Malformed Unicode codepoint 'U+{}'. Expected 4–6 hex digits.", code),
-                            self.line,
-                            self.column,
-                        );
-                    }
-                    match u32::from_str_radix(&code, 16)
-                        .ok()
-                        .and_then(char::from_u32)
-                    {
-                        Some(c) => c.to_string(),
-                        None => {
-                            self.emit_warning(
-                                format!("Invalid Unicode codepoint 'U+{}'.", code),
-                                self.line,
-                                self.column,
-                            );
-                            "\u{FFFD}".to_owned()
-                        }
-                    }
-                }
-                ws if (ws as char).is_whitespace() => {
-                    // Escape + whitespace → consume all adjacent whitespace.
-                    while self.pos < self.len && (self.bytes[self.pos] as char).is_whitespace() {
-                        if self.bytes[self.pos] == b'\n' {
-                            self.handle_newline();
-                        }
-                        self.pos += 1;
-                        self.column += 1;
-                    }
-                    String::new()
-                }
-                other => {
-                    self.emit_error(
-                        format!("Unexpected escape character '{}'.", other as char),
-                        self.line,
-                        self.column,
-                    );
-                    String::new()
-                }
-            }
+            self.consume_escape_sequence()
         } else if (ch as char).is_whitespace() {
-            if ch == b'\n' {
-                self.handle_newline();
-            }
-            self.pos += 1;
-            if ch != b'\n' {
-                self.column += 1;
-            }
-            if is_multiline {
-                match ch {
-                    b'\n' => "\\n".to_owned(),
-                    b'\r' => "\\r".to_owned(),
-                    b'\t' => "\\t".to_owned(),
-                    b'\x0C' => "\\f".to_owned(),
-                    b'\x08' => "\\b".to_owned(),
-                    b'\x0B' => "\\v".to_owned(),
-                    _ => " ".to_owned(),
-                }
-            } else {
-                self.column += 1;
-                if ch == b' ' { " ".to_owned() } else { String::new() }
-            }
+            self.consume_whitespace_character(ch, is_multiline)
         } else {
             self.pos += 1;
             self.column += 1;
@@ -285,45 +365,378 @@ impl<'src> Lexer<'src> {
     // ── Numeric literal validation ────────────────────────────────────────────
 
     fn classify_number(value: &str) -> Option<TokenKind> {
-        // Hex literal
-        if value.starts_with("0x") || value.starts_with("0X") {
-            let rest = &value[2..];
-            if rest.is_empty() || !rest.bytes().all(|b| is_hex_digit(b) || b == b'_') {
-                return None;
-            }
-            return Some(TokenKind::LiteralInt);
-        }
-        // Binary literal
-        if value.starts_with("0b") || value.starts_with("0B") {
-            let rest = &value[2..];
-            if rest.is_empty() || !rest.bytes().all(|b| b == b'0' || b == b'1' || b == b'_') {
-                return None;
-            }
-            return Some(TokenKind::LiteralInt);
-        }
-        // Float: contains a dot or exponent
-        if value.contains('.') || value.contains('e') || value.contains('E') {
-            // Must match: optional sign, digits, optional '.' digits, optional exponent
-            let v = value.trim_start_matches(['+', '-']);
-            let v = v.replace('_', "");
-            if is_valid_float_str(&v) {
-                return Some(TokenKind::LiteralFloat);
-            }
-            return None;
-        }
-        // Integer
-        let v = value.trim_start_matches(['+', '-']);
-        let v = v.replace('_', "");
-        if v.is_empty() {
-            return None;
-        }
-        if v.bytes().all(|b| b.is_ascii_digit()) {
-            return Some(TokenKind::LiteralInt);
-        }
-        None
+        Self::is_prefixed_integer(value, ["0x", "0X"], is_hex_digit)
+            .or_else(|| Self::is_prefixed_integer(value, ["0b", "0B"], |b| b == b'0' || b == b'1'))
+            .or_else(|| Self::classify_decimal_or_float(value))
     }
 
     // ── Main tokenize entry ───────────────────────────────────────────────────
+
+    fn push_token(
+        &self,
+        tokens: &mut Vec<Token>,
+        kind: TokenKind,
+        value: &str,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        tokens.push(self.make_token(kind, value, start, line, col));
+    }
+
+    fn consume_line_comment(&mut self) {
+        while self.pos < self.len && self.bytes[self.pos] != b'\n' {
+            self.pos += 1;
+            self.column += 1;
+        }
+        if self.pos < self.len {
+            self.handle_newline();
+            self.pos += 1;
+        }
+    }
+
+    fn consume_slash_prefixed(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos >= self.len {
+            self.push_token(tokens, TokenKind::Divide, "/", start, line, col);
+            return;
+        }
+
+        match self.bytes[self.pos] {
+            b'/' => {
+                self.advance();
+                self.consume_line_comment();
+            }
+            b'*' => {
+                self.advance();
+                self.consume_block_comment();
+            }
+            b'~' => {
+                self.advance();
+                self.push_token(tokens, TokenKind::DivideFloor, "/~", start, line, col);
+            }
+            b'=' => {
+                self.advance();
+                self.push_token(tokens, TokenKind::AssignDivide, "/=", start, line, col);
+            }
+            _ => self.push_token(tokens, TokenKind::Divide, "/", start, line, col),
+        }
+    }
+
+    fn consume_numeric_literal(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        let mut value = String::new();
+        while self.pos < self.len {
+            let c = self.bytes[self.pos];
+            if is_hex_digit(c)
+                || matches!(
+                    c,
+                    b'_' | b'.' | b'-' | b'+' | b'x' | b'X' | b'b' | b'B' | b'e' | b'E'
+                )
+            {
+                value.push(c as char);
+                self.pos += 1;
+                self.column += 1;
+            } else {
+                break;
+            }
+        }
+
+        match Self::classify_number(&value) {
+            Some(kind) => tokens.push(Token {
+                kind,
+                value: value.replace('_', ""),
+                span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+            }),
+            None => self.emit_error(format!("Malformed numeric literal '{}'.", value), line, col),
+        }
+    }
+
+    fn consume_string_literal(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        opener: u8,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        let is_multiline = opener == b'`';
+        self.advance();
+        let mut value = String::new();
+        loop {
+            if self.pos >= self.len {
+                self.emit_error("Unterminated string literal.", line, col);
+                break;
+            }
+            if self.bytes[self.pos] == opener {
+                self.advance();
+                break;
+            }
+            value.push_str(&self.handle_character(is_multiline));
+        }
+        tokens.push(Token {
+            kind: TokenKind::LiteralString,
+            value,
+            span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+        });
+    }
+
+    fn consume_char_literal(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        let value = self.handle_character(false);
+        if self.pos < self.len && self.bytes[self.pos] == b'\'' {
+            self.advance();
+        } else {
+            self.emit_error("Character literal is too long or unterminated.", line, col);
+        }
+        tokens.push(Token {
+            kind: TokenKind::LiteralCharacter,
+            value,
+            span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+        });
+    }
+
+    fn consume_identifier_or_keyword(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        let mut value = String::new();
+        while self.pos < self.len {
+            let c = self.bytes[self.pos];
+            if (c as char).is_alphanumeric() || c == b'_' {
+                value.push(c as char);
+                self.pos += 1;
+                self.column += 1;
+            } else {
+                break;
+            }
+        }
+
+        let kind = self.keyword_or_ident(&value);
+        tokens.push(Token {
+            kind,
+            value,
+            span: self.span_at(line, col, start, self.pos.saturating_sub(1)),
+        });
+    }
+
+    fn consume_whitespace(&mut self, ch: u8) {
+        if ch == b'\n' {
+            self.handle_newline();
+        } else if ch == b'\t' {
+            self.column += 3;
+        }
+        self.pos += 1;
+        self.column += 1;
+        if ch == b'\n' {
+            self.column -= 1;
+        }
+    }
+
+    fn consume_dollar_prefixed(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos >= self.len {
+            self.emit_error("Unexpected '$' at end of file.", line, col);
+            return;
+        }
+
+        let next = self.bytes[self.pos];
+        if next.is_ascii_digit() {
+            self.consume_dollar_tuple_item(tokens, start, line, col);
+            return;
+        }
+
+        if (next as char).is_alphabetic() || next == b'_' {
+            self.consume_dollar_label_or_context(tokens, start, line, col);
+            return;
+        }
+
+        self.emit_error(
+            format!(
+                "Unexpected character '{}' after '$'. Expected a digit (tuple item) or identifier (label).",
+                next as char
+            ),
+            line,
+            col,
+        );
+    }
+
+    fn consume_colon_prefixed(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos < self.len {
+            match self.bytes[self.pos] {
+                b':' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::StaticReference, "::", start, line, col);
+                }
+                b'=' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::AssignLabel, ":=", start, line, col);
+                }
+                _ => self.push_token(tokens, TokenKind::Colon, ":", start, line, col),
+            }
+        } else {
+            self.push_token(tokens, TokenKind::Colon, ":", start, line, col);
+        }
+    }
+
+    fn consume_equal_prefixed(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos < self.len {
+            match self.bytes[self.pos] {
+                b'=' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::LogicalEquals, "==", start, line, col);
+                }
+                b'>' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::Arrow, "=>", start, line, col);
+                }
+                _ => self.push_token(tokens, TokenKind::AssignEqual, "=", start, line, col),
+            }
+        } else {
+            self.push_token(tokens, TokenKind::AssignEqual, "=", start, line, col);
+        }
+    }
+
+    fn consume_assign_pair(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        op: u8,
+        plain: TokenKind,
+        assign: TokenKind,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos < self.len && self.bytes[self.pos] == b'=' {
+            self.advance();
+            let mut s = String::new();
+            s.push(op as char);
+            s.push('=');
+            self.push_token(tokens, assign, &s, start, line, col);
+        } else {
+            let mut s = String::new();
+            s.push(op as char);
+            self.push_token(tokens, plain, &s, start, line, col);
+        }
+    }
+
+    fn consume_pipe_or(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
+        self.advance();
+        if self.pos < self.len && self.bytes[self.pos] == b'|' {
+            self.advance();
+            self.push_token(tokens, TokenKind::LogicalOr, "||", start, line, col);
+        } else {
+            self.push_token(tokens, TokenKind::BitwiseOr, "|", start, line, col);
+        }
+    }
+
+    fn consume_amp_or_and(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        if self.pos < self.len && self.bytes[self.pos] == b'&' {
+            self.advance();
+            self.push_token(tokens, TokenKind::LogicalAnd, "&&", start, line, col);
+        } else {
+            self.push_token(tokens, TokenKind::BitwiseAnd, "&", start, line, col);
+        }
+    }
+
+    fn consume_lesser(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
+        self.advance();
+        if self.pos < self.len {
+            match self.bytes[self.pos] {
+                b'=' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::LesserOrEqual, "<=", start, line, col);
+                }
+                b'<' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::BitwiseLShift, "<<", start, line, col);
+                }
+                _ => self.push_token(tokens, TokenKind::Lesser, "<", start, line, col),
+            }
+        } else {
+            self.push_token(tokens, TokenKind::Lesser, "<", start, line, col);
+        }
+    }
+
+    fn consume_greater(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
+        self.advance();
+        if self.pos < self.len {
+            match self.bytes[self.pos] {
+                b'=' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::GreaterOrEqual, ">=", start, line, col);
+                }
+                b'>' => {
+                    self.advance();
+                    self.push_token(tokens, TokenKind::BitwiseRShift, ">>", start, line, col);
+                }
+                _ => self.push_token(tokens, TokenKind::Greater, ">", start, line, col),
+            }
+        } else {
+            self.push_token(tokens, TokenKind::Greater, ">", start, line, col);
+        }
+    }
+
+    fn consume_single_char_token(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        kind: TokenKind,
+        text: &str,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
+        self.advance();
+        self.push_token(tokens, kind, text, start, line, col);
+    }
 
     pub fn tokenize(&mut self) -> Vec<Token> {
         let mut tokens: Vec<Token> = Vec::with_capacity(64);
@@ -335,445 +748,168 @@ impl<'src> Lexer<'src> {
             let tok_col = self.column;
 
             match ch {
-                // ─ Comments and division operators ───────────────────────────
-                b'/' => {
-                    self.advance();
-                    if self.pos >= self.len {
-                        tokens.push(self.make_token(TokenKind::Divide, "/", start, tok_line, tok_col));
-                        break;
-                    }
-                    match self.bytes[self.pos] {
-                        b'/' => {
-                            // Line comment — consume until newline.
-                            self.advance();
-                            while self.pos < self.len && self.bytes[self.pos] != b'\n' {
-                                self.pos += 1;
-                                self.column += 1;
-                            }
-                            if self.pos < self.len {
-                                self.handle_newline();
-                                self.pos += 1;
-                            }
-                        }
-                        b'*' => {
-                            self.advance();
-                            self.consume_block_comment();
-                        }
-                        b'~' => {
-                            self.advance();
-                            tokens.push(self.make_token(TokenKind::DivideFloor, "/~", start, tok_line, tok_col));
-                        }
-                        b'=' => {
-                            self.advance();
-                            tokens.push(self.make_token(TokenKind::AssignDivide, "/=", start, tok_line, tok_col));
-                        }
-                        _ => {
-                            tokens.push(self.make_token(TokenKind::Divide, "/", start, tok_line, tok_col));
-                        }
-                    }
-                }
-
-                // ─ Numeric literals ──────────────────────────────────────────
+                b'/' => self.consume_slash_prefixed(&mut tokens, start, tok_line, tok_col),
                 ch if ch.is_ascii_digit() => {
-                    let mut value = String::new();
-                    while self.pos < self.len {
-                        let c = self.bytes[self.pos];
-                        if is_hex_digit(c) || c == b'_' || c == b'.' || c == b'-' || c == b'+' || c == b'x' || c == b'X' || c == b'b' || c == b'B' || c == b'e' || c == b'E' {
-                            value.push(c as char);
-                            self.pos += 1;
-                            self.column += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    match Self::classify_number(&value) {
-                        Some(kind) => {
-                            let clean = value.replace('_', "");
-                            tokens.push(Token {
-                                kind,
-                                value: clean,
-                                span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                            });
-                        }
-                        None => {
-                            self.emit_error(
-                                format!("Malformed numeric literal '{}'.", value),
-                                tok_line,
-                                tok_col,
-                            );
-                        }
-                    }
+                    self.consume_numeric_literal(&mut tokens, start, tok_line, tok_col)
                 }
-
-                // ─ String literals ───────────────────────────────────────────
                 b'"' | b'`' => {
-                    let opener = ch;
-                    let is_multiline = opener == b'`';
-                    self.advance();
-                    let mut value = String::new();
-                    loop {
-                        if self.pos >= self.len {
-                            self.emit_error("Unterminated string literal.", tok_line, tok_col);
-                            break;
-                        }
-                        if self.bytes[self.pos] == opener {
-                            self.advance();
-                            break;
-                        }
-                        value.push_str(&self.handle_character(is_multiline));
-                    }
-                    tokens.push(Token {
-                        kind: TokenKind::LiteralString,
-                        value,
-                        span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                    });
+                    self.consume_string_literal(&mut tokens, ch, start, tok_line, tok_col)
                 }
-
-                // ─ Character literals ────────────────────────────────────────
-                b'\'' => {
-                    self.advance();
-                    let value = self.handle_character(false);
-                    if self.pos < self.len && self.bytes[self.pos] == b'\'' {
-                        self.advance();
-                    } else {
-                        self.emit_error("Character literal is too long or unterminated.", tok_line, tok_col);
-                    }
-                    tokens.push(Token {
-                        kind: TokenKind::LiteralCharacter,
-                        value,
-                        span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                    });
-                }
-
-                // ─ Identifiers and keywords ──────────────────────────────────
+                b'\'' => self.consume_char_literal(&mut tokens, start, tok_line, tok_col),
                 ch if (ch as char).is_alphabetic() || ch == b'_' => {
-                    let mut value = String::new();
-                    while self.pos < self.len {
-                        let c = self.bytes[self.pos];
-                        if (c as char).is_alphanumeric() || c == b'_' {
-                            value.push(c as char);
-                            self.pos += 1;
-                            self.column += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    // Track generic-angle context.
-                    if self.pos < self.len && self.bytes[self.pos] == b'<' {
-                        self.reading_type_identifier = !self.reading_type_identifier;
-                    }
-                    let kind = self.keyword_or_ident(&value);
-                    tokens.push(Token {
-                        kind,
-                        value,
-                        span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                    });
+                    self.consume_identifier_or_keyword(&mut tokens, start, tok_line, tok_col)
                 }
-
-                // ─ Whitespace ────────────────────────────────────────────────
-                ch if (ch as char).is_whitespace() => {
-                    if ch == b'\n' {
-                        self.handle_newline();
-                    } else if ch == b'\t' {
-                        self.column += 3; // tab counts as 4 columns total (1 advance below)
-                    }
-                    self.pos += 1;
-                    self.column += 1;
-                    if ch == b'\n' {
-                        // column was reset to 1 by handle_newline; undo the +1
-                        self.column -= 1;
-                    }
-                }
-
-                // ─ $ — tuple item or label/lifetime ─────────────────────────
-                b'$' => {
-                    self.advance();
-                    if self.pos >= self.len {
-                        self.emit_error("Unexpected '$' at end of file.", tok_line, tok_col);
-                        continue;
-                    }
-                    let next = self.bytes[self.pos];
-                    if next.is_ascii_digit() {
-                        let mut value = String::new();
-                        while self.pos < self.len && self.bytes[self.pos].is_ascii_digit() {
-                            value.push(self.bytes[self.pos] as char);
-                            self.pos += 1;
-                            self.column += 1;
-                        }
-                        tokens.push(Token {
-                            kind: TokenKind::TupleItem,
-                            value,
-                            span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                        });
-                    } else if (next as char).is_alphabetic() || next == b'_' {
-                        let mut value = String::new();
-                        while self.pos < self.len {
-                            let c = self.bytes[self.pos];
-                            if (c as char).is_alphanumeric() || c == b'_' {
-                                value.push(c as char);
-                                self.pos += 1;
-                                self.column += 1;
-                            } else {
-                                break;
-                            }
-                        }
-                        let kind = if value == "$local" || value == "$static" || value == "$object" {
-                            TokenKind::LiteralContext
-                        } else {
-                            TokenKind::Label
-                        };
-                        tokens.push(Token {
-                            kind,
-                            value,
-                            span: self.span_at(tok_line, tok_col, start, self.pos.saturating_sub(1)),
-                        });
-                    } else {
-                        self.emit_error(
-                            format!("Unexpected character '{}' after '$'. Expected a digit (tuple item) or identifier (label).", next as char),
-                            tok_line,
-                            tok_col,
-                        );
-                    }
-                }
-
-                // ─ : :: := ───────────────────────────────────────────────────
-                b':' => {
-                    self.advance();
-                    if self.pos < self.len {
-                        match self.bytes[self.pos] {
-                            b':' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::StaticReference, "::", start, tok_line, tok_col));
-                            }
-                            b'=' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::AssignLabel, ":=", start, tok_line, tok_col));
-                            }
-                            _ => {
-                                tokens.push(self.make_token(TokenKind::Colon, ":", start, tok_line, tok_col));
-                            }
-                        }
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Colon, ":", start, tok_line, tok_col));
-                    }
-                }
-
+                ch if (ch as char).is_whitespace() => self.consume_whitespace(ch),
+                b'$' => self.consume_dollar_prefixed(&mut tokens, start, tok_line, tok_col),
+                b':' => self.consume_colon_prefixed(&mut tokens, start, tok_line, tok_col),
                 b';' => {
                     self.advance();
-                    self.lesser_depth = 0;
-                    tokens.push(self.make_token(TokenKind::Semicolon, ";", start, tok_line, tok_col));
+                    self.push_token(&mut tokens, TokenKind::Semicolon, ";", start, tok_line, tok_col);
                 }
-
-                // ─ = == => ───────────────────────────────────────────────────
-                b'=' => {
-                    self.advance();
-                    if self.pos < self.len {
-                        match self.bytes[self.pos] {
-                            b'=' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::LogicalEquals, "==", start, tok_line, tok_col));
-                            }
-                            b'>' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::Arrow, "=>", start, tok_line, tok_col));
-                            }
-                            _ => {
-                                tokens.push(self.make_token(TokenKind::AssignEqual, "=", start, tok_line, tok_col));
-                            }
-                        }
-                    } else {
-                        tokens.push(self.make_token(TokenKind::AssignEqual, "=", start, tok_line, tok_col));
-                    }
-                }
-
-                b',' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::Comma, ",", start, tok_line, tok_col));
-                }
-
-                b'#' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::Annotation, "#", start, tok_line, tok_col));
-                }
-
-                b'.' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::DotClass, ".", start, tok_line, tok_col));
-                }
-
-                // ─ + += ──────────────────────────────────────────────────────
-                b'+' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'=' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::AssignPlus, "+=", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Plus, "+", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ - -= ──────────────────────────────────────────────────────
-                b'-' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'=' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::AssignMinus, "-=", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Minus, "-", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ * *= ──────────────────────────────────────────────────────
-                b'*' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'=' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::AssignMultiply, "*=", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Multiply, "*", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ % %= ──────────────────────────────────────────────────────
-                b'%' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'=' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::AssignModulus, "%=", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Modulus, "%", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ ! != ──────────────────────────────────────────────────────
-                b'!' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'=' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::LogicalNot, "!=", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Not, "!", start, tok_line, tok_col));
-                    }
-                }
-
-                b'^' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::BitwiseXor, "^", start, tok_line, tok_col));
-                }
-
-                // ─ | || ──────────────────────────────────────────────────────
-                b'|' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'|' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::LogicalOr, "||", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::BitwiseOr, "|", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ & && ──────────────────────────────────────────────────────
-                b'&' => {
-                    self.advance();
-                    if self.pos < self.len && self.bytes[self.pos] == b'&' {
-                        self.advance();
-                        tokens.push(self.make_token(TokenKind::LogicalAnd, "&&", start, tok_line, tok_col));
-                    } else {
-                        tokens.push(self.make_token(TokenKind::BitwiseAnd, "&", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ < <= << ───────────────────────────────────────────────────
-                b'<' => {
-                    self.advance();
-                    if self.pos < self.len {
-                        match self.bytes[self.pos] {
-                            b'=' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::LesserOrEqual, "<=", start, tok_line, tok_col));
-                            }
-                            b'<' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::BitwiseLShift, "<<", start, tok_line, tok_col));
-                            }
-                            _ => {
-                                self.lesser_depth += 1;
-                                tokens.push(self.make_token(TokenKind::Lesser, "<", start, tok_line, tok_col));
-                            }
-                        }
-                    } else {
-                        self.lesser_depth += 1;
-                        tokens.push(self.make_token(TokenKind::Lesser, "<", start, tok_line, tok_col));
-                    }
-                }
-
-                // ─ > >= >> ───────────────────────────────────────────────────
-                b'>' => {
-                    self.advance();
-                    if self.pos < self.len {
-                        match self.bytes[self.pos] {
-                            b'=' => {
-                                self.advance();
-                                tokens.push(self.make_token(TokenKind::GreaterOrEqual, ">=", start, tok_line, tok_col));
-                            }
-                            b'>' => {
-                                if self.lesser_depth > 0 && self.reading_type_identifier {
-                                    // Inside a generic-angle context: emit single `>`.
-                                    self.lesser_depth -= 1;
-                                    if self.lesser_depth == 0 {
-                                        self.reading_type_identifier = false;
-                                    }
-                                    tokens.push(self.make_token(TokenKind::Greater, ">", start, tok_line, tok_col));
-                                } else {
-                                    self.advance();
-                                    tokens.push(self.make_token(TokenKind::BitwiseRShift, ">>", start, tok_line, tok_col));
-                                }
-                            }
-                            _ => {
-                                if self.lesser_depth > 0 {
-                                    self.lesser_depth += 1;
-                                }
-                                tokens.push(self.make_token(TokenKind::Greater, ">", start, tok_line, tok_col));
-                            }
-                        }
-                    } else {
-                        tokens.push(self.make_token(TokenKind::Greater, ">", start, tok_line, tok_col));
-                    }
-                }
-
-                b'(' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::LParen, "(", start, tok_line, tok_col));
-                }
-                b')' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::RParen, ")", start, tok_line, tok_col));
-                }
-                b'[' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::LBracket, "[", start, tok_line, tok_col));
-                }
-                b']' => {
-                    // Bug fix vs Go: was incorrectly emitting TokenLBracket here.
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::RBracket, "]", start, tok_line, tok_col));
-                }
-                b'{' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::LBrace, "{", start, tok_line, tok_col));
-                }
-                b'}' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::RBrace, "}", start, tok_line, tok_col));
-                }
-                b'?' => {
-                    self.advance();
-                    tokens.push(self.make_token(TokenKind::GenericWildcard, "?", start, tok_line, tok_col));
-                }
-
+                b'=' => self.consume_equal_prefixed(&mut tokens, start, tok_line, tok_col),
+                b',' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::Comma,
+                    ",",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'#' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::Annotation,
+                    "#",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'.' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::DotClass,
+                    ".",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'+' => self.consume_assign_pair(
+                    &mut tokens,
+                    b'+',
+                    TokenKind::Plus,
+                    TokenKind::AssignPlus,
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'-' => self.consume_assign_pair(
+                    &mut tokens,
+                    b'-',
+                    TokenKind::Minus,
+                    TokenKind::AssignMinus,
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'*' => self.consume_assign_pair(
+                    &mut tokens,
+                    b'*',
+                    TokenKind::Multiply,
+                    TokenKind::AssignMultiply,
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'%' => self.consume_assign_pair(
+                    &mut tokens,
+                    b'%',
+                    TokenKind::Modulus,
+                    TokenKind::AssignModulus,
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'!' => self.consume_assign_pair(
+                    &mut tokens,
+                    b'!',
+                    TokenKind::Not,
+                    TokenKind::LogicalNot,
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'^' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::BitwiseXor,
+                    "^",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'|' => self.consume_pipe_or(&mut tokens, start, tok_line, tok_col),
+                b'&' => self.consume_amp_or_and(&mut tokens, start, tok_line, tok_col),
+                b'<' => self.consume_lesser(&mut tokens, start, tok_line, tok_col),
+                b'>' => self.consume_greater(&mut tokens, start, tok_line, tok_col),
+                b'(' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::LParen,
+                    "(",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b')' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::RParen,
+                    ")",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'[' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::LBracket,
+                    "[",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b']' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::RBracket,
+                    "]",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'{' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::LBrace,
+                    "{",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'}' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::RBrace,
+                    "}",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
+                b'?' => self.consume_single_char_token(
+                    &mut tokens,
+                    TokenKind::GenericWildcard,
+                    "?",
+                    start,
+                    tok_line,
+                    tok_col,
+                ),
                 other => {
                     self.emit_error(
-                        format!("Unexpected character '{}'. This character cannot be used in any Landmark token.", other as char),
+                        format!(
+                            "Unexpected character '{}'. This character cannot be used in any Landmark token.",
+                            other as char
+                        ),
                         tok_line,
                         tok_col,
                     );
@@ -830,22 +966,22 @@ mod tests {
 
     #[test]
     fn integer_literal() {
-        let toks = lex("42");
-        assert_eq!(toks[0].kind, TokenKind::LiteralInt);
-        assert_eq!(toks[0].value, "42");
+        let tokens = lex("42");
+        assert_eq!(tokens[0].kind, TokenKind::LiteralInt);
+        assert_eq!(tokens[0].value, "42");
     }
 
     #[test]
     fn float_literal() {
-        let toks = lex("3.14");
-        assert_eq!(toks[0].kind, TokenKind::LiteralFloat);
+        let tokens = lex("3.14");
+        assert_eq!(tokens[0].kind, TokenKind::LiteralFloat);
     }
 
     #[test]
     fn string_literal() {
-        let toks = lex("\"hello\"");
-        assert_eq!(toks[0].kind, TokenKind::LiteralString);
-        assert_eq!(toks[0].value, "hello");
+        let tokens = lex("\"hello\"");
+        assert_eq!(tokens[0].kind, TokenKind::LiteralString);
+        assert_eq!(tokens[0].value, "hello");
     }
 
     #[test]

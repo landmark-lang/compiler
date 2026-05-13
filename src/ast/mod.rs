@@ -460,6 +460,7 @@ pub struct AstNode {
     pub emitted: bool,
     pub alias: String,
     pub id: String,
+
     /// Index of the enclosing namespace/class context.
     pub context: Option<NodeId>,
     pub parent: Option<NodeId>,
