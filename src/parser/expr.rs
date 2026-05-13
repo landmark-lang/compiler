@@ -1,6 +1,6 @@
 use super::binding_power::BindingPower;
 use super::{ParseResult, Parser};
-use crate::ast::{AstArena, AstKind, AstOp, AstValue, NodeId};
+use crate::ast::{AstArena, AstKind, AstOp, AstValue, LmkBlock, NodeId};
 use crate::model::token::{Token, TokenKind};
 
 impl Parser {
@@ -70,6 +70,65 @@ impl Parser {
             node.alias = token.value;
         }
         Ok(id)
+    }
+
+    fn parse_match_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Match, "the 'match' keyword")?;
+        let id = arena.init_ast(
+            AstKind::MatchBlock,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        let conditional = self.parse_expression(arena, id, context)?;
+        self.eat(TokenKind::LBrace, "a left curly brace '{' to start a match body")?;
+
+        while self.next().kind != TokenKind::RBrace {
+            let pattern = self.parse_expression(arena, id, context)?;
+            self.eat(TokenKind::Arrow, "the '=>' token in a match arm")?;
+            let body = self.parse_match_arm_body(arena, id, context)?;
+
+            if let Some(match_body) = arena.get_mut(id).and_then(|node| node.as_match_body_mut()) {
+                match_body.is_expression = true;
+                match_body.conditional = Some(conditional);
+                match_body.entries.push((pattern, body));
+            }
+
+            if self.next().kind != TokenKind::RBrace {
+                self.eat(TokenKind::Comma, "a comma between match arms")?;
+            }
+        }
+
+        self.eat(TokenKind::RBrace, "a right curly brace '}' to end a match body")?;
+        Ok(id)
+    }
+
+    fn parse_match_arm_body(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<LmkBlock> {
+        if self.next().kind == TokenKind::LBrace {
+            let block_id = self.parse_block(arena, parent, context, TokenKind::Match)?;
+            return Ok(arena
+                .get(block_id)
+                .and_then(|node| node.as_block())
+                .cloned()
+                .unwrap_or_default());
+        }
+
+        let value = self.parse_expression(arena, parent, context)?;
+        let mut block = LmkBlock::new();
+        block.add(value);
+        Ok(block)
     }
 
     pub(crate) fn unary_op_for(token: &Token) -> Option<AstOp> {
@@ -152,6 +211,7 @@ impl Parser {
         match token.kind {
             TokenKind::LBracket => self.parse_list_literal(arena, parent, context),
             TokenKind::Function => self.parse_function_literal(arena, parent, context),
+            TokenKind::Match => self.parse_match_expression(arena, parent, context),
             TokenKind::Tuple => {
                 if self.peek(1).kind == TokenKind::LParen {
                     self.parse_tuple_literal(arena, parent, context)
@@ -181,6 +241,8 @@ impl Parser {
                 left = self.parse_assignment_expression(arena, parent, context, left)?;
             } else if token.kind == TokenKind::DotClass {
                 left = self.parse_object_property_reference(arena, parent, context, left)?;
+            } else if token.kind == TokenKind::LBracket {
+                left = self.parse_subscript_expression(arena, parent, context, left)?;
             } else if Self::binary_op_for(&token).is_some() {
                 left = self.parse_binary_expression(arena, parent, context, left)?;
             } else {
@@ -189,6 +251,32 @@ impl Parser {
         }
 
         Ok(left)
+    }
+
+    fn parse_subscript_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        lhs: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::LBracket, "an opening bracket for subscript access")?;
+        let index = self.parse_expression(arena, parent, context)?;
+        self.eat(TokenKind::RBracket, "a closing bracket for subscript access")?;
+        let id = arena.init_ast(
+            AstKind::Expression,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        if let Some(expr) = arena.get_mut(id).and_then(|node| node.as_expression_mut()) {
+            expr.left = Some(lhs);
+            expr.right = Some(index);
+            expr.operator = Some(AstOp::SubscriptGet);
+        }
+        Ok(id)
     }
 
     pub fn parse_expression(
@@ -251,5 +339,25 @@ mod tests {
             .and_then(|node| node.as_expression())
             .expect("unary expression");
         assert_eq!(expr.operator, Some(AstOp::UnaryNegate));
+    }
+
+    #[test]
+    fn parses_match_expression() {
+        let mut parser = parser_for(
+            "match this { Some(value) => value, None => panic(\"boom\"), };",
+        );
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
+
+        let ast = parser
+            .parse_expression(&mut arena, root, root)
+            .expect("match expression parses");
+        let match_body = arena
+            .get(ast)
+            .and_then(|node| node.as_match_body())
+            .expect("match payload");
+
+        assert!(match_body.is_expression);
+        assert_eq!(match_body.entries.len(), 2);
     }
 }

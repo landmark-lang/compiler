@@ -2,7 +2,7 @@ use super::{ParseResult, Parser};
 use crate::ast::{
     AstArena, AstKind, AstValue, DataType, DirectiveKind, FunctionId, NodeId, ValueType,
 };
-use crate::model::token::TokenKind;
+use crate::model::token::{Token, TokenKind};
 
 impl Parser {
     pub fn parse_function_declaration(
@@ -78,119 +78,226 @@ impl Parser {
         line: u32,
         column: u32,
     ) -> ParseResult<()> {
-        if self.next().kind == TokenKind::LParen {
-            self.cursor += 1;
-            while self.next().kind != TokenKind::RParen {
-                let mut param_flags = crate::ast::FLAG_FINAL;
-                if self.next().kind == TokenKind::Mutable {
-                    self.cursor += 1;
-                    param_flags |= crate::ast::FLAG_MUTABLE;
-                }
-                if self.next().kind == TokenKind::Reference {
-                    self.cursor += 1;
-                    param_flags |= crate::ast::FLAG_REFERENCE;
-                }
-                let param_token = if self.next().is_identifier() {
-                    let token = self.next().clone();
-                    self.cursor += 1;
-                    token
-                } else {
-                    return Err(self.error("PARSE-FN-002", "Expected a function parameter name."));
-                };
-                let mut data_type = None;
-                if self.next().kind == TokenKind::Colon {
-                    self.cursor += 1;
-                    data_type = Some(self.parse_data_type(arena, id, context)?);
-                }
+        self.parse_optional_function_parameters(arena, id, context)?;
+        self.parse_function_return_type(arena, id, context)?;
+        self.parse_function_tail_body(arena, id, context, line, column)?;
 
-                let param_id = arena.init_ast(
-                    AstKind::VariableDeclaration,
-                    self.file.clone(),
-                    Some(context),
-                    Some(id),
-                    param_token.span.line,
-                    param_token.span.column,
-                );
-                if let Some(param) = arena.get_mut(param_id) {
-                    param.id = param_token.value;
-                    param.scope = crate::ast::SCOPE_LOCAL;
-                    param.flags = param_flags;
-                    if let Some(variable) = param.as_variable_mut() {
-                        variable.data_type = data_type;
-                    }
-                }
-                if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
-                    function.params.push(param_id);
-                    if let Some(identifier) = function.identifier.as_mut() {
-                        identifier.params.push(param_id);
-                    }
-                }
+        Ok(())
+    }
 
-                if self.next().kind != TokenKind::RParen {
-                    self.eat(TokenKind::Comma, "a comma between function parameters")?;
-                }
-            }
-            self.eat(
-                TokenKind::RParen,
-                "a closing parenthesis for function parameters",
-            )?;
+    fn parse_optional_function_parameters(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        if self.next().kind != TokenKind::LParen {
+            return Ok(());
         }
 
-        if self.next().kind == TokenKind::Colon {
-            self.cursor += 1;
-            let return_type = self.parse_data_type(arena, id, context)?;
-            if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
-                function.return_type = Some(return_type);
+        self.cursor += 1;
+        while self.next().kind != TokenKind::RParen {
+            self.parse_function_parameter(arena, id, context)?;
+            if self.next().kind != TokenKind::RParen {
+                self.eat(TokenKind::Comma, "a comma between function parameters")?;
             }
-        } else if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
-            function.return_type = Some(DataType {
-                type_data: None,
-                typename: "fn".to_owned(),
-                value_type: ValueType::Object,
-                template: None,
-                is_reference_type: false,
-            });
         }
 
+        self.eat(
+            TokenKind::RParen,
+            "a closing parenthesis for function parameters",
+        )?;
+        Ok(())
+    }
+
+    fn parse_function_parameter(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        let mut param_flags = self.consume_mutability_and_reference_flags(crate::ast::FLAG_FINAL);
+        let param_token = self.parse_function_parameter_name()?;
+        let data_type = self.parse_optional_function_parameter_type(
+            arena,
+            id,
+            context,
+            &mut param_flags,
+        )?;
+        let param_id = self.create_function_parameter_node(arena, id, context, param_token, param_flags, data_type);
+        self.attach_function_parameter(arena, id, param_id);
+        Ok(())
+    }
+
+    fn consume_mutability_and_reference_flags(&mut self, mut flags: u32) -> u32 {
+        if self.next().kind == TokenKind::Mutable {
+            self.cursor += 1;
+            flags |= crate::ast::FLAG_MUTABLE;
+        }
+        if self.next().kind == TokenKind::Reference {
+            self.cursor += 1;
+            flags |= crate::ast::FLAG_REFERENCE;
+        }
+        flags
+    }
+
+    fn parse_function_parameter_name(&mut self) -> ParseResult<Token> {
+        if self.next().is_identifier() {
+            let token = self.next().clone();
+            self.cursor += 1;
+            Ok(token)
+        } else {
+            Err(self.error("PARSE-FN-002", "Expected a function parameter name."))
+        }
+    }
+
+    fn parse_optional_function_parameter_type(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+        param_flags: &mut u32,
+    ) -> ParseResult<Option<DataType>> {
+        if self.next().kind != TokenKind::Colon {
+            return Ok(None);
+        }
+
+        self.cursor += 1;
+        *param_flags = self.consume_mutability_and_reference_flags(*param_flags);
+        Ok(Some(self.parse_data_type(arena, id, context)?))
+    }
+
+    fn create_function_parameter_node(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+        param_token: Token,
+        param_flags: u32,
+        data_type: Option<DataType>,
+    ) -> NodeId {
+        let param_id = arena.init_ast(
+            AstKind::VariableDeclaration,
+            self.file.clone(),
+            Some(context),
+            Some(id),
+            param_token.span.line,
+            param_token.span.column,
+        );
+        if let Some(param) = arena.get_mut(param_id) {
+            param.id = param_token.value;
+            param.scope = crate::ast::SCOPE_LOCAL;
+            param.flags = param_flags;
+            if let Some(variable) = param.as_variable_mut() {
+                variable.data_type = data_type;
+            }
+        }
+        param_id
+    }
+
+    fn attach_function_parameter(&mut self, arena: &mut AstArena, id: NodeId, param_id: NodeId) {
+        if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
+            function.params.push(param_id);
+            if let Some(identifier) = function.identifier.as_mut() {
+                identifier.params.push(param_id);
+            }
+        }
+    }
+
+    fn parse_function_return_type(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        let return_type = if self.next().kind == TokenKind::Colon {
+            self.cursor += 1;
+            self.parse_data_type(arena, id, context)?
+        } else {
+            Self::default_function_return_type()
+        };
+
+        if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
+            function.return_type = Some(return_type);
+        }
+
+        Ok(())
+    }
+
+    fn default_function_return_type() -> DataType {
+        DataType {
+            type_data: None,
+            typename: "fn".to_owned(),
+            value_type: ValueType::Object,
+            template: None,
+            is_reference_type: false,
+        }
+    }
+
+    fn parse_function_tail_body(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+        line: u32,
+        column: u32,
+    ) -> ParseResult<()> {
         match self.next().kind {
-            TokenKind::LBrace => {
-                let block = self.parse_block(arena, id, context, TokenKind::Function)?;
-                let children = arena
-                    .get(block)
-                    .and_then(|node| node.as_block())
-                    .map(|block| block.children.clone())
-                    .unwrap_or_default();
-                if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
-                    function.children.children = children;
-                }
-            }
-            TokenKind::Arrow => {
-                self.cursor += 1;
-                let value = self.parse_statement(arena, id, context)?;
-                let return_node = arena.init_ast(
-                    AstKind::Directive,
-                    self.file.clone(),
-                    Some(context),
-                    Some(id),
-                    line,
-                    column,
-                );
-                if let Some(AstValue::Directive(directive)) =
-                    arena.get_mut(return_node).map(|node| &mut node.value)
-                {
-                    directive.kind = DirectiveKind::Return;
-                    directive.arg1 = Some(value);
-                }
-                if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
-                    function.children.add(return_node);
-                }
-            }
+            TokenKind::LBrace => self.parse_function_block_body(arena, id, context),
+            TokenKind::Arrow => self.parse_function_arrow_body(arena, id, context, line, column),
             TokenKind::Semicolon => {
                 self.cursor += 1;
+                Ok(())
             }
-            _ => {}
+            _ => Ok(()),
         }
+    }
 
+    fn parse_function_block_body(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        let block = self.parse_block(arena, id, context, TokenKind::Function)?;
+        let children = arena
+            .get(block)
+            .and_then(|node| node.as_block())
+            .map(|block| block.children.clone())
+            .unwrap_or_default();
+        if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
+            function.children.children = children;
+        }
+        Ok(())
+    }
+
+    fn parse_function_arrow_body(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+        line: u32,
+        column: u32,
+    ) -> ParseResult<()> {
+        self.cursor += 1;
+        let value = self.parse_statement(arena, id, context)?;
+        let return_node = arena.init_ast(
+            AstKind::Directive,
+            self.file.clone(),
+            Some(context),
+            Some(id),
+            line,
+            column,
+        );
+        if let Some(AstValue::Directive(directive)) =
+            arena.get_mut(return_node).map(|node| &mut node.value)
+        {
+            directive.kind = DirectiveKind::Return;
+            directive.arg1 = Some(value);
+        }
+        if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
+            function.children.add(return_node);
+        }
         Ok(())
     }
 
@@ -201,6 +308,19 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<NodeId> {
         let token = self.eat(TokenKind::Identifier, "a function name")?;
+        let id = self.create_function_call_node(arena, parent, context, token);
+        self.parse_function_call_generics(arena, id, context)?;
+        self.parse_function_call_arguments(arena, id, context)?;
+        Ok(id)
+    }
+
+    fn create_function_call_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: Token,
+    ) -> NodeId {
         let id = arena.init_ast(
             AstKind::FunctionCall,
             self.file.clone(),
@@ -222,75 +342,96 @@ impl Parser {
                 });
             }
         }
+        id
+    }
 
-        if self.next().kind == TokenKind::LBracket {
-            let generics = self.parse_generic_template(arena, id, context)?;
-            if generics.is_unsatisfied() {
-                return Err(self.error(
-                    "PARSE-FN-001",
-                    "Function call generic parameters must be satisfied.",
-                ));
-            }
-            if let Some(call) = arena
-                .get_mut(id)
-                .and_then(|node| node.as_function_call_mut())
-            {
-                if let Some(identifier) = call.function_identifier.as_mut() {
-                    identifier.generics = Some(Box::new(generics.clone()));
-                }
-                call.generic_template = Some(Box::new(generics));
-            }
+    fn parse_function_call_generics(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        if self.next().kind != TokenKind::LBracket {
+            return Ok(());
         }
 
+        let generics = self.parse_generic_template(arena, id, context)?;
+        if generics.is_unsatisfied() {
+            return Err(self.error(
+                "PARSE-FN-001",
+                "Function call generic parameters must be satisfied.",
+            ));
+        }
+        if let Some(call) = arena
+            .get_mut(id)
+            .and_then(|node| node.as_function_call_mut())
+        {
+            if let Some(identifier) = call.function_identifier.as_mut() {
+                identifier.generics = Some(Box::new(generics.clone()));
+            }
+            call.generic_template = Some(Box::new(generics));
+        }
+
+        Ok(())
+    }
+
+    fn parse_function_call_arguments(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
         self.eat(
             TokenKind::LParen,
             "an opening parenthesis for function arguments",
         )?;
+
         while self.next().kind != TokenKind::RParen {
-            let mut flags = 0;
-            let span = self.current_span();
-            if self.next().kind == TokenKind::Mutable {
-                self.cursor += 1;
-                flags |= crate::ast::FLAG_MUTABLE;
-            }
-            if self.next().kind == TokenKind::Reference {
-                self.cursor += 1;
-                flags |= crate::ast::FLAG_REFERENCE;
-            }
-
-            let value = self.parse_expression(arena, id, context)?;
-            let arg_id = arena.init_ast(
-                AstKind::FunctionArgument,
-                self.file.clone(),
-                Some(context),
-                Some(id),
-                span.line,
-                span.column,
-            );
-            if let Some(arg) = arena.get_mut(arg_id) {
-                arg.flags = flags;
-                if let Some(identifier) = arg.as_identifier_mut() {
-                    identifier.tagged = Some(value);
-                }
-            }
-            if let Some(call) = arena
-                .get_mut(id)
-                .and_then(|node| node.as_function_call_mut())
-            {
-                call.arguments.push(arg_id);
-                if let Some(identifier) = call.function_identifier.as_mut() {
-                    identifier.params.push(arg_id);
-                }
-            }
-
+            self.parse_function_call_argument(arena, id, context)?;
             if self.next().kind != TokenKind::RParen {
                 self.eat(TokenKind::Comma, "a comma between function arguments")?;
             }
         }
+
         self.eat(
             TokenKind::RParen,
             "a closing parenthesis for function arguments",
         )?;
-        Ok(id)
+        Ok(())
+    }
+
+    fn parse_function_call_argument(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<()> {
+        let span = self.current_span();
+        let flags = self.consume_mutability_and_reference_flags(0);
+        let value = self.parse_expression(arena, id, context)?;
+        let arg_id = arena.init_ast(
+            AstKind::FunctionArgument,
+            self.file.clone(),
+            Some(context),
+            Some(id),
+            span.line,
+            span.column,
+        );
+        if let Some(arg) = arena.get_mut(arg_id) {
+            arg.flags = flags;
+            if let Some(identifier) = arg.as_identifier_mut() {
+                identifier.tagged = Some(value);
+            }
+        }
+        if let Some(call) = arena
+            .get_mut(id)
+            .and_then(|node| node.as_function_call_mut())
+        {
+            call.arguments.push(arg_id);
+            if let Some(identifier) = call.function_identifier.as_mut() {
+                identifier.params.push(arg_id);
+            }
+        }
+        Ok(())
     }
 }

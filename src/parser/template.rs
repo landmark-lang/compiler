@@ -169,7 +169,13 @@ impl Parser {
         ) {
             let disallow = self.next().kind == TokenKind::LogicalNot;
             self.cursor += 1;
-            let constraint = self.parse_type_identifier(arena, parent, context)?;
+            let constraint_type = self.parse_data_type(arena, parent, context)?;
+            let constraint = self.create_constraint_type_identifier(
+                arena,
+                parent,
+                context,
+                &constraint_type,
+            );
 
             if let Some(node) = arena.get_mut(id) {
                 if let AstValue::GenericType(ref mut generic) = node.value {
@@ -186,5 +192,65 @@ impl Parser {
             template: None,
             is_reference_type: false,
         })
+    }
+
+    fn create_constraint_type_identifier(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        data_type: &DataType,
+    ) -> NodeId {
+        let id = arena.init_ast(
+            AstKind::TypeIdentifier,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            self.current_span().line,
+            self.current_span().column,
+        );
+
+        if let Some(node) = arena.get_mut(id) {
+            node.id = data_type.typename.clone();
+            node.alias = data_type.typename.clone();
+        }
+
+        id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::PackageManifest;
+
+    fn parser_for(source: &str) -> Parser {
+        let mut parser = Parser::new("/tmp", PackageManifest::default());
+        parser.file = "template.lmk".to_owned();
+        parser.tokens = crate::lexer::Lexer::new(source, "template.lmk").tokenize();
+        parser
+    }
+
+    #[test]
+    fn parses_generic_constraint_with_templated_type() {
+        let mut parser = parser_for("[type TIter == Iterable[T]]");
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::ClassDeclaration, "template.lmk", None, None, 1, 1);
+
+        let template = parser
+            .parse_generic_template(&mut arena, root, root)
+            .expect("generic template parses");
+
+        let generic_id = template.list[0].type_data.expect("generic type node");
+        let generic = arena
+            .get(generic_id)
+            .and_then(|node| node.as_generic_type())
+            .expect("generic payload");
+        let constraint = arena
+            .get(generic.filters[0])
+            .expect("constraint node exists");
+
+        assert_eq!(constraint.id, "Iterable[T]");
+        assert_eq!(constraint.alias, "Iterable[T]");
     }
 }

@@ -590,6 +590,13 @@ impl AstNode {
         }
     }
 
+    pub fn as_conditional_mut(&mut self) -> Option<&mut LmkConditional> {
+        match &mut self.value {
+            AstValue::Conditional(c) => Some(c),
+            _ => None,
+        }
+    }
+
     pub fn as_function_call(&self) -> Option<&LmkFunctionCall> {
         match &self.value {
             AstValue::FunctionCall(f) => Some(f),

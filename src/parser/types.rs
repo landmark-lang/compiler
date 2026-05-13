@@ -36,8 +36,13 @@ impl Parser {
         match token.kind {
             TokenKind::Function => {
                 self.cursor += 1;
+                let type_data = if self.next().kind == TokenKind::LParen {
+                    Some(self.parse_functional_type(arena, parent, context, token.span.line, token.span.column)?)
+                } else {
+                    None
+                };
                 Ok(DataType {
-                    type_data: None,
+                    type_data,
                     typename: "fn".to_owned(),
                     value_type: ValueType::Functional,
                     template: None,
@@ -46,8 +51,13 @@ impl Parser {
             }
             TokenKind::Tuple => {
                 self.cursor += 1;
+                let type_data = if self.next().kind == TokenKind::LParen {
+                    Some(self.parse_tuple_type(arena, parent, context, token.span.line, token.span.column)?)
+                } else {
+                    None
+                };
                 Ok(DataType {
-                    type_data: None,
+                    type_data,
                     typename: "tuple".to_owned(),
                     value_type: ValueType::Tuple,
                     template: None,
@@ -81,6 +91,103 @@ impl Parser {
                 format!("Unexpected token '{}' while parsing a type.", token.value),
             )),
         }
+    }
+
+    /// Parse a `fn(type1, type2, ...) [=> return_type]` functional type.
+    /// Called after consuming the `fn` keyword.
+    fn parse_functional_type(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        line: u32,
+        column: u32,
+    ) -> ParseResult<NodeId> {
+        let id = arena.init_ast(
+            AstKind::FunctionalType,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            line,
+            column,
+        );
+        self.eat(TokenKind::LParen, "an opening parenthesis for a functional type")?;
+        while self.next().kind != TokenKind::RParen && self.next().kind != TokenKind::Eof {
+            let param_type = self.parse_data_type(arena, id, context)?;
+            // Allocate a TypeIdentifier node to represent the parameter type.
+            let param_id = arena.init_ast(
+                AstKind::TypeIdentifier,
+                self.file.clone(),
+                Some(context),
+                Some(id),
+                line,
+                column,
+            );
+            if let Some(node) = arena.get_mut(param_id) {
+                node.id = param_type.typename.clone();
+                node.alias = param_type.typename.clone();
+            }
+            if let Some(ft) = arena.get_mut(id).and_then(|n| n.as_functional_type_mut()) {
+                ft.params.push(param_id);
+            }
+            if self.next().kind != TokenKind::RParen {
+                self.eat(TokenKind::Comma, "a comma between functional type parameters")?;
+            }
+        }
+        self.eat(TokenKind::RParen, "a closing parenthesis for a functional type")?;
+        if self.next().kind == TokenKind::Arrow {
+            self.cursor += 1;
+            let return_type = self.parse_data_type(arena, id, context)?;
+            if let Some(ft) = arena.get_mut(id).and_then(|n| n.as_functional_type_mut()) {
+                ft.return_type = Some(return_type);
+            }
+        }
+        Ok(id)
+    }
+
+    /// Parse a `tuple(type1, type2, ...)` tuple type.
+    /// Called after consuming the `tuple` keyword.
+    fn parse_tuple_type(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        line: u32,
+        column: u32,
+    ) -> ParseResult<NodeId> {
+        let id = arena.init_ast(
+            AstKind::TupleType,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            line,
+            column,
+        );
+        self.eat(TokenKind::LParen, "an opening parenthesis for a tuple type")?;
+        while self.next().kind != TokenKind::RParen && self.next().kind != TokenKind::Eof {
+            let elem_type = self.parse_data_type(arena, id, context)?;
+            // Allocate a TypeIdentifier node to represent the element type.
+            let elem_id = arena.init_ast(
+                AstKind::TypeIdentifier,
+                self.file.clone(),
+                Some(context),
+                Some(id),
+                line,
+                column,
+            );
+            if let Some(node) = arena.get_mut(elem_id) {
+                node.id = elem_type.typename.clone();
+                node.alias = elem_type.typename.clone();
+            }
+            if let Some(block) = arena.get_mut(id).and_then(|n| n.as_block_mut()) {
+                block.add(elem_id);
+            }
+            if self.next().kind != TokenKind::RParen {
+                self.eat(TokenKind::Comma, "a comma between tuple type elements")?;
+            }
+        }
+        self.eat(TokenKind::RParen, "a closing parenthesis for a tuple type")?;
+        Ok(id)
     }
 
     pub fn parse_type_identifier(

@@ -10,4 +10,5 @@ export BUILD_VERSION="$(git rev-parse --short HEAD)"
 cargo build --release --bin lmc
 
 mkdir -p ../bin
-mv target/release/lmc ../bin/lmc
+rm -f ../bin/lmc
+cp -f target/release/lmc ../bin/lmc

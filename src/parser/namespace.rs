@@ -242,11 +242,34 @@ impl Parser {
         )
     }
 
-    fn starts_namespace_declaration_tail(kind: TokenKind) -> bool {
+    fn starts_namespace_item(kind: TokenKind) -> bool {
         matches!(
             kind,
-            TokenKind::Semicolon | TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace
+            TokenKind::Include
+                | TokenKind::Base
+                | TokenKind::Implement
+                | TokenKind::Function
+                | TokenKind::Class
+                | TokenKind::Enum
+                | TokenKind::TypeDeclaration
+                | TokenKind::Export
+                | TokenKind::Unsafe
+                | TokenKind::External
+                | TokenKind::ScopeNamespace
+                | TokenKind::Annotation
+                | TokenKind::Eof
         )
+    }
+
+    fn should_consume_namespace_declaration_tail(kind: AstKind, next_kind: TokenKind) -> bool {
+        if !Self::needs_namespace_declaration_tail(kind) {
+            return false;
+        }
+
+        match kind {
+            AstKind::BaseImplementation => next_kind != TokenKind::Eof,
+            _ => !Self::starts_namespace_item(next_kind),
+        }
     }
 
     fn record_namespace_tail_open(
@@ -318,11 +341,7 @@ impl Parser {
             return;
         };
 
-        if !Self::needs_namespace_declaration_tail(kind) {
-            return;
-        }
-
-        if !Self::starts_namespace_declaration_tail(self.next().kind) {
+        if !Self::should_consume_namespace_declaration_tail(kind, self.next().kind) {
             return;
         }
 
@@ -744,7 +763,7 @@ fn canonical_namespace_id(uri: &str) -> String {
         .to_lowercase()
 }
 
-/// Collapse `..` components in a path string (mirrors `path.Clean`).
+/// Collapse `.` components in a path string (mirrors `path.Clean`).
 fn normalize_path(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for seg in path.split('/') {
@@ -1367,5 +1386,112 @@ type Modulator = fn() => tuple(int32, string);
             ],
             "expected namespace children to reflect top-level declarations"
         );
+    }
+
+    #[test]
+    fn parses_base_implementation_tail_without_leaking_tokens_into_namespace() {
+        let root = unique_temp_root("lmk_parser_base_impl_tail");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(
+            &main_file,
+            r#"
+impl Serializable;
+
+fn main() {}
+"#,
+        )
+        .expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
+        );
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let child_kinds: Vec<_> = namespace
+            .as_namespace()
+            .expect("namespace payload")
+            .children
+            .children
+            .iter()
+            .map(|id| arena.get(*id).expect("namespace child exists").kind)
+            .collect();
+
+        assert_eq!(
+            child_kinds,
+            vec![AstKind::FunctionDeclaration],
+            "expected impl tail to be consumed without creating namespace noise"
+        );
+    }
+
+    #[test]
+    fn parses_namespace_declarations_with_final_modifier() {
+        let root = unique_temp_root("lmk_parser_final_namespace_decl");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(
+            &main_file,
+            "final class LocalAlpha;\nfinal class LocalBeta;\nfinal class LocalGamma;\n",
+        )
+        .expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
+        );
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let children = &namespace
+            .as_namespace()
+            .expect("namespace payload")
+            .children
+            .children;
+        assert_eq!(children.len(), 3);
+        for child in children {
+            let node = arena.get(*child).expect("namespace child exists");
+            assert_eq!(node.kind, AstKind::ClassDeclaration);
+            assert_eq!(node.flags & flags::FINAL, flags::FINAL);
+        }
     }
 }

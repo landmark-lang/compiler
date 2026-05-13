@@ -50,6 +50,7 @@ impl Parser {
             | TokenKind::BitwiseXor => BindingPower::Product,
             TokenKind::As => BindingPower::Call,
             TokenKind::DotClass => BindingPower::Call,
+            TokenKind::LBracket => BindingPower::Call,
             _ => BindingPower::Default,
         }
     }

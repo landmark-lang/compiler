@@ -35,6 +35,12 @@ impl Parser {
                 }
                 id
             }
+            TokenKind::While => self.parse_while_statement(arena, parent, context)?,
+            TokenKind::If => self.parse_if_statement(arena, parent, context)?,
+            TokenKind::Forever => self.parse_forever_statement(arena, parent, context)?,
+            TokenKind::Break => self.parse_break_directive(arena, parent, context)?,
+            TokenKind::Continue => self.parse_continue_directive(arena, parent, context)?,
+            TokenKind::Defer => self.parse_defer_statement(arena, parent, context)?,
             _ => {
                 let ast = self.parse_expression(arena, parent, context)?;
                 self.parse_end_of_statement()?;
@@ -42,5 +48,196 @@ impl Parser {
             }
         };
         Ok(ast)
+    }
+
+    // ── Control-flow statement parsers ───────────────────────────────────────
+
+    fn parse_while_statement(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::While, "the 'while' keyword")?;
+        let id = arena.init_ast(
+            AstKind::While,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        let condition = self.parse_expression(arena, id, context)?;
+        if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+            cond.condition = Some(condition);
+        }
+        let block = self.parse_block(arena, id, context, TokenKind::While)?;
+        let children = arena
+            .get(block)
+            .and_then(|n| n.as_block())
+            .map(|b| b.children.clone())
+            .unwrap_or_default();
+        if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+            cond.children.children = children;
+        }
+        Ok(id)
+    }
+
+    fn parse_if_statement(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::If, "the 'if' keyword")?;
+        let id = arena.init_ast(
+            AstKind::If,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        let condition = self.parse_expression(arena, id, context)?;
+        if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+            cond.condition = Some(condition);
+        }
+        let block = self.parse_block(arena, id, context, TokenKind::If)?;
+        let children = arena
+            .get(block)
+            .and_then(|n| n.as_block())
+            .map(|b| b.children.clone())
+            .unwrap_or_default();
+        if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+            cond.children.children = children;
+        }
+        // Handle optional else / else-if clause.
+        if self.next().kind == TokenKind::Else {
+            self.cursor += 1;
+            let else_branch = if self.next().kind == TokenKind::If {
+                // else if — reuse this same parser recursively.
+                self.parse_if_statement(arena, parent, context)?
+            } else {
+                // else { ... }
+                let else_tok = self.next().clone();
+                let else_id = arena.init_ast(
+                    AstKind::Else,
+                    self.file.clone(),
+                    Some(context),
+                    Some(parent),
+                    else_tok.span.line,
+                    else_tok.span.column,
+                );
+                let else_block = self.parse_block(arena, else_id, context, TokenKind::Else)?;
+                let else_children = arena
+                    .get(else_block)
+                    .and_then(|n| n.as_block())
+                    .map(|b| b.children.clone())
+                    .unwrap_or_default();
+                if let Some(cond) = arena.get_mut(else_id).and_then(|n| n.as_conditional_mut()) {
+                    cond.children.children = else_children;
+                }
+                else_id
+            };
+            if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+                cond.branch = Some(else_branch);
+            }
+        }
+        Ok(id)
+    }
+
+    fn parse_forever_statement(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Forever, "the 'forever' keyword")?;
+        let id = arena.init_ast(
+            AstKind::Forever,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        let block = self.parse_block(arena, id, context, TokenKind::Forever)?;
+        let children = arena
+            .get(block)
+            .and_then(|n| n.as_block())
+            .map(|b| b.children.clone())
+            .unwrap_or_default();
+        if let Some(cond) = arena.get_mut(id).and_then(|n| n.as_conditional_mut()) {
+            cond.children.children = children;
+        }
+        Ok(id)
+    }
+
+    fn parse_break_directive(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Break, "the 'break' keyword")?;
+        self.parse_end_of_statement()?;
+        let id = arena.init_ast(
+            AstKind::Directive,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        if let Some(AstValue::Directive(d)) = arena.get_mut(id).map(|n| &mut n.value) {
+            d.kind = DirectiveKind::Break;
+        }
+        Ok(id)
+    }
+
+    fn parse_continue_directive(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Continue, "the 'continue' keyword")?;
+        self.parse_end_of_statement()?;
+        let id = arena.init_ast(
+            AstKind::Directive,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        if let Some(AstValue::Directive(d)) = arena.get_mut(id).map(|n| &mut n.value) {
+            d.kind = DirectiveKind::Continue;
+        }
+        Ok(id)
+    }
+
+    fn parse_defer_statement(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Defer, "the 'defer' keyword")?;
+        let expr = self.parse_expression(arena, parent, context)?;
+        self.parse_end_of_statement()?;
+        let id = arena.init_ast(
+            AstKind::Directive,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        if let Some(AstValue::Directive(d)) = arena.get_mut(id).map(|n| &mut n.value) {
+            d.kind = DirectiveKind::Defer;
+            d.arg1 = Some(expr);
+        }
+        Ok(id)
     }
 }

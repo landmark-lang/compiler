@@ -268,6 +268,26 @@ impl Parser {
                     ast_flags |= flags::UNSAFE;
                     self.cursor += 1;
                 }
+                TokenKind::Final => {
+                    if ast_flags & flags::FINAL != 0 {
+                        return Err(self.error(
+                            "PARSE-017",
+                            "Duplicate use of the 'final' keyword on a single symbol.",
+                        ));
+                    }
+                    ast_flags |= flags::FINAL;
+                    self.cursor += 1;
+                }
+                TokenKind::Comptime => {
+                    if ast_flags & flags::COMPTIME != 0 {
+                        return Err(self.error(
+                            "PARSE-018",
+                            "Duplicate use of the 'comptime' keyword on a single symbol.",
+                        ));
+                    }
+                    ast_flags |= flags::COMPTIME;
+                    self.cursor += 1;
+                }
                 TokenKind::ScopeClass => {
                     let is_class_ctx = parent_kind.map_or(false, |k| {
                         matches!(
