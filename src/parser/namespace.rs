@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{scope, AstArena, AstKind, AstValue, NodeId, NULL_NODE};
+use crate::ast::{flags, scope, AstArena, AstKind, AstValue, NodeId, NULL_NODE};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -105,14 +105,25 @@ impl Parser {
         };
 
         if let Some(alias) = alias {
-            if let Some(node) = arena.get_mut(namespace_id) {
-                node.id = alias.clone();
-                node.alias = alias;
+            let alias_node = arena.init_ast(
+                AstKind::VariableDeclaration,
+                self.file.clone(),
+                Some(context),
+                Some(context),
+                self.current_span().line,
+                self.current_span().column,
+            );
+            if let Some(node) = arena.get_mut(alias_node) {
+                node.id = alias;
                 node.scope = scope::INTERNAL;
+                node.flags = flags::STATIC;
+                if let Some(variable) = node.as_variable_mut() {
+                    variable.initial_value = Some(namespace_id);
+                }
             }
 
             Self::with_namespace_mut(arena, context, |namespace| {
-                namespace.children.add(namespace_id);
+                namespace.children.add(alias_node);
             });
             return;
         }
@@ -224,6 +235,13 @@ impl Parser {
                 | AstKind::ClassDeclaration
                 | AstKind::EnumDeclaration
                 | AstKind::FunctionDeclaration
+        ) {
+            return;
+        }
+
+        if !matches!(
+            self.next().kind,
+            TokenKind::Semicolon | TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace
         ) {
             return;
         }
@@ -419,7 +437,12 @@ impl Parser {
         arena: &mut AstArena,
         namespace_id: &str,
     ) -> ParseResult<NodeId> {
+        if let Some(existing) = self.import_meta.get(namespace_id).copied() {
+            return Ok(existing);
+        }
+
         let ns_id = self.init_namespace_node(arena, namespace_id);
+        self.import_meta.insert(namespace_id.to_owned(), ns_id);
         self.auto_import_stdlib(arena, ns_id, namespace_id);
         self.parse_namespace_body(arena, ns_id);
 
@@ -436,6 +459,7 @@ impl Parser {
         let old_tokens = std::mem::take(&mut self.tokens);
         let old_file = self.file.clone();
         let old_dir = self.current_directory.clone();
+        let old_source_root = self.source_root.clone();
         let old_manifest = self.manifest.clone();
         let old_cursor = self.cursor;
 
@@ -444,6 +468,7 @@ impl Parser {
         self.tokens = old_tokens;
         self.file = old_file;
         self.current_directory = old_dir;
+        self.source_root = old_source_root;
         self.manifest = old_manifest;
         self.cursor = old_cursor;
 
@@ -456,40 +481,12 @@ impl Parser {
         context: NodeId,
         name: &str,
     ) -> ParseResult<NodeId> {
-        let std_path = self
-            .manifest
-            .get_dependency("std")
-            .map(|_| String::new())
-            .unwrap_or_else(|| {
-                // The std path is derived from the compiler binary location,
-                // recorded in the BuildConfig passed externally.  For now, we
-                // store it in the manifest name field as a convention; the
-                // CLI wires this up properly.
-                String::new()
-            });
-
-        // Build the file path from the `std:a/b/c` URI.
         let relative = name.trim_start_matches("std:").replace('/', "/");
-        let fname = format!("{}/{}.lmk", std_path, relative);
+        let fname = normalize_path(&format!("{}/{}.lmk", self.std_root, relative));
+        let namespace_id = canonical_namespace_id(name);
 
-        let namespace_id = name
-            .replace(':', "::")
-            .replace('/', "::")
-            .trim_end_matches(".lmk")
-            .to_owned();
-
-        // Duplicate-import guard.
-        if let Some(ctx) = arena.get(context) {
-            if let AstValue::Namespace(ref ns) = ctx.value {
-                if ns.get_import(arena, &namespace_id).is_some() {
-                    self.emit_warning(
-                        "IMPORT-WARN-001",
-                        format!("Skipping duplicate import of '{}'.", namespace_id),
-                    );
-                    // Return a placeholder — the caller will ignore it.
-                    return Ok(NULL_NODE);
-                }
-            }
+        if let Some(existing) = self.find_import(arena, context, &namespace_id) {
+            return Ok(existing);
         }
 
         self.with_saved_state(arena, |p, a| p.parse_file(a, &fname, false, &namespace_id))
@@ -502,15 +499,13 @@ impl Parser {
         name: &str,
     ) -> ParseResult<NodeId> {
         let relative = name.trim_start_matches("self:").replace('/', "/");
-        let fname = format!("{}/{}.lmk", self.current_directory, relative);
+        let fname = normalize_path(&format!("{}/{}.lmk", self.current_directory, relative));
+        let namespace_id =
+            canonical_namespace_id(&name.replacen("self:", &format!("{}:", self.manifest.name), 1));
 
-        let namespace_id = name
-            .replace(':', "::")
-            .replace('/', "::")
-            .trim_end_matches(".lmk")
-            .to_owned();
-
-        self.check_duplicate_import(arena, context, &namespace_id, &fname)?;
+        if let Some(existing) = self.find_import(arena, context, &namespace_id) {
+            return Ok(existing);
+        }
         self.with_saved_state(arena, |p, a| p.parse_file(a, &fname, false, &namespace_id))
     }
 
@@ -544,33 +539,33 @@ impl Parser {
                 )
             })?;
 
-        let fname = format!(
+        let fname = normalize_path(&format!(
             "{}/{}/{}/src/{}.lmk",
-            "", // lib path provided via BuildConfig at runtime
+            self.lib_root,
             dep_name,
             dep.version_code,
             dep_path.replace('/', "/")
-        );
+        ));
 
-        let namespace_id = name
-            .replace(':', "::")
-            .replace('/', "::")
-            .trim_end_matches(".lmk")
-            .to_owned();
+        let namespace_id = canonical_namespace_id(name);
 
         // Load the dependency's manifest.
-        let dep_base = format!("{}/{}/{}", "", dep_name, dep.version_code);
+        let dep_base = normalize_path(&format!(
+            "{}/{}/{}",
+            self.lib_root, dep_name, dep.version_code
+        ));
         let dep_manifest = crate::config::PackageManifest::read_from(&dep_base).unwrap_or_default();
 
-        self.check_duplicate_import(arena, context, &namespace_id, &fname)?;
+        if let Some(existing) = self.find_import(arena, context, &namespace_id) {
+            return Ok(existing);
+        }
 
-        let old_manifest = self.manifest.clone();
-        let result = self.with_saved_state(arena, |p, a| {
+        let dep_source_root = normalize_path(&format!("{}/src", dep_base));
+        self.with_saved_state(arena, |p, a| {
             p.manifest = dep_manifest;
+            p.source_root = dep_source_root;
             p.parse_file(a, &fname, false, &namespace_id)
-        });
-        self.manifest = old_manifest;
-        result
+        })
     }
 
     pub fn import_with_relative(
@@ -580,35 +575,52 @@ impl Parser {
         name: &str,
     ) -> ParseResult<NodeId> {
         let fname = normalize_path(&format!("{}/{}.lmk", self.current_directory, name));
+        let namespace_id = self.relative_namespace_id(&fname);
 
-        let namespace_id = name
-            .replace(':', "::")
-            .replace('/', "::")
-            .trim_end_matches(".lmk")
-            .to_owned();
-
-        self.check_duplicate_import(arena, context, &namespace_id, &fname)?;
+        if let Some(existing) = self.find_import(arena, context, &namespace_id) {
+            return Ok(existing);
+        }
         self.with_saved_state(arena, |p, a| p.parse_file(a, &fname, false, &namespace_id))
     }
 
-    fn check_duplicate_import(
+    fn find_import(
         &mut self,
         arena: &AstArena,
         context: NodeId,
         namespace_id: &str,
-        _fname: &str,
-    ) -> ParseResult<()> {
+    ) -> Option<NodeId> {
         if let Some(ctx) = arena.get(context) {
             if let AstValue::Namespace(ref ns) = ctx.value {
-                if ns.get_import(arena, namespace_id).is_some() {
+                if let Some(existing) = ns.imports.iter().copied().find(|id| {
+                    arena
+                        .get(*id)
+                        .map(|node| node.alias == namespace_id)
+                        .unwrap_or(false)
+                }) {
                     self.emit_warning(
                         "IMPORT-WARN-001",
                         format!("Skipping duplicate import of '{}'.", namespace_id),
                     );
+                    return Some(existing);
                 }
             }
         }
-        Ok(())
+
+        self.import_meta.get(namespace_id).copied()
+    }
+
+    fn relative_namespace_id(&self, fname: &str) -> String {
+        let normalized_file = normalize_path(fname);
+        let normalized_root = normalize_path(&self.source_root);
+        let relative = normalized_file
+            .strip_prefix(&normalized_root)
+            .unwrap_or(&normalized_file)
+            .trim_start_matches('/');
+        canonical_namespace_id(&format!(
+            "{}:{}",
+            self.manifest.name,
+            relative.trim_end_matches(".lmk")
+        ))
     }
 
     // ── Full file parse ───────────────────────────────────────────────────────
@@ -680,6 +692,13 @@ fn parent_dir(path: &str) -> String {
     }
 }
 
+fn canonical_namespace_id(uri: &str) -> String {
+    uri.replace(':', "::")
+        .replace('/', "::")
+        .trim_end_matches(".lmk")
+        .to_lowercase()
+}
+
 /// Collapse `..` components in a path string (mirrors `path.Clean`).
 fn normalize_path(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
@@ -705,7 +724,7 @@ fn normalize_path(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::PackageManifest;
+    use crate::config::{CompilerPaths, PackageDependency, PackageManifest};
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -733,7 +752,10 @@ mod tests {
 
         let mut parser = Parser::new(
             root.to_string_lossy().to_string(),
-            PackageManifest::default(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
         );
         let mut arena = AstArena::new();
         let ns = parser
@@ -784,7 +806,10 @@ mod tests {
 
         let mut parser = Parser::new(
             root.to_string_lossy().to_string(),
-            PackageManifest::default(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
         );
         let mut arena = AstArena::new();
         let ns = parser
@@ -817,10 +842,128 @@ mod tests {
         let child = arena
             .get(namespace_value.children.children[0])
             .expect("aliased namespace child exists");
-        assert_eq!(child.kind, AstKind::Namespace);
+        assert_eq!(child.kind, AstKind::VariableDeclaration);
         assert_eq!(child.id, "util");
-        assert_eq!(child.alias, "util");
         assert_eq!(child.scope, scope::INTERNAL);
+        assert_eq!(child.flags & flags::STATIC, flags::STATIC);
+        let imported_ns = child
+            .as_variable()
+            .and_then(|variable| variable.initial_value)
+            .and_then(|id| arena.get(id))
+            .expect("alias should wrap imported namespace");
+        assert_eq!(imported_ns.kind, AstKind::Namespace);
+        assert_eq!(imported_ns.alias, "test::helpers::util");
+    }
+
+    #[test]
+    fn imports_from_configured_standard_library_path() {
+        let root = unique_temp_root("lmk_parser_std_import");
+        let src_dir = root.join("src");
+        let compiler_root = root.join("compiler");
+        let std_dir = compiler_root.join("std").join("lmk");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+        fs::create_dir_all(&std_dir).expect("create std dir");
+
+        let main_file = src_dir.join("main.lmk");
+        let std_file = std_dir.join("base.lmk");
+        fs::write(&main_file, "import \"std:lmk/base\";\n").expect("write source file");
+        fs::write(&std_file, "class Serializable;\n").expect("write std file");
+
+        let paths = CompilerPaths::from_root(compiler_root.to_string_lossy().to_string());
+        let mut parser = Parser::new_with_paths(
+            root.to_string_lossy().to_string(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
+            paths,
+        );
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let imports = &arena
+            .get(ns)
+            .expect("namespace node")
+            .as_namespace()
+            .expect("namespace payload")
+            .imports;
+        assert_eq!(imports.len(), 1);
+        let imported = arena.get(imports[0]).expect("std import node");
+        assert_eq!(imported.alias, "std::lmk::base");
+        assert_eq!(imported.source, std_file.to_string_lossy());
+    }
+
+    #[test]
+    fn imports_from_configured_dependency_library_path() {
+        let root = unique_temp_root("lmk_parser_lib_import");
+        let src_dir = root.join("src");
+        let compiler_root = root.join("compiler");
+        let dep_root = compiler_root.join("lib").join("mathkit").join("7");
+        let dep_src = dep_root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+        fs::create_dir_all(&dep_src).expect("create dependency src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        let dep_file = dep_src.join("core.lmk");
+        fs::write(&main_file, "import \"mathkit:core\";\n").expect("write source file");
+        fs::write(&dep_file, "class Vector;\n").expect("write dependency source");
+        fs::write(
+            dep_root.join("config.json"),
+            r#"{"name":"mathkit","type":"library","versionCode":7}"#,
+        )
+        .expect("write dependency manifest");
+
+        let paths = CompilerPaths::from_root(compiler_root.to_string_lossy().to_string());
+        let manifest = PackageManifest {
+            name: "app".into(),
+            dependencies: vec![PackageDependency {
+                name: "mathkit".into(),
+                version: "1.0.0".into(),
+                version_code: 7,
+                dist: "default".into(),
+            }],
+            ..PackageManifest::default()
+        };
+        let mut parser =
+            Parser::new_with_paths(root.to_string_lossy().to_string(), manifest, paths);
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "app::main")
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+        assert_eq!(
+            parser.manifest.name, "app",
+            "dependency manifest must be restored"
+        );
+
+        let imports = &arena
+            .get(ns)
+            .expect("namespace node")
+            .as_namespace()
+            .expect("namespace payload")
+            .imports;
+        assert_eq!(imports.len(), 1);
+        let imported = arena.get(imports[0]).expect("dependency import node");
+        assert_eq!(imported.alias, "mathkit::core");
+        assert_eq!(imported.source, dep_file.to_string_lossy());
     }
 
     #[test]
@@ -940,6 +1083,59 @@ mod tests {
             .get(generic_data.filters[0])
             .expect("constraint type identifier exists");
         assert_eq!(constraint.id, "Serializable");
+    }
+
+    #[test]
+    fn parses_enum_variants_and_parameters() {
+        let root = unique_temp_root("lmk_parser_enum_body");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(&main_file, "enum ResultValue { Ok(string), Err(Error) }\n")
+            .expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest {
+                name: "test".into(),
+                ..PackageManifest::default()
+            },
+        );
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let enum_id = arena
+            .get(ns)
+            .and_then(|node| node.as_namespace())
+            .and_then(|namespace| namespace.children.children.first().copied())
+            .expect("enum child");
+        let enum_data = arena
+            .get(enum_id)
+            .and_then(|node| node.as_enum())
+            .expect("enum payload");
+        assert_eq!(enum_data.variants, 2);
+        assert_eq!(enum_data.children.children.len(), 2);
+
+        let ok_variant = arena
+            .get(enum_data.children.children[0])
+            .and_then(|node| node.as_enum_variant())
+            .expect("variant payload");
+        assert_eq!(ok_variant.parameters.len(), 1);
+        assert_eq!(ok_variant.parameters[0].typename, "string");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{scope, AstArena, AstKind, AstNode, AstValue, NodeId};
+use crate::ast::{scope, AstArena, AstKind, AstNode, AstValue, NodeId, SymbolType};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -92,6 +92,75 @@ impl Parser {
                 if let AstValue::Class(ref mut cls) = node.value {
                     cls.generic_template = Some(Box::new(generics));
                 }
+            }
+        }
+        if self.next().kind == TokenKind::LBrace {
+            self.eat(TokenKind::LBrace, "a left curly brace for a class body")?;
+            while self.next().kind != TokenKind::RBrace {
+                let child = self.parse_class_body_item(arena, id, context, 0)?;
+                let is_field =
+                    arena.get(child).map(|node| node.kind) == Some(AstKind::VariableDeclaration);
+                if let Some(class_data) = arena.get_mut(id).and_then(|node| node.as_class_mut()) {
+                    class_data.children.add(child);
+                    if is_field {
+                        class_data.fields += 1;
+                    }
+                }
+            }
+            self.eat(TokenKind::RBrace, "a right curly brace for a class body")?;
+        }
+        Ok(id)
+    }
+
+    fn parse_class_body_item(
+        &mut self,
+        arena: &mut AstArena,
+        class_id: NodeId,
+        context: NodeId,
+        passed_scope: u32,
+    ) -> ParseResult<NodeId> {
+        let (flags, scope) = self.eat_modifiers(arena.get(class_id).map(|node| node.kind))?;
+        let ast = if self.next().kind == TokenKind::Identifier {
+            self.parse_field_declaration(arena, class_id, context)?
+        } else {
+            self.parse_function_declaration(arena, context, class_id, flags, scope | passed_scope)?
+        };
+        if let Some(node) = arena.get_mut(ast) {
+            node.flags |= flags;
+            node.scope |= scope | passed_scope;
+        }
+        Ok(ast)
+    }
+
+    fn parse_field_declaration(
+        &mut self,
+        arena: &mut AstArena,
+        class_id: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.eat(TokenKind::Identifier, "a class field identifier")?;
+        self.eat(TokenKind::Colon, "a colon before a class field type")?;
+        let data_type = self.parse_data_type(arena, class_id, context)?;
+        self.parse_end_of_statement()?;
+
+        let id = arena.init_ast(
+            AstKind::VariableDeclaration,
+            self.file.clone(),
+            Some(context),
+            Some(class_id),
+            token.span.line,
+            token.span.column,
+        );
+        let class_alias = arena
+            .get(class_id)
+            .map(|node| node.alias.clone())
+            .unwrap_or_default();
+        if let Some(node) = arena.get_mut(id) {
+            node.id = token.value;
+            node.alias = format!("{}.{}", class_alias, node.id);
+            node.symbol_type = SymbolType::Field;
+            if let Some(variable) = node.as_variable_mut() {
+                variable.data_type = Some(data_type);
             }
         }
         Ok(id)

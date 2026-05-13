@@ -20,7 +20,7 @@ pub mod unit;
 use std::collections::HashMap;
 
 use crate::ast::{flags, scope, AstKind, NodeId};
-use crate::config::{Diagnostic, DiagnosticDomain, PackageManifest};
+use crate::config::{CompilerPaths, Diagnostic, DiagnosticDomain, PackageManifest};
 use crate::io::SourceReader;
 use crate::model::span::SourceSpan;
 use crate::model::token::{Token, TokenKind};
@@ -78,6 +78,9 @@ pub struct Parser {
 
     // Project-wide state.
     pub root: String,
+    pub source_root: String,
+    pub std_root: String,
+    pub lib_root: String,
     pub manifest: PackageManifest,
 
     // Collected namespaces and diagnostics.
@@ -90,6 +93,7 @@ pub struct Parser {
     // Count of files skipped because their checksum was unchanged.
     pub skipped_files: usize,
     source_meta: HashMap<String, SourceReader>,
+    import_meta: HashMap<String, NodeId>,
 }
 
 impl Parser {
@@ -97,19 +101,33 @@ impl Parser {
 
     pub fn new(root: impl Into<String>, manifest: PackageManifest) -> Self {
         let root = root.into();
+        Self::new_with_paths(root.clone(), manifest, CompilerPaths::from_root(root))
+    }
+
+    pub fn new_with_paths(
+        root: impl Into<String>,
+        manifest: PackageManifest,
+        paths: CompilerPaths,
+    ) -> Self {
+        let root = root.into();
         let current_directory = root.clone() + "/src";
+        let source_root = current_directory.clone();
         Self {
             file: String::new(),
             current_directory,
             tokens: Vec::new(),
             cursor: 0,
             root,
+            source_root,
+            std_root: paths.std,
+            lib_root: paths.lib,
             manifest,
             namespaces: Vec::new(),
             diagnostics: Vec::new(),
             import_jobs: ImportJobs::default(),
             skipped_files: 0,
             source_meta: HashMap::new(),
+            import_meta: HashMap::new(),
         }
     }
 

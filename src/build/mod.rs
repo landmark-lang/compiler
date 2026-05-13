@@ -101,7 +101,11 @@ fn print_build_banner(config: &BuildConfig, manifest: &PackageManifest) {
 
 fn run_parser(config: &BuildConfig, manifest: &PackageManifest, main_file: &str) -> ParseSummary {
     let mut arena = crate::ast::AstArena::new();
-    let mut parser = crate::parser::Parser::new(&config.working_directory, manifest.clone());
+    let mut parser = crate::parser::Parser::new_with_paths(
+        &config.working_directory,
+        manifest.clone(),
+        config.paths.clone(),
+    );
     let namespace_id = format!("{}::main", manifest.name);
     let _ = parser.parse_file(&mut arena, main_file, true, &namespace_id);
     let checksum_error = parser

@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{AstArena, AstKind, AstValue, NodeId};
+use crate::ast::{scope, AstArena, AstKind, AstValue, DataType, NodeId, ValueType};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -34,6 +34,19 @@ impl Parser {
                 }
             }
         }
+        let block = self.parse_block(arena, id, context, TokenKind::Enum)?;
+        let children = arena
+            .get(block)
+            .and_then(|node| node.as_block())
+            .map(|block| block.children.clone())
+            .unwrap_or_default();
+        if children.is_empty() {
+            return Err(self.error("PARSE-ENUM-001", "An enum must have at least one variant."));
+        }
+        if let Some(enum_data) = arena.get_mut(id).and_then(|node| node.as_enum_mut()) {
+            enum_data.variants = children.len() as u32;
+            enum_data.children.children = children;
+        }
         Ok(id)
     }
 
@@ -52,21 +65,97 @@ impl Parser {
             token.span.line,
             token.span.column,
         );
+        let enum_name = arena
+            .get(parent_enum)
+            .map(|node| (node.id.clone(), node.alias.clone()))
+            .unwrap_or_default();
         if let Some(node) = arena.get_mut(id) {
             node.id = token.value;
-            node.value = AstValue::EnumVariant(Box::default());
+            if let Some(variant) = node.as_enum_variant_mut() {
+                variant.data_type = Some(DataType {
+                    type_data: Some(parent_enum),
+                    typename: enum_name.1,
+                    value_type: ValueType::Object,
+                    template: None,
+                    is_reference_type: false,
+                });
+            }
+            if node.alias.is_empty() {
+                node.alias = format!("{}::{}", enum_name.0, node.id);
+            }
+        }
+
+        if self.next().kind == TokenKind::LParen {
+            self.cursor += 1;
+            while self.next().kind != TokenKind::RParen {
+                let data_type = self.parse_data_type(
+                    arena,
+                    parent_enum,
+                    arena
+                        .get(parent_enum)
+                        .and_then(|n| n.context)
+                        .unwrap_or(parent_enum),
+                )?;
+                if let Some(variant) = arena
+                    .get_mut(id)
+                    .and_then(|node| node.as_enum_variant_mut())
+                {
+                    variant.parameters.push(data_type);
+                }
+                if self.next().kind != TokenKind::RParen {
+                    self.eat(TokenKind::Comma, "a comma between enum variant parameters")?;
+                }
+            }
+            self.eat(
+                TokenKind::RParen,
+                "a closing parenthesis for enum variant parameters",
+            )?;
         }
         Ok(id)
     }
 
-    /// Stable parity surface for `parseEnumBody`.
     pub fn parse_enum_body(
         &mut self,
-        _arena: &mut AstArena,
+        arena: &mut AstArena,
         enum_id: NodeId,
-        _context: NodeId,
-        _scope: u32,
+        context: NodeId,
+        inherited_scope: u32,
     ) -> ParseResult<NodeId> {
-        Ok(enum_id)
+        let token = self.next().clone();
+        let (ast, scope) = match token.kind {
+            TokenKind::ScopeNamespace => {
+                self.cursor += 1;
+                let scope = if token.value == "internal" {
+                    scope::INTERNAL
+                } else {
+                    scope::DECLARED
+                };
+                (self.parse_enum_body(arena, enum_id, context, scope)?, 0)
+            }
+            TokenKind::Identifier => {
+                let ast = self.parse_enum_variant(arena, enum_id)?;
+                if self.next().kind != TokenKind::RBrace {
+                    self.eat(TokenKind::Comma, "a comma between enum variants")?;
+                }
+                (ast, inherited_scope)
+            }
+            TokenKind::Function => (
+                self.parse_function_declaration(arena, context, enum_id, 0, inherited_scope)?,
+                0,
+            ),
+            _ => {
+                return Err(self.error(
+                    "PARSE-ENUM-002",
+                    format!("Unexpected token '{}' in enum body.", token.value),
+                ))
+            }
+        };
+
+        if scope != 0 {
+            if let Some(node) = arena.get_mut(ast) {
+                node.scope |= scope;
+            }
+        }
+        Ok(ast)
     }
 }

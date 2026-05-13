@@ -115,6 +115,17 @@ impl Parser {
                 }
             }
         }
+        if self.next().kind == TokenKind::LBrace {
+            self.eat(TokenKind::LBrace, "a left curly brace for a base body")?;
+            while self.next().kind != TokenKind::RBrace {
+                let (flags, scope) = self.eat_modifiers(arena.get(id).map(|node| node.kind))?;
+                let child = self.parse_function_declaration(arena, context, id, flags, scope)?;
+                if let Some(base) = arena.get_mut(id).and_then(|node| node.as_base_mut()) {
+                    base.children.add(child);
+                }
+            }
+            self.eat(TokenKind::RBrace, "a right curly brace for a base body")?;
+        }
         Ok(id)
     }
 }

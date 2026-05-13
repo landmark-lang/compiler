@@ -562,6 +562,13 @@ impl AstNode {
         }
     }
 
+    pub fn as_expression_mut(&mut self) -> Option<&mut LmkExpression> {
+        match &mut self.value {
+            AstValue::Expression(e) => Some(e),
+            _ => None,
+        }
+    }
+
     pub fn as_literal(&self) -> Option<&str> {
         match &self.value {
             AstValue::Literal(s) => Some(s),
@@ -660,6 +667,13 @@ impl AstNode {
         }
     }
 
+    pub fn as_object_literal_mut(&mut self) -> Option<&mut LmkObjectLiteral> {
+        match &mut self.value {
+            AstValue::ObjectLiteral(o) => Some(o),
+            _ => None,
+        }
+    }
+
     pub fn as_block(&self) -> Option<&LmkBlock> {
         match &self.value {
             AstValue::Block(b) => Some(b),
@@ -726,6 +740,20 @@ impl AstNode {
     pub fn as_class_mut(&mut self) -> Option<&mut LmkClass> {
         match &mut self.value {
             AstValue::Class(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn as_base_mut(&mut self) -> Option<&mut LmkBase> {
+        match &mut self.value {
+            AstValue::Base(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    pub fn as_enum_mut(&mut self) -> Option<&mut LmkEnum> {
+        match &mut self.value {
+            AstValue::Enum(e) => Some(e),
             _ => None,
         }
     }

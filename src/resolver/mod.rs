@@ -22,7 +22,7 @@ pub mod types;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
-use crate::ast::{AstArena, DataType, NodeId, ValueType};
+use crate::ast::{AstArena, AstKind, AstValue, DataType, NodeId, ValueType};
 use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain};
 use crate::parser::types::ResolvedContext;
 
@@ -68,8 +68,31 @@ impl LmkAstResolver {
         self.contexts.last()
     }
 
-    pub fn get_data_type(&self, _ast: NodeId) -> Option<DataType> {
-        None
+    pub fn get_data_type(&self, ast: NodeId) -> Option<DataType> {
+        let arena = self.arena.read().ok()?;
+        let node = arena.get(ast)?;
+        match &node.value {
+            AstValue::Identifier(identifier) => identifier.data_type.clone(),
+            AstValue::Expression(expression) => expression.data_type.clone(),
+            AstValue::Function(function) => function.return_type.clone(),
+            AstValue::Variable(variable) => variable.data_type.clone(),
+            AstValue::FunctionCall(call) => call.data_type.clone(),
+            AstValue::ObjectLiteral(object) => object.data_type.clone(),
+            AstValue::EnumVariant(variant) => variant.data_type.clone(),
+            AstValue::Literal(_) => literal_data_type(node.kind),
+            _ if node.kind == AstKind::TypeIdentifier => Some(DataType {
+                type_data: Some(ast),
+                typename: if node.alias.is_empty() {
+                    node.id.clone()
+                } else {
+                    node.alias.clone()
+                },
+                value_type: ValueType::Object,
+                template: None,
+                is_reference_type: false,
+            }),
+            _ => None,
+        }
     }
 
     pub fn get_value_type(&self, ast: NodeId) -> ValueType {
@@ -77,6 +100,28 @@ impl LmkAstResolver {
             .map(|t| t.value_type)
             .unwrap_or(ValueType::Unknown)
     }
+}
+
+fn literal_data_type(kind: AstKind) -> Option<DataType> {
+    let typename = match kind {
+        AstKind::StringLiteral => "string",
+        AstKind::IntLiteral => "int",
+        AstKind::LongLiteral => "int128",
+        AstKind::BooleanLiteral => "boolean",
+        AstKind::ContextLiteral => "Context",
+        AstKind::CharacterLiteral => "byte",
+        AstKind::FloatLiteral => "float",
+        AstKind::NullLiteral => "any",
+        _ => return None,
+    };
+
+    Some(DataType {
+        type_data: None,
+        typename: typename.to_owned(),
+        value_type: ValueType::Object,
+        template: None,
+        is_reference_type: false,
+    })
 }
 
 // ── URI mode ──────────────────────────────────────────────────────────────────
