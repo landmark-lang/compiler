@@ -131,13 +131,18 @@ fn run_parser(config: &BuildConfig, manifest: &PackageManifest, main_file: &str)
 fn print_skip_summary(summary: &ParseSummary) {
     if summary.skipped_files > 0 {
         eprintln!(
-            "✅ \x1b[32;3mSkipped {} unchanged files (building {} files)\x1b[0m",
+            "✅ \x1b[32;3mSkipped {} unchanged files (Building {} files)\x1b[0m",
             summary.skipped_files,
-            summary
-                .total_namespaces
-                .saturating_sub(summary.skipped_files)
+            summary.total_namespaces,
         );
     }
+}
+
+fn print_no_files_message(manifest: &PackageManifest) {
+    eprintln!(
+        "✅ \x1b[32;3mNo files needed to be built for {}\x1b[0m",
+        manifest.pretty_name
+    );
 }
 
 fn render_progress(total_namespaces: usize) {
@@ -222,7 +227,7 @@ fn print_build_result(
             .total_namespaces
             .saturating_sub(summary.skipped_files),
         summary.total_namespaces,
-        manifest.name,
+        manifest.pretty_name,
         (time_end - time_start) as f64 / 1000.0,
     );
 }
@@ -311,7 +316,11 @@ pub fn build_package(
 
     let summary = run_parser(config, manifest, &plan.main_file);
     print_skip_summary(&summary);
-    render_progress(summary.total_namespaces);
+    if summary.total_namespaces > 0 {
+        render_progress(summary.total_namespaces);
+    } else {
+        print_no_files_message(manifest);
+    }
 
     if let Some(error) = summary.checksum_error.clone() {
         return Err(vec![error]);

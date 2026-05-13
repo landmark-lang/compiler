@@ -4,7 +4,7 @@ use landmark_frontend::{
         BuildConfig, CompilerPaths, PackageManifest, WARNING_LEVEL_DEFAULT, WARNING_LEVEL_NONE,
     },
 };
-use std::{env, path::PathBuf, process};
+use std::{env, path::{Path, PathBuf}, process};
 
 fn usage() {
     eprintln!(
@@ -35,29 +35,46 @@ fn print_version() {
     eprintln!("Target: {}", build_target_triple());
 }
 
-/// Derive compiler paths from the path of the running executable.
-/// Mirrors `configureDirectories` in `main.go`.
-fn configure_directories(exe: &str) -> CompilerPaths {
-    let exe_path = PathBuf::from(exe);
-    // The executable lives at `<root>/bin/lmc`.  The root is two levels up.
-    let root = exe_path
-        .parent() // bin/
-        .and_then(|p| p.parent()) // root/
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|| ".".to_owned());
-    CompilerPaths::from_root(root)
+/// Derive the compiler installation root from the executable path.
+///
+/// Supports the Go-style installed layout (`<root>/bin/lmc`) and the Cargo
+/// development layout (`<root>/target/{debug,release}/lmc`).
+fn compiler_root_from_executable(exe: &Path) -> Option<PathBuf> {
+    let normalized = exe.to_string_lossy().replace('\\', "/");
+
+    for marker in ["/bin/lmc", "/target/debug/lmc", "/target/release/lmc"] {
+        if let Some(idx) = normalized.rfind(marker) {
+            return Some(PathBuf::from(&normalized[..idx]));
+        }
+    }
+
+    exe.parent().and_then(|p| p.parent()).map(Path::to_path_buf)
+}
+
+/// Derive compiler paths from the running executable.
+fn configure_directories() -> CompilerPaths {
+    let exe_path = env::current_exe().unwrap_or_else(|_| {
+        env::args()
+            .next()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("lmc"))
+    });
+
+    let root = compiler_root_from_executable(&exe_path)
+        .or_else(|| env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    CompilerPaths::from_root(root.to_string_lossy().into_owned())
 }
 
 fn run_build(install: bool) -> i32 {
     let raw_args: Vec<String> = env::args().skip(2).collect();
-    let exe = env::args().next().unwrap_or_else(|| "lmc".into());
-
     let mut working_directory = env::current_dir()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ".".to_owned());
     let mut debug_mode = false;
     let mut warning_level = WARNING_LEVEL_DEFAULT;
-    let paths = configure_directories(&exe);
+    let paths = configure_directories();
 
     for arg in &raw_args {
         if arg == "--debug" {
@@ -103,6 +120,28 @@ fn run_build(install: bool) -> i32 {
             }
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compiler_root_from_executable;
+    use std::path::Path;
+
+    #[test]
+    fn derives_root_from_installed_bin_layout() {
+        let root = compiler_root_from_executable(Path::new("/opt/landmark/bin/lmc"))
+            .expect("should derive installed root");
+        assert_eq!(root.to_string_lossy(), "/opt/landmark");
+    }
+
+    #[test]
+    fn derives_root_from_cargo_target_layout() {
+        let root = compiler_root_from_executable(Path::new(
+            "/home/user/projects/compiler/target/debug/lmc",
+        ))
+        .expect("should derive cargo root");
+        assert_eq!(root.to_string_lossy(), "/home/user/projects/compiler");
     }
 }
 

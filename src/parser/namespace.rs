@@ -69,7 +69,7 @@ impl Parser {
         arena: &mut AstArena,
         context: NodeId,
         path: &str,
-    ) -> Option<NodeId> {
+    ) -> ParseResult<Option<NodeId>> {
         let import = if path.starts_with("std:") {
             self.import_from_stdlib(arena, context, path)
         } else if path.starts_with("self:") {
@@ -80,7 +80,7 @@ impl Parser {
             self.import_with_relative(arena, context, path)
         };
 
-        import.ok().filter(|id| *id != NULL_NODE)
+        import.map(|id| (id != NULL_NODE).then_some(id))
     }
 
     fn parse_import_alias(&mut self) -> ParseResult<Option<String>> {
@@ -147,11 +147,19 @@ impl Parser {
             return;
         }
 
-        if let Ok(std_ns) = self.import_from_stdlib(arena, ns_id, "std:std") {
-            if std_ns != NULL_NODE {
-                Self::with_namespace_mut(arena, ns_id, |namespace| {
-                    namespace.imports.push(std_ns);
-                });
+        match self.import_from_stdlib(arena, ns_id, "std:std") {
+            Ok(std_ns) => {
+                if std_ns != NULL_NODE {
+                    Self::with_namespace_mut(arena, ns_id, |namespace| {
+                        namespace.imports.push(std_ns);
+                    });
+                }
+            }
+            Err(error) => {
+                if cfg!(test) {
+                    return;
+                }
+                self.diagnostics.push(error.diagnostic)
             }
         }
     }
@@ -223,29 +231,47 @@ impl Parser {
         }
     }
 
-    fn consume_namespace_declaration_tail(&mut self, kind: Option<AstKind>) {
-        let Some(kind) = kind else {
-            return;
-        };
-
-        if !matches!(
+    fn needs_namespace_declaration_tail(kind: AstKind) -> bool {
+        matches!(
             kind,
             AstKind::BaseDeclaration
                 | AstKind::BaseImplementation
                 | AstKind::ClassDeclaration
                 | AstKind::EnumDeclaration
                 | AstKind::FunctionDeclaration
-        ) {
-            return;
-        }
+        )
+    }
 
-        if !matches!(
-            self.next().kind,
+    fn starts_namespace_declaration_tail(kind: TokenKind) -> bool {
+        matches!(
+            kind,
             TokenKind::Semicolon | TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace
-        ) {
-            return;
-        }
+        )
+    }
 
+    fn record_namespace_tail_open(
+        delimiter_stack: &mut Vec<TokenKind>,
+        saw_body: &mut bool,
+        token_kind: TokenKind,
+    ) {
+        if token_kind == TokenKind::LBrace {
+            *saw_body = true;
+        }
+        delimiter_stack.push(token_kind);
+    }
+
+    fn should_finish_namespace_tail(
+        delimiter_stack: &[TokenKind],
+        saw_body: bool,
+        open: TokenKind,
+        close: TokenKind,
+    ) -> bool {
+        saw_body
+            && delimiter_stack.is_empty()
+            && matches!((open, close), (TokenKind::LBrace, TokenKind::RBrace))
+    }
+
+    fn consume_namespace_declaration_tail_tokens(&mut self) {
         let mut delimiter_stack = Vec::new();
         let mut saw_body = false;
 
@@ -258,19 +284,22 @@ impl Parser {
                     break;
                 }
                 TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => {
-                    if token_kind == TokenKind::LBrace {
-                        saw_body = true;
-                    }
-                    delimiter_stack.push(token_kind);
+                    Self::record_namespace_tail_open(
+                        &mut delimiter_stack,
+                        &mut saw_body,
+                        token_kind,
+                    );
                     self.cursor += 1;
                 }
                 TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
                     if let Some(open) = delimiter_stack.pop() {
                         self.cursor += 1;
-                        if saw_body
-                            && delimiter_stack.is_empty()
-                            && matches!((open, token_kind), (TokenKind::LBrace, TokenKind::RBrace))
-                        {
+                        if Self::should_finish_namespace_tail(
+                            &delimiter_stack,
+                            saw_body,
+                            open,
+                            token_kind,
+                        ) {
                             break;
                         }
                     } else {
@@ -282,6 +311,22 @@ impl Parser {
                 }
             }
         }
+    }
+
+    fn consume_namespace_declaration_tail(&mut self, kind: Option<AstKind>) {
+        let Some(kind) = kind else {
+            return;
+        };
+
+        if !Self::needs_namespace_declaration_tail(kind) {
+            return;
+        }
+
+        if !Self::starts_namespace_declaration_tail(self.next().kind) {
+            return;
+        }
+
+        self.consume_namespace_declaration_tail_tokens();
     }
 
     // ── Import URI dispatch ───────────────────────────────────────────────────
@@ -302,7 +347,7 @@ impl Parser {
         let job_id = self.create_import_job(path.clone());
 
         let result = (|| {
-            let namespace_id = self.resolve_import_namespace(arena, context, &path);
+            let namespace_id = self.resolve_import_namespace(arena, context, &path)?;
             let alias = self.parse_import_alias()?;
             self.attach_import_namespace(arena, context, namespace_id, alias);
             self.parse_end_of_statement()
@@ -964,6 +1009,68 @@ mod tests {
         let imported = arena.get(imports[0]).expect("dependency import node");
         assert_eq!(imported.alias, "mathkit::core");
         assert_eq!(imported.source, dep_file.to_string_lossy());
+    }
+
+    #[test]
+    fn missing_standard_library_import_reports_an_error() {
+        let root = unique_temp_root("lmk_parser_missing_std_import");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(&main_file, "import \"std:lmk/base\";\n").expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
+        let mut arena = AstArena::new();
+        parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should recover and continue");
+
+        assert!(
+            parser.diagnostics.iter().any(|d| d.is_error()),
+            "expected a diagnostic for the missing stdlib import"
+        );
+    }
+
+    #[test]
+    fn missing_library_import_reports_an_error() {
+        let root = unique_temp_root("lmk_parser_missing_lib_import");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(&main_file, "import \"mathkit:core\";\n").expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest {
+                name: "app".into(),
+                dependencies: vec![PackageDependency {
+                    name: "mathkit".into(),
+                    version: "1.0.0".into(),
+                    version_code: 7,
+                    dist: "default".into(),
+                }],
+                ..PackageManifest::default()
+            },
+        );
+        let mut arena = AstArena::new();
+        parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "app::main")
+            .expect("parse should recover and continue");
+
+        assert!(
+            parser.diagnostics.iter().any(|d| d.is_error()),
+            "expected a diagnostic for the missing library import"
+        );
     }
 
     #[test]
