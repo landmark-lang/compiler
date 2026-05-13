@@ -1,6 +1,7 @@
+pub mod attributes;
 pub mod base;
-pub mod block;
 pub mod binding_power;
+pub mod block;
 pub mod class;
 #[path = "enum.rs"]
 pub mod enum_;
@@ -15,10 +16,12 @@ pub mod statement;
 pub mod template;
 pub mod types;
 pub mod unit;
-pub mod attributes;
+
+use std::collections::HashMap;
 
 use crate::ast::{flags, scope, AstKind, NodeId};
 use crate::config::{Diagnostic, DiagnosticDomain, PackageManifest};
+use crate::io::SourceReader;
 use crate::model::span::SourceSpan;
 use crate::model::token::{Token, TokenKind};
 
@@ -86,6 +89,7 @@ pub struct Parser {
 
     // Count of files skipped because their checksum was unchanged.
     pub skipped_files: usize,
+    source_meta: HashMap<String, SourceReader>,
 }
 
 impl Parser {
@@ -105,6 +109,7 @@ impl Parser {
             diagnostics: Vec::new(),
             import_jobs: ImportJobs::default(),
             skipped_files: 0,
+            source_meta: HashMap::new(),
         }
     }
 
@@ -131,15 +136,24 @@ impl Parser {
         ParseError::new(diag)
     }
 
-    pub fn error_at(&self, code: &'static str, message: impl Into<String>, span: SourceSpan) -> ParseError {
+    pub fn error_at(
+        &self,
+        code: &'static str,
+        message: impl Into<String>,
+        span: SourceSpan,
+    ) -> ParseError {
         let diag = Diagnostic::error(code, DiagnosticDomain::Syntax, message, span);
         ParseError::new(diag)
     }
 
     pub fn emit_warning(&mut self, code: &'static str, message: impl Into<String>) {
         let span = self.current_span();
-        self.diagnostics
-            .push(Diagnostic::warning(code, DiagnosticDomain::Syntax, message, span));
+        self.diagnostics.push(Diagnostic::warning(
+            code,
+            DiagnosticDomain::Syntax,
+            message,
+            span,
+        ));
     }
 
     // ── Token navigation ──────────────────────────────────────────────────────
@@ -164,9 +178,7 @@ impl Parser {
     /// Emits a diagnostic and returns an `Err` if the kind doesn't match.
     pub fn eat(&mut self, expected: TokenKind, message: &str) -> ParseResult<Token> {
         let count = self.tokens.len();
-        if self.cursor >= count
-            || self.tokens[self.cursor].kind == TokenKind::Eof
-        {
+        if self.cursor >= count || self.tokens[self.cursor].kind == TokenKind::Eof {
             let span = self.last_span();
             return Err(self.error_at("PARSE-001", "Unexpected end of file", span));
         }
@@ -182,7 +194,22 @@ impl Parser {
 
     /// Consume the mandatory end-of-statement semicolon.
     pub fn parse_end_of_statement(&mut self) -> ParseResult<()> {
-        self.eat(TokenKind::Semicolon, "a semicolon ';' at the end of this statement")?;
+        self.eat(
+            TokenKind::Semicolon,
+            "a semicolon ';' at the end of this statement",
+        )?;
+        Ok(())
+    }
+
+    pub fn write_checksums(&self) -> Result<(), String> {
+        for (path, source) in &self.source_meta {
+            if let Some(parent) = std::path::Path::new(path).parent() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|error| format!("Cannot create checksum directory: {error}"))?;
+            }
+            std::fs::write(path, source.hashcode.as_bytes())
+                .map_err(|error| format!("Cannot write checksum '{}': {error}", path))?;
+        }
         Ok(())
     }
 
@@ -192,10 +219,7 @@ impl Parser {
     ///
     /// Fixes the Go bug where the return values were declared in the wrong
     /// order and then swapped at the call site.
-    pub fn eat_modifiers(
-        &mut self,
-        parent_kind: Option<AstKind>,
-    ) -> ParseResult<(u32, u32)> {
+    pub fn eat_modifiers(&mut self, parent_kind: Option<AstKind>) -> ParseResult<(u32, u32)> {
         let mut ast_flags: u32 = 0;
         let mut ast_scope: u32 = 0;
 

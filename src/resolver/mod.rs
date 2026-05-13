@@ -19,7 +19,6 @@ pub mod types;
 /// - Canonicalize module IDs independent of path separators and platform.
 /// - Detect import cycles with full chain reporting.
 /// - Map URI forms (`std:`, `self:`, `dependency:`, relative) to file paths.
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
@@ -74,7 +73,9 @@ impl LmkAstResolver {
     }
 
     pub fn get_value_type(&self, ast: NodeId) -> ValueType {
-        self.get_data_type(ast).map(|t| t.value_type).unwrap_or(ValueType::Unknown)
+        self.get_data_type(ast)
+            .map(|t| t.value_type)
+            .unwrap_or(ValueType::Unknown)
     }
 }
 
@@ -152,9 +153,7 @@ pub fn uri_to_file_path(
                 rest.replace('/', "/")
             )
         }
-        ImportUriMode::Relative => {
-            normalize_path(&format!("{}/{}.lmk", current_dir, rest))
-        }
+        ImportUriMode::Relative => normalize_path(&format!("{}/{}.lmk", current_dir, rest)),
     };
     Ok(path)
 }
@@ -176,10 +175,7 @@ impl ImportGraph {
 
     /// Record that `from` imports `to`.
     pub fn add_edge(&mut self, from: impl Into<String>, to: impl Into<String>) {
-        self.edges
-            .entry(from.into())
-            .or_default()
-            .insert(to.into());
+        self.edges.entry(from.into()).or_default().insert(to.into());
     }
 
     /// Detect cycles and return the first cycle found as a path vector, or

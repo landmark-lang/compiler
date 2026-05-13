@@ -1,6 +1,8 @@
 use landmark_frontend::{
     build::{build_package, build_target_triple},
-    config::{BuildConfig, CompilerPaths, PackageManifest, WARNING_LEVEL_DEFAULT, WARNING_LEVEL_NONE},
+    config::{
+        BuildConfig, CompilerPaths, PackageManifest, WARNING_LEVEL_DEFAULT, WARNING_LEVEL_NONE,
+    },
 };
 use std::{env, path::PathBuf, process};
 

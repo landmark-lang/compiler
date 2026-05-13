@@ -66,7 +66,10 @@ pub async fn run_frontend(source_paths: Vec<PathBuf>) -> FrontendReport {
     }
 }
 
-fn discover_source_units(paths: Vec<PathBuf>, diagnostics: &mut Vec<Diagnostic>) -> Vec<SourceUnitId> {
+fn discover_source_units(
+    paths: Vec<PathBuf>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<SourceUnitId> {
     let mut units = Vec::new();
     for path in paths {
         match SourceUnitId::from_path(path) {
@@ -110,7 +113,9 @@ fn bind_stage(streams: BTreeMap<SourceUnitId, Vec<Token>>) -> BTreeMap<SourceUni
     streams
 }
 
-fn typecheck_stage(streams: BTreeMap<SourceUnitId, Vec<Token>>) -> BTreeMap<SourceUnitId, Vec<Token>> {
+fn typecheck_stage(
+    streams: BTreeMap<SourceUnitId, Vec<Token>>,
+) -> BTreeMap<SourceUnitId, Vec<Token>> {
     streams
 }
 
@@ -136,10 +141,8 @@ mod tests {
 
     #[tokio::test]
     async fn source_discovery_is_deterministic() {
-        let temp = std::env::temp_dir().join(format!(
-            "landmark_frontend_test_{}",
-            std::process::id()
-        ));
+        let temp =
+            std::env::temp_dir().join(format!("landmark_frontend_test_{}", std::process::id()));
         std::fs::create_dir_all(&temp).expect("create temp dir");
         let b_path = temp.join("b.lmk");
         let a_path = temp.join("a.lmk");
@@ -152,8 +155,12 @@ mod tests {
 
         let report = run_frontend(vec![b_path, a_path]).await;
         assert_eq!(report.source_order.len(), 2);
-        assert!(report.source_order[0].normalized_abs_path.ends_with("/a.lmk"));
-        assert!(report.source_order[1].normalized_abs_path.ends_with("/b.lmk"));
+        assert!(report.source_order[0]
+            .normalized_abs_path
+            .ends_with("/a.lmk"));
+        assert!(report.source_order[1]
+            .normalized_abs_path
+            .ends_with("/b.lmk"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{AstArena, AstKind, AstNode, AstValue, NodeId, scope};
+use crate::ast::{scope, AstArena, AstKind, AstNode, AstValue, NodeId};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -20,7 +20,10 @@ impl Parser {
             match kind {
                 TokenKind::Function => self.eat(TokenKind::Function, "class name")?,
                 TokenKind::Tuple => self.eat(TokenKind::Tuple, "class name")?,
-                _ => self.eat(TokenKind::Identifier, "a valid identifier for the class name")?,
+                _ => self.eat(
+                    TokenKind::Identifier,
+                    "a valid identifier for the class name",
+                )?,
             }
         };
 
@@ -72,11 +75,23 @@ impl Parser {
                 .unwrap_or(AstKind::Namespace);
             let node = arena.get_mut(id).unwrap();
             node.id = token.value.clone();
-            node.alias = node.compute_alias(&ctx_alias, ctx_kind, (ast_flags & crate::ast::flags::STATIC) != 0);
+            node.alias = node.compute_alias(
+                &ctx_alias,
+                ctx_kind,
+                (ast_flags & crate::ast::flags::STATIC) != 0,
+            );
             node.scope = ast_scope;
             node.flags = ast_flags;
             if let AstValue::Class(ref mut cls) = node.value {
                 cls.identifier = token.value;
+            }
+        }
+        if self.next().kind == TokenKind::LBracket {
+            let generics = self.parse_generic_template(arena, id, context)?;
+            if let Some(node) = arena.get_mut(id) {
+                if let AstValue::Class(ref mut cls) = node.value {
+                    cls.generic_template = Some(Box::new(generics));
+                }
             }
         }
         Ok(id)

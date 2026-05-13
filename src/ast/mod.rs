@@ -195,7 +195,7 @@ pub const VALUE_TYPE_TYPE_ALIAS: u32 = 100;
 
 #[derive(Debug, Clone)]
 pub struct GenericTemplate {
-    pub list: Vec<NodeId>,
+    pub list: Vec<DataType>,
     pub unsatisfied_entries: u32,
     pub is_declaration: bool,
     pub value: String,
@@ -261,7 +261,9 @@ pub struct LmkBlock {
 
 impl LmkBlock {
     pub fn new() -> Self {
-        Self { children: Vec::with_capacity(4) }
+        Self {
+            children: Vec::with_capacity(4),
+        }
     }
 
     pub fn add(&mut self, id: NodeId) {
@@ -349,6 +351,7 @@ pub struct LmkClass {
 #[derive(Debug, Clone, Default)]
 pub struct LmkEnum {
     pub variants: u32,
+    pub generic_template: Option<Box<GenericTemplate>>,
     pub children: LmkBlock,
 }
 
@@ -483,7 +486,12 @@ impl AstNode {
 
     /// Compute the `alias` string for a newly declared symbol, mirroring
     /// `setAlias` in the Go AST.
-    pub fn compute_alias(&self, context_alias: &str, context_kind: AstKind, is_static: bool) -> String {
+    pub fn compute_alias(
+        &self,
+        context_alias: &str,
+        context_kind: AstKind,
+        is_static: bool,
+    ) -> String {
         let separator = if context_kind == AstKind::Namespace {
             "::"
         } else if matches!(
@@ -734,9 +742,21 @@ impl AstNode {
     pub fn is_number_type(&self) -> bool {
         matches!(
             self.id.as_str(),
-            "byte" | "int" | "complex" | "int16" | "int32" | "int64" | "int128"
-                | "float32" | "float64" | "float128"
-                | "uint" | "uint16" | "uint32" | "uint64" | "uint128"
+            "byte"
+                | "int"
+                | "complex"
+                | "int16"
+                | "int32"
+                | "int64"
+                | "int128"
+                | "float32"
+                | "float64"
+                | "float128"
+                | "uint"
+                | "uint16"
+                | "uint32"
+                | "uint64"
+                | "uint128"
         )
     }
 
@@ -775,13 +795,13 @@ impl AstNode {
     pub fn expected_location(id: &str) -> &'static str {
         match id {
             // Standard behavior interfaces
-            "From" | "Into" | "Assignable" | "Box" | "Droppable"
-            | "ReferenceType" | "NumberType" | "Negatable" | "Comparable"
-            | "Evaluatable" => "std::lmk::base",
+            "From" | "Into" | "Assignable" | "Box" | "Droppable" | "ReferenceType"
+            | "NumberType" | "Negatable" | "Comparable" | "Evaluatable" => "std::lmk::base",
 
             // Integer types
-            "int16" | "int32" | "int64" | "int128"
-            | "uint16" | "uint32" | "uint64" | "uint128" => "std::lmk::integer",
+            "int16" | "int32" | "int64" | "int128" | "uint16" | "uint32" | "uint64" | "uint128" => {
+                "std::lmk::integer"
+            }
 
             // Floating point types
             "float32" | "float64" | "float128" => "std::lmk::float",
@@ -790,12 +810,14 @@ impl AstNode {
             "complex" => "std::lmk::complex",
 
             // Collection traits
-            "Collection" | "IndexedCollection" | "Sliceable"
-            | "Sortable" | "Reducible" => "std::lmk::collection",
+            "Collection" | "IndexedCollection" | "Sliceable" | "Sortable" | "Reducible" => {
+                "std::lmk::collection"
+            }
 
             // Core primitives
-            "tuple" | "any" | "boolean" | "fn" | "Never"
-            | "byte" | "int" | "uint" => "std::lmk::core",
+            "tuple" | "any" | "boolean" | "fn" | "Never" | "byte" | "int" | "uint" => {
+                "std::lmk::core"
+            }
 
             // Result / error types
             "Error" | "Result" | "ErrorKind" | "Optional" => "std::lmk::result",
@@ -856,7 +878,9 @@ pub struct AstArena {
 
 impl AstArena {
     pub fn new() -> Self {
-        Self { nodes: Vec::with_capacity(128) }
+        Self {
+            nodes: Vec::with_capacity(128),
+        }
     }
 
     /// Allocate a new node and return its `NodeId`.
@@ -944,10 +968,12 @@ fn default_value_for(kind: AstKind) -> AstValue {
             children: LmkBlock::new(),
             ..Default::default()
         })),
-        AstKind::BaseImplementation => AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
-            children: LmkBlock::new(),
-            ..Default::default()
-        })),
+        AstKind::BaseImplementation => {
+            AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
+                children: LmkBlock::new(),
+                ..Default::default()
+            }))
+        }
         AstKind::EnumVariant => AstValue::EnumVariant(Box::new(LmkEnumVariant {
             parameters: Vec::new(),
             ..Default::default()
@@ -967,10 +993,12 @@ fn default_value_for(kind: AstKind) -> AstValue {
             filters: Vec::new(),
             ..Default::default()
         })),
-        AstKind::FunctionCall | AstKind::Annotation => AstValue::FunctionCall(Box::new(LmkFunctionCall {
-            arguments: Vec::new(),
-            ..Default::default()
-        })),
+        AstKind::FunctionCall | AstKind::Annotation => {
+            AstValue::FunctionCall(Box::new(LmkFunctionCall {
+                arguments: Vec::new(),
+                ..Default::default()
+            }))
+        }
         AstKind::Expression => AstValue::Expression(Box::default()),
         AstKind::ObjectReference | AstKind::StaticReference => {
             AstValue::PropertyReference(Box::default())

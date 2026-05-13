@@ -24,6 +24,7 @@ struct ParseSummary {
     errors: Vec<Diagnostic>,
     total_namespaces: usize,
     skipped_files: usize,
+    checksum_error: Option<Diagnostic>,
 }
 
 fn now_millis() -> u128 {
@@ -98,15 +99,15 @@ fn print_build_banner(config: &BuildConfig, manifest: &PackageManifest) {
     }
 }
 
-fn run_parser(
-    config: &BuildConfig,
-    manifest: &PackageManifest,
-    main_file: &str,
-) -> ParseSummary {
+fn run_parser(config: &BuildConfig, manifest: &PackageManifest, main_file: &str) -> ParseSummary {
     let mut arena = crate::ast::AstArena::new();
     let mut parser = crate::parser::Parser::new(&config.working_directory, manifest.clone());
     let namespace_id = format!("{}::main", manifest.name);
     let _ = parser.parse_file(&mut arena, main_file, true, &namespace_id);
+    let checksum_error = parser
+        .write_checksums()
+        .err()
+        .map(|error| Diagnostic::error("BUILD-STEP-002", DiagnosticDomain::Build, error, None));
 
     let errors = parser
         .diagnostics
@@ -119,6 +120,7 @@ fn run_parser(
         errors,
         total_namespaces: parser.namespaces.len(),
         skipped_files: parser.skipped_files,
+        checksum_error,
     }
 }
 
@@ -135,16 +137,17 @@ fn print_skip_summary(summary: &ParseSummary) {
 }
 
 fn render_progress(total_namespaces: usize) {
-    let mut bar = ProgressBar::new(total_namespaces.max(1));
+    if total_namespaces == 0 {
+        return;
+    }
+
+    let mut bar = ProgressBar::new(total_namespaces);
     for _ in 0..total_namespaces {
         bar.tick();
     }
 }
 
-fn build_assembler_args(
-    config: &BuildConfig,
-    executable: &str,
-) -> Vec<String> {
+fn build_assembler_args(config: &BuildConfig, executable: &str) -> Vec<String> {
     let triple = build_target_triple();
     let rt_include = format!("-I{}/lmk_rt/include", config.paths.util);
     let rt_lib = format!("-L{}/lmk_rt", config.paths.util);
@@ -171,7 +174,11 @@ fn build_assembler_args(
     args
 }
 
-fn run_assembler(zig: &str, args: &[String], working_dir: &str) -> Result<ExitStatus, Vec<Diagnostic>> {
+fn run_assembler(
+    zig: &str,
+    args: &[String],
+    working_dir: &str,
+) -> Result<ExitStatus, Vec<Diagnostic>> {
     let mut process = std::process::Command::new(zig)
         .args(args)
         .current_dir(working_dir)
@@ -183,12 +190,9 @@ fn run_assembler(zig: &str, args: &[String], working_dir: &str) -> Result<ExitSt
             )
         })?;
 
-    process.wait().map_err(|error| {
-        build_error(
-            "BUILD-004",
-            format!("Assembler process error: {}", error),
-        )
-    })
+    process
+        .wait()
+        .map_err(|error| build_error("BUILD-004", format!("Assembler process error: {}", error)))
 }
 
 fn print_build_result(
@@ -210,7 +214,9 @@ fn print_build_result(
 
     eprintln!(
         "✅ \x1b[32;3mBuilt {}/{} files from '{}' successfully\x1b[0m (in {:.3}s)",
-        summary.total_namespaces.saturating_sub(summary.skipped_files),
+        summary
+            .total_namespaces
+            .saturating_sub(summary.skipped_files),
         summary.total_namespaces,
         manifest.name,
         (time_end - time_start) as f64 / 1000.0,
@@ -250,6 +256,10 @@ impl ProgressBar {
     /// Print the progress bar, mirroring `updateProgressBar` in `build.go`.
     pub fn tick(&mut self) {
         const BARS: usize = 50;
+        if self.current < self.total {
+            self.current += 1;
+        }
+
         let filled = if self.total > 0 {
             self.current * BARS / self.total
         } else {
@@ -257,7 +267,11 @@ impl ProgressBar {
         };
         let empty = BARS.saturating_sub(filled);
 
-        let color = if self.current == 0 { "\x1b[37m" } else { "\x1b[32m" };
+        let color = if self.current == 0 {
+            "\x1b[37m"
+        } else {
+            "\x1b[32m"
+        };
         let reset = "\x1b[0m";
 
         eprint!("\r🏗️  {}", color);
@@ -268,12 +282,13 @@ impl ProgressBar {
         for _ in 0..empty {
             eprint!("▇");
         }
-        eprint!("  {} of {} objects built {}", self.current, self.total, reset);
+        eprint!(
+            "  {} of {} objects built {}",
+            self.current, self.total, reset
+        );
 
         if self.current == self.total {
             eprintln!();
-        } else {
-            self.current += 1;
         }
     }
 }
@@ -293,6 +308,10 @@ pub fn build_package(
     let summary = run_parser(config, manifest, &plan.main_file);
     print_skip_summary(&summary);
     render_progress(summary.total_namespaces);
+
+    if let Some(error) = summary.checksum_error.clone() {
+        return Err(vec![error]);
+    }
 
     if !summary.errors.is_empty() {
         return Err(summary.errors);
@@ -322,6 +341,9 @@ mod tests {
         for _ in 0..3 {
             bar.tick(); // should not panic
         }
+        assert_eq!(bar.current, 3);
+        bar.tick();
+        assert_eq!(bar.current, 3, "progress should not exceed total");
     }
 
     #[test]
@@ -366,7 +388,9 @@ mod tests {
         assert_eq!(args.first().map(String::as_str), Some("cc"));
         assert!(args.iter().any(|arg| arg == "-O3"));
         assert!(args.iter().any(|arg| arg == "-o"));
-        assert!(args.iter().any(|arg| arg == "/workspace/demo/build/release/demo"));
+        assert!(args
+            .iter()
+            .any(|arg| arg == "/workspace/demo/build/release/demo"));
         assert!(args.iter().any(|arg| arg.starts_with("--target=")));
     }
 }

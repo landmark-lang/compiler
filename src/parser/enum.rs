@@ -26,6 +26,14 @@ impl Parser {
             node.flags = ast_flags;
             node.scope = ast_scope;
         }
+        if self.next().kind == TokenKind::LBracket {
+            let generics = self.parse_generic_template(arena, id, context)?;
+            if let Some(node) = arena.get_mut(id) {
+                if let AstValue::Enum(ref mut enum_data) = node.value {
+                    enum_data.generic_template = Some(Box::new(generics));
+                }
+            }
+        }
         Ok(id)
     }
 

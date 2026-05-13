@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{AstArena, AstKind, AstValue, NodeId, NULL_NODE, scope};
+use crate::ast::{scope, AstArena, AstKind, AstValue, NodeId, NULL_NODE};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -276,8 +276,7 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<()> {
         self.eat(TokenKind::Include, "the 'import' keyword")?;
-        let str_tok =
-            self.eat(TokenKind::LiteralString, "a string literal import URI")?;
+        let str_tok = self.eat(TokenKind::LiteralString, "a string literal import URI")?;
         let path = str_tok.value.clone();
 
         self.validate_import_path(&path)?;
@@ -307,9 +306,14 @@ impl Parser {
         ast_scope: u32,
     ) -> ParseResult<NodeId> {
         self.eat(TokenKind::TypeDeclaration, "the 'type' keyword")?;
-        let alias_tok =
-            self.eat(TokenKind::Identifier, "a valid identifier for the type alias name")?;
-        self.eat(TokenKind::AssignEqual, "an '=' in the type alias declaration")?;
+        let alias_tok = self.eat(
+            TokenKind::Identifier,
+            "a valid identifier for the type alias name",
+        )?;
+        self.eat(
+            TokenKind::AssignEqual,
+            "an '=' in the type alias declaration",
+        )?;
 
         let mut mapping_tokens = Vec::new();
         while !matches!(self.next().kind, TokenKind::Semicolon | TokenKind::Eof) {
@@ -380,9 +384,9 @@ impl Parser {
             TokenKind::Implement => {
                 Some(self.parse_base_implementation(arena, context, ast_flags, ast_scope)?)
             }
-            TokenKind::Function => {
-                Some(self.parse_function_declaration(arena, context, context, ast_flags, ast_scope)?)
-            }
+            TokenKind::Function => Some(
+                self.parse_function_declaration(arena, context, context, ast_flags, ast_scope)?,
+            ),
             TokenKind::Class => {
                 Some(self.parse_class_declaration(arena, context, ast_flags, ast_scope)?)
             }
@@ -518,7 +522,10 @@ impl Parser {
     ) -> ParseResult<NodeId> {
         let segments: Vec<&str> = name.splitn(2, ':').collect();
         if segments.len() < 2 {
-            return Err(self.error("PARSE-NS-004", format!("Malformed dependency import URI '{}'.", name)));
+            return Err(self.error(
+                "PARSE-NS-004",
+                format!("Malformed dependency import URI '{}'.", name),
+            ));
         }
         let dep_name = segments[0];
         let dep_path = segments[1];
@@ -539,7 +546,7 @@ impl Parser {
 
         let fname = format!(
             "{}/{}/{}/src/{}.lmk",
-            "",  // lib path provided via BuildConfig at runtime
+            "", // lib path provided via BuildConfig at runtime
             dep_name,
             dep.version_code,
             dep_path.replace('/', "/")
@@ -553,8 +560,7 @@ impl Parser {
 
         // Load the dependency's manifest.
         let dep_base = format!("{}/{}/{}", "", dep_name, dep.version_code);
-        let dep_manifest = crate::config::PackageManifest::read_from(&dep_base)
-            .unwrap_or_default();
+        let dep_manifest = crate::config::PackageManifest::read_from(&dep_base).unwrap_or_default();
 
         self.check_duplicate_import(arena, context, &namespace_id, &fname)?;
 
@@ -618,9 +624,8 @@ impl Parser {
     ) -> ParseResult<NodeId> {
         use crate::io::read_source_file;
 
-        let src = read_source_file(path).map_err(|e| {
-            self.error("BUILD-001", format!("Cannot read source file: {}", e))
-        })?;
+        let src = read_source_file(path)
+            .map_err(|e| self.error("BUILD-001", format!("Cannot read source file: {}", e)))?;
 
         // Update parser state for this file.
         self.file = path.to_owned();
@@ -636,13 +641,22 @@ impl Parser {
 
         // Incremental build: check checksum.
         let checksum_path = format!(
-            "build/step/{}.sum",
+            "{}/build/step/{}.sum",
+            self.root,
             namespace_id.replace("::", "/")
         );
+        if let Some(parent) = std::path::Path::new(&checksum_path).parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                return Err(self.error(
+                    "BUILD-STEP-001",
+                    format!("Cannot create checksum directory: {error}"),
+                ));
+            }
+        }
         let cached = std::fs::read_to_string(&checksum_path).unwrap_or_default();
         if !cached.is_empty() && cached == src.hashcode {
             self.skipped_files += 1;
-            return Err(self.error("BUILD-SKIP", "File unchanged — skipped."));
+            return Ok(NULL_NODE);
         }
 
         let ns_id = self.parse_namespace(arena, namespace_id)?;
@@ -652,6 +666,7 @@ impl Parser {
         }
 
         self.namespaces.push(ns_id);
+        self.source_meta.insert(checksum_path, src);
         Ok(ns_id)
     }
 }
@@ -710,13 +725,24 @@ mod tests {
         fs::create_dir_all(&src_dir).expect("create src dir");
 
         let main_file = src_dir.join("main.lmk");
-        fs::write(&main_file, "type Modulator = fn() => tuple(int32, string);\n")
-            .expect("write source file");
+        fs::write(
+            &main_file,
+            "type Modulator = fn() => tuple(int32, string);\n",
+        )
+        .expect("write source file");
 
-        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
         let mut arena = AstArena::new();
         let ns = parser
-            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
             .expect("parse should succeed");
 
         assert!(
@@ -753,14 +779,21 @@ mod tests {
 
         let main_file = src_dir.join("main.lmk");
         let helper_file = helper_dir.join("util.lmk");
-        fs::write(&main_file, "import \"helpers/util\" as util;\n")
-            .expect("write source file");
+        fs::write(&main_file, "import \"helpers/util\" as util;\n").expect("write source file");
         fs::write(&helper_file, "").expect("write imported namespace file");
 
-        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
         let mut arena = AstArena::new();
         let ns = parser
-            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
             .expect("parse should succeed");
 
         assert!(
@@ -771,8 +804,15 @@ mod tests {
 
         let namespace = arena.get(ns).expect("namespace node exists");
         let namespace_value = namespace.as_namespace().expect("namespace payload");
-        assert!(namespace_value.imports.is_empty(), "alias imports should not be recorded as imports");
-        assert_eq!(namespace_value.children.children.len(), 1, "expected one aliased namespace child");
+        assert!(
+            namespace_value.imports.is_empty(),
+            "alias imports should not be recorded as imports"
+        );
+        assert_eq!(
+            namespace_value.children.children.len(),
+            1,
+            "expected one aliased namespace child"
+        );
 
         let child = arena
             .get(namespace_value.children.children[0])
@@ -799,10 +839,18 @@ mod tests {
         .expect("write source file");
         fs::write(&helper_file, "").expect("write imported namespace file");
 
-        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
         let mut arena = AstArena::new();
         let ns = parser
-            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
             .expect("parse should succeed despite recoverable error");
 
         assert!(
@@ -818,8 +866,124 @@ mod tests {
 
         let namespace = arena.get(ns).expect("namespace node exists");
         let namespace_value = namespace.as_namespace().expect("namespace payload");
-        assert_eq!(namespace_value.imports.len(), 1, "expected the second import to succeed");
-        assert!(namespace_value.children.children.is_empty(), "failed alias import should not attach a child");
+        assert_eq!(
+            namespace_value.imports.len(),
+            1,
+            "expected the second import to succeed"
+        );
+        assert!(
+            namespace_value.children.children.is_empty(),
+            "failed alias import should not attach a child"
+        );
+    }
+
+    #[test]
+    fn parses_generic_template_declarations_and_type_arguments() {
+        let root = unique_temp_root("lmk_parser_generics");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(
+            &main_file,
+            "class Carrier[type T == Serializable, ?];\nclass UseCarrier[type T];\n",
+        )
+        .expect("write source file");
+
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let children = &namespace
+            .as_namespace()
+            .expect("namespace payload")
+            .children
+            .children;
+        assert_eq!(children.len(), 2);
+
+        let class_node = arena.get(children[0]).expect("class node exists");
+        let class_data = class_node.as_class().expect("class payload");
+        let template = class_data
+            .generic_template
+            .as_ref()
+            .expect("generic template");
+        assert_eq!(template.unsatisfied_entries, 2);
+        assert!(template.is_declaration());
+        assert!(template.is_unsatisfied());
+        assert_eq!(template.display_value(), "[test::main::Carrier_$$T, ?]");
+        assert_eq!(template.list[0].value_type, crate::ast::ValueType::Generic);
+
+        let generic_id = template.list[0].type_data.expect("generic type node");
+        let generic_node = arena.get(generic_id).expect("generic node exists");
+        let generic_data = generic_node.as_generic_type().expect("generic payload");
+        assert!(!generic_data.disallow);
+        assert_eq!(generic_data.filters.len(), 1);
+
+        let constraint = arena
+            .get(generic_data.filters[0])
+            .expect("constraint type identifier exists");
+        assert_eq!(constraint.id, "Serializable");
+    }
+
+    #[test]
+    fn write_checksums_enables_incremental_skip() {
+        let root = unique_temp_root("lmk_parser_incremental");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(&main_file, "class CacheProbe;\n").expect("write source file");
+
+        let mut first_parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
+        let mut first_arena = AstArena::new();
+        let first_ns = first_parser
+            .parse_file(
+                &mut first_arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("first parse should succeed");
+        assert_ne!(first_ns, NULL_NODE);
+        first_parser.write_checksums().expect("write checksums");
+
+        let mut second_parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
+        let mut second_arena = AstArena::new();
+        let second_ns = second_parser
+            .parse_file(
+                &mut second_arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
+            .expect("second parse should be a clean skip");
+
+        assert_eq!(second_ns, NULL_NODE);
+        assert_eq!(second_parser.skipped_files, 1);
+        assert!(second_parser.namespaces.is_empty());
     }
 
     #[test]
@@ -858,14 +1022,25 @@ type Modulator = fn() => tuple(int32, string);
         )
         .expect("write source file");
 
-        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut parser = Parser::new(
+            root.to_string_lossy().to_string(),
+            PackageManifest::default(),
+        );
         let mut arena = AstArena::new();
         let ns = parser
-            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .parse_file(
+                &mut arena,
+                &main_file.to_string_lossy(),
+                false,
+                "test::main",
+            )
             .expect("parse should succeed");
 
         assert!(
-            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            parser
+                .diagnostics
+                .iter()
+                .all(|diagnostic| !diagnostic.is_error()),
             "expected no parser errors, got: {:?}",
             parser.diagnostics
         );

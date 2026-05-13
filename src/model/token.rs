@@ -159,7 +159,10 @@ impl Token {
     }
 
     pub fn is_identifier(&self) -> bool {
-        matches!(self.kind, TokenKind::Identifier | TokenKind::This | TokenKind::TupleItem)
+        matches!(
+            self.kind,
+            TokenKind::Identifier | TokenKind::This | TokenKind::TupleItem
+        )
     }
 
     pub fn is_assignment(&self) -> bool {

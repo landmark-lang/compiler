@@ -1,6 +1,6 @@
 use super::{ParseResult, Parser};
-use crate::ast::{AstArena, AstKind, AstValue, NodeId, scope};
 use crate::ast::AstNode;
+use crate::ast::{scope, AstArena, AstKind, AstValue, NodeId};
 use crate::model::token::TokenKind;
 
 impl Parser {
@@ -43,7 +43,10 @@ impl Parser {
         ast_scope: u32,
     ) -> ParseResult<NodeId> {
         self.eat(TokenKind::Base, "the 'base' keyword")?;
-        let token = self.eat(TokenKind::Identifier, "a valid identifier for the base name")?;
+        let token = self.eat(
+            TokenKind::Identifier,
+            "a valid identifier for the base name",
+        )?;
 
         // Class-level modifiers are illegal on a base declaration.
         if (ast_scope & scope::PUBLIC != 0)
@@ -93,11 +96,23 @@ impl Parser {
                 .unwrap_or(AstKind::Namespace);
             let node = arena.get_mut(id).unwrap();
             node.id = token.value.clone();
-            node.alias = node.compute_alias(&ctx_alias, ctx_kind, (ast_flags & crate::ast::flags::STATIC) != 0);
+            node.alias = node.compute_alias(
+                &ctx_alias,
+                ctx_kind,
+                (ast_flags & crate::ast::flags::STATIC) != 0,
+            );
             node.scope = ast_scope;
             node.flags = ast_flags;
             if let AstValue::Base(ref mut base) = node.value {
                 base.identifier = token.value;
+            }
+        }
+        if self.next().kind == TokenKind::LBracket {
+            let generics = self.parse_generic_template(arena, id, context)?;
+            if let Some(node) = arena.get_mut(id) {
+                if let AstValue::Base(ref mut base) = node.value {
+                    base.generic_template = Some(Box::new(generics));
+                }
             }
         }
         Ok(id)

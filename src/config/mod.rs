@@ -35,7 +35,12 @@ impl CompilerPaths {
         let std = root.clone() + "/std";
         let lib = root.clone() + "/lib";
         let util = root.clone() + "/util";
-        Self { root, std, lib, util }
+        Self {
+            root,
+            std,
+            lib,
+            util,
+        }
     }
 }
 
@@ -131,7 +136,6 @@ impl PackageManifest {
         let path = format!("{}/config.json", project_root);
         let data = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read manifest at '{}': {}", path, e))?;
-        serde_json::from_str(&data)
-            .map_err(|e| format!("Malformed manifest at '{}': {}", path, e))
+        serde_json::from_str(&data).map_err(|e| format!("Malformed manifest at '{}': {}", path, e))
     }
 }

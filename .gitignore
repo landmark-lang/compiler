@@ -25,6 +25,7 @@ lmc
 
 # Skip tracking the old C-based compiler's executable.
 lmc.old
+.tmp
 
 # Skip tracking the cache for any scripts.
 **/.cache

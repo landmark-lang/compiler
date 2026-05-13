@@ -19,7 +19,8 @@ impl LmkAstResolver {
 
     pub fn fail_void_type(&self, _ast: NodeId) {}
 
-    pub fn report_invalid_assignment(&self, _ast: NodeId, _expected: &DataType, _found: &DataType) {}
+    pub fn report_invalid_assignment(&self, _ast: NodeId, _expected: &DataType, _found: &DataType) {
+    }
 
     pub fn report_null_value(&self, _ast: NodeId) {}
 

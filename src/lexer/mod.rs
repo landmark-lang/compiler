@@ -51,14 +51,22 @@ impl<'src> Lexer<'src> {
 
     fn emit_error(&mut self, msg: impl Into<String>, line: u32, col: u32) {
         let span = SourceSpan::new(&self.file, line, col, self.pos as u32, self.pos as u32);
-        self.diagnostics
-            .push(Diagnostic::error("LEX-001", DiagnosticDomain::Lexical, msg, span));
+        self.diagnostics.push(Diagnostic::error(
+            "LEX-001",
+            DiagnosticDomain::Lexical,
+            msg,
+            span,
+        ));
     }
 
     fn emit_warning(&mut self, msg: impl Into<String>, line: u32, col: u32) {
         let span = SourceSpan::new(&self.file, line, col, self.pos as u32, self.pos as u32);
-        self.diagnostics
-            .push(Diagnostic::warning("LEX-WARN-001", DiagnosticDomain::Lexical, msg, span));
+        self.diagnostics.push(Diagnostic::warning(
+            "LEX-WARN-001",
+            DiagnosticDomain::Lexical,
+            msg,
+            span,
+        ));
     }
 
     fn make_token(&self, kind: TokenKind, value: &str, start: usize, line: u32, col: u32) -> Token {
@@ -108,7 +116,10 @@ impl<'src> Lexer<'src> {
 
         if code.len() < 4 || code.len() > 6 {
             self.emit_warning(
-                format!("Malformed Unicode codepoint 'U+{}'. Expected 4–6 hex digits.", code),
+                format!(
+                    "Malformed Unicode codepoint 'U+{}'. Expected 4–6 hex digits.",
+                    code
+                ),
                 self.line,
                 self.column,
             );
@@ -207,7 +218,11 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    fn is_prefixed_integer(value: &str, prefixes: [&str; 2], pred: fn(u8) -> bool) -> Option<TokenKind> {
+    fn is_prefixed_integer(
+        value: &str,
+        prefixes: [&str; 2],
+        pred: fn(u8) -> bool,
+    ) -> Option<TokenKind> {
         if !value.starts_with(prefixes[0]) && !value.starts_with(prefixes[1]) {
             return None;
         }
@@ -244,7 +259,13 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    fn consume_dollar_tuple_item(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
+    fn consume_dollar_tuple_item(
+        &mut self,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) {
         let mut value = String::new();
         while self.pos < self.len && self.bytes[self.pos].is_ascii_digit() {
             value.push(self.bytes[self.pos] as char);
@@ -295,7 +316,11 @@ impl<'src> Lexer<'src> {
     /// when the enclosing delimiter is a backtick.
     fn handle_character(&mut self, is_multiline: bool) -> String {
         if self.pos >= self.len {
-            self.emit_error("Unexpected end of file in string literal.", self.line, self.column);
+            self.emit_error(
+                "Unexpected end of file in string literal.",
+                self.line,
+                self.column,
+            );
             return String::new();
         }
         let ch = self.bytes[self.pos];
@@ -492,13 +517,7 @@ impl<'src> Lexer<'src> {
         });
     }
 
-    fn consume_char_literal(
-        &mut self,
-        tokens: &mut Vec<Token>,
-        start: usize,
-        line: u32,
-        col: u32,
-    ) {
+    fn consume_char_literal(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
         self.advance();
         let value = self.handle_character(false);
         if self.pos < self.len && self.bytes[self.pos] == b'\'' {
@@ -671,13 +690,7 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    fn consume_amp_or_and(
-        &mut self,
-        tokens: &mut Vec<Token>,
-        start: usize,
-        line: u32,
-        col: u32,
-    ) {
+    fn consume_amp_or_and(&mut self, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) {
         self.advance();
         if self.pos < self.len && self.bytes[self.pos] == b'&' {
             self.advance();
@@ -764,7 +777,14 @@ impl<'src> Lexer<'src> {
                 b':' => self.consume_colon_prefixed(&mut tokens, start, tok_line, tok_col),
                 b';' => {
                     self.advance();
-                    self.push_token(&mut tokens, TokenKind::Semicolon, ";", start, tok_line, tok_col);
+                    self.push_token(
+                        &mut tokens,
+                        TokenKind::Semicolon,
+                        ";",
+                        start,
+                        tok_line,
+                        tok_col,
+                    );
                 }
                 b'=' => self.consume_equal_prefixed(&mut tokens, start, tok_line, tok_col),
                 b',' => self.consume_single_char_token(
@@ -918,7 +938,13 @@ impl<'src> Lexer<'src> {
             }
         }
 
-        let eof_span = SourceSpan::new(&self.file, self.line, self.column, self.pos as u32, self.pos as u32);
+        let eof_span = SourceSpan::new(
+            &self.file,
+            self.line,
+            self.column,
+            self.pos as u32,
+            self.pos as u32,
+        );
         tokens.push(Token::eof(eof_span));
         tokens
     }
@@ -1018,13 +1044,23 @@ mod tests {
     #[test]
     fn static_reference_and_assign_label() {
         let ks = kinds(":: :=");
-        assert_eq!(ks, vec![TokenKind::StaticReference, TokenKind::AssignLabel, TokenKind::Eof]);
+        assert_eq!(
+            ks,
+            vec![
+                TokenKind::StaticReference,
+                TokenKind::AssignLabel,
+                TokenKind::Eof
+            ]
+        );
     }
 
     #[test]
     fn arrow_and_logical_eq() {
         let ks = kinds("=> ==");
-        assert_eq!(ks, vec![TokenKind::Arrow, TokenKind::LogicalEquals, TokenKind::Eof]);
+        assert_eq!(
+            ks,
+            vec![TokenKind::Arrow, TokenKind::LogicalEquals, TokenKind::Eof]
+        );
     }
 
     #[test]

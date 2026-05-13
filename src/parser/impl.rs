@@ -1,4 +1,7 @@
-use crate::ast::{LmkBase, LmkBaseImplementation, LmkBlock, LmkClass, LmkConditional, LmkEnum, LmkFunction, LmkNamespace, NodeId};
+use crate::ast::{
+    LmkBase, LmkBaseImplementation, LmkBlock, LmkClass, LmkConditional, LmkEnum, LmkFunction,
+    LmkNamespace, NodeId,
+};
 
 impl LmkBase {
     pub fn get_children(&self) -> &LmkBlock {
