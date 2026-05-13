@@ -17,6 +17,255 @@ impl Parser {
         )
     }
 
+    fn with_namespace_mut<F>(arena: &mut AstArena, namespace_id: NodeId, f: F)
+    where
+        F: FnOnce(&mut crate::ast::LmkNamespace),
+    {
+        if let Some(node) = arena.get_mut(namespace_id) {
+            if let Some(namespace) = node.as_namespace_mut() {
+                f(namespace);
+            }
+        }
+    }
+
+    fn add_namespace_child(
+        &mut self,
+        arena: &mut AstArena,
+        namespace_id: NodeId,
+        child_id: NodeId,
+    ) {
+        if arena.get(child_id).map(|node| node.kind) == Some(AstKind::BaseImplementation) {
+            return;
+        }
+
+        Self::with_namespace_mut(arena, namespace_id, |namespace| {
+            namespace.children.add(child_id);
+        });
+    }
+
+    fn validate_import_path(&self, path: &str) -> ParseResult<()> {
+        if path == "self:main" {
+            return Err(self.error(
+                "PARSE-NS-002",
+                "Illegal import: no namespace may import 'self:main'.",
+            ));
+        }
+
+        if self.has_import_job(path) {
+            return Err(self.error(
+                "PARSE-NS-003",
+                format!(
+                    "Infinitely recursive dependency detected while importing '{}'.",
+                    path
+                ),
+            ));
+        }
+
+        Ok(())
+    }
+
+    fn resolve_import_namespace(
+        &mut self,
+        arena: &mut AstArena,
+        context: NodeId,
+        path: &str,
+    ) -> Option<NodeId> {
+        let import = if path.starts_with("std:") {
+            self.import_from_stdlib(arena, context, path)
+        } else if path.starts_with("self:") {
+            self.import_from_self(arena, context, path)
+        } else if path.contains(':') {
+            self.import_from_library(arena, context, path)
+        } else {
+            self.import_with_relative(arena, context, path)
+        };
+
+        import.ok().filter(|id| *id != NULL_NODE)
+    }
+
+    fn parse_import_alias(&mut self) -> ParseResult<Option<String>> {
+        if self.next().kind != TokenKind::As {
+            return Ok(None);
+        }
+
+        self.cursor += 1;
+        let alias_tok = self.eat(TokenKind::Identifier, "an alias identifier")?;
+        Ok(Some(alias_tok.value))
+    }
+
+    fn attach_import_namespace(
+        &mut self,
+        arena: &mut AstArena,
+        context: NodeId,
+        namespace_id: Option<NodeId>,
+        alias: Option<String>,
+    ) {
+        let Some(namespace_id) = namespace_id else {
+            return;
+        };
+
+        if let Some(alias) = alias {
+            if let Some(node) = arena.get_mut(namespace_id) {
+                node.id = alias.clone();
+                node.alias = alias;
+                node.scope = scope::INTERNAL;
+            }
+
+            Self::with_namespace_mut(arena, context, |namespace| {
+                namespace.children.add(namespace_id);
+            });
+            return;
+        }
+
+        Self::with_namespace_mut(arena, context, |namespace| {
+            namespace.imports.push(namespace_id);
+        });
+    }
+
+    fn init_namespace_node(&mut self, arena: &mut AstArena, namespace_id: &str) -> NodeId {
+        let ns_id = arena.init_ast(AstKind::Namespace, self.file.clone(), None, None, 1, 1);
+        let node = arena.get_mut(ns_id).unwrap();
+        node.alias = namespace_id.to_owned();
+        node.id = namespace_id.to_owned();
+        node.source = self.file.clone();
+        ns_id
+    }
+
+    fn auto_import_stdlib(&mut self, arena: &mut AstArena, ns_id: NodeId, namespace_id: &str) {
+        if namespace_id.starts_with("std::") {
+            return;
+        }
+
+        if let Ok(std_ns) = self.import_from_stdlib(arena, ns_id, "std:std") {
+            if std_ns != NULL_NODE {
+                Self::with_namespace_mut(arena, ns_id, |namespace| {
+                    namespace.imports.push(std_ns);
+                });
+            }
+        }
+    }
+
+    fn parse_namespace_body(&mut self, arena: &mut AstArena, namespace_id: NodeId) {
+        while self.next().kind != TokenKind::Eof {
+            self.parse_namespace_item(arena, namespace_id);
+        }
+    }
+
+    fn parse_namespace_item(&mut self, arena: &mut AstArena, namespace_id: NodeId) {
+        match self.next().kind {
+            TokenKind::Include => self.parse_namespace_import(arena, namespace_id),
+            _ => self.parse_namespace_statement(arena, namespace_id),
+        }
+    }
+
+    fn parse_namespace_import(&mut self, arena: &mut AstArena, namespace_id: NodeId) {
+        if let Err(error) = self.parse_import_directive(arena, namespace_id) {
+            self.diagnostics.push(error.diagnostic);
+            self.sync_to_semicolon();
+        }
+    }
+
+    fn parse_namespace_statement(&mut self, arena: &mut AstArena, namespace_id: NodeId) {
+        match self.parse_statement_in_namespace(arena, namespace_id) {
+            Ok(Some(child)) => {
+                self.consume_namespace_declaration_tail(arena.get(child).map(|node| node.kind));
+                self.add_namespace_child(arena, namespace_id, child);
+            }
+            Ok(None) => self.report_unexpected_namespace_token(),
+            Err(error) => {
+                self.diagnostics.push(error.diagnostic);
+                self.sync_to_namespace_boundary();
+            }
+        }
+    }
+
+    fn report_unexpected_namespace_token(&mut self) {
+        let token_value = self.next().value.clone();
+        let error = self.error_unexpected_namespace_token(&token_value);
+        self.diagnostics.push(error.diagnostic);
+
+        if self.next().kind != TokenKind::Eof {
+            self.cursor += 1;
+        }
+    }
+
+    fn sync_to_semicolon(&mut self) {
+        while self.next().kind != TokenKind::Semicolon && self.next().kind != TokenKind::Eof {
+            self.cursor += 1;
+        }
+
+        if self.next().kind == TokenKind::Semicolon {
+            self.cursor += 1;
+        }
+    }
+
+    fn sync_to_namespace_boundary(&mut self) {
+        while !matches!(
+            self.next().kind,
+            TokenKind::RBrace | TokenKind::Semicolon | TokenKind::Eof
+        ) {
+            self.cursor += 1;
+        }
+
+        if self.next().kind != TokenKind::Eof {
+            self.cursor += 1;
+        }
+    }
+
+    fn consume_namespace_declaration_tail(&mut self, kind: Option<AstKind>) {
+        let Some(kind) = kind else {
+            return;
+        };
+
+        if !matches!(
+            kind,
+            AstKind::BaseDeclaration
+                | AstKind::BaseImplementation
+                | AstKind::ClassDeclaration
+                | AstKind::EnumDeclaration
+                | AstKind::FunctionDeclaration
+        ) {
+            return;
+        }
+
+        let mut delimiter_stack = Vec::new();
+        let mut saw_body = false;
+
+        while self.next().kind != TokenKind::Eof {
+            let token_kind = self.next().kind;
+
+            match token_kind {
+                TokenKind::Semicolon if delimiter_stack.is_empty() => {
+                    self.cursor += 1;
+                    break;
+                }
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => {
+                    if token_kind == TokenKind::LBrace {
+                        saw_body = true;
+                    }
+                    delimiter_stack.push(token_kind);
+                    self.cursor += 1;
+                }
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                    if let Some(open) = delimiter_stack.pop() {
+                        self.cursor += 1;
+                        if saw_body
+                            && delimiter_stack.is_empty()
+                            && matches!((open, token_kind), (TokenKind::LBrace, TokenKind::RBrace))
+                        {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                _ => {
+                    self.cursor += 1;
+                }
+            }
+        }
+    }
+
     // ── Import URI dispatch ───────────────────────────────────────────────────
 
     /// Parse an `import "uri";` directive and attach the resolved namespace to
@@ -31,70 +280,25 @@ impl Parser {
             self.eat(TokenKind::LiteralString, "a string literal import URI")?;
         let path = str_tok.value.clone();
 
-        // Disallow importing the main namespace.
-        if path == "self:main" {
-            return Err(self.error(
-                "PARSE-NS-002",
-                "Illegal import: no namespace may import 'self:main'.",
-            ));
-        }
-
-        // Cycle detection.
-        if self.has_import_job(&path) {
-            return Err(self.error(
-                "PARSE-NS-003",
-                format!(
-                    "Infinitely recursive dependency detected while importing '{}'.",
-                    path
-                ),
-            ));
-        }
+        self.validate_import_path(&path)?;
 
         let job_id = self.create_import_job(path.clone());
 
-        // Dispatch by URI prefix.
-        let namespace_opt = if path.starts_with("std:") {
-            self.import_from_stdlib(arena, context, &path).ok()
-        } else if path.starts_with("self:") {
-            self.import_from_self(arena, context, &path).ok()
-        } else if path.contains(':') {
-            self.import_from_library(arena, context, &path).ok()
-        } else {
-            self.import_with_relative(arena, context, &path).ok()
-        };
-
-        // Alias handling.
-        if self.next().kind == TokenKind::As {
-            self.cursor += 1; // eat `as`
-            let alias_tok = self.eat(TokenKind::Identifier, "an alias identifier")?;
-            if let Some(ns_id) = namespace_opt {
-                let node = arena.get_mut(ns_id).unwrap();
-                node.id = alias_tok.value.clone();
-                node.alias = alias_tok.value;
-                node.scope = scope::INTERNAL;
-                // Add as named child, not an import.
-                if let Some(ctx) = arena.get_mut(context) {
-                    if let AstValue::Namespace(ref mut ns) = ctx.value {
-                        ns.children.add(ns_id);
-                    }
-                }
-            }
-        } else if let Some(ns_id) = namespace_opt {
-            if let Some(ctx) = arena.get_mut(context) {
-                if let AstValue::Namespace(ref mut ns) = ctx.value {
-                    ns.imports.push(ns_id);
-                }
-            }
-        }
+        let result = (|| {
+            let namespace_id = self.resolve_import_namespace(arena, context, &path);
+            let alias = self.parse_import_alias()?;
+            self.attach_import_namespace(arena, context, namespace_id, alias);
+            self.parse_end_of_statement()
+        })();
 
         self.remove_import_job(job_id);
-        self.parse_end_of_statement()
+        result
     }
 
     // ── Type alias ────────────────────────────────────────────────────────────
 
     /// Parse a namespace-level type alias declaration:
-    /// `type AliasName = ExistingType;`.
+    /// `type AliasName = ExistingType.`
     pub fn parse_type_alias(
         &mut self,
         arena: &mut AstArena,
@@ -182,6 +386,9 @@ impl Parser {
             TokenKind::Class => {
                 Some(self.parse_class_declaration(arena, context, ast_flags, ast_scope)?)
             }
+            TokenKind::Enum => {
+                Some(self.parse_enum_declaration(arena, context, ast_flags, ast_scope)?)
+            }
             TokenKind::TypeDeclaration => {
                 Some(self.parse_type_alias(arena, context, ast_flags, ast_scope)?)
             }
@@ -208,91 +415,16 @@ impl Parser {
         arena: &mut AstArena,
         namespace_id: &str,
     ) -> ParseResult<NodeId> {
-        let ns_id = arena.init_ast(AstKind::Namespace, self.file.clone(), None, None, 1, 1);
-        {
-            let node = arena.get_mut(ns_id).unwrap();
-            node.alias = namespace_id.to_owned();
-            node.id = namespace_id.to_owned();
-            node.source = self.file.clone();
-        }
-
-        // Auto-import `std:std` for non-stdlib namespaces.
-        if !namespace_id.starts_with("std::") {
-            if let Ok(std_ns) = self.import_from_stdlib(arena, ns_id, "std:std") {
-                if let Some(ctx) = arena.get_mut(ns_id) {
-                    if let AstValue::Namespace(ref mut ns) = ctx.value {
-                        ns.imports.push(std_ns);
-                    }
-                }
-            }
-        }
-
-        loop {
-            let tok_kind = self.next().kind;
-            if tok_kind == TokenKind::Eof {
-                break;
-            }
-            match tok_kind {
-                TokenKind::Include => {
-                    if let Err(e) = self.parse_import_directive(arena, ns_id) {
-                        self.diagnostics.push(e.diagnostic);
-                        // Sync: skip to next semicolon for recovery.
-                        while self.next().kind != TokenKind::Semicolon
-                            && self.next().kind != TokenKind::Eof
-                        {
-                            self.cursor += 1;
-                        }
-                        if self.next().kind == TokenKind::Semicolon {
-                            self.cursor += 1;
-                        }
-                    }
-                }
-                _ => {
-                    match self.parse_statement_in_namespace(arena, ns_id) {
-                        Ok(Some(child)) => {
-                            let child_kind = arena.get(child).map(|n| n.kind);
-                            // BaseImplementation nodes are NOT added as children.
-                            if child_kind != Some(AstKind::BaseImplementation) {
-                                if let Some(ctx) = arena.get_mut(ns_id) {
-                                    if let AstValue::Namespace(ref mut ns) = ctx.value {
-                                        ns.children.add(child);
-                                    }
-                                }
-                            }
-                        }
-                        Ok(None) => {
-                            let tok_val = self.next().value.clone();
-                            let err = self.error_unexpected_namespace_token(&tok_val);
-                            self.diagnostics.push(err.diagnostic);
-                            // Sync: advance one token.
-                            if self.next().kind != TokenKind::Eof {
-                                self.cursor += 1;
-                            }
-                        }
-                        Err(e) => {
-                            self.diagnostics.push(e.diagnostic);
-                            // Sync: skip to `}` or `;`.
-                            while !matches!(
-                                self.next().kind,
-                                TokenKind::RBrace | TokenKind::Semicolon | TokenKind::Eof
-                            ) {
-                                self.cursor += 1;
-                            }
-                            if self.next().kind != TokenKind::Eof {
-                                self.cursor += 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let ns_id = self.init_namespace_node(arena, namespace_id);
+        self.auto_import_stdlib(arena, ns_id, namespace_id);
+        self.parse_namespace_body(arena, ns_id);
 
         Ok(ns_id)
     }
 
     // ── Import URI implementations ────────────────────────────────────────────
 
-    /// Save and restore parser state around a recursive parse call.
+    /// Save and restore the parser state around a recursive parse call.
     fn with_saved_state<F>(&mut self, arena: &mut AstArena, f: F) -> ParseResult<NodeId>
     where
         F: FnOnce(&mut Parser, &mut AstArena) -> ParseResult<NodeId>,
@@ -326,7 +458,7 @@ impl Parser {
             .map(|_| String::new())
             .unwrap_or_else(|| {
                 // The std path is derived from the compiler binary location,
-                // recorded in the BuildConfig passed externally.  For now we
+                // recorded in the BuildConfig passed externally.  For now, we
                 // store it in the manifest name field as a convention; the
                 // CLI wires this up properly.
                 String::new()
@@ -458,7 +590,7 @@ impl Parser {
         arena: &AstArena,
         context: NodeId,
         namespace_id: &str,
-        fname: &str,
+        _fname: &str,
     ) -> ParseResult<()> {
         if let Some(ctx) = arena.get(context) {
             if let AstValue::Namespace(ref ns) = ctx.value {
@@ -560,15 +692,20 @@ mod tests {
     use super::*;
     use crate::config::PackageManifest;
     use std::fs;
+    use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    #[test]
-    fn parses_namespace_type_alias_declaration() {
+    fn unique_temp_root(prefix: &str) -> PathBuf {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system time should be after unix epoch")
             .as_nanos();
-        let root = std::env::temp_dir().join(format!("lmk_parser_type_alias_{unique}"));
+        std::env::temp_dir().join(format!("{prefix}_{unique}"))
+    }
+
+    #[test]
+    fn parses_namespace_type_alias_declaration() {
+        let root = unique_temp_root("lmk_parser_type_alias");
         let src_dir = root.join("src");
         fs::create_dir_all(&src_dir).expect("create src dir");
 
@@ -605,5 +742,152 @@ mod tests {
             .expect("type alias payload should exist");
         assert_eq!(type_alias.alias, "Modulator");
         assert_eq!(type_alias.mapping, "fn ( ) => tuple ( int32 , string )");
+    }
+
+    #[test]
+    fn parses_import_alias_as_namespace_child() {
+        let root = unique_temp_root("lmk_parser_import_alias");
+        let src_dir = root.join("src");
+        let helper_dir = src_dir.join("helpers");
+        fs::create_dir_all(&helper_dir).expect("create helper dir");
+
+        let main_file = src_dir.join("main.lmk");
+        let helper_file = helper_dir.join("util.lmk");
+        fs::write(&main_file, "import \"helpers/util\" as util;\n")
+            .expect("write source file");
+        fs::write(&helper_file, "").expect("write imported namespace file");
+
+        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|d| !d.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let namespace_value = namespace.as_namespace().expect("namespace payload");
+        assert!(namespace_value.imports.is_empty(), "alias imports should not be recorded as imports");
+        assert_eq!(namespace_value.children.children.len(), 1, "expected one aliased namespace child");
+
+        let child = arena
+            .get(namespace_value.children.children[0])
+            .expect("aliased namespace child exists");
+        assert_eq!(child.kind, AstKind::Namespace);
+        assert_eq!(child.id, "util");
+        assert_eq!(child.alias, "util");
+        assert_eq!(child.scope, scope::INTERNAL);
+    }
+
+    #[test]
+    fn import_alias_error_cleans_up_import_job_for_following_import() {
+        let root = unique_temp_root("lmk_parser_import_recovery");
+        let src_dir = root.join("src");
+        let helper_dir = src_dir.join("helpers");
+        fs::create_dir_all(&helper_dir).expect("create helper dir");
+
+        let main_file = src_dir.join("main.lmk");
+        let helper_file = helper_dir.join("util.lmk");
+        fs::write(
+            &main_file,
+            "import \"helpers/util\" as;\nimport \"helpers/util\";\n",
+        )
+        .expect("write source file");
+        fs::write(&helper_file, "").expect("write imported namespace file");
+
+        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .expect("parse should succeed despite recoverable error");
+
+        assert!(
+            parser.diagnostics.iter().any(|d| d.code == "PARSE-002"),
+            "expected the missing alias identifier to be reported, got: {:?}",
+            parser.diagnostics
+        );
+        assert!(
+            parser.diagnostics.iter().all(|d| d.code != "PARSE-NS-003"),
+            "expected import job cleanup to avoid false recursion errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let namespace_value = namespace.as_namespace().expect("namespace payload");
+        assert_eq!(namespace_value.imports.len(), 1, "expected the second import to succeed");
+        assert!(namespace_value.children.children.is_empty(), "failed alias import should not attach a child");
+    }
+
+    #[test]
+    fn parses_top_level_declaration_bodies_without_namespace_noise() {
+        let root = unique_temp_root("lmk_parser_namespace_declarations");
+        let src_dir = root.join("src");
+        fs::create_dir_all(&src_dir).expect("create src dir");
+
+        let main_file = src_dir.join("main.lmk");
+        fs::write(
+            &main_file,
+            r#"
+export
+fn onPanic(err: Error): boolean {
+    return true;
+}
+
+internal
+enum SomeEnum[type T] {
+    Variant1(string, T),
+    Variant2,
+}
+
+internal
+class SomeClass {
+    internal public
+    fn doYeah(mut this) {
+        this.fun = fn(value: int32) {
+            Console::printLine(value as string);
+        };
+    }
+}
+
+type Modulator = fn() => tuple(int32, string);
+"#,
+        )
+        .expect("write source file");
+
+        let mut parser = Parser::new(root.to_string_lossy().to_string(), PackageManifest::default());
+        let mut arena = AstArena::new();
+        let ns = parser
+            .parse_file(&mut arena, &main_file.to_string_lossy(), false, "test::main")
+            .expect("parse should succeed");
+
+        assert!(
+            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            "expected no parser errors, got: {:?}",
+            parser.diagnostics
+        );
+
+        let namespace = arena.get(ns).expect("namespace node exists");
+        let namespace_value = namespace.as_namespace().expect("namespace payload");
+        let child_kinds: Vec<_> = namespace_value
+            .children
+            .children
+            .iter()
+            .map(|id| arena.get(*id).expect("namespace child exists").kind)
+            .collect();
+
+        assert_eq!(
+            child_kinds,
+            vec![
+                AstKind::FunctionDeclaration,
+                AstKind::EnumDeclaration,
+                AstKind::ClassDeclaration,
+                AstKind::TypeAlias,
+            ],
+            "expected namespace children to reflect top-level declarations"
+        );
     }
 }

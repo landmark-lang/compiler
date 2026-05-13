@@ -250,14 +250,14 @@ impl ImportGraph {
 /// Collapse `.` and `..` segments (platform-independent, Unix-style).
 pub fn normalize_path(path: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
-    for seg in path.split('/') {
-        match seg {
-            "" | "." => {}
+    for segment in path.split('/') {
+        match segment {
             ".." => {
                 if !parts.is_empty() {
                     parts.pop();
                 }
             }
+            "" | "." => {}
             other => parts.push(other),
         }
     }
