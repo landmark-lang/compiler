@@ -148,6 +148,10 @@ impl Parser {
             SourceSpan::new(&self.file, 0, 0, 0, 0)
         }
     }
+    
+    pub fn emit_error(&mut self, parse_error: ParseError) {
+        self.diagnostics.push(parse_error.diagnostic);
+    }
 
     pub fn error(&self, code: &'static str, message: impl Into<String>) -> ParseError {
         let diag = Diagnostic::error(code, DiagnosticDomain::Syntax, message, self.current_span());

@@ -153,6 +153,15 @@ impl Parser {
         self.eat(TokenKind::LBrace, "a left curly brace for a base body")?;
         while self.next().kind != TokenKind::RBrace {
             let (flags, scope) = self.eat_modifiers(arena.get(base_id).map(|node| node.kind))?;
+
+            if scope & scope::EXCLUSIVE != 0 {
+                let parse_error = self.error(
+                    "PARSE-BASE-003",
+                    "Members of a base cannot be annotated with the 'exclusive' modifier.",
+                );
+                self.emit_error(parse_error);
+            }
+
             let child = self.parse_function_declaration(arena, context, base_id, flags, scope)?;
             if let Some(base) = arena.get_mut(base_id).and_then(|node| node.as_base_mut()) {
                 base.children.add(child);
