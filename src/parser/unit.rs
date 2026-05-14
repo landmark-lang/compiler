@@ -1,4 +1,4 @@
-use super::binding_power::BindingPower;
+use super::binding_power::BP_ASSIGNMENT;
 use super::{ParseResult, Parser};
 use crate::ast::{AstArena, AstKind, NodeId};
 
@@ -44,7 +44,7 @@ impl Parser {
     ) -> ParseResult<NodeId> {
         let token = self.next().clone();
         self.cursor += 1;
-        let right = self.parse_expression_with(arena, parent, context, BindingPower::Assignment)?;
+        let right = self.parse_expression_with(arena, parent, context, BP_ASSIGNMENT)?;
         let op = Self::assignment_op_for(&token).ok_or_else(|| {
             self.error_at(
                 "PARSE-EXPR-004",
@@ -77,7 +77,13 @@ impl Parser {
         left: NodeId,
     ) -> ParseResult<NodeId> {
         let token = self.next().clone();
-        let bp = self.binding_power_for(token.kind);
+        let (_, bp) = self.infix_binding_power(token.kind).ok_or_else(|| {
+            self.error_at(
+                "PARSE-EXPR-005",
+                "Expected a binary operator.",
+                token.span.clone(),
+            )
+        })?;
         self.cursor += 1;
         let right = if matches!(
             token.kind,

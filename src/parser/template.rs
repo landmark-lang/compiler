@@ -55,56 +55,91 @@ impl Parser {
             "the '[' token to start a generic template",
         )?;
 
-        let mut template = GenericTemplate {
+        let mut template = Self::new_generic_template();
+        let mut raw_entries = Vec::new();
+
+        self.parse_generic_template_entries(arena, parent, context, &mut template, &mut raw_entries)?;
+        self.finalize_generic_template(template, raw_entries)
+    }
+
+    fn new_generic_template() -> GenericTemplate {
+        GenericTemplate {
             list: Vec::new(),
             unsatisfied_entries: 0,
             is_declaration: false,
             value: String::new(),
-        };
-        let mut raw_entries = Vec::new();
+        }
+    }
 
+    fn parse_generic_template_entries(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        template: &mut GenericTemplate,
+        raw_entries: &mut Vec<String>,
+    ) -> ParseResult<()> {
         while self.next().kind != TokenKind::RBracket {
-            if self.next().kind == TokenKind::Eof {
-                return Err(self.error(
-                    "PARSE-GENERIC-001",
-                    "Unexpected end of file while parsing a generic template.",
-                ));
-            }
-
-            let data_type = match self.next().kind {
-                TokenKind::TypeDeclaration => {
-                    let type_data = self.parse_generic_type_declaration(arena, parent, context)?;
-                    template.unsatisfied_entries += 1;
-                    template.is_declaration = true;
-                    type_data
-                }
-                TokenKind::GenericWildcard => {
-                    self.eat(TokenKind::GenericWildcard, "the '?' generic wildcard")?;
-                    template.unsatisfied_entries += 1;
-                    DataType {
-                        type_data: None,
-                        typename: "?".to_owned(),
-                        value_type: ValueType::Generic,
-                        template: None,
-                        is_reference_type: false,
-                    }
-                }
-                _ => self.parse_data_type(arena, parent, context)?,
-            };
-
+            self.ensure_generic_template_not_eof()?;
+            let data_type = self.parse_generic_template_entry(arena, parent, context, template)?;
             raw_entries.push(data_type.typename.clone());
             template.list.push(data_type);
 
-            if self.next().kind == TokenKind::RBracket {
-                break;
+            if self.next().kind != TokenKind::RBracket {
+                self.eat(
+                    TokenKind::Comma,
+                    "a comma ',' between generic template entries",
+                )?;
             }
-
-            self.eat(
-                TokenKind::Comma,
-                "a comma ',' between generic template entries",
-            )?;
         }
 
+        Ok(())
+    }
+
+    fn ensure_generic_template_not_eof(&mut self) -> ParseResult<()> {
+        if self.next().kind == TokenKind::Eof {
+            return Err(self.error(
+                "PARSE-GENERIC-001",
+                "Unexpected end of file while parsing a generic template.",
+            ));
+        }
+        Ok(())
+    }
+
+    fn parse_generic_template_entry(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        template: &mut GenericTemplate,
+    ) -> ParseResult<DataType> {
+        match self.next().kind {
+            TokenKind::TypeDeclaration => {
+                let type_data = self.parse_generic_type_declaration(arena, parent, context)?;
+                template.unsatisfied_entries += 1;
+                template.is_declaration = true;
+                Ok(type_data)
+            }
+            TokenKind::GenericWildcard => {
+                self.eat(TokenKind::GenericWildcard, "the '?' generic wildcard")?;
+                template.unsatisfied_entries += 1;
+                Ok(DataType {
+                    type_data: None,
+                    typename: "?".to_owned(),
+                    value_type: ValueType::Generic,
+                    template: None,
+                    is_reference_type: false,
+                })
+            }
+            _ => self.parse_data_type(arena, parent, context),
+        }
+    }
+
+    fn finalize_generic_template(
+        &mut self,
+        mut template: GenericTemplate,
+        raw_entries: Vec<String>,
+    ) -> ParseResult<GenericTemplate> {
         let end = self.eat(
             TokenKind::RBracket,
             "the ']' token to close a generic template",

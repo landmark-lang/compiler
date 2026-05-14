@@ -314,6 +314,19 @@ impl Parser {
         Ok(id)
     }
 
+    pub fn parse_function_call_from_callee(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        callee: NodeId,
+    ) -> ParseResult<NodeId> {
+        let id = self.create_function_call_node_from_callee(arena, parent, context, callee);
+        self.parse_function_call_generics(arena, id, context)?;
+        self.parse_function_call_arguments(arena, id, context)?;
+        Ok(id)
+    }
+
     fn create_function_call_node(
         &mut self,
         arena: &mut AstArena,
@@ -335,6 +348,49 @@ impl Parser {
             if let Some(call) = node.as_function_call_mut() {
                 call.function_identifier = Some(FunctionId {
                     tag: token.value,
+                    signature: String::new(),
+                    generics: None,
+                    is_constructor_invocation: false,
+                    params: Vec::new(),
+                });
+            }
+        }
+        id
+    }
+
+    fn create_function_call_node_from_callee(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        callee: NodeId,
+    ) -> NodeId {
+        let (tag, alias, line, column) = arena
+            .get(callee)
+            .map(|node| {
+                (
+                    node.id.clone(),
+                    node.alias.clone(),
+                    node.line,
+                    node.column,
+                )
+            })
+            .unwrap_or_default();
+        let id = arena.init_ast(
+            AstKind::FunctionCall,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            line,
+            column,
+        );
+        if let Some(node) = arena.get_mut(id) {
+            node.id = tag.clone();
+            node.alias = if alias.is_empty() { tag.clone() } else { alias };
+            if let Some(call) = node.as_function_call_mut() {
+                call.tagged = Some(callee);
+                call.function_identifier = Some(FunctionId {
+                    tag,
                     signature: String::new(),
                     generics: None,
                     is_constructor_invocation: false,

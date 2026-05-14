@@ -244,112 +244,131 @@ impl Parser {
         loop {
             let tok = self.next().clone();
             match tok.kind {
-                TokenKind::ScopeNamespace => {
-                    if (ast_scope & scope::INTERNAL != 0) || (ast_scope & scope::DECLARED != 0) {
-                        return Err(self.error(
-                            "PARSE-010",
-                            "Duplicate use of a namespace-level access modifier on one symbol.",
-                        ));
-                    }
-                    if tok.value == "internal" {
-                        ast_scope |= scope::INTERNAL;
-                    } else {
-                        ast_scope |= scope::DECLARED;
-                    }
-                    self.cursor += 1;
-                }
-                TokenKind::Unsafe => {
-                    if ast_flags & flags::UNSAFE != 0 {
-                        return Err(self.error(
-                            "PARSE-011",
-                            "Duplicate use of the 'unsafe' keyword on a single symbol.",
-                        ));
-                    }
-                    ast_flags |= flags::UNSAFE;
-                    self.cursor += 1;
-                }
-                TokenKind::Final => {
-                    if ast_flags & flags::FINAL != 0 {
-                        return Err(self.error(
-                            "PARSE-017",
-                            "Duplicate use of the 'final' keyword on a single symbol.",
-                        ));
-                    }
-                    ast_flags |= flags::FINAL;
-                    self.cursor += 1;
-                }
-                TokenKind::Comptime => {
-                    if ast_flags & flags::COMPTIME != 0 {
-                        return Err(self.error(
-                            "PARSE-018",
-                            "Duplicate use of the 'comptime' keyword on a single symbol.",
-                        ));
-                    }
-                    ast_flags |= flags::COMPTIME;
-                    self.cursor += 1;
-                }
+                TokenKind::ScopeNamespace => self.consume_namespace_modifier(&tok, &mut ast_scope)?,
                 TokenKind::ScopeClass => {
-                    let is_class_ctx = parent_kind.map_or(false, |k| {
-                        matches!(
-                            k,
-                            AstKind::ClassDeclaration
-                                | AstKind::BaseDeclaration
-                                | AstKind::EnumDeclaration
-                        )
-                    });
-                    if !is_class_ctx {
-                        return Err(self.error(
-                            "PARSE-012",
-                            "Unexpected use of class-level access modifier outside of a class, base, or enum.",
-                        ));
-                    }
-                    if (ast_scope & scope::PUBLIC != 0)
-                        || (ast_scope & scope::EXCLUSIVE != 0)
-                        || (ast_scope & scope::CLASSIFIED != 0)
-                    {
-                        return Err(self.error(
-                            "PARSE-013",
-                            "Duplicate use of a class-level access modifier on one symbol.",
-                        ));
-                    }
-                    ast_scope |= match tok.value.as_str() {
-                        "public" => scope::PUBLIC,
-                        "exclusive" => scope::EXCLUSIVE,
-                        _ => scope::CLASSIFIED,
-                    };
-                    self.cursor += 1;
+                    self.consume_class_scope_modifier(parent_kind, &tok, &mut ast_scope)?
                 }
-                TokenKind::External => {
-                    if parent_kind != Some(AstKind::Namespace) {
-                        return Err(self.error(
-                            "PARSE-014",
-                            "Unexpected use of the 'external' keyword outside of a namespace.",
-                        ));
-                    }
-                    if ast_flags & flags::EXTERNAL != 0 {
-                        return Err(self.error(
-                            "PARSE-015",
-                            "Duplicate use of the 'external' keyword on a single symbol.",
-                        ));
-                    }
-                    ast_flags |= flags::EXTERNAL;
-                    self.cursor += 1;
-                }
-                TokenKind::Export => {
-                    if ast_flags & flags::EXPORTED != 0 {
-                        return Err(self.error(
-                            "PARSE-016",
-                            "Duplicate use of the 'export' keyword on a single symbol.",
-                        ));
-                    }
-                    ast_flags |= flags::EXPORTED;
-                    self.cursor += 1;
+                TokenKind::Unsafe
+                | TokenKind::Final
+                | TokenKind::Comptime
+                | TokenKind::External
+                | TokenKind::Export => {
+                    self.consume_flag_modifier(parent_kind, tok.kind, &mut ast_flags)?
                 }
                 _ => break,
             }
         }
 
         Ok((ast_flags, ast_scope))
+    }
+
+    fn consume_namespace_modifier(
+        &mut self,
+        tok: &crate::model::token::Token,
+        ast_scope: &mut u32,
+    ) -> ParseResult<()> {
+        if (*ast_scope & scope::INTERNAL != 0) || (*ast_scope & scope::DECLARED != 0) {
+            return Err(self.error(
+                "PARSE-010",
+                "Duplicate use of a namespace-level access modifier on one symbol.",
+            ));
+        }
+        if tok.value == "internal" {
+            *ast_scope |= scope::INTERNAL;
+        } else {
+            *ast_scope |= scope::DECLARED;
+        }
+        self.cursor += 1;
+        Ok(())
+    }
+
+    fn consume_class_scope_modifier(
+        &mut self,
+        parent_kind: Option<AstKind>,
+        tok: &crate::model::token::Token,
+        ast_scope: &mut u32,
+    ) -> ParseResult<()> {
+        let is_class_ctx = parent_kind.map_or(false, |k| {
+            matches!(
+                k,
+                AstKind::ClassDeclaration | AstKind::BaseDeclaration | AstKind::EnumDeclaration
+            )
+        });
+        if !is_class_ctx {
+            return Err(self.error(
+                "PARSE-012",
+                "Unexpected use of class-level access modifier outside of a class, base, or enum.",
+            ));
+        }
+        if (*ast_scope & scope::PUBLIC != 0)
+            || (*ast_scope & scope::EXCLUSIVE != 0)
+            || (*ast_scope & scope::CLASSIFIED != 0)
+        {
+            return Err(self.error(
+                "PARSE-013",
+                "Duplicate use of a class-level access modifier on one symbol.",
+            ));
+        }
+        *ast_scope |= match tok.value.as_str() {
+            "public" => scope::PUBLIC,
+            "exclusive" => scope::EXCLUSIVE,
+            _ => scope::CLASSIFIED,
+        };
+        self.cursor += 1;
+        Ok(())
+    }
+
+    fn consume_flag_modifier(
+        &mut self,
+        parent_kind: Option<AstKind>,
+        kind: TokenKind,
+        ast_flags: &mut u32,
+    ) -> ParseResult<()> {
+        match kind {
+            TokenKind::Unsafe => {
+                self.ensure_flag_absent(*ast_flags, flags::UNSAFE, "PARSE-011", "Duplicate use of the 'unsafe' keyword on a single symbol.")?;
+                *ast_flags |= flags::UNSAFE;
+            }
+            TokenKind::Final => {
+                self.ensure_flag_absent(*ast_flags, flags::FINAL, "PARSE-017", "Duplicate use of the 'final' keyword on a single symbol.")?;
+                *ast_flags |= flags::FINAL;
+            }
+            TokenKind::Comptime => {
+                self.ensure_flag_absent(*ast_flags, flags::COMPTIME, "PARSE-018", "Duplicate use of the 'comptime' keyword on a single symbol.")?;
+                *ast_flags |= flags::COMPTIME;
+            }
+            TokenKind::External => {
+                if parent_kind != Some(AstKind::Namespace) {
+                    return Err(self.error(
+                        "PARSE-014",
+                        "Unexpected use of the 'external' keyword outside of a namespace.",
+                    ));
+                }
+                self.ensure_flag_absent(*ast_flags, flags::EXTERNAL, "PARSE-015", "Duplicate use of the 'external' keyword on a single symbol.")?;
+                *ast_flags |= flags::EXTERNAL;
+            }
+            TokenKind::Export => {
+                self.ensure_flag_absent(*ast_flags, flags::EXPORTED, "PARSE-016", "Duplicate use of the 'export' keyword on a single symbol.")?;
+                *ast_flags |= flags::EXPORTED;
+            }
+            _ => {}
+        }
+
+        self.cursor += 1;
+        Ok(())
+    }
+
+    fn ensure_flag_absent(
+        &mut self,
+        ast_flags: u32,
+        bit: u32,
+        code: &'static str,
+        message: &'static str,
+    ) -> ParseResult<()> {
+        if ast_flags & bit != 0 {
+            return Err(self.error(code, message));
+        }
+        Ok(())
     }
 
     // ── Import-job management ─────────────────────────────────────────────────

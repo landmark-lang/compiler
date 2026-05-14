@@ -1,4 +1,4 @@
-use super::binding_power::BindingPower;
+use super::binding_power::{BindingPower, BP_DEFAULT};
 use super::{ParseResult, Parser};
 use crate::ast::{AstArena, AstKind, AstOp, AstValue, LmkBlock, NodeId};
 use crate::model::token::{Token, TokenKind};
@@ -70,6 +70,92 @@ impl Parser {
             node.alias = token.value;
         }
         Ok(id)
+    }
+
+    fn build_expression_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: &Token,
+        left: Option<NodeId>,
+        right: Option<NodeId>,
+        operator: AstOp,
+    ) -> NodeId {
+        let id = arena.init_ast(
+            AstKind::Expression,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        if let Some(expr) = arena.get_mut(id).and_then(|node| node.as_expression_mut()) {
+            expr.left = left;
+            expr.right = right;
+            expr.operator = Some(operator);
+        }
+        id
+    }
+
+    fn materialize_type_operand_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let data_type = self.parse_data_type(arena, parent, context)?;
+        let span = self.current_span();
+        let id = arena.init_ast(
+            AstKind::TypeIdentifier,
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            span.line,
+            span.column,
+        );
+        if let Some(node) = arena.get_mut(id) {
+            node.id = data_type.typename.clone();
+            node.alias = data_type.typename;
+        }
+        Ok(id)
+    }
+
+    fn create_property_reference_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: &Token,
+        head: NodeId,
+        value: NodeId,
+        is_static: bool,
+    ) -> NodeId {
+        let id = arena.init_ast(
+            if is_static {
+                AstKind::StaticReference
+            } else {
+                AstKind::ObjectReference
+            },
+            self.file.clone(),
+            Some(context),
+            Some(parent),
+            token.span.line,
+            token.span.column,
+        );
+        let value_name = arena
+            .get(value)
+            .map(|node| node.id.clone())
+            .unwrap_or_default();
+        if let Some(AstValue::PropertyReference(reference)) =
+            arena.get_mut(id).map(|node| &mut node.value)
+        {
+            reference.head = Some(head);
+            reference.value = Some(value);
+            reference.name = value_name;
+            reference.is_static = is_static;
+        }
+        id
     }
 
     fn parse_match_expression(
@@ -183,7 +269,7 @@ impl Parser {
         }
     }
 
-    pub fn parse_expression_unit(
+    fn parse_primary_expression(
         &mut self,
         arena: &mut AstArena,
         parent: NodeId,
@@ -219,10 +305,139 @@ impl Parser {
                     self.parse_identifier_atom(arena, parent, context)
                 }
             }
-            _ if Self::unary_op_for(&token).is_some() => {
-                self.parse_unary_expression(arena, parent, context)
+            _ => self.parse_identifier_atom(arena, parent, context),
+        }
+    }
+
+    pub fn parse_expression_unit(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        self.parse_primary_expression(arena, parent, context)
+    }
+
+    fn parse_prefix_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        let token = self.next().clone();
+        let Some(binding_power) = self.prefix_binding_power(token.kind) else {
+            return self.parse_primary_expression(arena, parent, context);
+        };
+
+        self.cursor += 1;
+        let right = self.parse_expression_with(arena, parent, context, binding_power)?;
+        let operator = Self::unary_op_for(&token).ok_or_else(|| {
+            self.error_at(
+                "PARSE-EXPR-003",
+                "Expected a unary operator.",
+                token.span.clone(),
+            )
+        })?;
+        Ok(self.build_expression_node(
+            arena,
+            parent,
+            context,
+            &token,
+            None,
+            Some(right),
+            operator,
+        ))
+    }
+
+    fn parse_postfix_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        left: NodeId,
+    ) -> ParseResult<NodeId> {
+        match self.next().kind {
+            TokenKind::LParen => self.parse_function_call_from_callee(arena, parent, context, left),
+            TokenKind::LBracket => self.parse_subscript_expression(arena, parent, context, left),
+            _ => Ok(left),
+        }
+    }
+
+    fn parse_member_selector_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+    ) -> ParseResult<NodeId> {
+        self.parse_identifier_expression(arena, parent, context)
+    }
+
+    fn parse_infix_expression(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        left: NodeId,
+        right_binding_power: BindingPower,
+    ) -> ParseResult<NodeId> {
+        let token = self.next().clone();
+        self.cursor += 1;
+
+        match token.kind {
+            TokenKind::DotClass | TokenKind::StaticReference => {
+                let right = self.parse_member_selector_expression(arena, parent, context)?;
+                Ok(self.create_property_reference_node(
+                    arena,
+                    parent,
+                    context,
+                    &token,
+                    left,
+                    right,
+                    token.kind == TokenKind::StaticReference,
+                ))
             }
-            _ => self.parse_identifier_expression(arena, parent, context),
+            _ if Self::assignment_op_for(&token).is_some() => {
+                let right = self.parse_expression_with(arena, parent, context, right_binding_power)?;
+                let operator = Self::assignment_op_for(&token).ok_or_else(|| {
+                    self.error_at(
+                        "PARSE-EXPR-004",
+                        "Expected an assignment operator.",
+                        token.span.clone(),
+                    )
+                })?;
+                Ok(self.build_expression_node(
+                    arena,
+                    parent,
+                    context,
+                    &token,
+                    Some(left),
+                    Some(right),
+                    operator,
+                ))
+            }
+            _ => {
+                let right = if matches!(token.kind, TokenKind::As | TokenKind::InstanceOf) {
+                    self.materialize_type_operand_node(arena, parent, context)?
+                } else {
+                    self.parse_expression_with(arena, parent, context, right_binding_power)?
+                };
+                let operator = Self::binary_op_for(&token).ok_or_else(|| {
+                    self.error_at(
+                        "PARSE-EXPR-005",
+                        "Expected a binary operator.",
+                        token.span.clone(),
+                    )
+                })?;
+                Ok(self.build_expression_node(
+                    arena,
+                    parent,
+                    context,
+                    &token,
+                    Some(left),
+                    Some(right),
+                    operator,
+                ))
+            }
         }
     }
 
@@ -231,23 +446,27 @@ impl Parser {
         arena: &mut AstArena,
         parent: NodeId,
         context: NodeId,
-        bp: BindingPower,
+        min_bp: BindingPower,
     ) -> ParseResult<NodeId> {
-        let mut left = self.parse_expression_unit(arena, parent, context)?;
+        let mut left = self.parse_prefix_expression(arena, parent, context)?;
 
-        while self.binding_power_for(self.next().kind) > bp {
-            let token = self.next().clone();
-            if Self::assignment_op_for(&token).is_some() {
-                left = self.parse_assignment_expression(arena, parent, context, left)?;
-            } else if token.kind == TokenKind::DotClass {
-                left = self.parse_object_property_reference(arena, parent, context, left)?;
-            } else if token.kind == TokenKind::LBracket {
-                left = self.parse_subscript_expression(arena, parent, context, left)?;
-            } else if Self::binary_op_for(&token).is_some() {
-                left = self.parse_binary_expression(arena, parent, context, left)?;
-            } else {
+        loop {
+            if let Some(postfix_bp) = self.postfix_binding_power(self.next().kind) {
+                if postfix_bp < min_bp {
+                    break;
+                }
+                left = self.parse_postfix_expression(arena, parent, context, left)?;
+                continue;
+            }
+
+            let Some((left_bp, right_bp)) = self.infix_binding_power(self.next().kind) else {
+                break;
+            };
+            if left_bp < min_bp {
                 break;
             }
+
+            left = self.parse_infix_expression(arena, parent, context, left, right_bp)?;
         }
 
         Ok(left)
@@ -285,7 +504,7 @@ impl Parser {
         parent: NodeId,
         context: NodeId,
     ) -> ParseResult<NodeId> {
-        self.parse_expression_with(arena, parent, context, BindingPower::Default)
+        self.parse_expression_with(arena, parent, context, BP_DEFAULT)
     }
 }
 
@@ -339,6 +558,110 @@ mod tests {
             .and_then(|node| node.as_expression())
             .expect("unary expression");
         assert_eq!(expr.operator, Some(AstOp::UnaryNegate));
+    }
+
+    #[test]
+    fn parses_logical_precedence() {
+        let mut parser = parser_for("alpha || beta && gamma;");
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
+
+        let ast = parser
+            .parse_expression(&mut arena, root, root)
+            .expect("logical expression parses");
+        let expr = arena
+            .get(ast)
+            .and_then(|node| node.as_expression())
+            .expect("top expression");
+        assert_eq!(expr.operator, Some(AstOp::ConditionalOr));
+
+        let rhs = expr.right.expect("right side");
+        let rhs_expr = arena
+            .get(rhs)
+            .and_then(|node| node.as_expression())
+            .expect("right side expression");
+        assert_eq!(rhs_expr.operator, Some(AstOp::ConditionalAnd));
+    }
+
+    #[test]
+    fn parses_static_reference_with_nested_call() {
+        let mut parser = parser_for("Console::printLine(value);");
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
+
+        let ast = parser
+            .parse_expression(&mut arena, root, root)
+            .expect("static reference parses");
+        let reference = arena
+            .get(ast)
+            .and_then(|node| node.as_property_reference())
+            .expect("property reference");
+        assert!(reference.is_static);
+
+        let value = reference.value.expect("referenced value");
+        let call = arena
+            .get(value)
+            .and_then(|node| node.as_function_call())
+            .expect("function call payload");
+        assert_eq!(call.arguments.len(), 1);
+    }
+
+    #[test]
+    fn preserves_left_tied_class_member_chain() {
+        let mut parser = parser_for("this.user.profile;");
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
+
+        let ast = parser
+            .parse_expression(&mut arena, root, root)
+            .expect("member chain parses");
+        let top_ref = arena
+            .get(ast)
+            .and_then(|node| node.as_property_reference())
+            .expect("top property reference");
+
+        let head = top_ref.head.expect("left-tied head");
+        let head_ref = arena
+            .get(head)
+            .and_then(|node| node.as_property_reference())
+            .expect("head must be previous member reference");
+        assert_eq!(
+            arena
+                .get(head_ref.value.expect("first member value"))
+                .map(|node| node.id.clone())
+                .unwrap_or_default(),
+            "user"
+        );
+        assert_eq!(
+            arena
+                .get(top_ref.value.expect("second member value"))
+                .map(|node| node.id.clone())
+                .unwrap_or_default(),
+            "profile"
+        );
+    }
+
+    #[test]
+    fn keyword_unary_operators_bind_as_prefix() {
+        let mut parser = parser_for("typeof value + 1;");
+        let mut arena = AstArena::new();
+        let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
+
+        let ast = parser
+            .parse_expression(&mut arena, root, root)
+            .expect("keyword-unary expression parses");
+        let expr = arena
+            .get(ast)
+            .and_then(|node| node.as_expression())
+            .expect("top expression");
+        assert_eq!(expr.operator, Some(AstOp::Addition));
+
+        let lhs = expr.left.expect("left side");
+        let lhs_expr = arena
+            .get(lhs)
+            .and_then(|node| node.as_expression())
+            .expect("left unary expression");
+        assert_eq!(lhs_expr.operator, Some(AstOp::TypeOf));
     }
 
     #[test]
