@@ -1,6 +1,6 @@
 use super::{ParseResult, Parser};
 use crate::ast::{AstArena, AstKind, AstValue, DataType, GenericTemplate, NodeId, ValueType};
-use crate::model::token::TokenKind;
+use crate::model::token::{Token, TokenKind};
 
 impl GenericTemplate {
     pub fn display_value(&self) -> String {
@@ -177,7 +177,19 @@ impl Parser {
             "the 'type' keyword in a generic declaration",
         )?;
         let token = self.eat(TokenKind::Identifier, "a generic type identifier")?;
+        let (id, alias) = self.init_generic_type_node(arena, parent, context, &token);
+        self.parse_generic_type_constraint(arena, parent, context, id)?;
 
+        Ok(self.build_generic_data_type(id, alias))
+    }
+
+    fn init_generic_type_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: &Token,
+    ) -> (NodeId, String) {
         let id = arena.init_ast(
             AstKind::GenericType,
             self.file.clone(),
@@ -198,35 +210,51 @@ impl Parser {
             node.alias = alias.clone();
         }
 
-        if matches!(
+        (id, alias)
+    }
+
+    fn parse_generic_type_constraint(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        id: NodeId,
+    ) -> ParseResult<()> {
+        if !matches!(
             self.next().kind,
             TokenKind::LogicalNot | TokenKind::LogicalEquals
         ) {
-            let disallow = self.next().kind == TokenKind::LogicalNot;
-            self.cursor += 1;
-            let constraint_type = self.parse_data_type(arena, parent, context)?;
-            let constraint = self.create_constraint_type_identifier(
-                arena,
-                parent,
-                context,
-                &constraint_type,
-            );
+            return Ok(());
+        }
 
-            if let Some(node) = arena.get_mut(id) {
-                if let AstValue::GenericType(ref mut generic) = node.value {
-                    generic.disallow = disallow;
-                    generic.filters.push(constraint);
-                }
+        let disallow = self.next().kind == TokenKind::LogicalNot;
+        self.cursor += 1;
+        let constraint_type = self.parse_data_type(arena, parent, context)?;
+        let constraint = self.create_constraint_type_identifier(
+            arena,
+            parent,
+            context,
+            &constraint_type,
+        );
+
+        if let Some(node) = arena.get_mut(id) {
+            if let AstValue::GenericType(ref mut generic) = node.value {
+                generic.disallow = disallow;
+                generic.filters.push(constraint);
             }
         }
 
-        Ok(DataType {
+        Ok(())
+    }
+
+    fn build_generic_data_type(&self, id: NodeId, alias: String) -> DataType {
+        DataType {
             type_data: Some(id),
             typename: alias,
             value_type: ValueType::Generic,
             template: None,
             is_reference_type: false,
-        })
+        }
     }
 
     fn create_constraint_type_identifier(

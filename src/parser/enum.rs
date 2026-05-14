@@ -1,6 +1,6 @@
 use super::{ParseResult, Parser};
 use crate::ast::{scope, AstArena, AstKind, AstValue, DataType, NodeId, ValueType};
-use crate::model::token::TokenKind;
+use crate::model::token::{Token, TokenKind};
 
 impl Parser {
     /// Stable parity surface for `parseEnumDeclaration`.
@@ -57,20 +57,42 @@ impl Parser {
         parent_enum: NodeId,
     ) -> ParseResult<NodeId> {
         let token = self.eat(TokenKind::Identifier, "an enum variant identifier")?;
-        let id = arena.init_ast(
+        let id = self.init_enum_variant_node(arena, parent_enum, &token);
+        self.attach_enum_variant_metadata(arena, id, parent_enum, &token);
+        self.parse_enum_variant_parameters(arena, id, parent_enum)?;
+        Ok(id)
+    }
+
+    fn init_enum_variant_node(
+        &mut self,
+        arena: &mut AstArena,
+        parent_enum: NodeId,
+        token: &Token,
+    ) -> NodeId {
+        arena.init_ast(
             AstKind::EnumVariant,
             self.file.clone(),
             arena.get(parent_enum).and_then(|n| n.context),
             Some(parent_enum),
             token.span.line,
             token.span.column,
-        );
+        )
+    }
+
+    fn attach_enum_variant_metadata(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        parent_enum: NodeId,
+        token: &Token,
+    ) {
         let enum_name = arena
             .get(parent_enum)
             .map(|node| (node.id.clone(), node.alias.clone()))
             .unwrap_or_default();
+
         if let Some(node) = arena.get_mut(id) {
-            node.id = token.value;
+            node.id = token.value.clone();
             if let Some(variant) = node.as_enum_variant_mut() {
                 variant.data_type = Some(DataType {
                     type_data: Some(parent_enum),
@@ -84,34 +106,43 @@ impl Parser {
                 node.alias = format!("{}::{}", enum_name.0, node.id);
             }
         }
+    }
 
-        if self.next().kind == TokenKind::LParen {
-            self.cursor += 1;
-            while self.next().kind != TokenKind::RParen {
-                let data_type = self.parse_data_type(
-                    arena,
-                    parent_enum,
-                    arena
-                        .get(parent_enum)
-                        .and_then(|n| n.context)
-                        .unwrap_or(parent_enum),
-                )?;
-                if let Some(variant) = arena
-                    .get_mut(id)
-                    .and_then(|node| node.as_enum_variant_mut())
-                {
-                    variant.parameters.push(data_type);
-                }
-                if self.next().kind != TokenKind::RParen {
-                    self.eat(TokenKind::Comma, "a comma between enum variant parameters")?;
-                }
-            }
-            self.eat(
-                TokenKind::RParen,
-                "a closing parenthesis for enum variant parameters",
-            )?;
+    fn parse_enum_variant_parameters(
+        &mut self,
+        arena: &mut AstArena,
+        id: NodeId,
+        parent_enum: NodeId,
+    ) -> ParseResult<()> {
+        if self.next().kind != TokenKind::LParen {
+            return Ok(());
         }
-        Ok(id)
+
+        self.cursor += 1;
+        while self.next().kind != TokenKind::RParen {
+            let data_type = self.parse_data_type(
+                arena,
+                parent_enum,
+                arena
+                    .get(parent_enum)
+                    .and_then(|n| n.context)
+                    .unwrap_or(parent_enum),
+            )?;
+            if let Some(variant) = arena
+                .get_mut(id)
+                .and_then(|node| node.as_enum_variant_mut())
+            {
+                variant.parameters.push(data_type);
+            }
+            if self.next().kind != TokenKind::RParen {
+                self.eat(TokenKind::Comma, "a comma between enum variant parameters")?;
+            }
+        }
+        self.eat(
+            TokenKind::RParen,
+            "a closing parenthesis for enum variant parameters",
+        )?;
+        Ok(())
     }
 
     pub fn parse_enum_body(

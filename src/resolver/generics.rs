@@ -7,59 +7,86 @@ impl LmkAstResolver {
         generics: &GenericTemplate,
         substitute: &GenericTemplate,
     ) -> Result<(), String> {
-        if generics.list.len() != substitute.list.len() {
-            return Err("source and substitute types have different lengths".to_owned());
-        }
-
+        self.validate_template_lengths(generics, substitute)?;
+        let arena = self
+            .arena
+            .read()
+            .map_err(|_| "failed to read resolver arena".to_owned())?;
         for (source_type, substitute_type) in generics.list.iter().zip(substitute.list.iter()) {
-            if substitute_type.typename == source_type.typename
-                || substitute_type.typename == "?"
-                || source_type.value_type != ValueType::Generic
-            {
-                continue;
-            }
-
-            let Some(generic_id) = source_type.type_data else {
-                continue;
-            };
-
-            let arena = self
-                .arena
-                .read()
-                .map_err(|_| "failed to read resolver arena".to_owned())?;
-            let Some(generic_node) = arena.get(generic_id) else {
-                continue;
-            };
-            let Some(generic_data) = generic_node.as_generic_type() else {
-                continue;
-            };
-            let Some(&constraint_id) = generic_data.filters.first() else {
-                continue;
-            };
-            let Some(constraint_node) = arena.get(constraint_id) else {
-                continue;
-            };
-
-            let is_dependent = if substitute_type.typename == constraint_node.id
-                || substitute_type.typename == constraint_node.alias
-            {
-                true
-            } else if substitute_type.value_type != ValueType::Object {
-                return Err("substitute type is not concrete".to_owned());
-            } else {
-                self.substitute_depends_on(&arena, substitute_type, constraint_node.alias.as_str())
-            };
-
-            if generic_data.disallow && is_dependent {
-                return Err("constraint is disallowed".to_owned());
-            }
-
-            if !generic_data.disallow && !is_dependent {
-                return Err("constraint is allowed but not satisfied".to_owned());
-            }
+            self.validate_template_entry(&arena, source_type, substitute_type)?;
         }
 
         Ok(())
+    }
+
+    fn validate_template_lengths(
+        &self,
+        generics: &GenericTemplate,
+        substitute: &GenericTemplate,
+    ) -> Result<(), String> {
+        if generics.list.len() != substitute.list.len() {
+            return Err("source and substitute types have different lengths".to_owned());
+        }
+        Ok(())
+    }
+
+    fn validate_template_entry(
+        &self,
+        arena: &crate::ast::AstArena,
+        source_type: &DataType,
+        substitute_type: &DataType,
+    ) -> Result<(), String> {
+        if substitute_type.typename == source_type.typename
+            || substitute_type.typename == "?"
+            || source_type.value_type != ValueType::Generic
+        {
+            return Ok(());
+        }
+
+        let Some(generic_id) = source_type.type_data else {
+            return Ok(());
+        };
+        let Some((disallow, constraint_id, constraint_alias)) =
+            self.generic_constraint_details(arena, generic_id)
+        else {
+            return Ok(());
+        };
+
+        let is_dependent = if substitute_type.typename == constraint_id
+            || substitute_type.typename == constraint_alias
+        {
+            true
+        } else if substitute_type.value_type != ValueType::Object {
+            return Err("substitute type is not concrete".to_owned());
+        } else {
+            self.substitute_depends_on(arena, substitute_type, constraint_alias.as_str())
+        };
+
+        if disallow && is_dependent {
+            return Err("constraint is disallowed".to_owned());
+        }
+
+        if !disallow && !is_dependent {
+            return Err("constraint is allowed but not satisfied".to_owned());
+        }
+
+        Ok(())
+    }
+
+    fn generic_constraint_details(
+        &self,
+        arena: &crate::ast::AstArena,
+        generic_id: NodeId,
+    ) -> Option<(bool, String, String)> {
+        let generic_node = arena.get(generic_id)?;
+        let generic_data = generic_node.as_generic_type()?;
+        let &constraint_id = generic_data.filters.first()?;
+        let constraint_node = arena.get(constraint_id)?;
+        Some((
+            generic_data.disallow,
+            constraint_node.id.clone(),
+            constraint_node.alias.clone(),
+        ))
     }
 
     pub fn substitute_type_template(

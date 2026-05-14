@@ -979,7 +979,15 @@ impl AstArena {
 }
 
 fn default_value_for(kind: AstKind) -> AstValue {
-    match kind {
+    default_value_for_declaration(kind)
+        .or_else(|| default_value_for_functional_node(kind))
+        .or_else(|| default_value_for_binding_node(kind))
+        .or_else(|| default_value_for_literal_or_flow(kind))
+        .unwrap_or(AstValue::None)
+}
+
+fn default_value_for_declaration(kind: AstKind) -> Option<AstValue> {
+    Some(match kind {
         AstKind::Namespace => AstValue::Namespace(Box::new(LmkNamespace {
             children: LmkBlock::new(),
             imports: Vec::new(),
@@ -1003,16 +1011,20 @@ fn default_value_for(kind: AstKind) -> AstValue {
             children: LmkBlock::new(),
             ..Default::default()
         })),
-        AstKind::BaseImplementation => {
-            AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
-                children: LmkBlock::new(),
-                ..Default::default()
-            }))
-        }
+        AstKind::BaseImplementation => AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
+            children: LmkBlock::new(),
+            ..Default::default()
+        })),
         AstKind::EnumVariant => AstValue::EnumVariant(Box::new(LmkEnumVariant {
             parameters: Vec::new(),
             ..Default::default()
         })),
+        _ => return None,
+    })
+}
+
+fn default_value_for_functional_node(kind: AstKind) -> Option<AstValue> {
+    Some(match kind {
         AstKind::MatchBlock => AstValue::MatchBody(Box::new(LmkMatchBody {
             entries: Vec::new(),
             ..Default::default()
@@ -1028,24 +1040,20 @@ fn default_value_for(kind: AstKind) -> AstValue {
             filters: Vec::new(),
             ..Default::default()
         })),
-        AstKind::FunctionCall | AstKind::Annotation => {
-            AstValue::FunctionCall(Box::new(LmkFunctionCall {
-                arguments: Vec::new(),
-                ..Default::default()
-            }))
-        }
+        AstKind::FunctionCall | AstKind::Annotation => AstValue::FunctionCall(Box::new(LmkFunctionCall {
+            arguments: Vec::new(),
+            ..Default::default()
+        })),
         AstKind::Expression => AstValue::Expression(Box::default()),
         AstKind::ObjectReference | AstKind::StaticReference => {
             AstValue::PropertyReference(Box::default())
         }
-        AstKind::IntLiteral
-        | AstKind::LongLiteral
-        | AstKind::FloatLiteral
-        | AstKind::BooleanLiteral
-        | AstKind::StringLiteral
-        | AstKind::CharacterLiteral
-        | AstKind::NullLiteral
-        | AstKind::ContextLiteral => AstValue::Literal(String::new()),
+        _ => return None,
+    })
+}
+
+fn default_value_for_binding_node(kind: AstKind) -> Option<AstValue> {
+    Some(match kind {
         AstKind::ObjectLiteral => AstValue::ObjectLiteral(Box::new(LmkObjectLiteral {
             properties: Vec::new(),
             ..Default::default()
@@ -1054,6 +1062,20 @@ fn default_value_for(kind: AstKind) -> AstValue {
             AstValue::Block(Box::new(LmkBlock::new()))
         }
         AstKind::TypeAlias => AstValue::TypeAlias(Box::default()),
+        _ => return None,
+    })
+}
+
+fn default_value_for_literal_or_flow(kind: AstKind) -> Option<AstValue> {
+    Some(match kind {
+        AstKind::IntLiteral
+        | AstKind::LongLiteral
+        | AstKind::FloatLiteral
+        | AstKind::BooleanLiteral
+        | AstKind::StringLiteral
+        | AstKind::CharacterLiteral
+        | AstKind::NullLiteral
+        | AstKind::ContextLiteral => AstValue::Literal(String::new()),
         AstKind::If | AstKind::Else | AstKind::When | AstKind::While | AstKind::Forever => {
             AstValue::Conditional(Box::default())
         }
@@ -1062,8 +1084,8 @@ fn default_value_for(kind: AstKind) -> AstValue {
             arg2: None,
             kind: DirectiveKind::None,
         })),
-        _ => AstValue::None,
-    }
+        _ => return None,
+    })
 }
 
 fn default_symbol_type_for(kind: AstKind) -> SymbolType {

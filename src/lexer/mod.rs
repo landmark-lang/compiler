@@ -751,191 +751,341 @@ impl<'src> Lexer<'src> {
         self.push_token(tokens, kind, text, start, line, col);
     }
 
-    pub fn tokenize(&mut self) -> Vec<Token> {
-        let mut tokens: Vec<Token> = Vec::with_capacity(64);
+    fn emit_unexpected_character(&mut self, ch: u8, line: u32, col: u32) {
+        self.emit_error(
+            format!(
+                "Unexpected character '{}'. This character cannot be used in any Landmark token.",
+                ch as char
+            ),
+            line,
+            col,
+        );
+        self.advance();
+    }
 
-        while self.pos < self.len {
-            let ch = self.bytes[self.pos];
-            let start = self.pos;
-            let tok_line = self.line;
-            let tok_col = self.column;
+    fn tokenize_trivia(&mut self, ch: u8, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) -> bool {
+        match ch {
+            b'/' => {
+                self.consume_slash_prefixed(tokens, start, line, col);
+                true
+            }
+            ch if (ch as char).is_whitespace() => {
+                self.consume_whitespace(ch);
+                true
+            }
+            _ => false,
+        }
+    }
 
-            match ch {
-                b'/' => self.consume_slash_prefixed(&mut tokens, start, tok_line, tok_col),
-                ch if ch.is_ascii_digit() => {
-                    self.consume_numeric_literal(&mut tokens, start, tok_line, tok_col)
-                }
-                b'"' | b'`' => {
-                    self.consume_string_literal(&mut tokens, ch, start, tok_line, tok_col)
-                }
-                b'\'' => self.consume_char_literal(&mut tokens, start, tok_line, tok_col),
-                ch if (ch as char).is_alphabetic() || ch == b'_' => {
-                    self.consume_identifier_or_keyword(&mut tokens, start, tok_line, tok_col)
-                }
-                ch if (ch as char).is_whitespace() => self.consume_whitespace(ch),
-                b'$' => self.consume_dollar_prefixed(&mut tokens, start, tok_line, tok_col),
-                b':' => self.consume_colon_prefixed(&mut tokens, start, tok_line, tok_col),
-                b';' => {
-                    self.advance();
-                    self.push_token(
-                        &mut tokens,
-                        TokenKind::Semicolon,
-                        ";",
-                        start,
-                        tok_line,
-                        tok_col,
-                    );
-                }
-                b'=' => self.consume_equal_prefixed(&mut tokens, start, tok_line, tok_col),
-                b',' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::Comma,
-                    ",",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'#' => self.consume_single_char_token(
-                    &mut tokens,
+    fn tokenize_literal_or_identifier(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            ch if ch.is_ascii_digit() => {
+                self.consume_numeric_literal(tokens, start, line, col);
+                true
+            }
+            b'"' | b'`' => {
+                self.consume_string_literal(tokens, ch, start, line, col);
+                true
+            }
+            b'\'' => {
+                self.consume_char_literal(tokens, start, line, col);
+                true
+            }
+            ch if (ch as char).is_alphabetic() || ch == b'_' => {
+                self.consume_identifier_or_keyword(tokens, start, line, col);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_symbol_token(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'$' => {
+                self.consume_dollar_prefixed(tokens, start, line, col);
+                true
+            }
+            b':' => {
+                self.consume_colon_prefixed(tokens, start, line, col);
+                true
+            }
+            b';' => {
+                self.advance();
+                self.push_token(tokens, TokenKind::Semicolon, ";", start, line, col);
+                true
+            }
+            b'=' => {
+                self.consume_equal_prefixed(tokens, start, line, col);
+                true
+            }
+            b',' => {
+                self.consume_single_char_token(tokens, TokenKind::Comma, ",", start, line, col);
+                true
+            }
+            b'#' => {
+                self.consume_single_char_token(
+                    tokens,
                     TokenKind::Annotation,
                     "#",
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'.' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::DotClass,
-                    ".",
+                    line,
+                    col,
+                );
+                true
+            }
+            b'.' => {
+                self.consume_single_char_token(tokens, TokenKind::DotClass, ".", start, line, col);
+                true
+            }
+            b'?' => {
+                self.consume_single_char_token(
+                    tokens,
+                    TokenKind::GenericWildcard,
+                    "?",
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'+' => self.consume_assign_pair(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_operator_token(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        self.tokenize_additive_operator(ch, tokens, start, line, col)
+            || self.tokenize_multiplicative_operator(ch, tokens, start, line, col)
+            || self.tokenize_bitwise_operator(ch, tokens, start, line, col)
+            || self.tokenize_comparison_operator(ch, tokens, start, line, col)
+    }
+
+    fn tokenize_additive_operator(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'+' => {
+                self.consume_assign_pair(
+                    tokens,
                     b'+',
                     TokenKind::Plus,
                     TokenKind::AssignPlus,
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'-' => self.consume_assign_pair(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            b'-' => {
+                self.consume_assign_pair(
+                    tokens,
                     b'-',
                     TokenKind::Minus,
                     TokenKind::AssignMinus,
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'*' => self.consume_assign_pair(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_multiplicative_operator(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'*' => {
+                self.consume_assign_pair(
+                    tokens,
                     b'*',
                     TokenKind::Multiply,
                     TokenKind::AssignMultiply,
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'%' => self.consume_assign_pair(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            b'%' => {
+                self.consume_assign_pair(
+                    tokens,
                     b'%',
                     TokenKind::Modulus,
                     TokenKind::AssignModulus,
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'!' => self.consume_assign_pair(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            b'!' => {
+                self.consume_assign_pair(
+                    tokens,
                     b'!',
                     TokenKind::Not,
                     TokenKind::LogicalNot,
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'^' => self.consume_single_char_token(
-                    &mut tokens,
+                    line,
+                    col,
+                );
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_bitwise_operator(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'^' => {
+                self.consume_single_char_token(
+                    tokens,
                     TokenKind::BitwiseXor,
                     "^",
                     start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'|' => self.consume_pipe_or(&mut tokens, start, tok_line, tok_col),
-                b'&' => self.consume_amp_or_and(&mut tokens, start, tok_line, tok_col),
-                b'<' => self.consume_lesser(&mut tokens, start, tok_line, tok_col),
-                b'>' => self.consume_greater(&mut tokens, start, tok_line, tok_col),
-                b'(' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::LParen,
-                    "(",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b')' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::RParen,
-                    ")",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'[' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::LBracket,
-                    "[",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b']' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::RBracket,
-                    "]",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'{' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::LBrace,
-                    "{",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'}' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::RBrace,
-                    "}",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                b'?' => self.consume_single_char_token(
-                    &mut tokens,
-                    TokenKind::GenericWildcard,
-                    "?",
-                    start,
-                    tok_line,
-                    tok_col,
-                ),
-                other => {
-                    self.emit_error(
-                        format!(
-                            "Unexpected character '{}'. This character cannot be used in any Landmark token.",
-                            other as char
-                        ),
-                        tok_line,
-                        tok_col,
-                    );
-                    self.advance();
-                }
+                    line,
+                    col,
+                );
+                true
             }
+            b'|' => {
+                self.consume_pipe_or(tokens, start, line, col);
+                true
+            }
+            b'&' => {
+                self.consume_amp_or_and(tokens, start, line, col);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_comparison_operator(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'<' => {
+                self.consume_lesser(tokens, start, line, col);
+                true
+            }
+            b'>' => {
+                self.consume_greater(tokens, start, line, col);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_group_token(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
+        match ch {
+            b'(' => {
+                self.consume_single_char_token(tokens, TokenKind::LParen, "(", start, line, col);
+                true
+            }
+            b')' => {
+                self.consume_single_char_token(tokens, TokenKind::RParen, ")", start, line, col);
+                true
+            }
+            b'[' => {
+                self.consume_single_char_token(tokens, TokenKind::LBracket, "[", start, line, col);
+                true
+            }
+            b']' => {
+                self.consume_single_char_token(tokens, TokenKind::RBracket, "]", start, line, col);
+                true
+            }
+            b'{' => {
+                self.consume_single_char_token(tokens, TokenKind::LBrace, "{", start, line, col);
+                true
+            }
+            b'}' => {
+                self.consume_single_char_token(tokens, TokenKind::RBrace, "}", start, line, col);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn tokenize_current(&mut self, tokens: &mut Vec<Token>) {
+        let ch = self.bytes[self.pos];
+        let start = self.pos;
+        let tok_line = self.line;
+        let tok_col = self.column;
+
+        if self.tokenize_trivia(ch, tokens, start, tok_line, tok_col) {
+            return;
+        }
+        if self.tokenize_literal_or_identifier(ch, tokens, start, tok_line, tok_col) {
+            return;
+        }
+        if self.tokenize_symbol_token(ch, tokens, start, tok_line, tok_col) {
+            return;
+        }
+        if self.tokenize_operator_token(ch, tokens, start, tok_line, tok_col) {
+            return;
+        }
+        if self.tokenize_group_token(ch, tokens, start, tok_line, tok_col) {
+            return;
+        }
+
+        self.emit_unexpected_character(ch, tok_line, tok_col);
+    }
+
+    pub fn tokenize(&mut self) -> Vec<Token> {
+        let mut tokens: Vec<Token> = Vec::with_capacity(64);
+
+        while self.pos < self.len {
+            self.tokenize_current(&mut tokens);
         }
 
         let eof_span = SourceSpan::new(

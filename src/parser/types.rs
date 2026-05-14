@@ -1,6 +1,6 @@
 use super::{ParseResult, Parser};
 use crate::ast::{AstArena, AstKind, DataType, NodeId, ValueType};
-use crate::model::token::TokenKind;
+use crate::model::token::{Token, TokenKind};
 
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedContext {
@@ -34,63 +34,115 @@ impl Parser {
     ) -> ParseResult<DataType> {
         let token = self.next().clone();
         match token.kind {
-            TokenKind::Function => {
-                self.cursor += 1;
-                let type_data = if self.next().kind == TokenKind::LParen {
-                    Some(self.parse_functional_type(arena, parent, context, token.span.line, token.span.column)?)
-                } else {
-                    None
-                };
-                Ok(DataType {
-                    type_data,
-                    typename: "fn".to_owned(),
-                    value_type: ValueType::Functional,
-                    template: None,
-                    is_reference_type: false,
-                })
-            }
-            TokenKind::Tuple => {
-                self.cursor += 1;
-                let type_data = if self.next().kind == TokenKind::LParen {
-                    Some(self.parse_tuple_type(arena, parent, context, token.span.line, token.span.column)?)
-                } else {
-                    None
-                };
-                Ok(DataType {
-                    type_data,
-                    typename: "tuple".to_owned(),
-                    value_type: ValueType::Tuple,
-                    template: None,
-                    is_reference_type: false,
-                })
-            }
+            TokenKind::Function => self.parse_function_data_type(arena, parent, context, token),
+            TokenKind::Tuple => self.parse_tuple_data_type(arena, parent, context, token),
             TokenKind::Self_ | TokenKind::Identifier => {
-                let type_id = self.parse_type_identifier(arena, parent, context)?;
-                let name = arena
-                    .get(type_id)
-                    .map(|node| node.id.clone())
-                    .unwrap_or_else(|| token.value.clone());
-                let mut data_type = DataType {
-                    type_data: Some(type_id),
-                    typename: name.clone(),
-                    value_type: ValueType::Object,
-                    template: None,
-                    is_reference_type: false,
-                };
-
-                if self.next().kind == TokenKind::LBracket {
-                    let template = self.parse_generic_template(arena, parent, context)?;
-                    data_type.typename = format!("{}{}", name, template.display_value());
-                    data_type.template = Some(Box::new(template));
-                }
-
-                Ok(data_type)
+                self.parse_named_data_type(arena, parent, context, token)
             }
             _ => Err(self.error(
                 "PARSE-TYPE-001",
                 format!("Unexpected token '{}' while parsing a type.", token.value),
             )),
         }
+    }
+
+    fn parse_function_data_type(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: Token,
+    ) -> ParseResult<DataType> {
+        self.cursor += 1;
+        let type_data = if self.next().kind == TokenKind::LParen {
+            Some(self.parse_functional_type(
+                arena,
+                parent,
+                context,
+                token.span.line,
+                token.span.column,
+            )?)
+        } else {
+            None
+        };
+        Ok(DataType {
+            type_data,
+            typename: "fn".to_owned(),
+            value_type: ValueType::Functional,
+            template: None,
+            is_reference_type: false,
+        })
+    }
+
+    fn parse_tuple_data_type(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: Token,
+    ) -> ParseResult<DataType> {
+        self.cursor += 1;
+        let type_data = if self.next().kind == TokenKind::LParen {
+            Some(self.parse_tuple_type(
+                arena,
+                parent,
+                context,
+                token.span.line,
+                token.span.column,
+            )?)
+        } else {
+            None
+        };
+        Ok(DataType {
+            type_data,
+            typename: "tuple".to_owned(),
+            value_type: ValueType::Tuple,
+            template: None,
+            is_reference_type: false,
+        })
+    }
+
+    fn parse_named_data_type(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        token: Token,
+    ) -> ParseResult<DataType> {
+        let type_id = self.parse_type_identifier(arena, parent, context)?;
+        let name = arena
+            .get(type_id)
+            .map(|node| node.id.clone())
+            .unwrap_or_else(|| token.value.clone());
+
+        let mut data_type = DataType {
+            type_data: Some(type_id),
+            typename: name.clone(),
+            value_type: ValueType::Object,
+            template: None,
+            is_reference_type: false,
+        };
+
+        self.attach_optional_type_template(arena, parent, context, &name, &mut data_type)?;
+        Ok(data_type)
+    }
+
+    fn attach_optional_type_template(
+        &mut self,
+        arena: &mut AstArena,
+        parent: NodeId,
+        context: NodeId,
+        name: &str,
+        data_type: &mut DataType,
+    ) -> ParseResult<()> {
+        if self.next().kind != TokenKind::LBracket {
+            return Ok(());
+        }
+
+        let template = self.parse_generic_template(arena, parent, context)?;
+        data_type.typename = format!("{}{}", name, template.display_value());
+        data_type.template = Some(Box::new(template));
+        Ok(())
     }
 
     /// Parse a `fn(type1, type2, ...) [=> return_type]` functional type.
