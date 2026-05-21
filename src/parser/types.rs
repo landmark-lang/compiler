@@ -4,6 +4,7 @@ use crate::model::token::{Token, TokenKind};
 
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedContext {
+    pub ast: Option<NodeId>,
     pub functions: Vec<NodeId>,
     pub types: Vec<NodeId>,
     pub namespaces: Vec<NodeId>,

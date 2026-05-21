@@ -207,7 +207,7 @@ pub struct UnionType {
     pub initialized: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct DataType {
     pub type_data: Option<NodeId>,
     pub typename: String,
@@ -375,6 +375,7 @@ pub struct LmkNamespace {
     pub children: LmkBlock,
     pub imports: Vec<NodeId>,
     pub globals: u32,
+    pub preprocessed: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -461,6 +462,8 @@ pub struct AstNode {
     pub flags: u32,
     pub scope: u32,
     pub emitted: bool,
+    /// Has this node been through semantic resolution?
+    pub resolved: bool,
     pub alias: String,
     pub id: String,
 
@@ -966,6 +969,7 @@ impl AstArena {
             flags: 0,
             scope: 0,
             emitted: false,
+            resolved: false,
             alias: String::new(),
             id: String::new(),
             context,
@@ -992,6 +996,7 @@ fn default_value_for_declaration(kind: AstKind) -> Option<AstValue> {
             children: LmkBlock::new(),
             imports: Vec::new(),
             globals: 0,
+            preprocessed: false,
         })),
         AstKind::FunctionDeclaration => AstValue::Function(Box::new(LmkFunction {
             children: LmkBlock::new(),

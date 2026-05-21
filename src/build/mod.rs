@@ -9,12 +9,18 @@ use std::env;
 use std::process::ExitStatus;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use std::sync::Arc;
+use std::sync::RwLock;
+
 use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest};
+use crate::emitter::LmkEmitter;
+use crate::resolver::LmkAstResolver;
 
 #[derive(Debug, Clone)]
 struct BuildPlan {
     main_file: String,
     output_dir: String,
+    dist_dir: String,
     executable: String,
     zig: String,
 }
@@ -22,6 +28,7 @@ struct BuildPlan {
 #[derive(Debug, Clone)]
 struct ParseSummary {
     errors: Vec<Diagnostic>,
+    namespaces: Vec<crate::ast::NodeId>,
     total_namespaces: usize,
     skipped_files: usize,
     checksum_error: Option<Diagnostic>,
@@ -58,12 +65,14 @@ fn build_plan(config: &BuildConfig, manifest: &PackageManifest, install: bool) -
         format!("{}/build/release", config.working_directory)
     };
 
+    let dist_dir = format!("{}/dist", config.working_directory);
     let executable = format!("{}/{}", output_dir, manifest.name);
     let zig = format!("{}/zig", config.paths.util);
 
     BuildPlan {
         main_file,
         output_dir,
+        dist_dir,
         executable,
         zig,
     }
@@ -99,15 +108,20 @@ fn print_build_banner(config: &BuildConfig, manifest: &PackageManifest) {
     }
 }
 
-fn run_parser(config: &BuildConfig, manifest: &PackageManifest, main_file: &str) -> ParseSummary {
-    let mut arena = crate::ast::AstArena::new();
+fn run_parser(
+    config: &BuildConfig, manifest: &PackageManifest, main_file: &str,
+) -> (ParseSummary, Arc<RwLock<crate::ast::AstArena>>) {
+    let arena = Arc::new(RwLock::new(crate::ast::AstArena::new()));
     let mut parser = crate::parser::Parser::new_with_paths(
         &config.working_directory,
         manifest.clone(),
         config.paths.clone(),
     );
     let namespace_id = format!("{}::main", manifest.name);
-    let _ = parser.parse_file(&mut arena, main_file, true, &namespace_id);
+    {
+        let mut arena_w = arena.write().expect("arena write lock");
+        let _ = parser.parse_file(&mut *arena_w, main_file, true, &namespace_id);
+    }
     let checksum_error = parser
         .write_checksums()
         .err()
@@ -120,12 +134,17 @@ fn run_parser(config: &BuildConfig, manifest: &PackageManifest, main_file: &str)
         .cloned()
         .collect();
 
-    ParseSummary {
+    let total_ns = parser.namespaces.len();
+    let skipped = parser.skipped_files;
+    let ns_ids: Vec<crate::ast::NodeId> = parser.namespaces.clone();
+
+    (ParseSummary {
         errors,
-        total_namespaces: parser.namespaces.len(),
-        skipped_files: parser.skipped_files,
+        namespaces: ns_ids,
+        total_namespaces: total_ns,
+        skipped_files: skipped,
         checksum_error,
-    }
+    }, arena)
 }
 
 fn print_skip_summary(summary: &ParseSummary) {
@@ -312,9 +331,10 @@ pub fn build_package(
     let plan = build_plan(config, manifest, install);
 
     ensure_output_dir(&plan.output_dir)?;
+    ensure_output_dir(&plan.dist_dir)?;
     print_build_banner(config, manifest);
 
-    let summary = run_parser(config, manifest, &plan.main_file);
+    let (summary, arena) = run_parser(config, manifest, &plan.main_file);
     print_skip_summary(&summary);
     if summary.total_namespaces > 0 {
         render_progress(summary.total_namespaces);
@@ -330,7 +350,57 @@ pub fn build_package(
         return Err(summary.errors);
     }
 
-    let args = build_assembler_args(config, &plan.executable);
+    // Resolve and emit all namespaces
+    let mut c_files: Vec<String> = Vec::new();
+    if !summary.namespaces.is_empty() {
+        let mut resolver = LmkAstResolver::new("", arena.clone());
+        let main_ns = summary.namespaces[0];
+
+        resolver.preprocess();
+        resolver.resolve_namespace(main_ns);
+
+        let mut emitter = LmkEmitter::new(Some(main_ns), resolver);
+
+        for &ns_id in &summary.namespaces {
+            let arena_r = arena.read().map_err(|e| build_error("BUILD-007", format!("Arena read lock: {}", e)))?;
+            let emission = emitter.emit_namespace(&arena_r, ns_id);
+            drop(arena_r);
+
+            let hdr_path = format!("{}/{}.lmk.h", plan.dist_dir, emission.filename);
+            let src_path = format!("{}/{}.lmk.c", plan.dist_dir, emission.filename);
+
+            if !emission.header_contents.is_empty() {
+                std::fs::write(&hdr_path, &emission.header_contents)
+                    .map_err(|e| build_error("BUILD-008", format!("Cannot write header: {}", e)))?;
+            }
+            if !emission.body_contents.is_empty() {
+                std::fs::write(&src_path, &emission.body_contents)
+                    .map_err(|e| build_error("BUILD-009", format!("Cannot write source: {}", e)))?;
+                c_files.push(src_path);
+            }
+        }
+
+        // Emit runtime support files (type table, static initializers, main function stubs)
+        let arena_r = arena.read().map_err(|e| build_error("BUILD-007", format!("Arena read lock: {}", e)))?;
+        emitter.emit_type_table(&arena_r, &plan.main_file, emitter.saved_types.len());
+        emitter.emit_on_panic_stub(&arena_r);
+        emitter.emit_await_thread_stub(&arena_r);
+        emitter.emit_static_initializers();
+        emitter.emit_main_function(&arena_r);
+        drop(arena_r);
+
+        let rt_path = format!("{}/{}_rt.lmk.c", plan.dist_dir, manifest.name);
+        std::fs::write(&rt_path, &emitter.main_function_emission.body_contents)
+            .map_err(|e| build_error("BUILD-010", format!("Cannot write runtime support: {}", e)))?;
+        c_files.push(rt_path);
+    }
+
+    // Build assembler args including generated C files
+    let mut args = build_assembler_args(config, &plan.executable);
+    for c_file in &c_files {
+        args.push(c_file.clone());
+    }
+
     let status = run_assembler(&plan.zig, &args, &config.paths.util)?;
     print_build_result(manifest, &summary, time_start, status);
 

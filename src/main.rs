@@ -145,6 +145,85 @@ mod tests {
     }
 }
 
+fn run_clean() -> i32 {
+    let cwd = env::current_dir().unwrap_or_default();
+    let build_dir = cwd.join("build");
+    let dist_dir = cwd.join("dist");
+
+    let mut removed = 0;
+    for dir in [&build_dir, &dist_dir] {
+        if dir.exists() {
+            match std::fs::remove_dir_all(dir) {
+                Ok(()) => {
+                    eprintln!("✅ Removed {:?}", dir);
+                    removed += 1;
+                }
+                Err(e) => {
+                    eprintln!("❌ Failed to remove {:?}: {}", dir, e);
+                    return 1;
+                }
+            }
+        }
+    }
+
+    if removed == 0 {
+        eprintln!("ℹ️  No build artifacts to clean.");
+    }
+    0
+}
+
+fn run_get_deps(_args: &[String]) -> i32 {
+    eprintln!("⚠️  'get' is not yet implemented for the Rust frontend.");
+    eprintln!("   In the Go version, this downloaded and cached dependencies.");
+    eprintln!("   For now, ensure dependencies are available in the configured paths.");
+    0
+}
+
+fn run_remove_dep(_args: &[String]) -> i32 {
+    eprintln!("⚠️  'remove' is not yet implemented for the Rust frontend.");
+    0
+}
+
+fn run_new_package(args: &[String]) -> i32 {
+    let name = args.first().map(|s| s.as_str()).unwrap_or("my_project");
+    let cwd = env::current_dir().unwrap_or_default();
+    let pkg_dir = cwd.join(name);
+
+    if pkg_dir.exists() {
+        eprintln!("❌ Directory '{}' already exists.", pkg_dir.display());
+        return 1;
+    }
+
+    match std::fs::create_dir_all(pkg_dir.join("src")) {
+        Ok(()) => {}
+        Err(e) => {
+            eprintln!("❌ Failed to create package directory: {}", e);
+            return 1;
+        }
+    }
+
+    let manifest = format!(
+        r#"{{"name":"{name}","type":"app","version":"0.1.0","private":false,"pretty-name":"{name}"}}"#
+    );
+    let main_lmk = r#"// {name}.lmk — auto-generated
+fn main(mut env: std::sys::env::Environment) {{
+    std::io::println("Hello, Landmark!");
+}}
+"#;
+
+    if let Err(e) = std::fs::write(pkg_dir.join("landmark.json"), &manifest) {
+        eprintln!("❌ Failed to write manifest: {}", e);
+        return 1;
+    }
+    if let Err(e) = std::fs::write(pkg_dir.join("src").join("main.lmk"), &main_lmk) {
+        eprintln!("❌ Failed to write main.lmk: {}", e);
+        return 1;
+    }
+
+    eprintln!("✅ Created new package '{}' at {:?}", name, pkg_dir);
+    0
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
 
@@ -165,9 +244,17 @@ fn main() {
             print_version();
             0
         }
-        "clean" | "get" | "remove" | "new" => {
-            eprintln!("⚠️  Verb '{}' is not yet implemented.", args[1]);
-            0
+        "clean" => {
+            run_clean()
+        }
+        "get" => {
+            run_get_deps(&args[2..])
+        }
+        "remove" => {
+            run_remove_dep(&args[2..])
+        }
+        "new" => {
+            run_new_package(&args[2..])
         }
         unknown => {
             eprintln!("❌ Unknown verb '{}'.", unknown);

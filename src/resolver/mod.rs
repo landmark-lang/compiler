@@ -42,6 +42,8 @@ pub struct LmkAstResolver {
     pub type_metadata_map: HashMap<u64, LmkTypeMetadata>,
     pub type_alias_map: HashMap<String, LmkTypeMetadata>,
     pub arena: Arc<RwLock<AstArena>>,
+    pub diagnostics: Vec<Diagnostic>,
+    pub global_type_id_counter: u64,
 }
 
 impl LmkAstResolver {
@@ -53,6 +55,8 @@ impl LmkAstResolver {
             type_metadata_map: HashMap::new(),
             type_alias_map: HashMap::new(),
             arena,
+            diagnostics: Vec::new(),
+            global_type_id_counter: 0,
         }
     }
 
@@ -66,6 +70,39 @@ impl LmkAstResolver {
 
     pub fn current_context(&self) -> Option<&ResolvedContext> {
         self.contexts.last()
+    }
+
+    pub fn current_context_mut(&mut self) -> Option<&mut ResolvedContext> {
+        self.contexts.last_mut()
+    }
+
+    pub fn next_type_id(&mut self) -> u64 {
+        self.global_type_id_counter += 1;
+        self.global_type_id_counter
+    }
+
+    pub fn emit_error(&mut self, code: &'static str, message: String, ast: NodeId) {
+        let (source, line, col) = {
+            let arena = match self.arena.read().ok() {
+                Some(a) => a,
+                None => return self.diagnostics.push(Diagnostic::error(
+                    code,
+                    DiagnosticDomain::Resolution,
+                    message,
+                    None,
+                )),
+            };
+            match arena.get(ast) {
+                Some(n) => (n.source.clone(), n.line, n.column),
+                None => ("<unknown>".to_owned(), 0, 0),
+            }
+        };
+        self.diagnostics.push(Diagnostic::error(
+            code,
+            DiagnosticDomain::Resolution,
+            format!("{} (at {}:{},{})", message, source, line, col),
+            None,
+        ));
     }
 
     pub fn get_data_type(&self, ast: NodeId) -> Option<DataType> {
@@ -99,6 +136,59 @@ impl LmkAstResolver {
         self.get_data_type(ast)
             .map(|t| t.value_type)
             .unwrap_or(ValueType::Unknown)
+    }
+
+    pub fn lookup_symbol_in_namespace(
+        &self,
+        arena: &AstArena,
+        namespace_id: NodeId,
+        id: &str,
+    ) -> Option<NodeId> {
+        let node = arena.get(namespace_id)?;
+        let ns = node.as_namespace()?;
+        for &child in &ns.children.children {
+            if let Some(n) = arena.get(child) {
+                if n.id == id {
+                    return Some(child);
+                }
+            }
+        }
+        for &import_id in &ns.imports {
+            if let Some(found) = self.lookup_symbol_in_namespace(arena, import_id, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    pub fn set_data_type(&mut self, ast: NodeId, data_type: DataType) {
+        if let Ok(mut arena) = self.arena.write() {
+            if let Some(node) = arena.get_mut(ast) {
+                match &mut node.value {
+                    AstValue::Identifier(x) => x.data_type = Some(data_type),
+                    AstValue::Expression(x) => x.data_type = Some(data_type),
+                    AstValue::Variable(x) => x.data_type = Some(data_type),
+                    AstValue::FunctionCall(x) => x.data_type = Some(data_type),
+                    AstValue::ObjectLiteral(x) => x.data_type = Some(data_type),
+                    AstValue::EnumVariant(x) => x.data_type = Some(data_type),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    pub fn get_fn_generic_template(&self, ast: NodeId) -> Option<Option<crate::ast::GenericTemplate>> {
+        let arena = self.arena.read().ok()?;
+        let node = arena.get(ast)?;
+        let f = node.as_function()?;
+        Some(f.generic_template.clone().map(|t| *t))
+    }
+
+    pub fn get_fn_return_type(&self, ast: NodeId) -> Option<Option<DataType>> {
+        let arena = self.arena.read().ok()?;
+        let node = arena.get(ast)?;
+        let f = node.as_function()?;
+        Some(f.return_type.clone())
     }
 }
 
@@ -245,7 +335,7 @@ impl ImportGraph {
         visited: &mut HashSet<String>,
         stack: &mut Vec<String>,
     ) -> Option<Vec<String>> {
-        if stack.contains(&node.to_owned()) {
+        if stack.iter().any(|s| s == node) {
             // Cycle detected — build the chain.
             let start = stack.iter().position(|n| n == node).unwrap();
             let mut cycle = stack[start..].to_vec();
