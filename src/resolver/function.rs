@@ -1,6 +1,6 @@
 use super::LmkAstResolver;
 use crate::ast::{
-    AstKind, DataType, FunctionId, GenericTemplate, NodeId,
+    AstKind, DataType, FunctionId, GenericTemplate, NodeId, ValueType,
     FLAG_EXTERNAL, FLAG_MUTABLE, FLAG_REFERENCE, SCOPE_LOCAL,
 };
 
@@ -152,6 +152,8 @@ impl LmkAstResolver {
         };
 
         // Collect resolved argument types for generic inference.
+        // PRESERVES alignment with declaration params — unresolvable args
+        // get an Unknown sentinel so zip-based inference stays in sync.
         let arg_types: Vec<DataType> = {
             let arena = match self.arena.read().ok() {
                 Some(a) => a,
@@ -161,8 +163,14 @@ impl LmkAstResolver {
                 Some(c) => c,
                 None => return,
             };
-            call.arguments.iter().filter_map(|&arg_id| {
-                self.get_data_type(arg_id)
+            call.arguments.iter().map(|&arg_id| {
+                self.get_data_type(arg_id).unwrap_or_else(|| DataType {
+                    type_data: None,
+                    typename: String::new(),
+                    value_type: ValueType::Unknown,
+                    template: None,
+                    is_reference_type: false,
+                })
             }).collect()
         };
 
