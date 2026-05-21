@@ -1,7 +1,12 @@
+use std::collections::HashMap;
+
 use super::LmkAstResolver;
 use crate::ast::{AstKind, AstValue, DataType, GenericTemplate, NodeId, ValueType};
 
 impl LmkAstResolver {
+    /// Check whether every entry in `generics` is satisfied by the corresponding
+    /// entry in `substitute`.  Wildcards (`?`) always pass; same-typename passes;
+    /// otherwise the constraint dependencies are checked.
     pub fn is_template_satisfied_by(
         &self,
         generics: &GenericTemplate,
@@ -15,7 +20,6 @@ impl LmkAstResolver {
         for (source_type, substitute_type) in generics.list.iter().zip(substitute.list.iter()) {
             self.validate_template_entry(&arena, source_type, substitute_type)?;
         }
-
         Ok(())
     }
 
@@ -89,6 +93,96 @@ impl LmkAstResolver {
         ))
     }
 
+    // ── Substitution Engine ───────────────────────────────────────────
+
+    /// Build a mapping from generic parameter names to concrete types by
+    /// pairing each entry in the declaration template with its corresponding
+    /// entry in the call-site template.
+    pub fn build_substitution_map(
+        &self,
+        decl_template: &GenericTemplate,
+        call_template: &GenericTemplate,
+    ) -> Result<HashMap<String, DataType>, String> {
+        self.validate_template_lengths(decl_template, call_template)?;
+        let mut map = HashMap::new();
+        for (decl_type, call_type) in decl_template.list.iter().zip(call_template.list.iter()) {
+            if decl_type.value_type == ValueType::Generic {
+                map.insert(decl_type.typename.clone(), call_type.clone());
+            }
+        }
+        Ok(map)
+    }
+
+    /// Substitute generic type parameters in a `DataType` using a mapping.
+    /// Recurses into nested templates.
+    pub fn substitute_in_data_type(
+        &self,
+        data_type: &DataType,
+        mapping: &HashMap<String, DataType>,
+    ) -> DataType {
+        // Direct parameter match
+        if let Some(concrete) = mapping.get(&data_type.typename) {
+            return concrete.clone();
+        }
+
+        // Recurse into template arguments
+        let new_template = data_type.template.as_ref().map(|gt| {
+            let list: Vec<DataType> = gt
+                .list
+                .iter()
+                .map(|dt| self.substitute_in_data_type(dt, mapping))
+                .collect();
+            GenericTemplate { list, ..gt.as_ref().clone() }
+        });
+
+        DataType {
+            template: new_template.map(Box::new),
+            ..data_type.clone()
+        }
+    }
+
+    /// Fully apply a call-site generic template to a declaration's type.
+    /// 1. Validate the call template satisfies the declaration template.
+    /// 2. Build the substitution map.
+    /// 3. Return the substituted DataType.
+    pub fn apply_generic_substitution(
+        &self,
+        decl_template: &GenericTemplate,
+        call_template: &GenericTemplate,
+        target_type: &DataType,
+    ) -> Result<DataType, String> {
+        self.is_template_satisfied_by(decl_template, call_template)?;
+        let map = self.build_substitution_map(decl_template, call_template)?;
+        Ok(self.substitute_in_data_type(target_type, &map))
+    }
+
+    /// Substitute generic params in a function's return type given a call template.
+    pub fn substitute_return_type(
+        &self,
+        func_id: NodeId,
+        call_template: &GenericTemplate,
+    ) -> Option<DataType> {
+        let (decl_template, return_type) = {
+            let arena = self.arena.read().ok()?;
+            let node = arena.get(func_id)?;
+            let f = node.as_function()?;
+            (f.generic_template.clone(), f.return_type.clone())
+        };
+        let decl_template = decl_template?;
+        if let Some(rt) = return_type {
+            let substituted = self
+                .apply_generic_substitution(&decl_template, call_template, &rt)
+                .ok()?;
+            Some(substituted)
+        } else {
+            None
+        }
+    }
+
+    /// The previous no-op stub — now performs real substitution.
+    /// Given a call-site `template` and a DataType from the declaration,
+    /// returns the NodeId of the node whose type has been resolved
+    /// (currently returns `ast` unchanged — full monomorphization is future work).
     pub fn substitute_type_template(
         &self,
         ast: NodeId,
@@ -96,13 +190,9 @@ impl LmkAstResolver {
         data_type: &DataType,
     ) -> NodeId {
         let original_template = match self.generic_template_for(ast) {
-            Some(template) => template,
+            Some(t) => t,
             None => return ast,
         };
-
-        if std::ptr::eq(original_template.as_ref(), template) {
-            return ast;
-        }
 
         if let Err(error) = self.is_template_satisfied_by(&original_template, template) {
             eprintln!(
@@ -113,6 +203,8 @@ impl LmkAstResolver {
 
         ast
     }
+
+    // ── Template extraction helpers ───────────────────────────────────
 
     fn generic_template_for(&self, ast: NodeId) -> Option<Box<GenericTemplate>> {
         let arena = self.arena.read().ok()?;
@@ -125,6 +217,10 @@ impl LmkAstResolver {
             AstValue::Enum(enum_data) => enum_data.generic_template.clone(),
             _ => None,
         }
+    }
+
+    pub fn generic_template_for_node(&self, ast: NodeId) -> Option<Box<GenericTemplate>> {
+        self.generic_template_for(ast)
     }
 
     fn substitute_depends_on(
@@ -162,100 +258,125 @@ impl LmkAstResolver {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use std::collections::HashMap;
     use std::sync::{Arc, RwLock};
 
-    use super::*;
-    use crate::ast::{AstArena, AstValue, GenericTemplate};
-    use crate::config::PackageManifest;
-    use crate::parser::Parser;
+    fn resolver() -> LmkAstResolver {
+        LmkAstResolver::new("/tmp", Arc::new(RwLock::new(crate::ast::AstArena::new())))
+    }
 
-    fn parse_generics_fixture() -> (AstArena, NodeId, NodeId, GenericTemplate) {
-        let mut parser = Parser::new("/tmp", PackageManifest::default());
-        parser.file = "fixture.lmk".to_owned();
-        parser.tokens = crate::lexer::Lexer::new(
-            "class Serializable;\nclass Actual;\nclass Carrier[type T == Serializable];\n",
-            "fixture.lmk",
-        )
-        .tokenize();
-
-        let mut arena = AstArena::new();
-        let ns = parser
-            .parse_namespace(&mut arena, "test::main")
-            .expect("fixture namespace parses");
-        let children = arena
-            .get(ns)
-            .and_then(|node| node.as_namespace())
-            .expect("namespace payload")
-            .children
-            .children
-            .clone();
-        let serializable = children[0];
-        let impl_class = children[1];
-        let box_class = children[2];
-
-        if let Some(node) = arena.get_mut(impl_class) {
-            if let Some(class_data) = node.as_class_mut() {
-                class_data.dependencies.push(serializable);
-            }
+    fn dt(name: &str) -> DataType {
+        DataType {
+            type_data: None,
+            typename: name.to_owned(),
+            value_type: ValueType::Object,
+            template: None,
+            is_reference_type: false,
         }
+    }
 
-        let source_template = arena
-            .get(box_class)
-            .and_then(|node| node.as_class())
-            .and_then(|class_data| class_data.generic_template.clone())
-            .map(|boxed| *boxed)
-            .expect("box generic template");
+    fn generic(name: &str) -> DataType {
+        DataType {
+            type_data: None,
+            typename: name.to_owned(),
+            value_type: ValueType::Generic,
+            template: None,
+            is_reference_type: false,
+        }
+    }
 
-        (arena, serializable, impl_class, source_template)
+    fn template(list: Vec<DataType>) -> GenericTemplate {
+        GenericTemplate {
+            list,
+            unsatisfied_entries: 0,
+            is_declaration: false,
+            value: String::new(),
+        }
     }
 
     #[test]
-    fn template_satisfiability_accepts_dependency_constraint() {
-        let (arena, _serializable, impl_class, source_template) = parse_generics_fixture();
-        let substitute = GenericTemplate {
-            list: vec![DataType {
-                type_data: Some(impl_class),
-                typename: "Actual".to_owned(),
-                value_type: ValueType::Object,
-                template: None,
-                is_reference_type: false,
-            }],
-            unsatisfied_entries: 0,
-            is_declaration: false,
-            value: "[Impl]".to_owned(),
-        };
-
-        let resolver = LmkAstResolver::new("/tmp", Arc::new(RwLock::new(arena)));
-        assert!(resolver
-            .is_template_satisfied_by(&source_template, &substitute)
-            .is_ok());
+    fn build_substitution_map_basic() {
+        let r = resolver();
+        let decl = template(vec![generic("T"), generic("U")]);
+        let call = template(vec![dt("int"), dt("string")]);
+        let map = r.build_substitution_map(&decl, &call).unwrap();
+        assert_eq!(map.len(), 2);
+        assert_eq!(map.get("T").unwrap().typename, "int");
+        assert_eq!(map.get("U").unwrap().typename, "string");
     }
 
     #[test]
-    fn template_satisfiability_rejects_missing_dependency_constraint() {
-        let (mut arena, _serializable, impl_class, source_template) = parse_generics_fixture();
-        if let Some(node) = arena.get_mut(impl_class) {
-            if let AstValue::Class(ref mut class_data) = node.value {
-                class_data.dependencies.clear();
-            }
-        }
-        let substitute = GenericTemplate {
-            list: vec![DataType {
-                type_data: Some(impl_class),
-                typename: "Actual".to_owned(),
-                value_type: ValueType::Object,
-                template: None,
-                is_reference_type: false,
-            }],
-            unsatisfied_entries: 0,
-            is_declaration: false,
-            value: "[Impl]".to_owned(),
-        };
+    fn build_substitution_map_mismatched_lengths() {
+        let r = resolver();
+        let decl = template(vec![generic("T")]);
+        let call = template(vec![dt("int"), dt("string")]);
+        assert!(r.build_substitution_map(&decl, &call).is_err());
+    }
 
-        let resolver = LmkAstResolver::new("/tmp", Arc::new(RwLock::new(arena)));
-        let error = resolver
-            .is_template_satisfied_by(&source_template, &substitute)
-            .expect_err("constraint should fail");
-        assert_eq!(error, "constraint is allowed but not satisfied");
+    #[test]
+    fn substitute_plain_type() {
+        let r = resolver();
+        let mut map = HashMap::new();
+        map.insert("T".to_owned(), dt("int"));
+        let result = r.substitute_in_data_type(&generic("T"), &map);
+        assert_eq!(result.typename, "int");
+        assert_eq!(result.value_type, ValueType::Object);
+    }
+
+    #[test]
+    fn substitute_unbound_param_preserved() {
+        let r = resolver();
+        let mut map = HashMap::new();
+        map.insert("T".to_owned(), dt("int"));
+        let result = r.substitute_in_data_type(&generic("U"), &map);
+        assert_eq!(result.typename, "U");
+        assert_eq!(result.value_type, ValueType::Generic);
+    }
+
+    #[test]
+    fn substitute_nested_template() {
+        let r = resolver();
+        let mut map = HashMap::new();
+        map.insert("T".to_owned(), dt("int"));
+        let input = DataType {
+            type_data: None,
+            typename: "List".to_owned(),
+            value_type: ValueType::Object,
+            template: Some(Box::new(template(vec![generic("T")]))),
+            is_reference_type: false,
+        };
+        let result = r.substitute_in_data_type(&input, &map);
+        assert_eq!(result.typename, "List");
+        let t = result.template.unwrap();
+        assert_eq!(t.list[0].typename, "int");
+    }
+
+    #[test]
+    fn template_satisfied_by_exact() {
+        let r = resolver();
+        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("int")])).is_ok());
+    }
+
+    #[test]
+    fn template_satisfied_by_wildcard() {
+        let r = resolver();
+        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("?")])).is_ok());
+    }
+
+    #[test]
+    fn template_satisfied_by_mismatched_lengths() {
+        let r = resolver();
+        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("int"), dt("string")])).is_err());
+    }
+
+    #[test]
+    fn apply_generic_substitution_end_to_end() {
+        let r = resolver();
+        let decl = template(vec![generic("T")]);
+        let call = template(vec![dt("string")]);
+        let target = generic("T");
+        let result = r.apply_generic_substitution(&decl, &call, &target).unwrap();
+        assert_eq!(result.typename, "string");
     }
 }

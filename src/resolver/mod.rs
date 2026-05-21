@@ -11,6 +11,8 @@ pub mod impls;
 pub mod literals;
 pub mod preprocessor;
 pub mod statement;
+#[path = "type_inference.rs"]
+pub mod type_inference;
 pub mod types;
 
 /// Import URI resolver and namespace graph (legacy/shared resolver helpers).
