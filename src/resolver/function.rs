@@ -283,6 +283,8 @@ impl LmkAstResolver {
     }
 
     /// Apply generic inference and try matching a candidate function.
+    /// Results are cached so repeated calls with the same (candidate, signature)
+    /// skip inference and matching entirely.
     fn try_generic_match(
         &mut self,
         ast: NodeId,
@@ -304,6 +306,21 @@ impl LmkAstResolver {
 
         if !has_generics {
             return false;
+        }
+
+        // ── Cache lookup keyed by (function decl, concrete call signature) ──
+        let cache_key = (candidate, fn_id.signature.clone());
+        if let Some(&(matched, ref rt)) = self.generic_substitution_cache.get(&cache_key) {
+            if let Ok(mut arena) = self.arena.write() {
+                if let Some(node) = arena.get_mut(ast) {
+                    if let Some(call) = node.as_function_call_mut() {
+                        call.tagged = Some(matched);
+                        call.data_type = rt.clone();
+                    }
+                }
+            }
+            self.set_resolved(ast);
+            return true;
         }
 
         // Try to infer generic parameters.
@@ -346,9 +363,12 @@ impl LmkAstResolver {
         };
 
         if let Some(matched) = self.match_pure_function(candidate, &substituted_id) {
-            // Resolve return type with inference.
             let inferred_rt = self.infer_return_type(matched, &inference);
             let rt = inferred_rt.or_else(|| self.get_fn_return_type(matched).unwrap_or(None));
+
+            // Populate cache before setting result.
+            self.generic_substitution_cache
+                .insert(cache_key, (matched, rt.clone()));
 
             if let Ok(mut arena) = self.arena.write() {
                 if let Some(node) = arena.get_mut(ast) {

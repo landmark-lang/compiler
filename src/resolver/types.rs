@@ -1,6 +1,6 @@
 use super::{LmkAstResolver, LmkTypeMetadata};
 use crate::ast::{
-    AstKind, AstValue, DataType, NodeId, ValueType,
+    AstKind, AstValue, DataType, GenericTemplate, NodeId, ValueType,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -213,10 +213,71 @@ impl LmkAstResolver {
                 }
             }
         }
+
+        // ── Template instantiation: Box[string] where namespace has Box[type T] ──
+        if let Some(ref call_template) = data_type.template {
+            let base_name = match data_type.typename.split('[').next() {
+                Some(n) if !n.is_empty() && n != data_type.typename => n,
+                _ => return,
+            };
+
+            let ns_ast = self
+                .current_context()
+                .and_then(|ctx| ctx.ast);
+            let ns_id = ns_ast.and_then(|a| self.get_namespace(a));
+
+            if let Some(ns_id) = ns_id {
+                let arena = match self.arena.read().ok() {
+                    Some(a) => a,
+                    None => return,
+                };
+                let base_node = self
+                    .lookup_symbol_in_namespace(&arena, ns_id, base_name);
+
+                if let Some(base_node) = base_node {
+                    let decl_gt: Option<Box<GenericTemplate>> = match &arena.get(base_node) {
+                        Some(n) => match &n.value {
+                            AstValue::Class(c) => c.generic_template.clone(),
+                            AstValue::Enum(e) => e.generic_template.clone(),
+                            AstValue::Base(b) => b.generic_template.clone(),
+                            _ => None,
+                        },
+                        None => None,
+                    };
+
+                    let satisfaction = decl_gt
+                        .as_deref()
+                        .map(|dt| self.is_template_satisfied_by(dt, call_template));
+                    drop(arena);
+
+                    if let Some(Ok(())) = satisfaction {
+                        // Register in cache so future lookups skip template matching.
+                        let resolved = DataType {
+                            type_data: Some(base_node),
+                            typename: data_type.typename.clone(),
+                            value_type: ValueType::Object,
+                            template: None,
+                            is_reference_type: false,
+                        };
+                        let type_id = self.next_type_id();
+                        self.add_type_metadata(&data_type.typename, type_id, resolved);
+                    } else if let Some(Err(e)) = satisfaction {
+                        self.emit_error(
+                            "RES-TYPE-005",
+                            format!(
+                                "Template arguments for '{}' do not satisfy constraints: {}",
+                                base_name, e
+                            ),
+                            data_type.type_data.unwrap_or(usize::MAX),
+                        );
+                    }
+                }
+            }
+        }
     }
 
     fn try_resolve_with_generic_template(
-        &self,
+        &mut self,
         data_type: &DataType,
     ) -> (Option<NodeId>, Option<NodeId>) {
         let current_ctx = match self.current_context() {
@@ -229,61 +290,71 @@ impl LmkAstResolver {
             None => return (None, None),
         };
 
+        let cache_key = (current_ast, data_type.typename.clone());
+        if let Some(&cached) = self.generic_type_param_cache.get(&cache_key) {
+            return cached;
+        }
+
         // Find enclosing function for template matching
         let enclosing_function = self.get_parent_of_kind(current_ast, AstKind::FunctionDeclaration);
         let enclosing_class = self.get_parent_of_kind(current_ast, AstKind::ClassDeclaration);
 
-        // Try with function generic template
-        if let Some(func_id) = enclosing_function {
-            let gt = {
-                let arena = match self.arena.read().ok() {
-                    Some(a) => a,
-                    None => return (enclosing_class, enclosing_function),
+        let result = 'search: {
+            // Try with function generic template
+            if let Some(func_id) = enclosing_function {
+                let gt = {
+                    let arena = match self.arena.read().ok() {
+                        Some(a) => a,
+                        None => break 'search (enclosing_class, enclosing_function),
+                    };
+                    let node = match arena.get(func_id) {
+                        Some(n) => n,
+                        None => break 'search (enclosing_class, enclosing_function),
+                    };
+                    node.as_function()
+                        .and_then(|f| f.generic_template.clone().map(|b| *b))
                 };
-                let node = match arena.get(func_id) {
-                    Some(n) => n,
-                    None => return (enclosing_class, enclosing_function),
-                };
-                node.as_function()
-                    .and_then(|f| f.generic_template.clone().map(|b| *b))
-            };
-            if let Some(ref gt) = gt {
-                for arg in &gt.list {
-                    if arg.typename == data_type.typename {
-                        return (enclosing_class, enclosing_function);
+                if let Some(ref gt) = gt {
+                    for arg in &gt.list {
+                        if arg.typename == data_type.typename {
+                            break 'search (enclosing_class, enclosing_function);
+                        }
                     }
                 }
             }
-        }
 
-        // Try with class generic template
-        if let Some(class_id) = enclosing_class {
-            let gt = {
-                let arena = match self.arena.read().ok() {
-                    Some(a) => a,
-                    None => return (enclosing_class, enclosing_function),
+            // Try with class generic template
+            if let Some(class_id) = enclosing_class {
+                let gt = {
+                    let arena = match self.arena.read().ok() {
+                        Some(a) => a,
+                        None => break 'search (enclosing_class, enclosing_function),
+                    };
+                    let node = match arena.get(class_id) {
+                        Some(n) => n,
+                        None => break 'search (enclosing_class, enclosing_function),
+                    };
+                    match &node.value {
+                        AstValue::Class(c) => c.generic_template.clone().map(|b| *b),
+                        AstValue::Enum(e) => e.generic_template.clone().map(|b| *b),
+                        AstValue::Base(b) => b.generic_template.clone().map(|b| *b),
+                        _ => None,
+                    }
                 };
-                let node = match arena.get(class_id) {
-                    Some(n) => n,
-                    None => return (enclosing_class, enclosing_function),
-                };
-                match &node.value {
-                    AstValue::Class(c) => c.generic_template.clone().map(|b| *b),
-                    AstValue::Enum(e) => e.generic_template.clone().map(|b| *b),
-                    AstValue::Base(b) => b.generic_template.clone().map(|b| *b),
-                    _ => None,
-                }
-            };
-            if let Some(ref gt) = gt {
-                for arg in &gt.list {
-                    if arg.typename == data_type.typename {
-                        return (enclosing_class, enclosing_function);
+                if let Some(ref gt) = gt {
+                    for arg in &gt.list {
+                        if arg.typename == data_type.typename {
+                            break 'search (enclosing_class, enclosing_function);
+                        }
                     }
                 }
             }
-        }
 
-        (enclosing_class, enclosing_function)
+            (enclosing_class, enclosing_function)
+        };
+
+        self.generic_type_param_cache.insert(cache_key, result);
+        result
     }
 
     fn get_parent_of_kind(&self, ast: NodeId, kind: AstKind) -> Option<NodeId> {
@@ -427,10 +498,15 @@ impl LmkAstResolver {
 
                 // Check cache
                 if let Some(meta) = self.get_type_metadata_by_alias(&data_type.typename) {
-                    if let Some(ref type_node) = meta.type_node {
-                        if type_node.type_data.is_some() {
-                            return;
-                        }
+                    if meta.type_node.as_ref().and_then(|t| t.type_data).is_some() {
+                        return;
+                    }
+                }
+
+                // Resolve template argument types before the enclosing type.
+                if let Some(ref template) = data_type.template {
+                    for arg_dt in &template.list {
+                        self.resolve_type(arg_dt);
                     }
                 }
 
@@ -442,10 +518,8 @@ impl LmkAstResolver {
                 }
 
                 if let Some(meta) = self.get_type_metadata_by_alias(&data_type.typename) {
-                    if let Some(ref type_node) = meta.type_node {
-                        if type_node.type_data.is_some() {
-                            return;
-                        }
+                    if meta.type_node.as_ref().and_then(|t| t.type_data).is_some() {
+                        return;
                     }
                 }
 
@@ -454,10 +528,21 @@ impl LmkAstResolver {
             _ => {}
         }
 
-        // Register type metadata if resolved
+        // Register type metadata if resolved.
+        // Guard: if resolve_concrete_type already cached the result (e.g. for a
+        // template-instantiated type like Box[string]), don't overwrite with this
+        // incomplete DataType whose type_data may still be None.
         if data_type.type_data.is_some() && !data_type.typename.is_empty() {
             let type_id = self.next_type_id();
             self.add_type_metadata(&data_type.typename, type_id, data_type.clone());
+        } else if !data_type.typename.is_empty()
+            && self
+                .get_type_metadata_by_alias(&data_type.typename)
+                .and_then(|m| m.type_node.as_ref())
+                .and_then(|t| t.type_data)
+                .is_some()
+        {
+            // Already cached — nothing to do.
         }
     }
 }

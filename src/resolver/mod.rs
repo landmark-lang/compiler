@@ -46,6 +46,14 @@ pub struct LmkAstResolver {
     pub arena: Arc<RwLock<AstArena>>,
     pub diagnostics: Vec<Diagnostic>,
     pub global_type_id_counter: u64,
+    /// Cache for generic function instantiation results.
+    /// Key: (generic function declaration NodeId, concrete call signature).
+    /// Value: (matched NodeId, substituted return type).
+    pub generic_substitution_cache: HashMap<(NodeId, String), (NodeId, Option<DataType>)>,
+    /// Cache for generic type-parameter lookups across class/enum/base/function boundaries.
+    /// Key: (context AST NodeId, generic type parameter name).
+    /// Value: (enclosing_class, enclosing_function) from try_resolve_with_generic_template.
+    pub generic_type_param_cache: HashMap<(NodeId, String), (Option<NodeId>, Option<NodeId>)>,
 }
 
 impl LmkAstResolver {
@@ -59,6 +67,8 @@ impl LmkAstResolver {
             arena,
             diagnostics: Vec::new(),
             global_type_id_counter: 0,
+            generic_substitution_cache: HashMap::new(),
+            generic_type_param_cache: HashMap::new(),
         }
     }
 
