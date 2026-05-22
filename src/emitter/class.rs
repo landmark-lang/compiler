@@ -160,18 +160,13 @@ impl LmkEmitter {
     }
 
     pub fn emit_class(&mut self, arena: &crate::ast::AstArena, class_id: NodeId) -> EmissionData {
+        if !self.emitted_nodes.insert(class_id) {
+            return EmissionData::default();
+        }
         let class_node = match arena.get(class_id) {
             Some(n) => n,
             None => return EmissionData::default(),
         };
-        if class_node.emitted {
-            return EmissionData::default();
-        }
-        if let Ok(mut arena_mut) = self.resolver.arena.write() {
-            if let Some(n) = arena_mut.get_mut(class_id) {
-                n.emitted = true;
-            }
-        }
 
         let _class_data = match &class_node.value {
             AstValue::Class(c) => c,

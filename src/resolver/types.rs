@@ -1,6 +1,6 @@
 use super::{LmkAstResolver, LmkTypeMetadata};
 use crate::ast::{
-    AstKind, AstValue, DataType, GenericTemplate, NodeId, ValueType,
+    AstKind, AstValue, DataType, NodeId, ValueType,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -227,49 +227,52 @@ impl LmkAstResolver {
             let ns_id = ns_ast.and_then(|a| self.get_namespace(a));
 
             if let Some(ns_id) = ns_id {
-                let arena = match self.arena.read().ok() {
-                    Some(a) => a,
-                    None => return,
-                };
-                let base_node = self
-                    .lookup_symbol_in_namespace(&arena, ns_id, base_name);
-
-                if let Some(base_node) = base_node {
-                    let decl_gt: Option<Box<GenericTemplate>> = match &arena.get(base_node) {
-                        Some(n) => match &n.value {
-                            AstValue::Class(c) => c.generic_template.clone(),
-                            AstValue::Enum(e) => e.generic_template.clone(),
-                            AstValue::Base(b) => b.generic_template.clone(),
-                            _ => None,
-                        },
-                        None => None,
+                // Collect declaration template while holding the read lock,
+                // then drop it before calling any function that acquires the
+                // same lock again (e.g. is_template_satisfied_by).
+                let base_and_decl = {
+                    let arena = match self.arena.read().ok() {
+                        Some(a) => a,
+                        None => return,
                     };
+                    self.lookup_symbol_in_namespace(&arena, ns_id, base_name)
+                        .and_then(|bn| {
+                            let gt = match &arena.get(bn) {
+                                Some(n) => match &n.value {
+                                    AstValue::Class(c) => c.generic_template.clone(),
+                                    AstValue::Enum(e) => e.generic_template.clone(),
+                                    AstValue::Base(b) => b.generic_template.clone(),
+                                    _ => None,
+                                },
+                                None => None,
+                            };
+                            gt.map(|g| (bn, g))
+                        })
+                };
 
-                    let satisfaction = decl_gt
-                        .as_deref()
-                        .map(|dt| self.is_template_satisfied_by(dt, call_template));
-                    drop(arena);
-
-                    if let Some(Ok(())) = satisfaction {
-                        // Register in cache so future lookups skip template matching.
-                        let resolved = DataType {
-                            type_data: Some(base_node),
-                            typename: data_type.typename.clone(),
-                            value_type: ValueType::Object,
-                            template: None,
-                            is_reference_type: false,
-                        };
-                        let type_id = self.next_type_id();
-                        self.add_type_metadata(&data_type.typename, type_id, resolved);
-                    } else if let Some(Err(e)) = satisfaction {
-                        self.emit_error(
-                            "RES-TYPE-005",
-                            format!(
-                                "Template arguments for '{}' do not satisfy constraints: {}",
-                                base_name, e
-                            ),
-                            data_type.type_data.unwrap_or(usize::MAX),
-                        );
+                if let Some((base_node, decl_template)) = base_and_decl {
+                    match self.is_template_satisfied_by(&decl_template, call_template) {
+                        Ok(()) => {
+                            let resolved = DataType {
+                                type_data: Some(base_node),
+                                typename: data_type.typename.clone(),
+                                value_type: ValueType::Object,
+                                template: None,
+                                is_reference_type: false,
+                            };
+                            let type_id = self.next_type_id();
+                            self.add_type_metadata(&data_type.typename, type_id, resolved);
+                        }
+                        Err(e) => {
+                            self.emit_error(
+                                "RES-TYPE-005",
+                                format!(
+                                    "Template arguments for '{}' do not satisfy constraints: {}",
+                                    base_name, e
+                                ),
+                                data_type.type_data.unwrap_or(usize::MAX),
+                            );
+                        }
                     }
                 }
             }
@@ -363,7 +366,12 @@ impl LmkAstResolver {
             None => return None,
         };
         let mut current = ast;
+        let mut depth = 0u32;
         loop {
+            depth += 1;
+            if depth > 512 {
+                return None;
+            }
             let node = match arena.get(current) {
                 Some(n) => n,
                 None => return None,

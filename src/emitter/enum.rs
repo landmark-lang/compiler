@@ -125,18 +125,13 @@ impl LmkEmitter {
     }
 
     pub fn emit_enum(&mut self, arena: &crate::ast::AstArena, enum_id: NodeId) -> EmissionData {
-        let enum_node = match arena.get(enum_id) {
+        if !self.emitted_nodes.insert(enum_id) {
+            return EmissionData::default();
+        }
+        let _enum_node = match arena.get(enum_id) {
             Some(n) => n,
             None => return EmissionData::default(),
         };
-        if enum_node.emitted {
-            return EmissionData::default();
-        }
-        if let Ok(mut arena_mut) = self.resolver.arena.write() {
-            if let Some(n) = arena_mut.get_mut(enum_id) {
-                n.emitted = true;
-            }
-        }
 
         let header = String::new();
         let content = String::new();

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::consts::{EmissionData, LmkEmitter, LmkTypeMeta};
 use crate::resolver::LmkAstResolver;
@@ -14,6 +14,7 @@ impl LmkEmitter {
             main_namespace_node,
             type_code_counter: 0,
             saved_types: HashMap::new(),
+            emitted_nodes: HashSet::new(),
         }
     }
 

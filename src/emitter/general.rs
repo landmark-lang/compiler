@@ -127,13 +127,8 @@ impl LmkEmitter {
             return;
         }
 
-        if node.emitted {
+        if !self.emitted_nodes.insert(ast) {
             return;
-        }
-        if let Ok(mut arena_mut) = self.resolver.arena.write() {
-            if let Some(n) = arena_mut.get_mut(ast) {
-                n.emitted = true;
-            }
         }
 
         for &pid in &ft.params {
@@ -191,13 +186,8 @@ impl LmkEmitter {
             return;
         }
 
-        if node.emitted {
+        if !self.emitted_nodes.insert(ast) {
             return;
-        }
-        if let Ok(mut arena_mut) = self.resolver.arena.write() {
-            if let Some(n) = arena_mut.get_mut(ast) {
-                n.emitted = true;
-            }
         }
 
         for (i, &child) in children.iter().enumerate() {

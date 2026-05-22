@@ -156,6 +156,20 @@ impl LmkAstResolver {
         namespace_id: NodeId,
         id: &str,
     ) -> Option<NodeId> {
+        let mut visited = std::collections::HashSet::new();
+        self.lookup_in_namespace_impl(arena, namespace_id, id, &mut visited)
+    }
+
+    fn lookup_in_namespace_impl(
+        &self,
+        arena: &AstArena,
+        namespace_id: NodeId,
+        id: &str,
+        visited: &mut std::collections::HashSet<NodeId>,
+    ) -> Option<NodeId> {
+        if !visited.insert(namespace_id) {
+            return None;
+        }
         let node = arena.get(namespace_id)?;
         let ns = node.as_namespace()?;
         for &child in &ns.children.children {
@@ -166,7 +180,7 @@ impl LmkAstResolver {
             }
         }
         for &import_id in &ns.imports {
-            if let Some(found) = self.lookup_symbol_in_namespace(arena, import_id, id) {
+            if let Some(found) = self.lookup_in_namespace_impl(arena, import_id, id, visited) {
                 return Some(found);
             }
         }

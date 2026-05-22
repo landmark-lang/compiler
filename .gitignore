@@ -23,6 +23,10 @@ target/
 # No tracking this one.
 lmc
 
+# Skip tracking emitter output.
+test/build/
+test/dist/
+
 # Skip tracking the old C-based compiler's executable.
 lmc.old
 .tmp

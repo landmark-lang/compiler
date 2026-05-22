@@ -15,7 +15,12 @@ impl LmkAstResolver {
     pub fn get_parent_with_children(&self, ast: NodeId) -> Option<NodeId> {
         let arena = self.arena.read().ok()?;
         let mut current = ast;
+        let mut depth = 0u32;
         loop {
+            depth += 1;
+            if depth > 512 {
+                return None;
+            }
             let node = arena.get(current)?;
             match node.parent {
                 None => return None,
@@ -269,7 +274,12 @@ impl LmkAstResolver {
     pub fn get_namespace(&self, ast: NodeId) -> Option<NodeId> {
         let arena = self.arena.read().ok()?;
         let mut current = Some(ast);
+        let mut depth = 0u32;
         while let Some(id) = current {
+            depth += 1;
+            if depth > 512 {
+                return None;
+            }
             let node = arena.get(id)?;
             if node.kind == AstKind::Namespace {
                 return Some(id);

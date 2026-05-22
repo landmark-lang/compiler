@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use crate::ast::NodeId;
 use crate::resolver::LmkAstResolver;
 
@@ -26,4 +26,5 @@ pub struct LmkEmitter {
     pub main_namespace_node: Option<NodeId>,
     pub(crate) type_code_counter: u64,
     pub(crate) saved_types: HashMap<String, LmkTypeMeta>,
+    pub(crate) emitted_nodes: HashSet<NodeId>,
 }
