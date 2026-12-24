@@ -17,7 +17,6 @@ impl Parser {
             TokenKind::LiteralString => AstKind::StringLiteral,
             TokenKind::LiteralCharacter => AstKind::CharacterLiteral,
             TokenKind::LiteralBoolean => AstKind::BooleanLiteral,
-            TokenKind::LiteralNull => AstKind::NullLiteral,
             TokenKind::LiteralContext => AstKind::ContextLiteral,
             _ => {
                 return Err(self.error(
@@ -116,7 +115,8 @@ impl Parser {
         );
         if let Some(node) = arena.get_mut(id) {
             node.id = data_type.typename.clone();
-            node.alias = data_type.typename;
+            node.alias = data_type.typename.clone();
+            node.type_operand = Some(data_type);
         }
         Ok(id)
     }
@@ -174,7 +174,10 @@ impl Parser {
             token.span.column,
         );
         let conditional = self.parse_expression(arena, id, context)?;
-        self.eat(TokenKind::LBrace, "a left curly brace '{' to start a match body")?;
+        self.eat(
+            TokenKind::LBrace,
+            "a left curly brace '{' to start a match body",
+        )?;
 
         while self.next().kind != TokenKind::RBrace {
             let pattern = self.parse_expression(arena, id, context)?;
@@ -192,7 +195,10 @@ impl Parser {
             }
         }
 
-        self.eat(TokenKind::RBrace, "a right curly brace '}' to end a match body")?;
+        self.eat(
+            TokenKind::RBrace,
+            "a right curly brace '}' to end a match body",
+        )?;
         Ok(id)
     }
 
@@ -223,6 +229,7 @@ impl Parser {
             TokenKind::TypeOf => Some(AstOp::TypeOf),
             TokenKind::Not => Some(AstOp::Not),
             TokenKind::Reference => Some(AstOp::ObjectReference),
+            TokenKind::Await => Some(AstOp::Await),
             TokenKind::Typename => Some(AstOp::Typename),
             TokenKind::SizeOf => Some(AstOp::SizeOf),
             _ => None,
@@ -277,6 +284,46 @@ impl Parser {
     ) -> ParseResult<NodeId> {
         let token = self.next().clone();
 
+        if token.kind == TokenKind::Comptime {
+            self.cursor += 1;
+            let id = self.parse_expression_with(
+                arena,
+                parent,
+                context,
+                super::binding_power::BP_PREFIX,
+            )?;
+            arena.get_mut(id).unwrap().flags |= crate::ast::FLAG_COMPTIME;
+            return Ok(id);
+        }
+        if matches!(token.kind, TokenKind::Identifier | TokenKind::Self_) {
+            let mut ahead = 1;
+            if self.peek(1).kind == TokenKind::LBracket {
+                let mut depth = 1;
+                ahead += 1;
+                while depth > 0 {
+                    match self.peek(ahead).kind {
+                        TokenKind::LBracket => depth += 1,
+                        TokenKind::RBracket => depth -= 1,
+                        TokenKind::Eof => return Err(self.error("PARSE-TYPE", "Unclosed bracket")),
+                        _ => (),
+                    }
+                    ahead += 1;
+                }
+                if self.peek(ahead).kind == TokenKind::LParen {
+                    return self.parse_function_call(arena, parent, context);
+                }
+                if self.peek(ahead).kind == TokenKind::StaticReference {
+                    return self.materialize_type_operand_node(arena, parent, context);
+                }
+            }
+            if self.peek(ahead).kind == TokenKind::LBrace
+                && (self.peek(ahead + 2).kind == TokenKind::Colon
+                    || (self.peek(ahead + 1).kind == TokenKind::RBrace
+                        && token.value.starts_with(char::is_uppercase)))
+            {
+                return self.parse_object_literal(arena, parent, context);
+            }
+        }
         if token.kind == TokenKind::LParen {
             self.eat(
                 TokenKind::LParen,
@@ -330,7 +377,20 @@ impl Parser {
         };
 
         self.cursor += 1;
-        let right = self.parse_expression_with(arena, parent, context, binding_power)?;
+        let right = if matches!(
+            token.kind,
+            TokenKind::TypeOf | TokenKind::Typename | TokenKind::SizeOf
+        ) && self.next().kind == TokenKind::LParen
+            && (matches!(self.peek(1).kind, TokenKind::Tuple | TokenKind::Function)
+                || self.peek(2).kind == TokenKind::LBracket)
+        {
+            self.cursor += 1;
+            let t = self.materialize_type_operand_node(arena, parent, context)?;
+            self.eat(TokenKind::RParen, "closing parenthesis after type")?;
+            t
+        } else {
+            self.parse_expression_with(arena, parent, context, binding_power)?
+        };
         let operator = Self::unary_op_for(&token).ok_or_else(|| {
             self.error_at(
                 "PARSE-EXPR-003",
@@ -338,15 +398,7 @@ impl Parser {
                 token.span.clone(),
             )
         })?;
-        Ok(self.build_expression_node(
-            arena,
-            parent,
-            context,
-            &token,
-            None,
-            Some(right),
-            operator,
-        ))
+        Ok(self.build_expression_node(arena, parent, context, &token, None, Some(right), operator))
     }
 
     fn parse_postfix_expression(
@@ -369,6 +421,26 @@ impl Parser {
         parent: NodeId,
         context: NodeId,
     ) -> ParseResult<NodeId> {
+        // A bracketed selector is a generic call only when the matching
+        // bracket is followed by an argument list. Keep field[i] as indexing.
+        if self.peek(1).kind == TokenKind::LBracket {
+            let mut depth = 1;
+            let mut i = 2;
+            while depth > 0 {
+                match self.peek(i).kind {
+                    TokenKind::LBracket => depth += 1,
+                    TokenKind::RBracket => depth -= 1,
+                    TokenKind::Eof => {
+                        return Err(self.error("PARSE-TYPE", "Unclosed member template"))
+                    }
+                    _ => (),
+                }
+                i += 1;
+            }
+            if self.peek(i).kind == TokenKind::LParen {
+                return self.parse_function_call(arena, parent, context);
+            }
+        }
         self.parse_identifier_expression(arena, parent, context)
     }
 
@@ -397,7 +469,8 @@ impl Parser {
                 ))
             }
             _ if Self::assignment_op_for(&token).is_some() => {
-                let right = self.parse_expression_with(arena, parent, context, right_binding_power)?;
+                let right =
+                    self.parse_expression_with(arena, parent, context, right_binding_power)?;
                 let operator = Self::assignment_op_for(&token).ok_or_else(|| {
                     self.error_at(
                         "PARSE-EXPR-004",
@@ -479,9 +552,15 @@ impl Parser {
         context: NodeId,
         lhs: NodeId,
     ) -> ParseResult<NodeId> {
-        let token = self.eat(TokenKind::LBracket, "an opening bracket for subscript access")?;
+        let token = self.eat(
+            TokenKind::LBracket,
+            "an opening bracket for subscript access",
+        )?;
         let index = self.parse_expression(arena, parent, context)?;
-        self.eat(TokenKind::RBracket, "a closing bracket for subscript access")?;
+        self.eat(
+            TokenKind::RBracket,
+            "a closing bracket for subscript access",
+        )?;
         let id = arena.init_ast(
             AstKind::Expression,
             self.file.clone(),
@@ -666,9 +745,8 @@ mod tests {
 
     #[test]
     fn parses_match_expression() {
-        let mut parser = parser_for(
-            "match this { Some(value) => value, None => panic(\"boom\"), };",
-        );
+        let mut parser =
+            parser_for("match this { Some(value) => value, None => panic(\"boom\"), };");
         let mut arena = AstArena::new();
         let root = arena.init_ast(AstKind::Namespace, "expr.lmk", None, None, 1, 1);
 

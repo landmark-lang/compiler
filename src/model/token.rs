@@ -83,7 +83,6 @@ pub enum TokenKind {
     ScopeNamespace = 77,
     ScopeClass = 78,
     LiteralBoolean = 79,
-    LiteralNull = 80,
     LiteralInt = 81,
     LiteralFloat = 82,
     LiteralString = 83,
@@ -93,6 +92,7 @@ pub enum TokenKind {
     Reference = 87,
     Label = 88,
     GenericWildcard = 89,
+    Await = 90,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -119,7 +119,6 @@ impl Token {
                 | TokenKind::LiteralString
                 | TokenKind::LiteralCharacter
                 | TokenKind::LiteralBoolean
-                | TokenKind::LiteralNull
                 | TokenKind::LiteralContext
         )
     }
@@ -151,7 +150,7 @@ impl Token {
     }
 
     pub fn is_unary_operator(&self) -> bool {
-        matches!(self.kind, TokenKind::Not | TokenKind::Minus)
+        matches!(self.kind, TokenKind::Not | TokenKind::Minus | TokenKind::Await)
     }
 
     pub fn is_operator(&self) -> bool {

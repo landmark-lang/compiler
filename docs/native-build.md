@@ -1,0 +1,231 @@
+# Building Landmark programs against the native runtime
+
+The acceptance target is `compiler/test`. A successful run starts through the runtime's scheduler, executes the Landmark program, passes its internal checks and exits with status zero. It must also preserve its output when rebuilt with unchanged sources, when optimized and when linked to a separately built copy of the same runtime.
+
+## Reproduce the build
+
+Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. `LMK_ROOT` can override SDK discovery with an absolute path.
+
+1. Check that `lib/server/1/config.json` describes the installed `server` package at version `0.0.1`, distribution `full`. The manifest in `compiler/test/config.json` selects it. Dependency resolution reads installed manifests and sources locally.
+2. Run the frontend and SDK tests, then install the compiler into the sibling `bin/` directory. The native tests require the SDK and are skipped by plain `cargo test`.
+
+```sh
+export LMK_ROOT="$PWD"
+(cd compiler && cargo test --locked -- --include-ignored && ./build.sh)
+```
+
+3. Build and execute the example with both sanitizers. The small arena forces additional allocation boundaries. The quoted arguments exercise spaces, UTF-8 and an empty argument.
+
+```sh
+bin/lmc build --path=compiler/test --debug -O0 --sanitize
+LMK_ARENA_SIZE=1024 compiler/test/build/debug/nemesys_test 'a b' '🗺' ''
+```
+
+Expected standard output includes the path used to launch the program and a blank line for the empty argument.
+
+```text
+Str is "Hello🗺   from Landmark!".
+Yeah bro
+compiler/test/build/debug/nemesys_test
+a b
+🗺
+
+Ho hish h
+JoJo. Konno Dio-sama desu?
+33
+380000
+```
+
+4. Rebuild at every optimization level. Require the same output except for the executable path, zero status and no sanitizer diagnostics. Check the generated C after each build because the profiles share `dist/`.
+
+```sh
+set -e
+for level in 0 1 2 3
+do
+    bin/lmc build --path=compiler/test --release "-O$level" --sanitize
+    LMK_ARENA_SIZE=1024 compiler/test/build/release/nemesys_test 'a b' '🗺' ''
+    clang -std=gnu17 -Wall -Wextra -Werror -I runtime/include \
+        -fsyntax-only compiler/test/dist/nemesys_test.lmk.c
+done
+bin/lmc build --path=compiler/test --release -O3
+compiler/test/build/release/nemesys_test 'a b' '🗺' ''
+```
+
+5. Verify the native contract independently. This link command uses the bundled Apple silicon libuv. On other targets adjust the libuv and system libraries to match `compiler/src/runtime/mod.rs`.
+
+```sh
+rt_build=$(mktemp -d)
+meson setup "$rt_build" runtime -Db_sanitize=address,undefined -Db_lundef=false
+meson compile -C "$rt_build"
+meson test -C "$rt_build" --print-errorlogs
+clang -std=gnu17 -Wall -Wextra -Werror -I runtime/include \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    compiler/test/dist/nemesys_test.lmk.c "$rt_build/liblmk_rt.a" \
+    runtime/lib/libuv.a -pthread -lm -o "$rt_build/standalone"
+"$rt_build/standalone" 'a b' '🗺' ''
+```
+
+## Implementation sequence and review findings
+
+The current Rust grammar, standard library and example define the source language. The older C emitter and allocation tracker in `.old.compiler` and the Go build and resolver in `.tmp` provide useful examples of responsibilities. Copying their calling conventions or spelling would break current source. Follow these steps in order when extending the compiler.
+
+| Step | Finding and implementation | Acceptance check |
+| --- | --- | --- |
+| 1. Resolve the package graph | An import could lose its version or disappear from a fresh arena when a checksum matched. Resolve names, version codes, exact bare versions or SemVer requirements, and distributions before emission. Preserve version identity in import paths and cache keys. Build the full AST for each invocation and keep the root ID separate from import order. See `src/config`, `src/parser/namespace.rs` and `src/build` under `compiler/`. | Build twice without edits. Reject missing, undeclared or conflicting dependencies. Write checksums only on success. |
+| 2. Preserve source structure | The frontend lost argument expressions, attributes and portions of implementations. Keep type operands, generic arguments, `ref`, tuple fields, function types, declarations and bodies in the AST. Preserve Unicode and numeric separators. Index declarations and inherited operators in `src/resolver/symbols.rs`. | Parse the entire test and standard-library graph. Reject bad arities and conflicting operators. |
+| 3. Establish the native boundary | Replace generated runtime placeholders with `runtime/include/lmk/values.h` and the runtime sources. The runtime owns C `main`, arguments, scheduler and teardown. Generated code defines `void lmk_main(lmk_Environment *env)`, registers metadata, initializes globals and invokes the Landmark entry point. Hook adapters bridge `onPanic` and `onExit`. | Launch with zero and multiple user arguments. Preserve `argv[0]`. Check normal termination and controlled failure. |
+| 4. Fix storage before exposing addresses | Sanitizers exposed misaligned runtime storage and invalid reads around foreign allocations. Align both chunk headers and payloads, register live ranges, and leave libuv's allocator under libuv control. Keep addresses stable while a program can retain aliases. | Run `runtime/tests/values.c` and the small-arena example. Invalid ranges must fail validation before a load. |
+| 5. Resolve types and evaluate constants | Run the arena pass in `src/optimizer.rs` after symbol indexing. Resolve concrete aliases, arguments, constraints and overloads per specialization during typed lowering. Evaluate required compile-time expressions at every level. | Check the same answers at every level, validate diagnostics and inspect emitted signatures for erased arguments. |
+| 6. Lower data and calls | Emit forward declarations, concrete layouts and prototypes followed by bodies. Use by-value classes and tuples, a tag and payload union for enums, pointer receivers for methods, and typed function pointers with an environment for callbacks. Captures snapshot visible values. Check writable places, indices, callback initialization, integer arithmetic and exhaustive matches. | Run `tests/fixtures/values.lmk` through `tests/native.rs`. Its successful output is `130`. The negative cases require controlled diagnostics or runtime failures. |
+| 7. Bind the standard library | Compile ordinary Landmark implementations from `std/`. Reserve `#native("symbol")` for a runtime C function and `#intrinsic("operation")` for typed compiler lowering in the standard library. Examples include strings, arrays, references, arguments and console output. Regex uses POSIX extended expressions. Invalid patterns fail validation and embedded NULs are rejected. | Exercise Unicode append, trim, removal, iteration, lists, array get/set, regex validation and matching. Compare exact output including whitespace. |
+| 8. Assemble and link | Emit one package header and C translation unit in `dist/`. Compile the runtime with matching flags into `build/<profile>/native/liblmk_rt.a`. Hash runtime sources, headers, compiler command and architecture for reuse. Link the package object before the runtime and libuv. Propagate native tool failures. | Repeat step 5 of the build instructions. A native tool error must fail the build even if an old executable still exists. |
+
+Library builds accept `src/lib.lmk` or the older `src/test.lmk` entry. The build produces a package header and `lib<name>.a`. Exported functions use `lm_export_<name>`. Link the runtime and libuv in the consuming program and call `lm_init_<package>()` once before relying on package globals. Functions using runtime storage require a live runtime. The library integration test compiles a separate C client, statically checks the reference signature and round-trips both a stack address and `NULL`.
+
+## Operators and attributes
+
+Use `#operator("token")` on a method or its base declaration. A method implementing an annotated base method inherits the mapping. A method name alone does not declare an operator. Lookup uses the receiver type, spelling and total arity including `this`. Primitive operations have built-in lowering when no overload applies.
+
+```landmark
+class Pair {
+    public value: int;
+}
+
+impl Pair {
+    #operator("+")
+    public fn plus(this, other: Pair): Pair {
+        return Pair { value: this.value + other.value };
+    }
+}
+```
+
+| Expression | Attribute on method | Parameters and standard mapping |
+| --- | --- | --- |
+| `-x`, `!x` | `#operator("-")`, `#operator("!")` | `this`. Negatable.negate handles minus. Logical negation returns boolean. |
+| `x + y`, `x - y` | `#operator("+")`, `#operator("-")` | `this, other`. Evaluatable.add and subtract. |
+| `x * y`, `x / y`, `x % y` | `#operator("*")`, `#operator("/")`, `#operator("%")` | Evaluatable.multiply, divide and remainder. Integer division truncates toward zero. |
+| `x /~ y` | `#operator("/~")` | Floor division. `-7 /~ 3` yields `-3`. Two slashes start a comment. |
+| `x == y`, `x != y` | `#operator("==")`, `#operator("!=")` | Comparable.equals supplies equality. Inequality has its own mapping. |
+| `x < y`, `x > y` | `#operator("<")`, `#operator(">")` | Comparable.lesser and greater. |
+| `x <= y`, `x >= y` | `#operator("<=")`, `#operator(">=")` | Direct methods. All comparisons require a boolean result. |
+| `x & y`, `x \| y`, `x ^ y` | `#operator("&")`, `#operator("\|")`, `#operator("^")` | Binary bitwise operations. |
+| `x << y`, `x >> y` | `#operator("<<")`, `#operator(">>")` | Integer shifts check the count against the operand width. |
+| `x[i]`, `x[i] = v` | `#operator("[]")`, `#operator("[]=")` | IndexedCollection.get takes `this, index`. Its set method takes `mut this, index, value`. |
+| `x = y` | `#operator("=")` | Assignable.assignInline takes `mut this, other`. |
+| `x += y`, `x -= y` | `#operator("+=")`, `#operator("-=")` | Assignable.assignAdd and assignSubtract require `mut this`. |
+| `x *= y`, `x /= y`, `x %= y` | `#operator("*=")`, `#operator("/=")`, `#operator("%=")` | Assignable.assignMultiply, assignDivide and assignRemainder require `mut this`. |
+| `x as T` | `#operator("as")` | Into.into takes `this`. The compiler checks the result against the target type. |
+
+The compiler reserves short-circuit `&&` and `||`, direct assignment `:=`, `await`, `ref`, `is`, `sizeof`, `typeof`, `typename`, calls, grouping, member access `.`, static lookup `::` and tuple access `.$0` etc. The precedence table is in `src/parser/binding_power.rs`. From tightest to loosest it orders postfix access, reflection prefixes, other prefixes, products, sums, shifts, bitwise AND/XOR/OR, comparisons and casts, equality, logical AND, logical OR and assignment. Assignment is right associative.
+
+## Tasks and suspension
+
+Ordinary functions can return a `Task[T]` handle. The caller chooses when to use `await`. No function modifier propagates through callers. The standard library defines these operations in `std/async/task.lmk`. The compiler imports them through `std/std.lmk`.
+
+```landmark
+fn incrementLater(value: int): Task[int] {
+    return spawn(fn(): int {
+        await sleep(1);
+        return value + 1;
+    });
+}
+
+fn main() {
+    let a = incrementLater(40);
+    let b = incrementLater(41);
+    let total = await a + await b;
+    if total != 83 || await a != 41 { panic("Unexpected task result"); }
+    Console::printLine(total as string);
+}
+```
+
+Both calls enqueue work before either wait. The output is `83`. The second wait on `a` reads its saved result. A task result can itself be another task, in which case each `await` unwraps one level.
+
+| Expression | Behavior |
+| --- | --- |
+| `spawn(work)` | Schedule a zero-argument function or closure. A return type of `T` gives `Task[T]`. A void callback gives `Task[Unit]`. |
+| `sleep(ms)` | Schedule a one-shot libuv timer and return `Task[Unit]`. A negative duration raises a runtime error. |
+| `await handle` | Evaluate the operand once. Return a copy of its result immediately if ready, otherwise park the current continuation. This prefix keyword has the same precedence as `ref`. Use `(await handle).field` to access a result field. |
+| `handle.isReady()` | Test completion without suspending. A zero handle reports false. Awaiting a zero handle fails. |
+| `yieldNow()` | Offer another runnable task a turn. Generated loops also check the scheduler's execution budget on every iteration. |
+| `Promise[T]` | Generic alias of `Task[T]` with identical type and ABI. |
+
+### Runtime contract
+
+1. The runtime schedules the entry point as a resumable task. The compiler emits a typed adapter for each spawned callback signature. The adapter copies its closure descriptor into application storage before enqueueing. Captured values are snapshots. Use an explicit reference to share mutable storage.
+2. Generated `Task[T]` values are opaque `lm_Task *` handles. The underlying `lmk_Task` is a pooled scheduler record. The completion record and result survive reuse of that scheduler record. The runtime checks the requested byte width and the compiler checks the concrete result type.
+3. `await` lowers to `lm_await` in `runtime/src/task/result.c`. A pending wait links the current producer dependency, checks for a cycle and parks the caller with `lmk_task_park`. The runtime saves the current C stack and returns control to libuv. No nested event loop or busy wait is involved.
+4. The producer publishes its result through `lmk_completer_resolve`, detaches its waiters and enqueues each one on the owning scheduler. A timer uses the existing `landmark_task_sleep_scope` bridge. The last runnable task resumes its saved stack even when the queue has shrunk to one item.
+5. The event loop drains scheduled work even when its handle is discarded. A cycle, unassigned callback, incompatible wait or cross-loop access fails explicitly. The runtime uses its existing panic path for failures. Tasks currently have no cancellation API or catchable result channel. Return a Landmark result value for recoverable application errors.
+
+### Regression checks
+
+Run `cargo test --locked --test native task_continuations -- --ignored` inside `compiler/`. The fixture exercises two consumers, repeated waits, nested tasks, values returned by reference, a timer, a yielding sibling, CPU-loop fairness and work that completes after the entry point returns. The Meson task test separately checks 16 waiters and 300 subsequent scheduler allocations. The native timer regression checks that callback-style adapters finish in B, A, C order with both piped and redirected output.
+
+## Option and the reference ABI
+
+`null` and `undefined` are rejected in Landmark source. Use `None` or `Some(value)` with `Option[T]`. The first variant is `None` so a zeroed option is empty. A present value may itself be a zero reference. A C null pointer, a missing AST node and an absent Landmark value have separate meanings.
+
+```landmark
+let empty: Ref[int32];
+let mut value: int32 = 10;
+let borrowed = ref value;
+borrowed.set(12);
+let owned = Ref[int32]::of(value);
+let before = owned.deref();
+let moved = move(owned);
+delete(moved);
+let answer = match before { Some(n) => n, None => 0, };
+```
+
+- A `Ref[T]` local, parameter, field or result uses the C representation of `T` followed by one pointer indirection. For example, `Ref[int32]` is `int32_t *`. A zero reference is `NULL`. Lifetime and type information live in runtime allocation records. The `ReferenceType` exclusion prevents nested references and references to `ByteArray`.
+- `ref x` borrows addressable storage. The compiler promotes addressed bindings to runtime cells. A write through a borrow of an immutable binding fails. `new[T]()` allocates a zero value. `Ref[T]::of(x)` and `copy(x)` allocate an owned shallow copy. Copying the reference itself aliases the pointee.
+- `isNull()` tests pointer equality with zero. `isValid()` checks the whole pointee range. `deref()` returns a copy in `Option[T]`. Calling `unwrap()` on `None` raises a controlled runtime error. On a reference, `unwrap()` instead erases its address to `any`. `Ref[T]::from(address)` recovers only a registered allocation base with the matching type code. Unregistered C pointers can pass through the ABI but fail managed dereference.
+- `lock()` pins owned storage until the matching `unlock()`. While pinned, reference writes, moves and deletion fail. This is a lifetime guard and provides no cross-thread mutual exclusion. `move` produces a new allocation and invalidates the old aliases. `delete` invalidates owned storage. An invalidated alias can still be nonzero. Backing arena memory remains reserved until teardown.
+
+## Compile-time evaluation and optimization
+
+The model follows [Zig’s comptime reference](https://ziglang.org/documentation/0.15.2/#comptime) for required constant inputs, evaluation of ordinary functions with known data, specialization and branch selection. Landmark syntax, type constraints, operators and runtime boundaries govern the implementation.
+
+```landmark
+comptime fn factorial(n: int): int {
+    if n <= 1 { return 1; }
+    return n * factorial(n - 1);
+}
+
+fn scaled(comptime n: int, x: int): int {
+    if comptime(n == 0) { return 0; }
+    return x * n;
+}
+
+fn main() {
+    comptime let mut k = 1;
+    comptime { while k < 3 { k += 1; } }
+    let mut x = 5;
+    let result = scaled(k, x);
+    let product = comptime(factorial(5));
+    if result != 15 || product != 120 { panic("Unexpected result"); }
+}
+```
+
+A `comptime fn` must be evaluated during compilation. `comptime(expr)` can also evaluate an ordinary function. A `comptime` parameter selects a specialization and disappears from its runtime parameter list. Mutable compile-time bindings can change only under known control flow. Required evaluation rejects runtime input, foreign calls, I/O, invalid arithmetic, recursion beyond 64 nested calls and exhaustion of the 1,000-call/back-edge budget per evaluation. The evaluator supports scalar and string values, tuples, homogeneous arrays, class fields, mutable receivers, nested generic aggregates, exhaustive enum matches, overloads, generic calls and deferred cleanup. Integer calculations use checked arithmetic up to signed and unsigned 128-bit widths. Compile-time storage supports local borrows, allocation, copying, mutation, locking, moving, deletion and checked dereference. The evaluator rejects references that would leave the evaluation, including those inside aggregate results. It also rejects `await` and calls that need a live scheduler.
+
+Keep a temporary pointer and all of its uses in one evaluated function or block. Return its value when crossing into runtime code. The compiler stores cell indices during interpretation and never emits a compiler-process address.
+
+| Level | Extra work beyond required evaluation |
+| --- | --- |
+| `-O0` | Preserve runtime expressions and compile C at level zero. |
+| `-O1` | Fold eligible integer and boolean literal expressions. |
+| `-O2` | Also fold finite floating-point results, drop constant runtime branches after checking both arms, and omit unused private declarations from the package artifact. |
+| `-O3` | Also mark eligible internal functions inline and compile C at level three. |
+
+## Modules, generics and base checks
+
+Use `import "self:left" as l;` and `import "self:right" as r;` when modules declare overlapping names. A declaration such as `let item: l::Item = l::make();` keeps the type tied to its module. The resolver distinguishes global storage and concrete layouts. Base implementations must supply matching signatures, including receiver mutability, callback parameters and generic base substitutions. A failed generic candidate can be skipped when a different overload matches.
+
+## Verification boundaries
+
+- The tested target is macOS on Apple silicon. Recheck the native matrix and the sanitizer fiber hooks before relying on another host's `ucontext` implementation.
+- Task stacks are fixed at 256 KiB. Escaping captures, result storage and task handles use the application lifetime. Budget for retained values in long-running services. Cross-loop task transfer is unsupported.
+- The compile-time interpreter enforces Landmark rules for the operations above. Host pointers, native calls, arbitrary effectful index updates and compiler references escaping an evaluation remain outside its supported model. The tests exercise a subset of possible language programs.
+- The runtime and generated C are tested together. Clean sanitizer runs cover the exercised paths and cannot prove the absence of undefined behavior for all inputs.

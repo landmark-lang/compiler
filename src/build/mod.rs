@@ -1,44 +1,17 @@
-/// Build orchestration — mirrors `compiler/build.go`.
-///
-/// Responsibilities:
-/// - Derive the target triple for the zig cc / clang backend.
-/// - Drive the parser across all source files.
-/// - Print the progress bar.
-/// - Invoke the backend assembler.
-use std::env;
-use std::process::ExitStatus;
-use std::time::{SystemTime, UNIX_EPOCH};
+//! Package compilation and host linking.
+use crate::{
+    ast::AstArena,
+    config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest},
+};
+use std::{env, fs, path::Path};
 
-use std::sync::Arc;
-use std::sync::RwLock;
-
-use crate::config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest};
-use crate::emitter::LmkEmitter;
-use crate::resolver::LmkAstResolver;
-
+/// Input entry point and output locations for one package and profile.
 #[derive(Debug, Clone)]
 struct BuildPlan {
     main_file: String,
     output_dir: String,
     dist_dir: String,
     executable: String,
-    zig: String,
-}
-
-#[derive(Debug, Clone)]
-struct ParseSummary {
-    errors: Vec<Diagnostic>,
-    namespaces: Vec<crate::ast::NodeId>,
-    total_namespaces: usize,
-    skipped_files: usize,
-    checksum_error: Option<Diagnostic>,
-}
-
-fn now_millis() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
 }
 
 fn build_error(code: &'static str, message: impl Into<String>) -> Vec<Diagnostic> {
@@ -50,9 +23,15 @@ fn build_error(code: &'static str, message: impl Into<String>) -> Vec<Diagnostic
     )]
 }
 
+/// Select the application or library entry and its install or local output.
 fn build_plan(config: &BuildConfig, manifest: &PackageManifest, install: bool) -> BuildPlan {
     let main_file = if manifest.r#type == "app" {
         format!("{}/src/main.lmk", config.working_directory)
+    } else if Path::new(&config.working_directory)
+        .join("src/lib.lmk")
+        .exists()
+    {
+        format!("{}/src/lib.lmk", config.working_directory)
     } else {
         format!("{}/src/test.lmk", config.working_directory)
     };
@@ -66,15 +45,17 @@ fn build_plan(config: &BuildConfig, manifest: &PackageManifest, install: bool) -
     };
 
     let dist_dir = format!("{}/dist", config.working_directory);
-    let executable = format!("{}/{}", output_dir, manifest.name);
-    let zig = format!("{}/zig", config.paths.util);
+    let executable = if manifest.r#type == "app" {
+        format!("{}/{}", output_dir, manifest.name)
+    } else {
+        format!("{}/lib{}.a", output_dir, manifest.name)
+    };
 
     BuildPlan {
         main_file,
         output_dir,
         dist_dir,
         executable,
-        zig,
     }
 }
 
@@ -106,149 +87,6 @@ fn print_build_banner(config: &BuildConfig, manifest: &PackageManifest) {
             manifest.version, manifest.name
         );
     }
-}
-
-fn run_parser(
-    config: &BuildConfig, manifest: &PackageManifest, main_file: &str,
-) -> (ParseSummary, Arc<RwLock<crate::ast::AstArena>>) {
-    let arena = Arc::new(RwLock::new(crate::ast::AstArena::new()));
-    let mut parser = crate::parser::Parser::new_with_paths(
-        &config.working_directory,
-        manifest.clone(),
-        config.paths.clone(),
-    );
-    let namespace_id = format!("{}::main", manifest.name);
-    {
-        let mut arena_w = arena.write().expect("arena write lock");
-        let _ = parser.parse_file(&mut *arena_w, main_file, true, &namespace_id);
-    }
-    let checksum_error = parser
-        .write_checksums()
-        .err()
-        .map(|error| Diagnostic::error("BUILD-STEP-002", DiagnosticDomain::Build, error, None));
-
-    let errors = parser
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.is_error())
-        .cloned()
-        .collect();
-
-    let total_ns = parser.namespaces.len();
-    let skipped = parser.skipped_files;
-    let ns_ids: Vec<crate::ast::NodeId> = parser.namespaces.clone();
-
-    (ParseSummary {
-        errors,
-        namespaces: ns_ids,
-        total_namespaces: total_ns,
-        skipped_files: skipped,
-        checksum_error,
-    }, arena)
-}
-
-fn print_skip_summary(summary: &ParseSummary) {
-    if summary.skipped_files > 0 {
-        eprintln!(
-            "✅ \x1b[32;3mSkipped {} unchanged files (Building {} files)\x1b[0m",
-            summary.skipped_files,
-            summary.total_namespaces,
-        );
-    }
-}
-
-fn print_no_files_message(manifest: &PackageManifest) {
-    eprintln!(
-        "✅ \x1b[32;3mNo files needed to be built for {}\x1b[0m",
-        manifest.pretty_name
-    );
-}
-
-fn render_progress(total_namespaces: usize) {
-    if total_namespaces == 0 {
-        return;
-    }
-
-    let mut bar = ProgressBar::new(total_namespaces);
-    for _ in 0..total_namespaces {
-        bar.tick();
-    }
-}
-
-fn build_assembler_args(config: &BuildConfig, executable: &str) -> Vec<String> {
-    let triple = build_target_triple();
-    let rt_include = format!("-I{}/lmk_rt/include", config.paths.util);
-    let rt_lib = format!("-L{}/lmk_rt", config.paths.util);
-    let rt_link = format!("-lrt_lmk.{}", triple);
-
-    let mut args = vec!["cc".into()];
-    if config.debug_mode {
-        args.push("-DNDEBUG".into());
-        args.push("-D_GLIBCXX_DEBUG".into());
-    } else {
-        args.push("-O3".into());
-    }
-
-    args.extend([
-        "-w".into(),
-        "-o".into(),
-        executable.to_owned(),
-        rt_include,
-        rt_lib,
-        format!("--target={}", triple),
-        rt_link,
-    ]);
-
-    args
-}
-
-fn run_assembler(
-    zig: &str,
-    args: &[String],
-    working_dir: &str,
-) -> Result<ExitStatus, Vec<Diagnostic>> {
-    let mut process = std::process::Command::new(zig)
-        .args(args)
-        .current_dir(working_dir)
-        .spawn()
-        .map_err(|error| {
-            build_error(
-                "BUILD-003",
-                format!("Failed to start assembler '{}': {}", zig, error),
-            )
-        })?;
-
-    process
-        .wait()
-        .map_err(|error| build_error("BUILD-004", format!("Assembler process error: {}", error)))
-}
-
-fn print_build_result(
-    manifest: &PackageManifest,
-    summary: &ParseSummary,
-    time_start: u128,
-    status: ExitStatus,
-) {
-    let time_end = now_millis();
-
-    if !status.success() {
-        eprintln!(
-            "\x1b[33m📢🚨 Assembler failed with exit code {:?}. \
-             Please file a bug and attach the output above.\x1b[0m",
-            status.code()
-        );
-        return;
-    }
-
-    eprintln!(
-        "✅ \x1b[32;3mBuilt {}/{} files from '{}' successfully\x1b[0m (in {:.3}s)",
-        summary
-            .total_namespaces
-            .saturating_sub(summary.skipped_files),
-        summary.total_namespaces,
-        manifest.pretty_name,
-        (time_end - time_start) as f64 / 1000.0,
-    );
 }
 
 // ── Target triple ─────────────────────────────────────────────────────────────
@@ -321,89 +159,77 @@ impl ProgressBar {
     }
 }
 
-/// Top-level build driver.  Mirrors `BuildPackage` in `build.go`.
+/// Parse a complete graph, emit the package header and body, then invoke
+/// the host toolchain. Persist checksums only after the native artifact and
+/// any public library header are available.
+///
+/// # Errors
+///
+/// Return frontend diagnostics or the failing native build stage. An older
+/// artifact on disk is insufficient evidence that the current build worked.
 pub fn build_package(
     config: &BuildConfig,
     manifest: &PackageManifest,
     install: bool,
 ) -> Result<(), Vec<Diagnostic>> {
-    let time_start = now_millis();
+    manifest
+        .validate()
+        .map_err(|e| build_error("MANIFEST", e))?;
     let plan = build_plan(config, manifest, install);
-
     ensure_output_dir(&plan.output_dir)?;
     ensure_output_dir(&plan.dist_dir)?;
     print_build_banner(config, manifest);
-
-    let (summary, arena) = run_parser(config, manifest, &plan.main_file);
-    print_skip_summary(&summary);
-    if summary.total_namespaces > 0 {
-        render_progress(summary.total_namespaces);
+    let mut arena = AstArena::new();
+    let mut parser = crate::parser::Parser::new_with_paths(
+        &config.working_directory,
+        manifest.clone(),
+        config.paths.clone(),
+    );
+    // Source hashes alone cannot reconstruct declarations or their dependencies.
+    parser.full_graph = true;
+    let app = manifest.r#type == "app";
+    let ns = format!("{}::{}", manifest.name, if app { "main" } else { "lib" });
+    let root = parser
+        .parse_file(&mut arena, &plan.main_file, true, &ns)
+        .map_err(|e| vec![e.diagnostic])?;
+    if parser.diagnostics.iter().any(|d| d.is_error()) {
+        return Err(parser
+            .diagnostics
+            .into_iter()
+            .filter(|d| d.is_error())
+            .collect());
+    }
+    let program = crate::emitter::emit(&mut arena, &parser.namespaces, root, app, config.level())
+        .map_err(|e| build_error("LOWER", e))?;
+    let path = Path::new(&plan.dist_dir);
+    let src = path.join(format!("{}.lmk.c", manifest.name));
+    let header = format!("{}.lmk.h", manifest.name);
+    fs::write(path.join(&header), program.header)
+        .and_then(|_| fs::write(&src, format!("#include \"{header}\"\n{}", program.body)))
+        .map_err(|e| build_error("BUILD-008", e.to_string()))?;
+    let work = Path::new(&config.working_directory).join(if config.debug_mode {
+        "build/debug/native"
     } else {
-        print_no_files_message(manifest);
+        "build/release/native"
+    });
+    fs::create_dir_all(&work).map_err(|e| build_error("NATIVE", e.to_string()))?;
+    crate::runtime::assemble(config, &work, &src, Path::new(&plan.executable), app)
+        .map_err(|e| build_error("NATIVE", e))?;
+    if !app {
+        fs::copy(
+            path.join(&header),
+            Path::new(&plan.output_dir).join(&header),
+        )
+        .map_err(|e| build_error("HEADER", e.to_string()))?;
     }
-
-    if let Some(error) = summary.checksum_error.clone() {
-        return Err(vec![error]);
-    }
-
-    if !summary.errors.is_empty() {
-        return Err(summary.errors);
-    }
-
-    // Resolve and emit all namespaces
-    let mut c_files: Vec<String> = Vec::new();
-    if !summary.namespaces.is_empty() {
-        let mut resolver = LmkAstResolver::new("", arena.clone());
-        let main_ns = summary.namespaces[0];
-
-        resolver.preprocess();
-        resolver.resolve_namespace(main_ns);
-
-        let mut emitter = LmkEmitter::new(Some(main_ns), resolver);
-
-        for &ns_id in &summary.namespaces {
-            let arena_r = arena.read().map_err(|e| build_error("BUILD-007", format!("Arena read lock: {}", e)))?;
-            let emission = emitter.emit_namespace(&arena_r, ns_id);
-            drop(arena_r);
-
-            let hdr_path = format!("{}/{}.lmk.h", plan.dist_dir, emission.filename);
-            let src_path = format!("{}/{}.lmk.c", plan.dist_dir, emission.filename);
-
-            if !emission.header_contents.is_empty() {
-                std::fs::write(&hdr_path, &emission.header_contents)
-                    .map_err(|e| build_error("BUILD-008", format!("Cannot write header: {}", e)))?;
-            }
-            if !emission.body_contents.is_empty() {
-                std::fs::write(&src_path, &emission.body_contents)
-                    .map_err(|e| build_error("BUILD-009", format!("Cannot write source: {}", e)))?;
-                c_files.push(src_path);
-            }
-        }
-
-        // Emit runtime support files (type table, static initializers, main function stubs)
-        let arena_r = arena.read().map_err(|e| build_error("BUILD-007", format!("Arena read lock: {}", e)))?;
-        emitter.emit_type_table(&arena_r, &plan.main_file, emitter.saved_types.len());
-        emitter.emit_on_panic_stub(&arena_r);
-        emitter.emit_await_thread_stub(&arena_r);
-        emitter.emit_static_initializers();
-        emitter.emit_main_function(&arena_r);
-        drop(arena_r);
-
-        let rt_path = format!("{}/{}_rt.lmk.c", plan.dist_dir, manifest.name);
-        std::fs::write(&rt_path, &emitter.main_function_emission.body_contents)
-            .map_err(|e| build_error("BUILD-010", format!("Cannot write runtime support: {}", e)))?;
-        c_files.push(rt_path);
-    }
-
-    // Build assembler args including generated C files
-    let mut args = build_assembler_args(config, &plan.executable);
-    for c_file in &c_files {
-        args.push(c_file.clone());
-    }
-
-    let status = run_assembler(&plan.zig, &args, &config.paths.util)?;
-    print_build_result(manifest, &summary, time_start, status);
-
+    parser
+        .write_checksums()
+        .map_err(|e| build_error("CACHE", e))?;
+    eprintln!(
+        "Built {} namespaces -> {}",
+        parser.namespaces.len(),
+        plan.executable
+    );
     Ok(())
 }
 
@@ -444,7 +270,6 @@ mod tests {
         assert_eq!(plan.main_file, "/workspace/demo/src/main.lmk");
         assert_eq!(plan.output_dir, "/workspace/demo/build/debug");
         assert_eq!(plan.executable, "/workspace/demo/build/debug/demo");
-        assert_eq!(plan.zig, "/compiler/util/zig");
     }
 
     #[test]
@@ -459,21 +284,17 @@ mod tests {
         let plan = build_plan(&config, &manifest, true);
         assert_eq!(plan.main_file, "/workspace/lib/src/test.lmk");
         assert_eq!(plan.output_dir, "/compiler/bin");
-        assert_eq!(plan.executable, "/compiler/bin/libdemo");
+        assert_eq!(plan.executable, "/compiler/bin/liblibdemo.a");
     }
 
     #[test]
-    fn assembler_args_include_target_and_output() {
-        let mut config = BuildConfig::new("/workspace/demo", CompilerPaths::from_root("/compiler"));
-        config.debug_mode = false;
-
-        let args = build_assembler_args(&config, "/workspace/demo/build/release/demo");
-        assert_eq!(args.first().map(String::as_str), Some("cc"));
-        assert!(args.iter().any(|arg| arg == "-O3"));
-        assert!(args.iter().any(|arg| arg == "-o"));
-        assert!(args
-            .iter()
-            .any(|arg| arg == "/workspace/demo/build/release/demo"));
-        assert!(args.iter().any(|arg| arg.starts_with("--target=")));
+    fn host_flags_include_selected_optimization() {
+        let mut config = BuildConfig::new("test", CompilerPaths::from_root("sdk"));
+        for level in 0..=3 {
+            config.optimization = Some(level);
+            assert!(crate::runtime::cc(&config)
+                .get_args()
+                .any(|s| s == format!("-O{level}").as_str()));
+        }
     }
 }

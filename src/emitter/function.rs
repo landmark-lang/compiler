@@ -1,661 +1,591 @@
-use crate::ast::{AstKind, AstOp, AstValue, NodeId};
+//! Function specialization, lexical storage and structured control flow.
 
-use super::consts::{EmissionData, LmkEmitter};
+use super::*;
+/// Resolved callable signature. The receiver has a separate ABI slot and
+/// does not contribute to the explicit argument count.
+#[derive(Clone)]
+pub(super) struct Signature {
+    pub name: String,
+    pub params: Vec<Ty>,
+    pub result: Ty,
+    pub receiver: bool,
+    pub mutable: bool,
+}
 
-impl LmkEmitter {
-    pub fn emit_function_body(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        fn_id: NodeId, body: &mut String, indent: usize,
-    ) {
-        let fn_node = match arena.get(fn_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let fn_data = match &fn_node.value {
-            AstValue::Function(f) => f,
-            _ => return,
-        };
-
-        for &child_id in &fn_data.children.children {
-            body.push_str(&self.emit_indent(indent));
-            self.emit_statement(arena, pair, child_id, body, indent);
+impl Scope {
+    /// Unwind the lexical path that reached this suspension. The return value
+    /// is an ABI placeholder only. Every caller checks the task before using it.
+    pub(super) fn checkpoint(&self) -> String {
+        let mut code = String::from("if (lm_task_unwinding()) { ");
+        for (_, cleanup) in self.deferred.iter().rev() {
+            code += cleanup;
         }
-    }
-
-    pub fn emit_statement(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        stmt_id: NodeId, body: &mut String, indent: usize,
-    ) {
-        let node = match arena.get(stmt_id) {
-            Some(n) => n,
-            None => return,
-        };
-
-        match node.kind {
-            AstKind::VariableDeclaration => {
-                let var = match &node.value {
-                    AstValue::Variable(v) => v,
-                    _ => return,
-                };
-                let type_ident = var.data_type.as_ref().map(|dt| dt.typename.as_str()).unwrap_or("void");
-                let var_ident = self.emit_type_identifier(arena, stmt_id).unwrap_or_else(|| node.id.clone());
-
-                if let Some(ref init) = var.initial_value {
-                    body.push_str(&format!("{} {} = ", type_ident, var_ident));
-                    self.emit_expression(arena, pair, *init, body);
-                    body.push_str(";\n");
-                } else {
-                    body.push_str(&format!("{} {} = {{0}};\n", type_ident, var_ident));
-                }
-            }
-            AstKind::Directive => {
-                let dir = match &node.value {
-                    AstValue::Directive(d) => d,
-                    _ => return,
-                };
-                match dir.kind {
-                    crate::ast::DirectiveKind::Return => {
-                        body.push_str("return");
-                        if let Some(arg) = dir.arg1 {
-                            body.push(' ');
-                            self.emit_expression(arena, pair, arg, body);
-                        }
-                        body.push_str(";\n");
-                    }
-                    crate::ast::DirectiveKind::Break => {
-                        body.push_str("break;\n");
-                    }
-                    crate::ast::DirectiveKind::Continue => {
-                        body.push_str("continue;\n");
-                    }
-                    crate::ast::DirectiveKind::Defer => {
-                        body.push_str("// defer not supported in C backend\n");
-                    }
-                    crate::ast::DirectiveKind::None => {}
-                }
-            }
-            AstKind::If | AstKind::When | AstKind::While => {
-                let cond = match &node.value {
-                    AstValue::Conditional(c) => c,
-                    _ => return,
-                };
-
-                if node.kind == AstKind::If || node.kind == AstKind::When {
-                    body.push_str("if(");
-                } else {
-                    body.push_str("while(");
-                }
-                if let Some(cond_expr) = cond.condition {
-                    self.emit_expression(arena, pair, cond_expr, body);
-                }
-                body.push_str(") {\n");
-
-                for &child_id in &cond.children.children {
-                    body.push_str(&self.emit_indent(indent + 1));
-                    self.emit_statement(arena, pair, child_id, body, indent + 1);
-                }
-
-                if node.kind == AstKind::When {
-                    body.push_str(&format!("{}lmk_exit(0xFEED);\n", self.emit_indent(indent + 1)));
-                }
-
-                body.push_str(&format!("{}}}\n\n", self.emit_indent(indent)));
-
-                if let Some(else_id) = cond.branch {
-                    if let Some(else_node) = arena.get(else_id) {
-                        if else_node.kind == AstKind::Else {
-                            body.push_str(&format!("{}else {{\n", self.emit_indent(indent)));
-                            let else_cond = match &else_node.value {
-                                AstValue::Conditional(c) => c,
-                                _ => return,
-                            };
-                            for &child_id in &else_cond.children.children {
-                                body.push_str(&self.emit_indent(indent + 1));
-                                self.emit_statement(arena, pair, child_id, body, indent + 1);
-                            }
-                            body.push_str(&format!("{}}}\n\n", self.emit_indent(indent)));
-                        }
-                    }
-                }
-            }
-            AstKind::Forever => {
-                body.push_str("while(true) {\n");
-                if let AstValue::Conditional(cond) = &node.value {
-                    for &child_id in &cond.children.children {
-                        body.push_str(&self.emit_indent(indent + 1));
-                        self.emit_statement(arena, pair, child_id, body, indent + 1);
-                    }
-                }
-                body.push_str(&format!("{}}}\n\n", self.emit_indent(indent)));
-            }
-            _ => {
-                self.emit_expression(arena, pair, stmt_id, body);
-                body.push_str(";\n");
-            }
-        }
-    }
-
-    pub fn emit_expression(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let node = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-
-        if node.kind != AstKind::Expression {
-            self.emit_expression_unit(arena, pair, expr_id, body);
-            return;
-        }
-
-        let expr = match &node.value {
-            AstValue::Expression(e) => e,
-            _ => return,
-        };
-
-        let Some(op) = expr.operator else {
-            if let Some(left) = expr.left {
-                self.emit_expression(arena, pair, left, body);
-            }
-            return;
-        };
-
-        match op {
-            AstOp::Not => {
-                body.push('!');
-                if let Some(left) = expr.left {
-                    self.emit_expression(arena, pair, left, body);
-                }
-            }
-            AstOp::UnaryNegate => {
-                body.push('-');
-                if let Some(left) = expr.left {
-                    self.emit_expression(arena, pair, left, body);
-                }
-            }
-            AstOp::SizeOf => {
-                body.push_str("sizeof(");
-                if let Some(left) = expr.left {
-                    let left_type = self.emit_type_ident(arena, left);
-                    body.push_str(&left_type);
-                }
-                body.push(')');
-            }
-            AstOp::TypeOf => {
-                if let Some(left) = expr.left {
-                    let type_id = self.emit_type_id(arena, left);
-                    body.push_str(&type_id.to_string());
-                }
-            }
-            AstOp::Typename => {
-                if let Some(left) = expr.left {
-                    let left_type = self.emit_type_ident(arena, left);
-                    body.push_str(&format!("lmk_str_new(\"{}\", {})", left_type, left_type.len()));
-                }
-            }
-            AstOp::Async | AstOp::AsyncVoid => {}
-            AstOp::Typecast => self.emit_typecast(arena, pair, expr_id, body),
-            AstOp::InstanceOf => self.emit_type_comparison(arena, pair, expr_id, body),
-            AstOp::InlineAssign => {
-                if let Some(left) = expr.left {
-                    self.emit_expression(arena, pair, left, body);
-                }
-                body.push_str(" = ");
-                if let Some(right) = expr.right {
-                    self.emit_expression(arena, pair, right, body);
-                }
-            }
-            _ => {
-                body.push('(');
-                if let Some(left) = expr.left {
-                    self.emit_expression(arena, pair, left, body);
-                }
-                body.push_str(self.operator_str(op));
-                if let Some(right) = expr.right {
-                    self.emit_expression(arena, pair, right, body);
-                }
-                body.push(')');
-            }
-        }
-    }
-
-    fn emit_expression_unit(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let node = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-
-        match node.kind {
-            AstKind::Identifier => {
-                self.emit_identifier_expression(arena, expr_id, body, false);
-            }
-            AstKind::BaseDeclaration | AstKind::ClassDeclaration | AstKind::EnumDeclaration
-            | AstKind::FunctionalType | AstKind::TupleType => {
-                let ident = self.emit_type_ident(arena, expr_id);
-                body.push_str(&ident);
-            }
-            AstKind::IntLiteral | AstKind::LongLiteral | AstKind::NullLiteral
-            | AstKind::FloatLiteral | AstKind::BooleanLiteral => {
-                body.push_str(&node.alias);
-            }
-            AstKind::StringLiteral => {
-                body.push_str(&format!("lmk_str_new(\"{}\", {})", node.id, node.id.len()));
-            }
-            AstKind::CharacterLiteral => {
-                body.push_str(&node.id);
-            }
-            AstKind::FunctionCall => {
-                let call = match &node.value {
-                    AstValue::FunctionCall(c) => c,
-                    _ => return,
-                };
-                if let Some(ref fn_id) = call.function_identifier {
-                    body.push_str(&fn_id.tag);
-                }
-                body.push('(');
-                if let Some(tagged) = call.tagged {
-                    if let Some(tagged_node) = arena.get(tagged) {
-                        if tagged_node.symbol_type == crate::ast::SymbolType::ClassFunction {
-                            if let Some(parent) = tagged_node.parent {
-                                if let Some(parent_node) = arena.get(parent) {
-                                    if parent_node.symbol_type == crate::ast::SymbolType::ClassFunction {
-                                        body.push_str("this");
-                                    } else {
-                                        body.push_str("null");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                for (i, &arg_id) in call.arguments.iter().enumerate() {
-                    if i > 0 || call.tagged.is_some() {
-                        body.push_str(", ");
-                    }
-                    let arg = match arena.get(arg_id) {
-                        Some(a) => a,
-                        None => continue,
-                    };
-                    if arg.flags & crate::ast::FLAG_REFERENCE != 0 {
-                        body.push('&');
-                    }
-                    self.emit_expression(arena, pair, arg_id, body);
-                }
-                body.push(')');
-            }
-            AstKind::StaticReference => {
-                let ref_data = match &node.value {
-                    AstValue::PropertyReference(r) => r,
-                    _ => return,
-                };
-                if let Some(val) = ref_data.value {
-                    self.emit_expression(arena, pair, val, body);
-                }
-            }
-            AstKind::ObjectReference => {
-                let obj_str = self.emit_object_reference(arena, pair, expr_id);
-                body.push_str(&obj_str);
-            }
-            AstKind::TupleLiteral => {
-                self.emit_tuple_literal(arena, pair, expr_id, body);
-            }
-            AstKind::ListLiteral => {
-                self.emit_array_literal(arena, pair, expr_id, body);
-            }
-            AstKind::ObjectLiteral => {
-                let obj = match &node.value {
-                    AstValue::ObjectLiteral(o) => o,
-                    _ => return,
-                };
-                if let Some(ref dt) = obj.data_type {
-                    let type_ident = self.emit_type_ident(arena, dt.type_data.unwrap_or(0));
-                    body.push_str(&format!("({}) {{ ", type_ident));
-                    for prop in &obj.properties {
-                        body.push_str(&format!(".{} = ", prop.name));
-                        if let Some(val) = prop.value {
-                            self.emit_expression(arena, pair, val, body);
-                        }
-                        body.push_str(", ");
-                    }
-                    body.push_str("}");
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn emit_identifier_expression(
-        &mut self, arena: &crate::ast::AstArena,
-        ident_id: NodeId, body: &mut String, no_deref: bool,
-    ) {
-        let node = match arena.get(ident_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let ident = match &node.value {
-            AstValue::Identifier(i) => i,
-            _ => return,
-        };
-
-        if let Some(tagged) = ident.tagged {
-            if let Some(tagged_node) = arena.get(tagged) {
-                if tagged_node.kind == AstKind::FunctionDeclaration {
-                    body.push('&');
-                }
-            }
-        }
-
-        if node.id == "this" && !no_deref {
-            body.push_str(&format!("(*{})", node.id));
+        if self.result.0.is_empty() || self.result.c() == "void" {
+            code += "return; } ";
         } else {
-            body.push_str(&node.id);
+            code += &format!("return ({}){{0}}; }} ", self.result.c());
         }
+        code
     }
 
-    fn emit_typecast(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let expr = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let e = match &expr.value {
-            AstValue::Expression(e) => e,
-            _ => return,
-        };
-        let Some(left) = e.left else { return };
-        let Some(right) = e.right else { return };
-
-        let target_type = self.emit_type_ident(arena, right);
-        let source_type = self.get_data_type_at(arena, left);
-
-        if self.is_number_type_by_name(&target_type) && self.is_number_type_by_name(&source_type.as_deref().unwrap_or("")) {
-            body.push_str(&format!("(({})", target_type));
-            self.emit_expression(arena, pair, left, body);
-            body.push(')');
-        } else if source_type.as_deref() == Some("any") && !self.is_ref_type_name(&target_type) {
-            body.push_str(&format!("(*({}*)", target_type));
-            self.emit_expression(arena, pair, left, body);
-            body.push(')');
-        } else if source_type.as_deref() == Some("any") {
-            body.push_str(&format!("({})&", target_type));
-            self.emit_expression(arena, pair, left, body);
+    /// A helper or callback may suspend arbitrarily deep in its call tree.
+    /// Test immediately, even within a larger expression or a return operand.
+    pub(super) fn checked_call(&self, result: &Ty, call: String) -> String {
+        let check = self.checkpoint();
+        if result.c() == "void" {
+            format!("{call}; {check} (void)0;")
         } else {
-            body.push_str(&format!("(std_lmk_any)&"));
-            self.emit_expression(arena, pair, left, body);
+            format!("{} call_result={call}; {check} call_result;", result.c())
         }
-    }
-
-    fn emit_type_comparison(
-        &mut self, arena: &crate::ast::AstArena, _pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let expr = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let e = match &expr.value {
-            AstValue::Expression(e) => e,
-            _ => return,
-        };
-        let Some(left) = e.left else { return };
-        let Some(right) = e.right else { return };
-
-        let left_node = match arena.get(left) {
-            Some(n) => n,
-            None => return,
-        };
-        let name = if left_node.kind == AstKind::Identifier {
-            if left_node.id == "this" {
-                left_node.id.clone()
-            } else {
-                left_node.id.clone()
-            }
-        } else {
-            String::new()
-        };
-        let access = if left_node.id == "this" || name.is_empty() { "." } else { "->" };
-
-        let type_id = self.emit_type_id(arena, right);
-        body.push_str(&format!("{}{}$type == {}", name, access, type_id));
-    }
-
-    fn emit_tuple_literal(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let node = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let children = match &node.value {
-            AstValue::Block(b) => &b.children,
-            _ => return,
-        };
-
-        if let Some(dt) = self.resolver.get_data_type(expr_id) {
-            if let Some(tn) = dt.type_data {
-                self.emit_tuple_type(arena, pair, tn);
-                let type_ident = self.emit_type_ident(arena, tn);
-                body.push_str(&format!("({}) {{ ", type_ident));
-                for (i, &child) in children.iter().enumerate() {
-                    body.push_str(&format!(".${} = ", i));
-                    self.emit_expression(arena, pair, child, body);
-                    body.push_str(", ");
-                }
-                body.push_str("}");
-            }
-        }
-    }
-
-    fn emit_array_literal(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId, body: &mut String,
-    ) {
-        let node = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return,
-        };
-        let children = match &node.value {
-            AstValue::Block(b) => &b.children,
-            _ => return,
-        };
-
-        let ctor = self.locate_function_by_id(arena, "__new_vector", "fn(std::lmk::base::any, std::lmk::base::int32)");
-        if let Some(ctor_id) = ctor {
-            let ctor_ident = self.emit_type_identifier(arena, ctor_id).unwrap_or_else(|| "__new_vector".to_owned());
-            let item_type = arena.get(expr_id).and_then(|_n| {
-                self.resolver.get_data_type(expr_id)
-            }).map(|dt| dt.typename).unwrap_or_else(|| "void".to_owned());
-            body.push_str(&format!("{}(({}[]){{ ", ctor_ident, item_type));
-            for (i, &child) in children.iter().enumerate() {
-                if i > 0 {
-                    body.push_str(", ");
-                }
-                self.emit_expression(arena, pair, child, body);
-            }
-            body.push_str(&format!(" }}, {})", children.len()));
-        }
-    }
-
-    fn emit_object_reference(
-        &mut self, arena: &crate::ast::AstArena, pair: &mut EmissionData,
-        expr_id: NodeId,
-    ) -> String {
-        let node = match arena.get(expr_id) {
-            Some(n) => n,
-            None => return String::new(),
-        };
-        let ref_data = match &node.value {
-            AstValue::PropertyReference(r) => r,
-            _ => return String::new(),
-        };
-
-        let lhs = match ref_data.head {
-            Some(head) => {
-                let head_node = match arena.get(head) {
-                    Some(n) => n,
-                    None => return String::new(),
-                };
-                if head_node.kind == AstKind::Identifier {
-                    if head_node.id == "this" {
-                        format!("(*{})", head_node.id)
-                    } else {
-                        head_node.id.clone()
-                    }
-                } else {
-                    let mut s = String::new();
-                    self.emit_expression(arena, pair, head, &mut s);
-                    s
-                }
-            }
-            None => return String::new(),
-        };
-
-        let rhs = ref_data.value;
-        let next = ref_data.next;
-
-        if let Some(next_id) = next {
-            if let Some(next_node) = arena.get(next_id) {
-                if next_node.kind == AstKind::FunctionCall {
-                    let call = match &next_node.value {
-                        AstValue::FunctionCall(c) => c,
-                        _ => return String::new(),
-                    };
-                    let mut result = if head_node_is_this(arena, ref_data.head) {
-                        format!("{}.{}(", lhs, ref_data.name)
-                    } else {
-                        format!("{}->{}(", lhs, ref_data.name)
-                    };
-                    result.push('&');
-                    result.push_str(&lhs);
-                    if let Some(ref _fn_id) = call.function_identifier {
-                        for &arg_id in call.arguments.iter() {
-                            result.push_str(", ");
-                            self.emit_expression(arena, pair, arg_id, &mut result);
-                        }
-                    }
-                    result.push(')');
-                    return result;
-                }
-            }
-        }
-
-        if let Some(rhs_id) = rhs {
-            let rhs_node = match arena.get(rhs_id) {
-                Some(n) => n,
-                None => return String::new(),
-            };
-            if rhs_node.kind == AstKind::FunctionCall {
-                let call = match &rhs_node.value {
-                    AstValue::FunctionCall(c) => c,
-                    _ => return String::new(),
-                };
-                let mut result = format!("{}->{}(", lhs, ref_data.name);
-                if head_node_is_this(arena, ref_data.head) {
-                    result.push_str(&lhs);
-                } else {
-                    result.push('&');
-                    result.push_str(&lhs);
-                }
-                for &arg_id in call.arguments.iter() {
-                    result.push_str(", ");
-                    self.emit_expression(arena, pair, arg_id, &mut result);
-                }
-                result.push(')');
-                return result;
-            }
-
-            let access = if head_node_is_this(arena, ref_data.head) { "." } else { "->" };
-            if rhs_node.kind == AstKind::ObjectReference {
-                let nested = self.emit_object_reference(arena, pair, rhs_id);
-                format!("{}->{}.{}", lhs, ref_data.name, nested)
-            } else {
-                format!("{}{}{}", lhs, access, ref_data.name)
-            }
-        } else {
-            let access = if head_node_is_this(arena, ref_data.head) { "." } else { "->" };
-            format!("{}{}{}", lhs, access, ref_data.name)
-        }
-    }
-
-    fn operator_str(&self, op: AstOp) -> &'static str {
-        match op {
-            AstOp::Addition => " + ",
-            AstOp::And => " & ",
-            AstOp::ConditionalAnd => " && ",
-            AstOp::ConditionalOr => " || ",
-            AstOp::Divide => " / ",
-            AstOp::DivideFloor => " / ",
-            AstOp::Equals => " == ",
-            AstOp::Greater => " > ",
-            AstOp::GreaterOrEqual => " >= ",
-            AstOp::LeftShift => " << ",
-            AstOp::Lesser => " < ",
-            AstOp::LesserOrEqual => " <= ",
-            AstOp::Modulo => " % ",
-            AstOp::Multiply => " * ",
-            AstOp::NotEquals => " != ",
-            AstOp::Or => " | ",
-            AstOp::RightShift => " >> ",
-            AstOp::Subtract => " - ",
-            _ => " ? ",
-        }
-    }
-
-    fn get_data_type_at(&self, arena: &crate::ast::AstArena, node_id: NodeId) -> Option<String> {
-        let node = arena.get(node_id)?;
-        match &node.value {
-            AstValue::Variable(v) => v.data_type.as_ref().map(|dt| dt.typename.clone()),
-            AstValue::Expression(e) => e.data_type.as_ref().map(|dt| dt.typename.clone()),
-            AstValue::Identifier(i) => i.data_type.as_ref().map(|dt| dt.typename.clone()),
-            AstValue::FunctionCall(c) => c.data_type.as_ref().map(|dt| dt.typename.clone()),
-            _ => self.resolver.get_data_type(node_id).map(|dt| dt.typename),
-        }
-    }
-
-    fn is_number_type_by_name(&self, name: &str) -> bool {
-        matches!(name,
-            "int16" | "int32" | "int64" | "int128" | "intptr"
-            | "uint16" | "uint32" | "uint64" | "uint128" | "uintptr"
-            | "float32" | "float64" | "float128" | "byte" | "boolean"
-            | "std_lmk_int16" | "std_lmk_int32" | "std_lmk_int64" | "std_lmk_int128" | "std_lmk_intptr"
-            | "std_lmk_uint16" | "std_lmk_uint32" | "std_lmk_uint64" | "std_lmk_uint128" | "std_lmk_uintptr"
-            | "std_lmk_float32" | "std_lmk_float64" | "std_lmk_float128" | "std_lmk_byte" | "std_lmk_boolean"
-        )
-    }
-
-    fn is_ref_type_name(&self, name: &str) -> bool {
-        matches!(name, "any" | "ByteArray" | "std_lmk_any" | "std_lmk_bytearray")
-    }
-
-    pub(crate) fn locate_function_by_id(
-        &self, arena: &crate::ast::AstArena, tag: &str, sig: &str,
-    ) -> Option<NodeId> {
-        let parent = self.main_namespace_node?;
-        let parent_node = arena.get(parent)?;
-        let ns = parent_node.as_namespace()?;
-        for &child in &ns.children.children {
-            let c = arena.get(child)?;
-            if c.kind == AstKind::FunctionDeclaration && c.id == tag {
-                let fn_data = c.as_function()?;
-                let decl_sig = fn_data.identifier.as_ref().map(|id| id.signature.clone()).unwrap_or_default();
-                if decl_sig == sig {
-                    return Some(child);
-                }
-            }
-        }
-        None
     }
 }
 
-fn head_node_is_this(arena: &crate::ast::AstArena, head: Option<NodeId>) -> bool {
-    head.and_then(|h| arena.get(h))
-        .map(|n| n.id == "this")
-        .unwrap_or(false)
+impl Generator<'_> {
+    /// Resolve parameters, receiver permissions, result and linkage name.
+    /// Native bindings keep the runtime symbol. Exports use a stable public name.
+    pub(super) fn signature(&self, id: NodeId, sub: &Sub) -> Res<Signature> {
+        let n = self.node(id);
+        let f = n.as_function().unwrap();
+        let mut params = vec![];
+        let mut receiver = false;
+        let mut mutable = false;
+        for &pid in &f.params {
+            let p = self.node(pid);
+            if p.id == "this" {
+                if !params.is_empty() || receiver || !sub.contains_key("Self") {
+                    return Err(error(p, "Invalid receiver"));
+                }
+                receiver = true;
+                mutable = p.flags & FLAG_MUTABLE != 0;
+            } else {
+                let d = p
+                    .as_variable()
+                    .unwrap()
+                    .data_type
+                    .as_ref()
+                    .ok_or_else(|| error(p, "Missing parameter type"))?;
+                let t = self.ty(d, sub)?;
+                params.push(if p.flags & FLAG_REFERENCE != 0 {
+                    Ty::of("Ref", t)
+                } else {
+                    t
+                });
+            }
+        }
+        let result = self.ty(f.return_type.as_ref().unwrap(), sub)?;
+        let name = if let Some(native) = attr(n, "native") {
+            native.to_string()
+        } else if n.flags & FLAG_EXTERNAL != 0 {
+            n.id.clone()
+        } else if n.flags & FLAG_EXPORTED != 0 {
+            format!("lm_export_{}", n.id)
+        } else {
+            format!(
+                "lm_fn_{id}_{}{}",
+                n.id,
+                sub.values()
+                    .map(|v| format!("_{}", v.key()))
+                    .collect::<String>()
+            )
+        };
+        Ok(Signature {
+            name,
+            params,
+            result,
+            receiver,
+            mutable,
+        })
+    }
+    /// Emit a function for a concrete set of types and compiler-known arguments.
+    ///
+    /// Reserve its symbol before lowering the body so recursive calls reuse the
+    /// same declaration. Known parameters enter the scope as constants and take
+    /// no argument slots. A closure receives its captured environment first.
+    pub(super) fn specialize(
+        &mut self,
+        id: NodeId,
+        sub: Sub,
+        capture: Option<&Scope>,
+        known: &BTreeMap<NodeId, Constant>,
+    ) -> Res<Signature> {
+        let n = self.node(id);
+        let f = n.as_function().unwrap();
+        let mut sig = self.signature(id, &sub).map_err(|e| error(n, e))?;
+        if !known.is_empty() {
+            let next = self.specializations.len();
+            if next > 1000 {
+                return Err(error(n, "Specialization quota exceeded"));
+            }
+            let key = self
+                .specializations
+                .entry((id, format!("{known:?}")))
+                .or_insert(next);
+            sig.name += &format!("_ct_{key}");
+        }
+        let name = &sig.name;
+        if name.len() > 4096 {
+            return Err(error(n, "Unbounded generic function expansion"));
+        }
+        if !self.seen.insert(name.clone())
+            || attr(n, "native").is_some()
+            || attr(n, "intrinsic").is_some()
+        {
+            return Ok(sig);
+        }
+        if n.flags & FLAG_NATIVE != 0 && n.flags & FLAG_EXTERNAL == 0 {
+            return Err(error(n, "Function has no implementation"));
+        }
+        let mut scope = Scope {
+            vars: self.module_vars(n.context.unwrap()),
+            ns: n.context.unwrap(),
+            result: sig.result.clone(),
+            sub,
+            ..Scope::default()
+        };
+        let mut args = vec![];
+        let mut setup = String::new();
+        if let Some(outer) = capture {
+            args.push("void *capture".into());
+            setup += "(void)capture;\n";
+            let mut layout = String::from("unsigned char marker; ");
+            for (key, val) in &outer.vars {
+                layout += &format!("{} f_{key}; ", val.ty.c());
+                let mut v = val.clone();
+                v.code = format!("((struct cap_{name}*)capture)->f_{key}");
+                scope.vars.insert(key.clone(), v);
+            }
+            self.definitions += &format!("struct cap_{name} {{ {layout} }};\n");
+        }
+        if sig.receiver {
+            let t = scope.sub["Self"].clone();
+            self.register(&t)?;
+            args.push(format!("{} *self", t.c()));
+            setup += "(void)self;\n";
+            scope
+                .vars
+                .insert("this".into(), Value::new(t, "(*self)").place(sig.mutable));
+        }
+        for (&pid, t) in f.params.iter().skip(sig.receiver as usize).zip(&sig.params) {
+            let p = self.node(pid);
+            self.register(t)?;
+            if let Some(c) = known.get(&pid) {
+                let v = self.convert(self.constant(c.clone()), t, false)?;
+                scope.vars.insert(p.id.clone(), v);
+                scope.comptime.insert(p.id.clone());
+                continue;
+            }
+            let c = t.c();
+            args.push(format!("{c} a_{pid}"));
+            setup += &format!("(void)a_{pid};\n");
+            let code = if self.symbols.addressed.contains(&p.id) {
+                let tag = self.register(t)?;
+                let writable = p.flags & FLAG_MUTABLE != 0;
+                setup += &format!(
+                    "{c} *cell_{pid} = lm_cell(sizeof({c}),{tag},{writable}); *cell_{pid}=a_{pid};\n"
+                );
+                format!("(*cell_{pid})")
+            } else {
+                format!("a_{pid}")
+            };
+            scope.vars.insert(
+                p.id.clone(),
+                Value::new(t.clone(), code).place(p.flags & FLAG_MUTABLE != 0),
+            );
+        }
+        self.register(&sig.result)?;
+        if args.is_empty() {
+            args.push("void".into());
+        }
+        let storage = if self.level >= 3 && n.flags & (FLAG_EXTERNAL | FLAG_EXPORTED) == 0 {
+            "static inline "
+        } else {
+            ""
+        };
+        let decl = format!("{storage}{} {name}({})", sig.result.c(), args.join(", "));
+        self.prototypes += &format!("{decl};\n");
+        if n.flags & FLAG_EXTERNAL == 0 {
+            let (body, returns) = self.block(&mut scope, &f.children)?;
+            if !sig.result.is("void") && !returns {
+                return Err(error(n, "Missing return on a reachable path"));
+            }
+            self.body += &format!("{decl} {{\n{setup}{body}}}\n");
+        }
+        Ok(sig)
+    }
+
+    /// Adapt a named function to the callback ABI. The adapter accepts the
+    /// environment slot even when there are no captured values.
+    pub(super) fn function_value(&mut self, name: &str, expected: Option<&Ty>) -> Res<Value> {
+        let mut options = vec![];
+        for id in self.symbols.candidates("", name) {
+            let n = self.node(id);
+            if n.flags & FLAG_COMPTIME != 0 || n.as_function().unwrap().generic_template.is_some() {
+                continue;
+            }
+            let sig = self.signature(id, &Sub::new())?;
+            let mut params = sig.params;
+            params.push(sig.result);
+            let ty = Ty("fn".into(), params);
+            if expected.is_none_or(|e| *e == ty) {
+                options.push((id, ty));
+            }
+        }
+        let [(id, ty)] = options.as_slice() else {
+            return Err(format!("Unknown identifier or ambiguous function {name}"));
+        };
+        let sig = self.specialize(*id, Sub::new(), None, &BTreeMap::new())?;
+        self.register(ty)?;
+        let wrapper = format!("lm_adapter_{id}");
+        if self.seen.insert(wrapper.clone()) {
+            let mut args = String::new();
+            let mut values = vec![];
+            for (i, t) in sig.params.iter().enumerate() {
+                args += &format!(",{} p{i}", t.c());
+                values.push(format!("p{i}"));
+            }
+            let decl = format!("{} {wrapper}(void *context{args})", sig.result.c());
+            self.prototypes += &format!("{decl};\n");
+            let ret = if sig.result.is("void") { "" } else { "return " };
+            self.body += &format!(
+                "{decl} {{(void)context; {ret}{}({});}}\n",
+                sig.name,
+                values.join(", ")
+            );
+        }
+        Ok(Value::new(
+            ty.clone(),
+            format!("({}){{NULL,{wrapper}}}", ty.c()),
+        ))
+    }
+
+    /// Allocate a capture record and snapshot visible bindings. The record
+    /// must outlive the creating C stack frame because the callback can escape.
+    pub(super) fn closure(&mut self, s: &Scope, id: NodeId) -> Res<Value> {
+        let sig = self.specialize(id, s.sub.clone(), Some(s), &BTreeMap::new())?;
+        let mut args = sig.params;
+        args.push(sig.result);
+        let ty = Ty("fn".into(), args);
+        self.register(&ty)?;
+        let name = sig.name;
+        let mut fields = String::new();
+        for (key, v) in &s.vars {
+            fields += &format!("cap->f_{key}={}; ", v.code);
+        }
+        Ok(Value::new(
+            ty.clone(),
+            format!(
+                "({{struct cap_{name} *cap=__lmk_chunk_alloc(sizeof(*cap)); {fields}({}){{cap,{name}}};}})",
+                ty.c()
+            ),
+        ))
+    }
+    /// Resolve the initializer in the old scope, then install the new binding.
+    ///
+    /// Compiler storage has no C declaration. Bindings used by `ref` need
+    /// address-stable cells. Global declarations and their initialization
+    /// statements are emitted separately to preserve dependency order.
+    pub(super) fn local(&mut self, s: &mut Scope, id: NodeId, out: &mut String) -> Res<()> {
+        let n = self.node(id);
+        let v = n.as_variable().unwrap();
+        let expected = v
+            .data_type
+            .as_ref()
+            .map(|t| self.ty(t, &s.sub))
+            .transpose()?;
+        let init = if let Some(expr) = v.initial_value {
+            let value = if n.flags & FLAG_COMPTIME != 0 {
+                self.evaluate(s, expr)?
+            } else {
+                self.expr(s, expr, expected.as_ref())?
+            };
+            if let Some(t) = &expected {
+                self.convert(value, t, false)?
+            } else {
+                value
+            }
+        } else {
+            let t = expected.ok_or("Missing variable type")?;
+            let zero = if t.is("Ref") || t.is("Task") {
+                "NULL".to_string()
+            } else {
+                format!("({}){{0}}", t.c())
+            };
+            Value::new(t, zero)
+        };
+        if init.ty.is("void") || init.ty.is("Never") {
+            return Err(error(n, "A variable needs a value"));
+        }
+        let tag = self.register(&init.ty)?;
+        if n.flags & FLAG_COMPTIME != 0 {
+            if init.constant.is_none() {
+                return Err(error(n, "Expected a compile-time constant"));
+            }
+            let mut init = init;
+            init.writable = n.flags & FLAG_MUTABLE != 0;
+            s.vars.insert(n.id.clone(), init);
+            s.comptime.insert(n.id.clone());
+            return Ok(());
+        }
+        s.comptime.remove(&n.id);
+        let c = init.ty.c();
+        let mutable = n.flags & FLAG_MUTABLE != 0;
+        let global = n
+            .parent
+            .and_then(|p| self.a.get(p))
+            .is_some_and(|p| p.kind == AstKind::Namespace);
+        let addressed = self.symbols.addressed.contains(&n.id);
+        if global {
+            let (name, star) = if addressed {
+                (format!("cell_{id}"), "*")
+            } else {
+                (format!("v_{id}"), "")
+            };
+            self.body += &format!("static {c} {star}{name};\n");
+        }
+        let decl = if global {
+            String::new()
+        } else if addressed {
+            format!("{c} *")
+        } else {
+            format!("{c} ")
+        };
+        let code = if addressed {
+            *out += &format!(
+                "{decl}cell_{id} = lm_cell(sizeof({c}),{tag},{mutable});\n*cell_{id} = {};\n",
+                init.code
+            );
+            format!("(*cell_{id})")
+        } else {
+            *out += &format!("{decl}v_{id} = {};\n", init.code);
+            format!("v_{id}")
+        };
+        let mut v = Value::new(init.ty, code).place(mutable);
+        if !mutable {
+            v.constant = init.constant;
+            if v.constant.is_none()
+                && (v.ty.integer() || v.ty.float() || v.ty.is("boolean") || v.ty.is("string"))
+            {
+                // Infer known immutable expressions independently of -O. Do not
+                // execute a runtime call merely to populate an optimization hint.
+                if let Some(expr) = n
+                    .as_variable()
+                    .unwrap()
+                    .initial_value
+                    .filter(|&e| optimizer::pure_expression(self.a, e))
+                {
+                    let vars = s
+                        .vars
+                        .iter()
+                        .filter_map(|(key, v)| v.constant.clone().map(|c| (key.clone(), c)))
+                        .collect();
+                    v.constant = optimizer::evaluate(self.a, &self.symbols, vars, expr).ok();
+                }
+            }
+        }
+        s.vars.insert(n.id.clone(), v);
+        Ok(())
+    }
+    /// Lower statements in order. Return true for a terminating path.
+    /// Deferred expressions run in
+    /// reverse order when control crosses their enclosing scope.
+    fn block(&mut self, s: &mut Scope, block: &LmkBlock) -> Res<(String, bool)> {
+        let mut out = String::new();
+        let start = s.deferred.len();
+        let mut returns = false;
+        for &id in &block.children {
+            let n = self.node(id);
+            if returns {
+                break;
+            }
+            if n.kind == AstKind::CompileTime {
+                self.compile_block(s, id)?;
+                continue;
+            }
+            if let Some(e) = n.as_expression() {
+                if matches!(
+                    e.operator,
+                    Some(
+                        AstOp::InlineAssign
+                            | AstOp::AssignConstruct
+                            | AstOp::AssignAdd
+                            | AstOp::AssignSubtract
+                            | AstOp::AssignMultiply
+                            | AstOp::AssignDivide
+                            | AstOp::AssignRemainder
+                    )
+                ) && e
+                    .left
+                    .is_some_and(|lhs| s.comptime.contains(&self.node(lhs).id))
+                {
+                    self.compile_block(s, id)?;
+                    continue;
+                }
+            }
+            match &n.value {
+                AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
+                AstValue::Directive(d) => match d.kind {
+                    DirectiveKind::Return => {
+                        if let Some(v) = d.arg1 {
+                            if s.result.is("void") {
+                                return Err(error(n, "Void function cannot return a value"));
+                            }
+                            let x = self.expr(s, v, Some(&s.result))?;
+                            let x = self.convert(x, &s.result, false).map_err(|e| error(n, e))?;
+                            if x.ty.is("Never") {
+                                out += &format!("(void)({});\n", x.code);
+                                returns = true;
+                                continue;
+                            } else {
+                                out += &format!("{} result_{id} = {};\n", s.result.c(), x.code);
+                            }
+                        } else if !s.result.is("void") {
+                            return Err(error(n, "Missing return value"));
+                        }
+                        for (_, code) in s.deferred.iter().rev() {
+                            out += code;
+                        }
+                        out += &if s.result.is("void") {
+                            "return;\n".into()
+                        } else {
+                            format!("return result_{id};\n")
+                        };
+                        returns = true;
+                    }
+                    DirectiveKind::Break | DirectiveKind::Continue => {
+                        if s.loops == 0 {
+                            return Err(error(n, "Loop directive outside a loop"));
+                        }
+                        for (_, code) in s.deferred.iter().rev().take_while(|(l, _)| *l == s.loops)
+                        {
+                            out += code;
+                        }
+                        out += if d.kind == DirectiveKind::Break {
+                            "break;\n"
+                        } else {
+                            "continue;\n"
+                        };
+                    }
+                    DirectiveKind::Defer => {
+                        // Never recursively expand the already registered defers
+                        // into a cleanup expression. The runtime masks cancellation
+                        // across suspensions until this expression finishes.
+                        let mut cleanup = s.clone();
+                        cleanup.deferred.clear();
+                        let x = self.expr(&cleanup, d.arg1.unwrap(), None)?;
+                        s.deferred.push((s.loops, format!("lm_cleanup_begin(); (void)({}); lm_cleanup_end();\n", x.code)));
+                    }
+                    _ => return Err(error(n, "Unexpected directive")),
+                },
+                AstValue::Conditional(_) => {
+                    let (code, ret) = self.conditional(s, id)?;
+                    out += &code;
+                    returns |= ret;
+                }
+                _ => {
+                    let x = self.expr(s, id, None)?;
+                    out += &format!("(void)({});\n", x.code);
+                    returns |= x.ty.is("Never");
+                }
+            }
+        }
+        if !returns {
+            for (_, code) in s.deferred[start..].iter().rev() {
+                out += code;
+            }
+        }
+        Ok((out, returns))
+    }
+    /// Lower only the selected arm and propagate assignments to existing
+    /// compile-time variables without leaking its local declarations.
+    fn selected_block(&mut self, s: &mut Scope, block: &LmkBlock) -> Res<(String, bool)> {
+        // Lexical declarations stay local. Assignments to outer compiler storage
+        // must survive selection of a compile-time branch.
+        let mut child = s.clone();
+        let (code, returns) = self.block(&mut child, block)?;
+        for key in &s.comptime {
+            if !block
+                .children
+                .iter()
+                .any(|&i| self.node(i).as_variable().is_some() && &self.node(i).id == key)
+            {
+                s.vars.insert(key.clone(), child.vars[key].clone());
+            }
+        }
+        Ok((format!("{{\n{code}}}\n"), returns))
+    }
+    /// Select a known compile-time branch or emit a runtime conditional.
+    /// A runtime branch cannot commit writes to compiler storage. An if/else
+    /// terminates unconditionally only when both alternatives terminate.
+    fn conditional(&mut self, s: &mut Scope, id: NodeId) -> Res<(String, bool)> {
+        let n = self.node(id);
+        let cond = n.as_conditional().unwrap();
+        let looping = matches!(n.kind, AstKind::While | AstKind::Forever);
+        let test = if let Some(v) = cond.condition {
+            let x = self.expr(s, v, None)?;
+            if !looping && self.node(v).flags & FLAG_COMPTIME != 0 {
+                if let Some(Constant::Bool(condition)) = x.constant {
+                    if condition {
+                        return self.selected_block(s, &cond.children);
+                    }
+                    if let Some(other) = cond.branch {
+                        if self.node(other).kind == AstKind::Else {
+                            return self.selected_block(
+                                s,
+                                &self.node(other).as_conditional().unwrap().children,
+                            );
+                        }
+                        return self.conditional(s, other);
+                    }
+                    return Ok((String::new(), false));
+                }
+            }
+            if !x.ty.is("boolean") {
+                return Err(error(n, "Condition must be boolean"));
+            }
+            x.code
+        } else {
+            "true".into()
+        };
+        let mut child = s.clone();
+        child.runtime_branch = true;
+        if looping {
+            child.loops += 1;
+        }
+        let (mut body, ret) = self.block(&mut child, &cond.children)?;
+        if looping {
+            // Budget every iteration, including paths ending in continue.
+            body.insert_str(0, &format!("lmk_task_yield();\nif (lm_task_should_cancel()) {{ {} }}\n",s.checkpoint()));
+        }
+        if n.kind == AstKind::Else {
+            return Ok((format!("{{\n{body}}}\n"), ret));
+        }
+        // Validate both runtime paths before eliding one. A constant runtime
+        // condition must never change definite-return or mutation checks.
+        let known = self.level >= 2 && matches!(test.as_str(), "true" | "false");
+        let mut code = format!(
+            "{} ({test}) {{\n{body}}}\n",
+            if looping { "while" } else { "if" }
+        );
+        if let Some(other) = cond.branch {
+            let mut alternative = s.clone();
+            alternative.runtime_branch = true;
+            let (other, returns) = self.conditional(&mut alternative, other)?;
+            if known && !looping {
+                code = if test == "true" {
+                    format!("{{{body}}}")
+                } else {
+                    format!("{{{other}}}")
+                };
+            } else {
+                code += &format!("else {{ {other} }}");
+            }
+            return Ok((code, ret && returns));
+        }
+        if known && test == "false" {
+            code.clear();
+        } else if known && !looping {
+            code = format!("{{{body}}}");
+        }
+        Ok((code, false))
+    }
 }

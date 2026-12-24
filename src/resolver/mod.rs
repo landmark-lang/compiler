@@ -1,6 +1,7 @@
 pub mod base;
 pub mod class;
 pub mod consts;
+mod contracts;
 #[path = "enum.rs"]
 pub mod enum_;
 pub mod expression;
@@ -97,12 +98,14 @@ impl LmkAstResolver {
         let (source, line, col) = {
             let arena = match self.arena.read().ok() {
                 Some(a) => a,
-                None => return self.diagnostics.push(Diagnostic::error(
-                    code,
-                    DiagnosticDomain::Resolution,
-                    message,
-                    None,
-                )),
+                None => {
+                    return self.diagnostics.push(Diagnostic::error(
+                        code,
+                        DiagnosticDomain::Resolution,
+                        message,
+                        None,
+                    ))
+                }
             };
             match arena.get(ast) {
                 Some(n) => (n.source.clone(), n.line, n.column),
@@ -203,7 +206,10 @@ impl LmkAstResolver {
         }
     }
 
-    pub fn get_fn_generic_template(&self, ast: NodeId) -> Option<Option<crate::ast::GenericTemplate>> {
+    pub fn get_fn_generic_template(
+        &self,
+        ast: NodeId,
+    ) -> Option<Option<crate::ast::GenericTemplate>> {
         let arena = self.arena.read().ok()?;
         let node = arena.get(ast)?;
         let f = node.as_function()?;
@@ -225,9 +231,8 @@ fn literal_data_type(kind: AstKind) -> Option<DataType> {
         AstKind::LongLiteral => "int128",
         AstKind::BooleanLiteral => "boolean",
         AstKind::ContextLiteral => "Context",
-        AstKind::CharacterLiteral => "byte",
-        AstKind::FloatLiteral => "float",
-        AstKind::NullLiteral => "any",
+        AstKind::CharacterLiteral => "int",
+        AstKind::FloatLiteral => "float64",
         _ => return None,
     };
 
@@ -292,27 +297,15 @@ pub fn uri_to_file_path(
     let (mode, rest) = classify_uri(uri);
     let path = match mode {
         ImportUriMode::Stdlib => {
-            format!("{}/{}.lmk", config.paths.std, rest.replace('/', "/"))
+            format!("{}/{}.lmk", config.paths.std, rest)
         }
         ImportUriMode::SelfProject => {
-            format!("{}/{}.lmk", current_dir, rest.replace('/', "/"))
+            format!("{}/src/{}.lmk", config.working_directory, rest)
         }
         ImportUriMode::Dependency(ref dep) => {
-            let dep_info = config
-                // BuildConfig doesn't hold the manifest directly; we just
-                // produce the path pattern; the parser resolves the version.
-                .working_directory
-                .as_str();
-            // TODO(stable-parity): resolve exact dependency version from manifest
-            // once BuildConfig exposes dependency metadata directly.
-            let resolved_version = "0";
-            format!(
-                "{}/lib/{}/{}/src/{}.lmk",
-                dep_info,
-                dep,
-                resolved_version,
-                rest.replace('/', "/")
-            )
+            let manifest = crate::config::PackageManifest::read_from(&config.working_directory)?;
+            let resolved = manifest.resolve(&config.paths.lib, dep)?;
+            format!("{}/src/{}.lmk", resolved.root, rest)
         }
         ImportUriMode::Relative => normalize_path(&format!("{}/{}.lmk", current_dir, rest)),
     };
@@ -500,3 +493,4 @@ mod tests {
         assert!(cycle.contains(&"c".to_owned()));
     }
 }
+pub mod symbols;

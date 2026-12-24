@@ -1,0 +1,339 @@
+# Cooperative task cancellation in Landmark
+
+**Design proposal · 25 December 2026**
+
+A cancellation request may arrive at any time. A task becomes **cancelled** only after its execution has stopped, its cleanup has run, and the runtime has published the terminal outcome. Every copy of the task handle observes the same outcome.
+
+The existing compiler and runtime support tasks, suspension and resumption. The cancellation API, state transitions, cleanup propagation, groups and tokens below are proposed changes. The examples illustrate the intended language contract. They are not runnable against the current SDK.
+
+## 1. What a Landmark program should see
+
+Keep ordinary function signatures and the existing `await` keyword. Any function may return a `Task[T]`, pass a handle to another function or await it. Cancellation requires no `async` annotation, new keyword or mandatory token parameter.
+
+```landmark
+fn delayedValue(): Task[int] {
+    return spawn(fn(): int {
+        let timer = sleep(5000);
+        defer timer.cancel();
+        await timer;
+        return 42;
+    });
+}
+
+fn main() {
+    let work = delayedValue();
+    await sleep(100);
+    work.cancel();
+
+    let result = await work.outcome();
+    match result {
+        Completed(value) => Console::printLine(value as string),
+        Cancelled => Console::printLine("Work cancelled"),
+        Failed(err) => Console::printLine(err.message()),
+    };
+}
+```
+
+The producer owns its private timer, so it registers a cleanup to cancel it. This matters because cancelling a waiter leaves an independently scheduled producer running. If the timer already completed, the deferred request has no effect.
+
+### Proposed standard library surface
+
+```landmark
+enum TaskOutcome[type T] {
+    Completed(T),
+    Cancelled,
+    Failed(Error),
+}
+
+final class Task[type T] {
+    #native("lm_task_cancel")
+    public fn cancel(this): boolean;
+
+    #native("lm_task_ready")
+    public fn isReady(this): boolean;
+
+    #native("lm_task_cancelled")
+    public fn isCancelled(this): boolean;
+
+    #native("lm_task_cancellation_requested")
+    public fn isCancellationRequested(this): boolean;
+
+    #native("lm_task_completed")
+    public fn isCompleted(this): boolean;
+
+    #intrinsic("task_outcome")
+    public fn outcome(this): Task[TaskOutcome[T]];
+}
+```
+
+| Operation | Contract |
+| --- | --- |
+| `cancel()` | Return `true` for the first accepted request. Return `false` for a repeated request or an already terminal task. Acceptance does not guarantee that cleanup has finished. |
+| `isReady()` | A successful value is available. Preserve the current meaning, including successful `Unit` results. |
+| `isCancellationRequested()` | A request was accepted. Keep this observable after cancellation finishes. |
+| `isCancelled()` | Cleanup finished and the published outcome is `Cancelled`. |
+| `isCompleted()` | The task reached any terminal state. |
+| `outcome()` | Return an awaitable view of the same completion record. The implementation must preserve the view when it is copied or passed to another function. |
+
+### Two ways to wait
+
+**Ordinary wait.** `let value = await work;` produces `T` on success. If the target was cancelled, propagate cancellation through the current task's call frames, running their defers. A failed target follows the error propagation path. An awaiting function keeps its original return type.
+
+**Observed wait.** `let result = await work.outcome();` returns `Completed(value)`, `Cancelled` or `Failed(err)`. This lets the caller recover from the target’s cancellation. If the caller itself receives a cancellation request while waiting, it still unwinds. Observing another task does not mask the caller’s own cancellation.
+
+For `Task[Option[T]]`, a successful absence is `Completed(None)`. Cancellation is `Cancelled`. A zero `Ref[T]` can also be a valid successful result. Never use a null pointer, a zero value or `None` as a cancellation signal.
+
+The `Promise[T]` alias inherits the same behavior. Keep invalid handles and dependency cycles as distinct diagnostics.
+
+## 2. Runtime ownership and state transitions
+
+The runtime already separates the long-lived `lm_Task` handle from the recyclable `lmk_Task` scheduler record. Keep the outcome on the handle. Keep the current stack, suspension registration and cleanup state on the scheduler record. A handle must remain safe to inspect after its producer's slot is reused.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Running
+    Running --> Suspended
+    Suspended --> Running
+    Pending --> Cancelling
+    Running --> Cancelling
+    Suspended --> Cancelling
+    Running --> Completed
+    Running --> Failed
+    Cancelling --> Cancelled
+    Completed --> [*]
+    Failed --> [*]
+    Cancelled --> [*]
+```
+
+`Suspended` describes the scheduler's blocked state while the handle is still in progress. A cancelling task can also suspend during cleanup. Keep scheduling state separate from the result state.
+
+### Proposed persistent representation
+
+```c
+typedef enum {
+    LM_TASK_PENDING,
+    LM_TASK_RUNNING,
+    LM_TASK_CANCELLING,
+    LM_TASK_COMPLETED,
+    LM_TASK_CANCELLED,
+    LM_TASK_FAILED
+} lm_TaskState;
+
+struct lm_Task {
+    lmk_Runtime *owner;
+    lmk_Task *producer, *head, *tail;
+    lmk_Completer completion;
+    lm_TaskWork work;
+    void *capture;
+    size_t width;
+
+    lm_TaskState state;
+    bool cancellationRequested;
+    lmk_LandmarkError *error;
+};
+```
+
+Use one owner-loop finalizer for success, cancellation and failure. The runtime already defines `lmk_CompleterCancelled`. Publish that state for cancelled work. Keep a failed task’s error alive independently of its producer. Define how native errors become Landmark `Error` values before exposing `Failed(Error)`. The current process-terminating panic path cannot by itself implement recoverable failure.
+
+### Request and publication rules
+
+1. Check the handle and owner loop. Initially restrict mutation to that loop. Future cross-thread requests can go through an owner-thread command queue and `uv_async_t` wakeup.
+2. Reject duplicates and terminal requests. An accepted request sets the flag and transitions to `Cancelling`. Once accepted, a late successful callback cannot replace cancellation. If publication already won, preserve its outcome.
+3. For queued work, skip the body on dispatch and release the capture normally. For running work, observe the request at the next checkpoint. For suspended work, use its registered cancellation action.
+4. Resume through normal scheduler dispatch. Drain outstanding native access and run cleanup before publishing a terminal outcome. A yielded or already queued task must have only one runnable entry.
+5. Publish once. Clear the producer link, decrement `pendingResults` once, detach all waiters, clear their dependency links and enqueue each once. Preserve queue wake references while continuations are pending.
+6. Complete the scheduler record through `lmk_task_complete`. Keep the terminal outcome available to later waits and handle copies. Never free a running stack or recycle a record still reachable by a callback.
+
+## 3. Cancellation points and suspended operations
+
+| Checkpoint | Required action |
+| --- | --- |
+| Before the producer starts | Skip user code if cancellation was already requested. |
+| Before parking at `await` | Check the caller's request before registering a new dependency. |
+| After resuming | Check caller cancellation and target status before reading storage. |
+| Loop iterations | Reuse the existing scheduler budget checks, including paths through `continue`. |
+| `yieldNow()` | Check before yielding and immediately after resumption. |
+| Native completion | Release the registration and deliver one terminal status. |
+| Return from a potentially suspending call | Propagate unwind state before consuming the returned value or executing further effects. |
+| Explicit checkpoint | Allow long computations to check cancellation and give the owner loop a chance to run. |
+
+A CPU-bound task must occasionally yield so the owner loop can receive requests. Reading a flag alone cannot schedule another task on the same loop.
+
+### Register one wakeup owner
+
+Give each blocked execution a suspension descriptor. The following C sketch identifies the operation to cancel. The registration must also remain distinguishable from subsequent waits if a callback arrives late.
+
+```c
+typedef enum {
+    LM_WAIT_NONE,
+    LM_WAIT_TASK,
+    LM_WAIT_TIMER,
+    LM_WAIT_IO,
+    LM_WAIT_OFFLOAD,
+    LM_WAIT_COMPLETER
+} lm_WaitKind;
+
+typedef struct {
+    lm_WaitKind kind;
+    void *resource;
+    void (*cancel)(void *resource);
+} lm_Suspension;
+```
+
+Register the wakeup before parking. Normal completion and cancellation must claim the same registration exactly once. Use a registration identity or generation check to prevent stale callbacks from waking a recycled task. Keep callback storage live until the native operation no longer owns it.
+
+### Waiting for another Landmark task
+
+If B awaits A and B is cancelled, remove B from A's waiter list, repair the head and tail, clear B's `waitingFor` and waiter links, then enqueue B for cleanup. A and its other waiters continue normally. Extend the current singly linked list with a previous link or an equivalent removable registration.
+
+If A is cancelled instead, wake all its waiters after A publishes cancellation. Each waiter follows its own ordinary or observed wait policy. Preserve cycle detection when adding dependency edges.
+
+### Timers and native I/O
+
+The timer adapter currently calls `landmark_task_sleep_scope`, parks and treats any negative status as a timer failure. Route `UV_ECANCELED` through cancellation handling. The existing `lmk_uv_timer_stop` calls `__lmk_uv_cancel_pending`, which can already schedule a wakeup through `__lmk_uv_request_finish`. Avoid enqueueing that task a second time.
+
+Share finalization between expiry and cancellation. Stop the timer, settle the request once, release request and handle pins exactly once, and close the handle. Retain any handle memory required by the close callback.
+
+| Operation | Cancellation action and completion boundary |
+| --- | --- |
+| One-shot timer | Stop and close the owned timer. Coordinate request completion with the existing wakeup path. |
+| TCP read | Stop or detach the pending read. Preserve any shared stream and unrelated operations. |
+| UDP receive | Stop the registered receive and detach its request without destroying a shared socket. |
+| Filesystem or DNS request | Ask the native layer to cancel where supported. Retain buffers and request storage until the completion callback settles. |
+| Thread-pool work | Cancel queued work where possible. Signal running workers cooperatively and wait for the after-work callback. |
+| Completer | Detach the active registration and settle the completer once. A later poll must preserve the cancelled state. |
+
+Cancellation latency includes the time needed for uninterruptible native work to stop using borrowed storage. A request to cancel never authorizes freeing a live buffer.
+
+## 4. Compiler-generated cleanup and propagation
+
+The current emitter dereferences the pointer returned by `lm_await` immediately. Replace that assumption with a status-aware internal ABI. The following proposed interface writes a result only on success.
+
+```c
+typedef enum {
+    LM_AWAIT_READY,
+    LM_AWAIT_TARGET_CANCELLED,
+    LM_AWAIT_CALLER_CANCELLED,
+    LM_AWAIT_FAILED
+} lm_AwaitStatus;
+
+lm_AwaitStatus lm_await_into(lm_Task *target, void *out, size_t width);
+```
+
+A stored outcome view must identify its source handle and payload type even when its creation and wait occur in different functions. The compiler can construct the matching `TaskOutcome[T]` variant from the status and original payload. A view does not require a second scheduled producer. Preserve the cached result for all readers.
+
+### Example cleanup sequence
+
+This example uses illustrative file APIs. Assume the read operation borrows the buffer until native completion.
+
+```landmark
+fn processFile(path: string): Task[int] {
+    return spawn(fn(): int {
+        let file = File::open(path);
+        defer file.close();
+
+        let buffer = new[byte]();
+        defer delete(buffer);
+
+        let count = await file.read(buffer);
+        return count;
+    });
+}
+```
+
+If the caller owns the read, it must cancel and drain it before deleting the buffer. If the read is independent, it must retain a sufficient pin or private copy. Detaching a waiter alone cannot establish that a borrowed buffer is safe to release.
+
+The generated code should follow this control flow. The helper names below are illustrative.
+
+```c
+lmk_task_yield();
+if (lm_task_should_cancel()) goto cleanup_cancelled;
+
+lm_AwaitStatus status = lm_await_into(request, &count, sizeof(count));
+if (status == LM_AWAIT_FAILED) goto cleanup_failed;
+if (status != LM_AWAIT_READY) goto cleanup_cancelled;
+goto cleanup_success;
+
+cleanup_cancelled:
+    lm_begin_cancel_unwind();
+    goto cleanup;
+
+cleanup_failed:
+    lm_begin_error_unwind();
+    goto cleanup;
+
+cleanup_success:
+cleanup:
+    lm_mask_cancellation();
+    drain_owned_read_if_needed();
+    lm_delete(buffer);
+    file_close(file);
+    lm_restore_cancellation();
+    /* Propagate unwind state or return the successful count. */
+```
+
+Extend the compiler's existing lexical defer tracking. Emit only cleanups registered on the executed path and run them in reverse order. Handle normal return, `break`, `continue`, cancellation and recoverable errors consistently. Evaluate the return operand before cleanup on success.
+
+Carry unwind state through every affected frame, including ordinary helpers, methods, generic specializations and callbacks. A task-local execution flag or a private generated calling convention can carry that status. A caller must check it before consuming a placeholder return value. Preserve public function signatures.
+
+Mask cancellation while running cleanup, including cleanup that suspends. Restore the previous mask when leaving each nested cleanup scope. Prevent repeated requests from re-entering a defer. Define a cleanup-error policy and the entry task's exit status before stabilizing the ABI. Reject runtime cancellation operations during `comptime` evaluation.
+
+## 5. Ownership, task groups and optional tokens
+
+**Dependency** means a task needs another task's result. **Ownership** grants authority to cancel and drain work. Ordinary `spawn` keeps its independent behavior. Awaiting a task or dropping a handle does not create ownership.
+
+### Structured task groups
+
+```landmark
+fn loadResources(): Task[Resources] {
+    return spawn(fn(): Resources {
+        let group = TaskGroup::new();
+        defer group.close();
+
+        let images = group.spawn(fn(): Images { return loadImages(); });
+        let fonts = group.spawn(fn(): Fonts { return loadFonts(); });
+
+        return Resources {
+            images: await images,
+            fonts: await fonts,
+        };
+    });
+}
+```
+
+On parent cancellation, request cancellation of unfinished group members, prevent new admissions and wait for the children to finish cleanup. Make group closure idempotent. A normal close joins owned children. Keep the group and captured resources alive until the last child settles.
+
+### Cancellation tokens
+
+```landmark
+final class CancellationToken {
+    public fn isCancellationRequested(this): boolean;
+    public fn checkpoint(this);
+}
+
+final class CancellationSource {
+    public fn new(): Self;
+    public fn token(this): CancellationToken;
+    public fn cancel(this): boolean;
+}
+```
+
+A source owns cancellation authority. Its tokens let unrelated operations observe the same request. A checkpoint propagates cancellation into the current task. Operations that should wake immediately while parked must subscribe to the source and unregister when settled.
+
+```landmark
+let source = CancellationSource::new();
+let first = downloadImage(source.token());
+let second = downloadVideo(source.token());
+
+source.cancel();
+let imageOutcome = await first.outcome();
+let videoOutcome = await second.outcome();
+```
+
+Keep tokens optional. Basic cancellation works through the task handle alone.
+
+## 6. Implementation order and absolute file paths
+
+The paths below point to the current local checkout. Each phase lists the files to change or inspect. The group and token phase names an existing directory because the proposed modules do not yet have assigned filenames.
+

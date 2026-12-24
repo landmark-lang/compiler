@@ -153,6 +153,7 @@ impl Parser {
         context: NodeId,
         passed_scope: u32,
     ) -> ParseResult<NodeId> {
+        let attrs = self.attributes()?;
         let (flags, scope) = self.eat_modifiers(arena.get(class_id).map(|node| node.kind))?;
         let ast = if self.next().kind == TokenKind::Identifier {
             self.parse_field_declaration(arena, class_id, context)?
@@ -160,6 +161,7 @@ impl Parser {
             self.parse_function_declaration(arena, context, class_id, flags, scope | passed_scope)?
         };
         if let Some(node) = arena.get_mut(ast) {
+            node.attributes = attrs;
             node.flags |= flags;
             node.scope |= scope | passed_scope;
         }

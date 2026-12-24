@@ -19,11 +19,13 @@ enum SomeEnum[type T] {
 internal
 fn testPassReference(reference: Ref[Environment]) {
 	// After dereferencing...
-	let env = reference.deref();
+	let env = reference.deref().unwrap();
 
 	// Let us get the arguments.
 	let mut i = 0;
-	let mut f = 0.001; // Should throw an unused token error.
+	let mut f = 0.001;
+	f *= 2.0;
+	if f != 0.002 { panic("Floating-point assignment failed"); }
 
 	// Get the arguments out.
 	let args = env.arguments();
@@ -75,7 +77,19 @@ class TestClass {
 	tp: tuple(int32, SomeClass);
 }
 
+// Returning the handle lets the caller decide when to wait. The closure
+// must keep its argument alive after this function returns.
+internal
+fn incrementLater(value: int): Task[int] {
+	return spawn(fn(): int {
+		await sleep(1);
+		return value + 1;
+	});
+}
+
 fn main(env: mut Environment) {
+	let pending = incrementLater(41);
+
 	// Print this one.
 	let mut str = "   Hello";
 	str.append(0x1F5FA);
@@ -91,9 +105,20 @@ fn main(env: mut Environment) {
 	// Now we pull out the big ones.
 	test.some.tp.$0 = 1;
 
-	//
+	// Check reflection and tuple storage.
 	let code = typeof(int32);
 	let name = typename(int32);
+	if name != "int32" || code != typeof(int32) || test.some.tp.$0 != 1 {
+		panic("Unexpected type or tuple value");
+	}
+
+	let empty: Ref[int32];
+	let owned = Ref[int32]::of(comptime(6 * 7));
+	if !empty.isNull() || !empty.deref().isNone() || owned.deref().unwrap() != 42 {
+		panic("Unexpected reference value");
+	}
+	delete(owned);
+	if owned.isValid() { panic("Deleted reference is live"); }
 
 	//? If this is a test class.
 	if test is TestClass {
@@ -102,6 +127,11 @@ fn main(env: mut Environment) {
 
 	// Test the pass by reference
 	testPassReference(ref env);
+
+	let answer = await pending;
+	if answer != 42 || !pending.isReady() || await pending != answer {
+		panic("Task result was lost across a suspension");
+	}
 
 	// This is fair.
 	let str1 = "Hello hellish hell";

@@ -10,10 +10,56 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<NodeId> {
         match self.next().kind {
+            TokenKind::Comptime if self.peek(1).kind == TokenKind::LBrace => {
+                self.cursor += 1;
+                let block = self.parse_block(arena, parent, context, TokenKind::Comptime)?;
+                arena.get_mut(block).unwrap().kind = AstKind::CompileTime;
+                Ok(block)
+            }
+            TokenKind::Comptime if self.peek(1).kind == TokenKind::Let => {
+                self.cursor += 1;
+                let id = self.parse_variable_declaration(arena, parent, context)?;
+                arena.get_mut(id).unwrap().flags |= crate::ast::FLAG_COMPTIME;
+                Ok(id)
+            }
             TokenKind::Let => self.parse_variable_declaration(arena, parent, context),
             TokenKind::Return => self.parse_return_directive(arena, parent, context),
             TokenKind::While => self.parse_while_statement(arena, parent, context),
             TokenKind::If => self.parse_if_statement(arena, parent, context),
+            TokenKind::When => {
+                let tok = self.next().clone();
+                self.cursor += 1;
+                let id = arena.init_ast(
+                    AstKind::When,
+                    self.file.clone(),
+                    Some(context),
+                    Some(parent),
+                    tok.span.line,
+                    tok.span.column,
+                );
+                let test = self.parse_expression(arena, id, context)?;
+                self.set_conditional_condition(arena, id, test);
+                match self.next().kind {
+                    TokenKind::LBrace => self.set_conditional_children_from_block(
+                        arena,
+                        id,
+                        context,
+                        TokenKind::When,
+                    )?,
+                    TokenKind::Semicolon => self.cursor += 1,
+                    _ => {
+                        let child = self.parse_statement(arena, id, context)?;
+                        arena
+                            .get_mut(id)
+                            .unwrap()
+                            .as_conditional_mut()
+                            .unwrap()
+                            .children
+                            .add(child);
+                    }
+                }
+                Ok(id)
+            }
             TokenKind::Forever => self.parse_forever_statement(arena, parent, context),
             TokenKind::Break => self.parse_break_directive(arena, parent, context),
             TokenKind::Continue => self.parse_continue_directive(arena, parent, context),
@@ -35,8 +81,10 @@ impl Parser {
             None
         };
         self.parse_end_of_statement()?;
-        let id = self.init_directive_node(arena, parent, context, token.span.line, token.span.column);
-        if let Some(AstValue::Directive(directive)) = arena.get_mut(id).map(|node| &mut node.value) {
+        let id =
+            self.init_directive_node(arena, parent, context, token.span.line, token.span.column);
+        if let Some(AstValue::Directive(directive)) = arena.get_mut(id).map(|node| &mut node.value)
+        {
             directive.kind = DirectiveKind::Return;
             directive.arg1 = value;
         }

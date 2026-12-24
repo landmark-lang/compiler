@@ -25,7 +25,6 @@ pub enum AstKind {
     LongLiteral = 2,
     StringLiteral = 3,
     CharacterLiteral = 4,
-    NullLiteral = 5,
     BooleanLiteral = 6,
     FloatLiteral = 7,
     ListLiteral = 8,
@@ -96,6 +95,8 @@ pub enum AstOp {
     SubscriptSet,
     Async,
     AsyncVoid,
+    /// Suspend the current task until its operand publishes a value.
+    Await,
     SizeOf,
     TypeOf,
     Typename,
@@ -380,6 +381,8 @@ pub struct LmkNamespace {
 
 #[derive(Debug, Clone, Default)]
 pub struct LmkTypeAlias {
+    /// Alias arguments are bound in a fresh substitution scope at each use.
+    pub generic_template: Option<Box<GenericTemplate>>,
     pub alias: String,
     pub mapping: String,
 }
@@ -454,6 +457,8 @@ pub enum AstValue {
 
 #[derive(Debug, Clone)]
 pub struct AstNode {
+    pub attributes: Vec<(String, String)>,
+    pub type_operand: Option<DataType>,
     pub source: String,
     pub line: u32,
     pub column: u32,
@@ -822,7 +827,7 @@ impl AstNode {
                 | "Droppable" | "ReferenceType" | "NumberType"
                 | "Negatable" | "Comparable" | "Evaluatable"
             // Error handling / control-flow types
-            | "Error" | "Result" | "ErrorKind" | "Never" | "Optional"
+            | "Error" | "Result" | "ErrorKind" | "Never" | "Option"
             // Standard functions
             | "main" | "onPanic" | "awaitThread"
         )
@@ -858,7 +863,7 @@ impl AstNode {
             }
 
             // Result / error types
-            "Error" | "Result" | "ErrorKind" | "Optional" => "std::lmk::result",
+            "Error" | "Result" | "ErrorKind" | "Option" => "std::lmk::result",
 
             // String type
             "string" => "std::lmk::string",
@@ -961,6 +966,8 @@ impl AstArena {
         let source = source.into();
 
         let node = AstNode {
+            attributes: Vec::new(),
+            type_operand: None,
             source,
             line,
             column,
@@ -1016,10 +1023,12 @@ fn default_value_for_declaration(kind: AstKind) -> Option<AstValue> {
             children: LmkBlock::new(),
             ..Default::default()
         })),
-        AstKind::BaseImplementation => AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
-            children: LmkBlock::new(),
-            ..Default::default()
-        })),
+        AstKind::BaseImplementation => {
+            AstValue::BaseImplementation(Box::new(LmkBaseImplementation {
+                children: LmkBlock::new(),
+                ..Default::default()
+            }))
+        }
         AstKind::EnumVariant => AstValue::EnumVariant(Box::new(LmkEnumVariant {
             parameters: Vec::new(),
             ..Default::default()
@@ -1045,10 +1054,12 @@ fn default_value_for_functional_node(kind: AstKind) -> Option<AstValue> {
             filters: Vec::new(),
             ..Default::default()
         })),
-        AstKind::FunctionCall | AstKind::Annotation => AstValue::FunctionCall(Box::new(LmkFunctionCall {
-            arguments: Vec::new(),
-            ..Default::default()
-        })),
+        AstKind::FunctionCall | AstKind::Annotation => {
+            AstValue::FunctionCall(Box::new(LmkFunctionCall {
+                arguments: Vec::new(),
+                ..Default::default()
+            }))
+        }
         AstKind::Expression => AstValue::Expression(Box::default()),
         AstKind::ObjectReference | AstKind::StaticReference => {
             AstValue::PropertyReference(Box::default())
@@ -1079,7 +1090,6 @@ fn default_value_for_literal_or_flow(kind: AstKind) -> Option<AstValue> {
         | AstKind::BooleanLiteral
         | AstKind::StringLiteral
         | AstKind::CharacterLiteral
-        | AstKind::NullLiteral
         | AstKind::ContextLiteral => AstValue::Literal(String::new()),
         AstKind::If | AstKind::Else | AstKind::When | AstKind::While | AstKind::Forever => {
             AstValue::Conditional(Box::default())
@@ -1101,12 +1111,51 @@ fn default_symbol_type_for(kind: AstKind) -> SymbolType {
         | AstKind::BooleanLiteral
         | AstKind::StringLiteral
         | AstKind::CharacterLiteral
-        | AstKind::NullLiteral
         | AstKind::ContextLiteral
         | AstKind::ObjectLiteral
         | AstKind::MatchBlock => SymbolType::Literal,
         AstKind::TypeIdentifier | AstKind::TypeAlias => SymbolType::TypeIdentifier,
         AstKind::Identifier | AstKind::FunctionArgument => SymbolType::Identifier,
         _ => SymbolType::Expression,
+    }
+}
+
+impl AstOp {
+    /// Both execution stages use the same spellings for operator lookup.
+    pub fn spelling(self) -> Option<&'static str> {
+        use AstOp::*;
+        Some(match self {
+            UnaryNegate => "-",
+            Not => "!",
+            Typecast => "as",
+            Addition => "+",
+            Subtract => "-",
+            Multiply => "*",
+            Divide => "/",
+            DivideFloor => "/~",
+            Modulo => "%",
+            Lesser => "<",
+            Greater => ">",
+            LesserOrEqual => "<=",
+            GreaterOrEqual => ">=",
+            Equals => "==",
+            NotEquals => "!=",
+            ConditionalAnd => "&&",
+            ConditionalOr => "||",
+            And => "&",
+            Or => "|",
+            Xor => "^",
+            LeftShift => "<<",
+            RightShift => ">>",
+            InlineAssign => "=",
+            AssignConstruct => ":=",
+            AssignAdd => "+=",
+            AssignSubtract => "-=",
+            AssignMultiply => "*=",
+            AssignDivide => "/=",
+            AssignRemainder => "%=",
+            SubscriptGet => "[]",
+            _ => return None,
+        })
     }
 }

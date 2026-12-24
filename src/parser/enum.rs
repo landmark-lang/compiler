@@ -40,11 +40,15 @@ impl Parser {
             .and_then(|node| node.as_block())
             .map(|block| block.children.clone())
             .unwrap_or_default();
-        if children.is_empty() {
+        let variants = children
+            .iter()
+            .filter(|&&i| arena.get(i).unwrap().kind == AstKind::EnumVariant)
+            .count();
+        if variants == 0 {
             return Err(self.error("PARSE-ENUM-001", "An enum must have at least one variant."));
         }
         if let Some(enum_data) = arena.get_mut(id).and_then(|node| node.as_enum_mut()) {
-            enum_data.variants = children.len() as u32;
+            enum_data.variants = variants as u32;
             enum_data.children.children = children;
         }
         Ok(id)

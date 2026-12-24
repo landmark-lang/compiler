@@ -27,12 +27,18 @@ impl Parser {
     }
 
     pub fn prefix_binding_power(&self, kind: TokenKind) -> Option<BindingPower> {
-        if matches!(kind, TokenKind::TypeOf | TokenKind::Typename | TokenKind::SizeOf) {
+        if matches!(
+            kind,
+            TokenKind::TypeOf | TokenKind::Typename | TokenKind::SizeOf
+        ) {
             return Some(BP_KEYWORD_PREFIX);
         }
 
-        matches!(kind, TokenKind::Minus | TokenKind::Not | TokenKind::Reference)
-            .then_some(BP_PREFIX)
+        matches!(
+            kind,
+            TokenKind::Minus | TokenKind::Not | TokenKind::Reference | TokenKind::Await
+        )
+        .then_some(BP_PREFIX)
     }
 
     pub fn postfix_binding_power(&self, kind: TokenKind) -> Option<BindingPower> {
@@ -62,16 +68,13 @@ impl Parser {
             TokenKind::BitwiseOr => Some((BP_BITWISE_OR, BP_BITWISE_OR + 1)),
             TokenKind::BitwiseXor => Some((BP_BITWISE_XOR, BP_BITWISE_XOR + 1)),
             TokenKind::BitwiseAnd => Some((BP_BITWISE_AND, BP_BITWISE_AND + 1)),
-            TokenKind::BitwiseLShift | TokenKind::BitwiseRShift => {
-                Some((BP_SHIFT, BP_SHIFT + 1))
-            }
+            TokenKind::BitwiseLShift | TokenKind::BitwiseRShift => Some((BP_SHIFT, BP_SHIFT + 1)),
             TokenKind::Plus | TokenKind::Minus => Some((BP_SUM, BP_SUM + 1)),
-            TokenKind::Multiply | TokenKind::Divide | TokenKind::DivideFloor | TokenKind::Modulus => {
-                Some((BP_PRODUCT, BP_PRODUCT + 1))
-            }
-            TokenKind::DotClass | TokenKind::StaticReference => {
-                Some((BP_POSTFIX, BP_POSTFIX + 1))
-            }
+            TokenKind::Multiply
+            | TokenKind::Divide
+            | TokenKind::DivideFloor
+            | TokenKind::Modulus => Some((BP_PRODUCT, BP_PRODUCT + 1)),
+            TokenKind::DotClass | TokenKind::StaticReference => Some((BP_POSTFIX, BP_POSTFIX + 1)),
             _ => None,
         }
     }

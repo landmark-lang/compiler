@@ -162,13 +162,13 @@ impl<'src> Lexer<'src> {
         self.pos += 1;
         self.column += 1;
         match next {
-            b'n' => "\\n".to_owned(),
-            b'r' => "\\r".to_owned(),
-            b't' => "\\t".to_owned(),
-            b'b' => "\\b".to_owned(),
-            b'f' => "\\f".to_owned(),
-            b'v' => "\\v".to_owned(),
-            b'0' => "\\0".to_owned(),
+            b'n' => "\n".to_owned(),
+            b'r' => "\r".to_owned(),
+            b't' => "\t".to_owned(),
+            b'b' => "\x08".to_owned(),
+            b'f' => "\x0c".to_owned(),
+            b'v' => "\x0b".to_owned(),
+            b'0' => "\0".to_owned(),
             b'"' => "\"".to_owned(),
             b'\'' => "'".to_owned(),
             b'\\' => "\\".to_owned(),
@@ -200,12 +200,12 @@ impl<'src> Lexer<'src> {
 
         if is_multiline {
             return match ch {
-                b'\n' => "\\n".to_owned(),
-                b'\r' => "\\r".to_owned(),
-                b'\t' => "\\t".to_owned(),
-                b'\x0C' => "\\f".to_owned(),
-                b'\x08' => "\\b".to_owned(),
-                b'\x0B' => "\\v".to_owned(),
+                b'\n' => "\n".to_owned(),
+                b'\r' => "\r".to_owned(),
+                b'\t' => "\t".to_owned(),
+                b'\x0C' => "\x0c".to_owned(),
+                b'\x08' => "\x08".to_owned(),
+                b'\x0B' => "\x0b".to_owned(),
                 _ => " ".to_owned(),
             };
         }
@@ -289,7 +289,7 @@ impl<'src> Lexer<'src> {
         let mut value = String::new();
         while self.pos < self.len {
             let c = self.bytes[self.pos];
-            if (c as char).is_alphanumeric() || c == b'_' {
+            if c.is_ascii_alphanumeric() || c == b'_' {
                 value.push(c as char);
                 self.pos += 1;
                 self.column += 1;
@@ -329,6 +329,27 @@ impl<'src> Lexer<'src> {
             self.pos += 1;
             self.column += 1;
             self.consume_escape_sequence()
+        } else if !ch.is_ascii() {
+            let width = match ch {
+                0xc2..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf4 => 4,
+                _ => {
+                    self.emit_error("Invalid character boundary", self.line, self.column);
+                    self.pos += 1;
+                    return String::new();
+                }
+            };
+            // Source is a Rust str. Decode only this scalar, avoiding a scan
+            // of the remaining file on every non-ASCII character.
+            let c = std::str::from_utf8(&self.bytes[self.pos..self.pos + width])
+                .unwrap()
+                .chars()
+                .next()
+                .unwrap();
+            self.pos += c.len_utf8();
+            self.column += 1;
+            c.to_string()
         } else if (ch as char).is_whitespace() {
             self.consume_whitespace_character(ch, is_multiline)
         } else {
@@ -374,6 +395,7 @@ impl<'src> Lexer<'src> {
             "match" => TokenKind::Match,
             "defer" => TokenKind::Defer,
             "ref" => TokenKind::Reference,
+            "await" => TokenKind::Await,
             "mut" => TokenKind::Mutable,
             "this" => TokenKind::This,
             "Self" => TokenKind::Self_,
@@ -382,7 +404,6 @@ impl<'src> Lexer<'src> {
             "__local" | "__static" | "__object" => TokenKind::LiteralContext,
             "public" | "exclusive" | "classified" => TokenKind::ScopeClass,
             "true" | "false" => TokenKind::LiteralBoolean,
-            "null" | "undefined" => TokenKind::LiteralNull,
             _ => TokenKind::Identifier,
         }
     }
@@ -465,10 +486,12 @@ impl<'src> Lexer<'src> {
         while self.pos < self.len {
             let c = self.bytes[self.pos];
             if is_hex_digit(c)
-                || matches!(
-                    c,
-                    b'_' | b'.' | b'-' | b'+' | b'x' | b'X' | b'b' | b'B' | b'e' | b'E'
-                )
+                || matches!(c, b'_' | b'x' | b'X' | b'b' | b'B' | b'e' | b'E')
+                || (c == b'.' && self.peek_byte(1).is_some_and(|b| b.is_ascii_digit()))
+                || (matches!(c, b'-' | b'+')
+                    && value.ends_with(['e', 'E'])
+                    && !value.starts_with("0x")
+                    && !value.starts_with("0X"))
             {
                 value.push(c as char);
                 self.pos += 1;
@@ -542,7 +565,7 @@ impl<'src> Lexer<'src> {
         let mut value = String::new();
         while self.pos < self.len {
             let c = self.bytes[self.pos];
-            if (c as char).is_alphanumeric() || c == b'_' {
+            if c.is_ascii_alphanumeric() || c == b'_' {
                 value.push(c as char);
                 self.pos += 1;
                 self.column += 1;
@@ -551,6 +574,13 @@ impl<'src> Lexer<'src> {
             }
         }
 
+        if matches!(value.as_str(), "null" | "undefined") {
+            self.emit_error(
+                "Use None for Option[T], or a zero-initialized Ref[T].",
+                line,
+                col,
+            );
+        }
         let kind = self.keyword_or_ident(&value);
         tokens.push(Token {
             kind,
@@ -763,7 +793,14 @@ impl<'src> Lexer<'src> {
         self.advance();
     }
 
-    fn tokenize_trivia(&mut self, ch: u8, tokens: &mut Vec<Token>, start: usize, line: u32, col: u32) -> bool {
+    fn tokenize_trivia(
+        &mut self,
+        ch: u8,
+        tokens: &mut Vec<Token>,
+        start: usize,
+        line: u32,
+        col: u32,
+    ) -> bool {
         match ch {
             b'/' => {
                 self.consume_slash_prefixed(tokens, start, line, col);
@@ -798,7 +835,7 @@ impl<'src> Lexer<'src> {
                 self.consume_char_literal(tokens, start, line, col);
                 true
             }
-            ch if (ch as char).is_alphabetic() || ch == b'_' => {
+            ch if ch.is_ascii_alphabetic() || ch == b'_' => {
                 self.consume_identifier_or_keyword(tokens, start, line, col);
                 true
             }

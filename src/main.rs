@@ -4,7 +4,11 @@ use landmark_frontend::{
         BuildConfig, CompilerPaths, PackageManifest, WARNING_LEVEL_DEFAULT, WARNING_LEVEL_NONE,
     },
 };
-use std::{env, path::{Path, PathBuf}, process};
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process,
+};
 
 fn usage() {
     eprintln!(
@@ -14,12 +18,12 @@ fn usage() {
          \n  install   Build and install the current package to the runtime bin/\
          \n  help      Print this help message\
          \n  version   Print the compiler version\
-         \n  clean     (stub) Remove build artifacts\
+         \n  clean     Remove build artifacts\
          \n  get       (stub) Install dependencies\
          \n  remove    (stub) Remove a dependency\
-         \n  new       (stub) Create a new package\
+         \n  new       Create a new package\
          \n\nOptions (for build/install):\
-         \n  --debug         Build in debug mode\
+         \n  -O0 ... -O3     Optimization level\n  --sanitize      Address and undefined behavior checks\n  --debug         Build in debug mode\
          \n  --release       Build in release mode (default)\
          \n  --path=<dir>    Use a custom working directory\
          \n  --warn=<0-3>    Set warning level (0=log, 1=default, 2=problems, 3=none)\n"
@@ -64,6 +68,14 @@ fn configure_directories() -> CompilerPaths {
         .or_else(|| env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("."));
 
+    let root = env::var_os("LMK_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            if !root.join("std/std.lmk").exists() && root.join("../std/std.lmk").exists() {
+                return root.parent().unwrap().to_owned();
+            }
+            root
+        });
     CompilerPaths::from_root(root.to_string_lossy().into_owned())
 }
 
@@ -75,9 +87,19 @@ fn run_build(install: bool) -> i32 {
     let mut debug_mode = false;
     let mut warning_level = WARNING_LEVEL_DEFAULT;
     let paths = configure_directories();
+    let mut optimization = None;
+    let mut sanitize = false;
 
     for arg in &raw_args {
-        if arg == "--debug" {
+        if arg == "--sanitize" {
+            sanitize = true;
+        } else if let Some(level) = arg.strip_prefix("-O") {
+            optimization = level.parse::<u8>().ok().filter(|v| *v <= 3);
+            if optimization.is_none() {
+                eprintln!("Expected -O0 to -O3");
+                return 2;
+            }
+        } else if arg == "--debug" {
             debug_mode = true;
         } else if arg == "--release" {
             debug_mode = false;
@@ -108,6 +130,8 @@ fn run_build(install: bool) -> i32 {
     let config = BuildConfig {
         working_directory,
         debug_mode,
+        optimization,
+        sanitize,
         warning_level,
         paths,
     };
@@ -205,17 +229,16 @@ fn run_new_package(args: &[String]) -> i32 {
     let manifest = format!(
         r#"{{"name":"{name}","type":"app","version":"0.1.0","private":false,"pretty-name":"{name}"}}"#
     );
-    let main_lmk = r#"// {name}.lmk — auto-generated
-fn main(mut env: std::sys::env::Environment) {{
-    std::io::println("Hello, Landmark!");
-}}
+    let main_lmk = r#"fn main(env: mut Environment) {
+    Console::printLine("Hello, Landmark!");
+}
 "#;
 
-    if let Err(e) = std::fs::write(pkg_dir.join("landmark.json"), &manifest) {
+    if let Err(e) = std::fs::write(pkg_dir.join("config.json"), &manifest) {
         eprintln!("❌ Failed to write manifest: {}", e);
         return 1;
     }
-    if let Err(e) = std::fs::write(pkg_dir.join("src").join("main.lmk"), &main_lmk) {
+    if let Err(e) = std::fs::write(pkg_dir.join("src").join("main.lmk"), main_lmk) {
         eprintln!("❌ Failed to write main.lmk: {}", e);
         return 1;
     }
@@ -244,18 +267,10 @@ fn main() {
             print_version();
             0
         }
-        "clean" => {
-            run_clean()
-        }
-        "get" => {
-            run_get_deps(&args[2..])
-        }
-        "remove" => {
-            run_remove_dep(&args[2..])
-        }
-        "new" => {
-            run_new_package(&args[2..])
-        }
+        "clean" => run_clean(),
+        "get" => run_get_deps(&args[2..]),
+        "remove" => run_remove_dep(&args[2..]),
+        "new" => run_new_package(&args[2..]),
         unknown => {
             eprintln!("❌ Unknown verb '{}'.", unknown);
             usage();

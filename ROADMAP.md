@@ -1,60 +1,55 @@
-# Lexer
+# Roadmap
+
+For the current native build pipeline, language contracts and verification steps, see [Native builds](docs/native-build.md). The checklist below records historical implementation goals.
+
+## Lexer
 
 ~~Can Lex all tokens~~
 
-# Parser
+## Parser
 
-1. Parse numbers
-2. Parse string literals
-3. Parse null literals
-4. Parse boolean literals
-5. Parse identifiers
-6. Parse object literals
-7. Parse array literals
-8. Parse function declarations
-9. Parse function calls
-10. Parse function bodies correctly
-11. Parse class declarations.
+1. ~~Parse numbers~~
+2. ~~Parse string literals~~
+3. ~~Use Option[T] for absence and zero-initialized Ref[T] for nullable pointers~~
+4. ~~Parse boolean literals~~
+5. ~~Parse identifiers~~
+6. ~~Parse object literals~~
+7. ~~Parse array literals~~
+8. ~~Parse function declarations~~
+9. ~~Parse function calls~~
+10. ~~Parse function bodies correctly~~
+11. ~~Parse class declarations.~~
 12. Parse attribute declarations.
-13. Parse base declarations correctly.
+13. ~~Parse base declarations correctly.~~
 14. ~~Parse import statements correctly.~~
-15. Parse function as value declarations correctly
-16. Parse class properties references (.)
-17. Parse static (class, namespaces, enum, or base) properties references (::)
-18. Parse selective conditional statements (if-else, when)
-19. Parse iterative conditional statements (forever, while)
+15. ~~Parse function as value declarations correctly~~
+16. ~~Parse class properties references (.)~~
+17. ~~Parse static (class, namespaces, enum, or base) properties references (::)~~
+18. ~~Parse selective conditional statements (if-else, when)~~
+19. ~~Parse iterative conditional statements (forever, while)~~
 20. Parse references to objects by context
     - Parse References to objects local to a function.
     - Parse References to objects in another class.
       - I would need to be able to walk into the implementation list of a class for this to work.
     - Parse references to objects in another namespace.
-21. Parse attribute references correctly.
-22. Parse enum references correctly.
+21. ~~Parse attribute references correctly.~~
+22. ~~Parse enum references correctly.~~
 23. Parse all directives
     - The `return` directive
     - The `break` directive
     - The `continue` directive
-24. Parse an entire application correctly.
-25. Parse an entire library correctly.
-26. Parse `comptime` statements correctly. _(low priority)_
+24. ~~Parse an entire application correctly.~~
+25. ~~Parse an entire library correctly.~~
+26. ~~Parse `comptime` statements correctly. _(low priority)_~~
 
-# Emitter
+## Emitter
 
 1. Emit valid C target code for an app.
 2. Emit valid C target code for a library.
-3. A special note for the emitter is that each function in Landmark is asynchronous, so there is a special structure in landmark that represents a function that is used after C compilation to encode each function.
+3. Use ordinary function signatures. Functions can return `Task[T]`, and `await` obtains the result by suspending the current continuation on the runtime scheduler. The same keyword works in the entry point, a method or a callback. See [Tasks and suspension](docs/native-build.md#tasks-and-suspension).
+4. Keep closure captures in a typed environment with a matching function pointer. The generated task adapter copies the closure descriptor before scheduling it. The runtime retains the result independently of the scheduler's reusable task record.
 
-It contains information about the result type, the modifiers applied to the function, and so on. Contrary to your expectation, because each function is async doesn't mean they all try to behave synchronously. On the contrary, they require you to explicitly say when you want them to act as such. Similar to the async await paradigm.
-
-The first parameter in that function is the reference to the function to execute and the second parameter is a reference local-lifetime allocated `ClosureData` object. A closure data object, as its name implies, is Landmark's own way of emulating the behavior of closures. It is essentially a fixed-sized stack that stores all variables local to a value function (closure) before its definition. Hence, functions that are in the scope of its execution. To use these functions on the other end, these values are popped from the stack in the reverse order they were pushed to it.
-
-The third parameter is a `this` pointer in the case of class methods. Used to hold a pointer to the current instance of the class we are working with. After that is an 8-bit number that represents the number of arguments the function can take. Everything after that is a variable list of arguments the "task executor" uses to pass the corresponding arguments.
-
-To ensure that there is no unexpected mishap when executing a class function due to possible stack corruption, before executing it, the `this` pointer is copied to the local lifetime of the caller and then the resulting mutations are copied into the stack afterward to make sure what is on stack at that point in time is exactly what we expected to be there after we return from the method.
-
-There would probably need to be an extra parameter that would contain information about the call-site in debug mode at least. That way, it is possible to report the cause of an error when walking through the call-stack trace to inform the consumer of the cause of any problems.
-
-# Runtime
+## Runtime
 
 1. Add the necessary intrinsic support for arrays and pointers.
 2. Add the necessary intrinsic support for strings, and other primitive types.
@@ -69,22 +64,21 @@ There would probably need to be an extra parameter that would contain informatio
    The `catch` function takes two plus n arguments. The first is a function as an argument and executes it with the parameter list after the second argument. The second argument is a function that attempts to handle the exception. It should return if it is true that the handle has handled the exception. Internally, the runtime maintains a queue of exception handlers configured on a given thread which makes it possible for any function to `raise` an exception. We use each exception handler in the thread until we come across an exception handler that returns true.
 
    The `raise` function takes one parameter and that is any object that implements the `Exception` base. The exception base declared properties that all exceptions must have like an `errorCode`, a `message`, a `name`, and a `report`. The `message` is typically something you would want to forward to the end user and the `report` is typically something you would want to give to the implementor of the API or another developer. Should contain a better overview of what actually went wrong.
-    
+
     There's a second way to handle errors though with the addition of the `try` function. This is a special kind of exception handler that receives any raised exceptions and brings them outward as a value. It returns an enum type named `Result<T, E is(Throwable)>` and functions identically to Rust's equivalent type. Where it can be a `Result::Okay(T)` or `Result::Error(E)`.
 
-     The reason we provide two ways to handle errors or exceptions is because of flexibility. There are certain situations where it would make more sense to use one method over another since they both easily achieve the same result. 
+     The reason we provide two ways to handle errors or exceptions is because of flexibility. There are certain situations where it would make more sense to use one method over another since they both easily achieve the same result.
 
      However, all these changes are where you handle any errors. Errors as values mean you want to handle the error at call-site, and error as catchable means you want to handle the error, especially somewhere else to abstract details away from the user possibly.
 
-
-# Linter
+## Linter
 
 1. Parse Markdown style documentation comments
 2. Generate ASTs for Landmark Doc comments.
 3. Generate Markdown files using the ASTs.
 4. Interpret the flow of ASTs in the language server to have a better understanding of the language's nuances.
 
-# Standard Library.
+## Standard Library
 
 1. Create a stable codebase for the type `class`es that represent primitive types in Landmark.
 2. Implement all useful data structures in Landmark.
@@ -141,7 +135,7 @@ There would probably need to be an extra parameter that would contain informatio
     To facilitate support for this, dealing with `any` specificallt requires the use of two functions: `toAny<type T !=(any)>(T)` and `fromAny(any)`. Under the hood, they do all the type checking to make sure that the type of the variable in fact matches the cast you are doing.
     Also, the `toAny` function would copy a "persistent" value of the given variable to the static lifetime for temporary safe keeping IF it is a scalar value. This is to ensure that the value is not lost somewhere in transition. The `fromAny` function then deallocates the memory used by the reference for safekeeping before returning the value using a reference of some sort.
 
-# Frameworks and Libraries
+## Frameworks and Libraries
 
 1. For web development
    - Build the Landmark variant of [DeepEnd™](https://github.com/into-the-deep/the-deep-end.git). That was the goal anyway, and I just used the Dart version as an MVP or a proof of concept.

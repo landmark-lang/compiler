@@ -34,7 +34,11 @@ impl Parser {
         namespace_id: NodeId,
         child_id: NodeId,
     ) {
-        if arena.get(child_id).map(|node| node.kind) == Some(AstKind::BaseImplementation) {
+        if arena
+            .get(child_id)
+            .and_then(|n| n.as_base_implementation())
+            .is_some_and(|b| b.class.is_none())
+        {
             return;
         }
 
@@ -44,6 +48,15 @@ impl Parser {
     }
 
     fn validate_import_path(&self, path: &str) -> ParseResult<()> {
+        if path.is_empty()
+            || path.starts_with('/')
+            || path.contains('\0')
+            || path
+                .split_once(':')
+                .is_some_and(|(_, tail)| tail.split('/').any(|s| matches!(s, "." | ".." | "")))
+        {
+            return Err(self.error("IMPORT-PATH", "Invalid module path"));
+        }
         if path == "self:main" {
             return Err(self.error(
                 "PARSE-NS-002",
@@ -187,7 +200,9 @@ impl Parser {
     fn parse_namespace_statement(&mut self, arena: &mut AstArena, namespace_id: NodeId) {
         match self.parse_statement_in_namespace(arena, namespace_id) {
             Ok(Some(child)) => {
-                self.consume_namespace_declaration_tail(arena.get(child).map(|node| node.kind));
+                if self.next().kind == TokenKind::Semicolon {
+                    self.cursor += 1;
+                }
                 self.add_namespace_child(arena, namespace_id, child);
             }
             Ok(None) => self.report_unexpected_namespace_token(),
@@ -229,123 +244,6 @@ impl Parser {
         if self.next().kind != TokenKind::Eof {
             self.cursor += 1;
         }
-    }
-
-    fn needs_namespace_declaration_tail(kind: AstKind) -> bool {
-        matches!(
-            kind,
-            AstKind::BaseDeclaration
-                | AstKind::BaseImplementation
-                | AstKind::ClassDeclaration
-                | AstKind::EnumDeclaration
-                | AstKind::FunctionDeclaration
-        )
-    }
-
-    fn starts_namespace_item(kind: TokenKind) -> bool {
-        matches!(
-            kind,
-            TokenKind::Include
-                | TokenKind::Base
-                | TokenKind::Implement
-                | TokenKind::Function
-                | TokenKind::Class
-                | TokenKind::Enum
-                | TokenKind::TypeDeclaration
-                | TokenKind::Export
-                | TokenKind::Unsafe
-                | TokenKind::External
-                | TokenKind::ScopeNamespace
-                | TokenKind::Annotation
-                | TokenKind::Eof
-        )
-    }
-
-    fn should_consume_namespace_declaration_tail(kind: AstKind, next_kind: TokenKind) -> bool {
-        if !Self::needs_namespace_declaration_tail(kind) {
-            return false;
-        }
-
-        match kind {
-            AstKind::BaseImplementation => next_kind != TokenKind::Eof,
-            _ => !Self::starts_namespace_item(next_kind),
-        }
-    }
-
-    fn record_namespace_tail_open(
-        delimiter_stack: &mut Vec<TokenKind>,
-        saw_body: &mut bool,
-        token_kind: TokenKind,
-    ) {
-        if token_kind == TokenKind::LBrace {
-            *saw_body = true;
-        }
-        delimiter_stack.push(token_kind);
-    }
-
-    fn should_finish_namespace_tail(
-        delimiter_stack: &[TokenKind],
-        saw_body: bool,
-        open: TokenKind,
-        close: TokenKind,
-    ) -> bool {
-        saw_body
-            && delimiter_stack.is_empty()
-            && matches!((open, close), (TokenKind::LBrace, TokenKind::RBrace))
-    }
-
-    fn consume_namespace_declaration_tail_tokens(&mut self) {
-        let mut delimiter_stack = Vec::new();
-        let mut saw_body = false;
-
-        while self.next().kind != TokenKind::Eof {
-            let token_kind = self.next().kind;
-
-            match token_kind {
-                TokenKind::Semicolon if delimiter_stack.is_empty() => {
-                    self.cursor += 1;
-                    break;
-                }
-                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => {
-                    Self::record_namespace_tail_open(
-                        &mut delimiter_stack,
-                        &mut saw_body,
-                        token_kind,
-                    );
-                    self.cursor += 1;
-                }
-                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
-                    if let Some(open) = delimiter_stack.pop() {
-                        self.cursor += 1;
-                        if Self::should_finish_namespace_tail(
-                            &delimiter_stack,
-                            saw_body,
-                            open,
-                            token_kind,
-                        ) {
-                            break;
-                        }
-                    } else {
-                        break;
-                    }
-                }
-                _ => {
-                    self.cursor += 1;
-                }
-            }
-        }
-    }
-
-    fn consume_namespace_declaration_tail(&mut self, kind: Option<AstKind>) {
-        let Some(kind) = kind else {
-            return;
-        };
-
-        if !Self::should_consume_namespace_declaration_tail(kind, self.next().kind) {
-            return;
-        }
-
-        self.consume_namespace_declaration_tail_tokens();
     }
 
     // ── Import URI dispatch ───────────────────────────────────────────────────
@@ -392,27 +290,24 @@ impl Parser {
             TokenKind::Identifier,
             "a valid identifier for the type alias name",
         )?;
+        let parameters = if self.next().kind == TokenKind::LBracket {
+            Some(Box::new(
+                self.parse_generic_template(arena, context, context)?,
+            ))
+        } else {
+            None
+        };
         self.eat(
             TokenKind::AssignEqual,
             "an '=' in the type alias declaration",
         )?;
 
-        let mut mapping_tokens = Vec::new();
-        while !matches!(self.next().kind, TokenKind::Semicolon | TokenKind::Eof) {
-            mapping_tokens.push(self.next().value.clone());
-            self.cursor += 1;
-        }
-
-        if mapping_tokens.is_empty() {
-            return Err(self.error(
-                "PARSE-NS-006",
-                format!(
-                    "Type alias '{}' must include a mapped target type before ';'.",
-                    alias_tok.value
-                ),
-            ));
-        }
-
+        let start = self.cursor;
+        let target = self.parse_data_type(arena, context, context)?;
+        let mapping_tokens: Vec<_> = self.tokens[start..self.cursor]
+            .iter()
+            .map(|t| t.value.clone())
+            .collect();
         self.parse_end_of_statement()?;
         let mapping = mapping_tokens.join(" ");
 
@@ -434,6 +329,7 @@ impl Parser {
                 .map(|n| n.kind)
                 .unwrap_or(AstKind::Namespace);
             let node = arena.get_mut(id).unwrap();
+            node.type_operand = Some(target);
             node.id = alias_tok.value.clone();
             node.alias = node.compute_alias(&ctx_alias, ctx_kind, false);
             node.scope = ast_scope;
@@ -442,6 +338,7 @@ impl Parser {
             if let AstValue::TypeAlias(ref mut type_alias) = node.value {
                 type_alias.alias = alias_tok.value;
                 type_alias.mapping = mapping;
+                type_alias.generic_template = parameters;
             }
         }
         Ok(id)
@@ -456,10 +353,15 @@ impl Parser {
         arena: &mut AstArena,
         context: NodeId,
     ) -> ParseResult<Option<NodeId>> {
+        if self.next().kind == TokenKind::Comptime && self.peek(1).kind == TokenKind::LBrace {
+            return self.parse_statement(arena, context, context).map(Some);
+        }
+        let attrs = self.attributes()?;
         let (ast_flags, ast_scope) = self.eat_modifiers(Some(AstKind::Namespace))?;
         let tok_kind = self.next().kind;
 
         let ast = match tok_kind {
+            TokenKind::Let => Some(self.parse_variable_declaration(arena, context, context)?),
             TokenKind::Base => {
                 Some(self.parse_base_declaration(arena, context, ast_flags, ast_scope)?)
             }
@@ -485,7 +387,8 @@ impl Parser {
         // `parseStatementInNamespace`).
         if let Some(id) = ast {
             if let Some(node) = arena.get_mut(id) {
-                node.flags = ast_flags;
+                node.attributes = attrs;
+                node.flags |= ast_flags;
                 node.scope = ast_scope;
             }
         }
@@ -545,7 +448,7 @@ impl Parser {
         context: NodeId,
         name: &str,
     ) -> ParseResult<NodeId> {
-        let relative = name.trim_start_matches("std:").replace('/', "/");
+        let relative = name.trim_start_matches("std:");
         let fname = normalize_path(&format!("{}/{}.lmk", self.std_root, relative));
         let namespace_id = canonical_namespace_id(name);
 
@@ -562,10 +465,13 @@ impl Parser {
         context: NodeId,
         name: &str,
     ) -> ParseResult<NodeId> {
-        let relative = name.trim_start_matches("self:").replace('/', "/");
-        let fname = normalize_path(&format!("{}/{}.lmk", self.current_directory, relative));
-        let namespace_id =
-            canonical_namespace_id(&name.replacen("self:", &format!("{}:", self.manifest.name), 1));
+        let relative = name.trim_start_matches("self:");
+        let fname = normalize_path(&format!("{}/{}.lmk", self.source_root, relative));
+        let namespace_id = canonical_namespace_id(&name.replacen(
+            "self:",
+            &format!("{}:", self.versions.get(&self.manifest.name).unwrap_or(&self.manifest.name)),
+            1,
+        ));
 
         if let Some(existing) = self.find_import(arena, context, &namespace_id) {
             return Ok(existing);
@@ -589,36 +495,28 @@ impl Parser {
         let dep_name = segments[0];
         let dep_path = segments[1];
 
-        let dep = self
+        let resolved = self
             .manifest
-            .get_dependency(dep_name)
-            .cloned()
-            .ok_or_else(|| {
-                self.error(
-                    "PARSE-NS-005",
+            .resolve(&self.lib_root, dep_name)
+            .map_err(|e| self.error("DEP", e))?;
+        if let Some(previous) = self
+            .versions
+            .insert(dep_name.to_owned(), resolved.identity.clone())
+        {
+            if previous != resolved.identity {
+                return Err(self.error(
+                    "DEP",
                     format!(
-                        "Unknown dependency '{}'. Add it to config.json first.",
-                        dep_name
+                        "Conflicting dependency versions: {previous} and {}",
+                        resolved.identity
                     ),
-                )
-            })?;
-
-        let fname = normalize_path(&format!(
-            "{}/{}/{}/src/{}.lmk",
-            self.lib_root,
-            dep_name,
-            dep.version_code,
-            dep_path.replace('/', "/")
-        ));
-
-        let namespace_id = canonical_namespace_id(name);
-
-        // Load the dependency's manifest.
-        let dep_base = normalize_path(&format!(
-            "{}/{}/{}",
-            self.lib_root, dep_name, dep.version_code
-        ));
-        let dep_manifest = crate::config::PackageManifest::read_from(&dep_base).unwrap_or_default();
+                ));
+            }
+        }
+        let dep_base = resolved.root;
+        let fname = normalize_path(&format!("{dep_base}/src/{dep_path}.lmk"));
+        let namespace_id = canonical_namespace_id(&format!("{}:{dep_path}", resolved.identity));
+        let dep_manifest = resolved.manifest;
 
         if let Some(existing) = self.find_import(arena, context, &namespace_id) {
             return Ok(existing);
@@ -639,6 +537,12 @@ impl Parser {
         name: &str,
     ) -> ParseResult<NodeId> {
         let fname = normalize_path(&format!("{}/{}.lmk", self.current_directory, name));
+        if !std::path::Path::new(&fname).starts_with(normalize_path(&self.source_root)) {
+            return Err(self.error(
+                "IMPORT-PATH",
+                "Relative import escapes the package source directory",
+            ));
+        }
         let namespace_id = self.relative_namespace_id(&fname);
 
         if let Some(existing) = self.find_import(arena, context, &namespace_id) {
@@ -682,7 +586,9 @@ impl Parser {
             .trim_start_matches('/');
         canonical_namespace_id(&format!(
             "{}:{}",
-            self.manifest.name,
+            self.versions
+                .get(&self.manifest.name)
+                .unwrap_or(&self.manifest.name),
             relative.trim_end_matches(".lmk")
         ))
     }
@@ -695,13 +601,20 @@ impl Parser {
         &mut self,
         arena: &mut AstArena,
         path: &str,
-        is_main: bool,
+        _is_main: bool,
         namespace_id: &str,
     ) -> ParseResult<NodeId> {
         use crate::io::read_source_file;
 
-        let src = read_source_file(path)
+        let mut src = read_source_file(path)
             .map_err(|e| self.error("BUILD-001", format!("Cannot read source file: {}", e)))?;
+
+        // Include version/constraint changes even when source bytes are unchanged.
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        hash.update(src.hashcode.as_bytes());
+        hash.update(serde_json::to_vec(&self.manifest).expect("manifest serializes"));
+        src.hashcode = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
 
         // Update parser state for this file.
         self.file = path.to_owned();
@@ -711,7 +624,7 @@ impl Parser {
         let mut lexer = crate::lexer::Lexer::new(&src.content, path);
         let tokens = lexer.tokenize();
         // Forward lexer diagnostics.
-        self.diagnostics.extend(lexer.diagnostics.drain(..));
+        self.diagnostics.append(&mut lexer.diagnostics);
         self.tokens = tokens;
         self.cursor = 0;
 
@@ -730,16 +643,12 @@ impl Parser {
             }
         }
         let cached = std::fs::read_to_string(&checksum_path).unwrap_or_default();
-        if !cached.is_empty() && cached == src.hashcode {
+        if !self.full_graph && !cached.is_empty() && cached == src.hashcode {
             self.skipped_files += 1;
             return Ok(NULL_NODE);
         }
 
         let ns_id = self.parse_namespace(arena, namespace_id)?;
-
-        if is_main {
-            eprintln!("\x1b[32m✅ Built {}\x1b[0m", self.manifest.name);
-        }
 
         self.namespaces.push(ns_id);
         self.source_meta.insert(checksum_path, src);
@@ -986,7 +895,7 @@ mod tests {
         fs::write(&dep_file, "class Vector;\n").expect("write dependency source");
         fs::write(
             dep_root.join("config.json"),
-            r#"{"name":"mathkit","type":"library","versionCode":7}"#,
+            r#"{"name":"mathkit","type":"library","versionCode":7,"version":"1.0.0"}"#,
         )
         .expect("write dependency manifest");
 
@@ -1026,7 +935,7 @@ mod tests {
             .imports;
         assert_eq!(imports.len(), 1);
         let imported = arena.get(imports[0]).expect("dependency import node");
-        assert_eq!(imported.alias, "mathkit::core");
+        assert_eq!(imported.alias, "mathkit@7-1.0.0::core");
         assert_eq!(imported.source, dep_file.to_string_lossy());
     }
 
@@ -1423,7 +1332,10 @@ fn main() {}
             .expect("parse should succeed");
 
         assert!(
-            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            parser
+                .diagnostics
+                .iter()
+                .all(|diagnostic| !diagnostic.is_error()),
             "expected no parser errors, got: {:?}",
             parser.diagnostics
         );
@@ -1476,7 +1388,10 @@ fn main() {}
             .expect("parse should succeed");
 
         assert!(
-            parser.diagnostics.iter().all(|diagnostic| !diagnostic.is_error()),
+            parser
+                .diagnostics
+                .iter()
+                .all(|diagnostic| !diagnostic.is_error()),
             "expected no parser errors, got: {:?}",
             parser.diagnostics
         );

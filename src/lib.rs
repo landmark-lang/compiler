@@ -5,6 +5,8 @@ pub mod emitter;
 pub mod io;
 pub mod lexer;
 pub mod model;
+pub mod optimizer;
 pub mod parser;
 pub mod pipeline;
 pub mod resolver;
+pub mod runtime;

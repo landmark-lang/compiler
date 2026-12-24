@@ -82,6 +82,8 @@ pub struct Parser {
     pub std_root: String,
     pub lib_root: String,
     pub manifest: PackageManifest,
+    pub full_graph: bool,
+    versions: HashMap<String, String>,
 
     // Collected namespaces and diagnostics.
     pub namespaces: Vec<NodeId>,
@@ -122,6 +124,8 @@ impl Parser {
             std_root: paths.std,
             lib_root: paths.lib,
             manifest,
+            full_graph: false,
+            versions: HashMap::new(),
             namespaces: Vec::new(),
             diagnostics: Vec::new(),
             import_jobs: ImportJobs::default(),
@@ -148,7 +152,7 @@ impl Parser {
             SourceSpan::new(&self.file, 0, 0, 0, 0)
         }
     }
-    
+
     pub fn emit_error(&mut self, parse_error: ParseError) {
         self.diagnostics.push(parse_error.diagnostic);
     }
@@ -248,7 +252,9 @@ impl Parser {
         loop {
             let tok = self.next().clone();
             match tok.kind {
-                TokenKind::ScopeNamespace => self.consume_namespace_modifier(&tok, &mut ast_scope)?,
+                TokenKind::ScopeNamespace => {
+                    self.consume_namespace_modifier(&tok, &mut ast_scope)?
+                }
                 TokenKind::ScopeClass => {
                     self.consume_class_scope_modifier(parent_kind, &tok, &mut ast_scope)?
                 }
@@ -330,15 +336,30 @@ impl Parser {
     ) -> ParseResult<()> {
         match kind {
             TokenKind::Unsafe => {
-                self.ensure_flag_absent(*ast_flags, flags::UNSAFE, "PARSE-011", "Duplicate use of the 'unsafe' keyword on a single symbol.")?;
+                self.ensure_flag_absent(
+                    *ast_flags,
+                    flags::UNSAFE,
+                    "PARSE-011",
+                    "Duplicate use of the 'unsafe' keyword on a single symbol.",
+                )?;
                 *ast_flags |= flags::UNSAFE;
             }
             TokenKind::Final => {
-                self.ensure_flag_absent(*ast_flags, flags::FINAL, "PARSE-017", "Duplicate use of the 'final' keyword on a single symbol.")?;
+                self.ensure_flag_absent(
+                    *ast_flags,
+                    flags::FINAL,
+                    "PARSE-017",
+                    "Duplicate use of the 'final' keyword on a single symbol.",
+                )?;
                 *ast_flags |= flags::FINAL;
             }
             TokenKind::Comptime => {
-                self.ensure_flag_absent(*ast_flags, flags::COMPTIME, "PARSE-018", "Duplicate use of the 'comptime' keyword on a single symbol.")?;
+                self.ensure_flag_absent(
+                    *ast_flags,
+                    flags::COMPTIME,
+                    "PARSE-018",
+                    "Duplicate use of the 'comptime' keyword on a single symbol.",
+                )?;
                 *ast_flags |= flags::COMPTIME;
             }
             TokenKind::External => {
@@ -348,11 +369,21 @@ impl Parser {
                         "Unexpected use of the 'external' keyword outside of a namespace.",
                     ));
                 }
-                self.ensure_flag_absent(*ast_flags, flags::EXTERNAL, "PARSE-015", "Duplicate use of the 'external' keyword on a single symbol.")?;
+                self.ensure_flag_absent(
+                    *ast_flags,
+                    flags::EXTERNAL,
+                    "PARSE-015",
+                    "Duplicate use of the 'external' keyword on a single symbol.",
+                )?;
                 *ast_flags |= flags::EXTERNAL;
             }
             TokenKind::Export => {
-                self.ensure_flag_absent(*ast_flags, flags::EXPORTED, "PARSE-016", "Duplicate use of the 'export' keyword on a single symbol.")?;
+                self.ensure_flag_absent(
+                    *ast_flags,
+                    flags::EXPORTED,
+                    "PARSE-016",
+                    "Duplicate use of the 'export' keyword on a single symbol.",
+                )?;
                 *ast_flags |= flags::EXPORTED;
             }
             _ => {}

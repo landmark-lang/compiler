@@ -116,6 +116,15 @@ impl Parser {
             .map(|node| node.id.clone())
             .unwrap_or_else(|| token.value.clone());
 
+        // In a declared type, an alias qualifies a type in another module.
+        // Value expressions still parse static access in the Pratt parser.
+        let name = if self.next().kind == TokenKind::StaticReference {
+            self.cursor += 1;
+            let member = self.eat(TokenKind::Identifier, "a module type name")?;
+            format!("{}::{}", name, member.value)
+        } else {
+            name
+        };
         let mut data_type = DataType {
             type_data: Some(type_id),
             typename: name.clone(),
@@ -164,7 +173,10 @@ impl Parser {
             line,
             column,
         );
-        self.eat(TokenKind::LParen, "an opening parenthesis for a functional type")?;
+        self.eat(
+            TokenKind::LParen,
+            "an opening parenthesis for a functional type",
+        )?;
         while self.next().kind != TokenKind::RParen && self.next().kind != TokenKind::Eof {
             let param_type = self.parse_data_type(arena, id, context)?;
             // Allocate a TypeIdentifier node to represent the parameter type.
@@ -177,6 +189,7 @@ impl Parser {
                 column,
             );
             if let Some(node) = arena.get_mut(param_id) {
+                node.type_operand = Some(param_type.clone());
                 node.id = param_type.typename.clone();
                 node.alias = param_type.typename.clone();
             }
@@ -184,10 +197,16 @@ impl Parser {
                 ft.params.push(param_id);
             }
             if self.next().kind != TokenKind::RParen {
-                self.eat(TokenKind::Comma, "a comma between functional type parameters")?;
+                self.eat(
+                    TokenKind::Comma,
+                    "a comma between functional type parameters",
+                )?;
             }
         }
-        self.eat(TokenKind::RParen, "a closing parenthesis for a functional type")?;
+        self.eat(
+            TokenKind::RParen,
+            "a closing parenthesis for a functional type",
+        )?;
         if self.next().kind == TokenKind::Arrow {
             self.cursor += 1;
             let return_type = self.parse_data_type(arena, id, context)?;
@@ -229,6 +248,7 @@ impl Parser {
                 column,
             );
             if let Some(node) = arena.get_mut(elem_id) {
+                node.type_operand = Some(elem_type.clone());
                 node.id = elem_type.typename.clone();
                 node.alias = elem_type.typename.clone();
             }

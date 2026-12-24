@@ -29,6 +29,39 @@ impl Parser {
             node.scope = ast_scope;
             node.flags = ast_flags;
         }
+        let target = self.parse_data_type(arena, id, context)?;
+        if self.next().kind == TokenKind::Semicolon {
+            self.cursor += 1;
+            return Ok(id);
+        }
+        let (base, class) = if self.next().kind == TokenKind::For {
+            self.cursor += 1;
+            (Some(target), self.parse_data_type(arena, id, context)?)
+        } else {
+            (None, target)
+        };
+        let imp = arena
+            .get_mut(id)
+            .unwrap()
+            .as_base_implementation_mut()
+            .unwrap();
+        imp.class = Some(class);
+        imp.base = base;
+        self.eat(TokenKind::LBrace, "implementation body")?;
+        while self.next().kind != TokenKind::RBrace {
+            let attrs = self.attributes()?;
+            let (flags, scope) = self.eat_modifiers(Some(AstKind::ClassDeclaration))?;
+            let method = self.parse_function_declaration(arena, context, id, flags, scope)?;
+            arena.get_mut(method).unwrap().attributes = attrs;
+            arena
+                .get_mut(id)
+                .unwrap()
+                .as_base_implementation_mut()
+                .unwrap()
+                .children
+                .add(method);
+        }
+        self.cursor += 1;
         Ok(id)
     }
 
@@ -152,6 +185,7 @@ impl Parser {
 
         self.eat(TokenKind::LBrace, "a left curly brace for a base body")?;
         while self.next().kind != TokenKind::RBrace {
+            let attrs = self.attributes()?;
             let (flags, scope) = self.eat_modifiers(arena.get(base_id).map(|node| node.kind))?;
 
             if scope & scope::EXCLUSIVE != 0 {
@@ -163,6 +197,7 @@ impl Parser {
             }
 
             let child = self.parse_function_declaration(arena, context, base_id, flags, scope)?;
+            arena.get_mut(child).unwrap().attributes = attrs;
             if let Some(base) = arena.get_mut(base_id).and_then(|node| node.as_base_mut()) {
                 base.children.add(child);
             }

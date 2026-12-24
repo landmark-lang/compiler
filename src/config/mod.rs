@@ -50,6 +50,8 @@ impl CompilerPaths {
 pub struct BuildConfig {
     pub working_directory: String,
     pub debug_mode: bool,
+    pub optimization: Option<u8>,
+    pub sanitize: bool,
     pub warning_level: u8,
     pub paths: CompilerPaths,
 }
@@ -59,6 +61,8 @@ impl BuildConfig {
         Self {
             working_directory: working_directory.into(),
             debug_mode: false,
+            optimization: None,
+            sanitize: false,
             warning_level: WARNING_LEVEL_DEFAULT,
             paths,
         }
@@ -117,6 +121,7 @@ pub struct PackageManifest {
     pub license: PackageLicense,
     pub lmk: CompilerVersionRequirement,
     pub dependencies: Vec<PackageDependency>,
+    #[serde(alias = "dev")]
     pub dev_dependencies: Vec<PackageDependency>,
     pub dist: Vec<PackageDistribution>,
 }
@@ -137,5 +142,87 @@ impl PackageManifest {
         let data = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read manifest at '{}': {}", path, e))?;
         serde_json::from_str(&data).map_err(|e| format!("Malformed manifest at '{}': {}", path, e))
+    }
+}
+
+/// An installed package together with the requested constraint and versioned namespace identity.
+#[derive(Debug)]
+pub struct ResolvedDependency {
+    pub declaration: PackageDependency,
+    pub manifest: PackageManifest,
+    pub root: String,
+    pub identity: String,
+}
+impl PackageManifest {
+    /// Reject unsafe path components and duplicate names across normal and development dependencies.
+    pub fn validate(&self) -> Result<(), String> {
+        let mut seen = std::collections::HashSet::new();
+        for name in std::iter::once(&self.name).chain(
+            self.dependencies
+                .iter()
+                .chain(&self.dev_dependencies)
+                .map(|d| &d.name),
+        ) {
+            if name.is_empty()
+                || !name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                return Err(format!("Invalid package name '{name}'"));
+            }
+            if !seen.insert(name) {
+                return Err(format!("Duplicate dependency '{name}'"));
+            }
+        }
+        Ok(())
+    }
+    /// Select an installed package by version code and verify the manifest.
+    /// A complete version denotes an exact match. Other version strings use
+    /// SemVer requirements. Include both code and version in import identity.
+    pub fn resolve(&self, lib: &str, name: &str) -> Result<ResolvedDependency, String> {
+        self.validate()?;
+        let d = self
+            .get_dependency(name)
+            .or_else(|| self.get_dev_dependency(name))
+            .ok_or_else(|| format!("Unknown dependency '{name}'"))?;
+        let root = format!("{lib}/{name}/{}", d.version_code);
+        let m = Self::read_from(&root)?;
+        m.validate()?;
+        if m.name != name || m.version_code != d.version_code {
+            return Err(format!("Manifest identity mismatch for {name} at {root}"));
+        }
+        if !d.version.is_empty() {
+            let v = semver::Version::parse(&m.version)
+                .map_err(|e| format!("Invalid installed version for {name}: {e}"))?;
+            let matches = match semver::Version::parse(&d.version) {
+                Ok(exact) => v == exact,
+                Err(_) => semver::VersionReq::parse(&d.version)
+                    .map_err(|e| format!("Unsupported version constraint for {name}: {e}"))?
+                    .matches(&v),
+            };
+            if !matches {
+                return Err(format!("{name} requires {}, found {v}", d.version));
+            }
+        }
+        if !d.dist.is_empty()
+            && !m.dist.is_empty()
+            && !m.dist.iter().any(|dist| dist.name == d.dist)
+        {
+            return Err(format!("Missing distribution {} for {name}", d.dist));
+        }
+        let identity = format!("{}@{}-{}", name, m.version_code, m.version);
+        Ok(ResolvedDependency {
+            declaration: d.clone(),
+            manifest: m,
+            root,
+            identity,
+        })
+    }
+}
+impl BuildConfig {
+    /// An explicit optimization level overrides the profile default.
+    pub fn level(&self) -> u8 {
+        self.optimization
+            .unwrap_or(if self.debug_mode { 0 } else { 3 })
     }
 }

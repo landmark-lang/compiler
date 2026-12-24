@@ -116,15 +116,25 @@ impl Parser {
         id: NodeId,
         context: NodeId,
     ) -> ParseResult<()> {
-        let mut param_flags = self.consume_mutability_and_reference_flags(crate::ast::FLAG_FINAL);
+        let comptime = if self.next().kind == TokenKind::Comptime {
+            self.cursor += 1;
+            crate::ast::FLAG_COMPTIME
+        } else {
+            0
+        };
+        let mut param_flags =
+            self.consume_mutability_and_reference_flags(crate::ast::FLAG_FINAL | comptime);
         let param_token = self.parse_function_parameter_name()?;
-        let data_type = self.parse_optional_function_parameter_type(
+        let data_type =
+            self.parse_optional_function_parameter_type(arena, id, context, &mut param_flags)?;
+        let param_id = self.create_function_parameter_node(
             arena,
             id,
             context,
-            &mut param_flags,
-        )?;
-        let param_id = self.create_function_parameter_node(arena, id, context, param_token, param_flags, data_type);
+            param_token,
+            param_flags,
+            data_type,
+        );
         self.attach_function_parameter(arena, id, param_id);
         Ok(())
     }
@@ -246,10 +256,11 @@ impl Parser {
             TokenKind::LBrace => self.parse_function_block_body(arena, id, context),
             TokenKind::Arrow => self.parse_function_arrow_body(arena, id, context, line, column),
             TokenKind::Semicolon => {
+                arena.get_mut(id).unwrap().flags |= crate::ast::FLAG_NATIVE;
                 self.cursor += 1;
                 Ok(())
             }
-            _ => Ok(()),
+            _ => Err(self.error("PARSE-FN-BODY", "Expected a function body or semicolon.")),
         }
     }
 
@@ -367,14 +378,7 @@ impl Parser {
     ) -> NodeId {
         let (tag, alias, line, column) = arena
             .get(callee)
-            .map(|node| {
-                (
-                    node.id.clone(),
-                    node.alias.clone(),
-                    node.line,
-                    node.column,
-                )
-            })
+            .map(|node| (node.id.clone(), node.alias.clone(), node.line, node.column))
             .unwrap_or_default();
         let id = arena.init_ast(
             AstKind::FunctionCall,
@@ -463,7 +467,12 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<()> {
         let span = self.current_span();
-        let flags = self.consume_mutability_and_reference_flags(0);
+        let flags = if self.next().kind == TokenKind::Mutable {
+            self.cursor += 1;
+            crate::ast::FLAG_MUTABLE
+        } else {
+            0
+        };
         let value = self.parse_expression(arena, id, context)?;
         let arg_id = arena.init_ast(
             AstKind::FunctionArgument,
