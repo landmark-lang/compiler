@@ -59,6 +59,7 @@ struct Scope {
     result: Ty,
     loops: usize,
     deferred: Vec<(usize, String)>,
+    in_cleanup: bool,
     ns: NodeId,
     comptime: HashSet<String>,
     runtime_branch: bool,

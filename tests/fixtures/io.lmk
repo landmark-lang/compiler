@@ -1,0 +1,139 @@
+// Every test runs in its own directory and uses OS-assigned loopback ports.
+fn checkFiles() {
+    await FileSystem::mkdir("work");
+    let file = await File::create("work/source");
+    let first = file.write("hello");
+    let second = file.write("world");
+    if await first != 5 || await second != 5 {panic("short write");}
+    await file.sync();
+    let info = await FileSystem::stat("work/source");
+    if info.size() != 10 || !info.isFile() {panic("stat");}
+    let listing = await FileSystem::list("work");
+    if listing.size() != 1 || listing[0] != "source" {panic("scandir");}
+    if await file.readAt(10, 0) != "helloworld" {panic("readAt");}
+    await file.writeAt("!", 5);
+    await file.truncate(6);
+    let pending = file.readAt(10, 0);
+    let closing = file.close();
+    if await pending != "hello!" {panic("truncate");}
+    await closing;
+    await file.close();
+    let bad = file.read(1);
+    let failed = await bad.outcome();
+    let code = match failed {Completed(_) => "", Cancelled => "", Failed(err) => err.code(),};
+    if code != "EBADF" {panic("error payload");}
+    let recovered = bad.catch(fn(err: Error): string { return err.code(); });
+    if await recovered != "EBADF" {panic("catch");}
+    let cleanupRan = Ref[int]::of(0);
+    let cleanupFailure = spawn(fn(): int {
+        defer cleanupRan.set(1);
+        defer cleanupRan.set(1 / await file.write("closed"));
+        return 123;
+    });
+    let observed = await cleanupFailure.outcome();
+    let cleanupCode = match observed {Completed(_) => "", Cancelled => "", Failed(err) => err.code(),};
+    if cleanupCode != "EBADF" || cleanupRan.deref().unwrap() != 1 {panic("cleanup failed");}
+    let append = await File::append("work/source");
+    await append.write("!");
+    await append.close();
+    await FileSystem::copy("work/source", "work/copy");
+    await FileSystem::rename("work/copy", "work/moved");
+    let reader = await File::open("work/moved");
+    if await reader.read(50) != "hello!!" || await reader.read(50) != "" {panic("file EOF");}
+    await reader.close();
+    let watch = FileSystem::watch("work");
+    let poll = FileSystem::poll("work/source", 100);
+    yieldNow();
+    watch.cancel();
+    poll.cancel();
+    let watched = await watch.outcome();
+    let polled = await poll.outcome();
+    if !watch.isCancelled() || !poll.isCancelled() {panic("watch cancellation");}
+    await FileSystem::remove("work/moved");
+    await FileSystem::remove("work/source");
+    await FileSystem::rmdir("work");
+}
+
+fn checkTcp() {
+    let listener = await TcpListener::listen("127.0.0.1", 0, 8);
+    defer listener.close();
+    let abandoned = listener.accept();
+    yieldNow();
+    abandoned.cancel();
+    let stopped = await abandoned.outcome();
+    let client = await TcpConnection::connect("127.0.0.1", listener.localPort());
+    defer client.close();
+    let server = await listener.accept();
+    defer server.close();
+    if server.peerPort() != client.localPort() || server.peerAddress() != "127.0.0.1" {panic("peer");}
+    let other = listener.accept();
+    let second = await TcpConnection::connect("127.0.0.1", listener.localPort());
+    let peer = await other;
+    let read = server.read(16);
+    yieldNow();
+    let duplicate = server.read(16);
+    let busy = await duplicate.outcome();
+    let code = match busy {Completed(_) => "", Cancelled => "", Failed(err) => err.code(),};
+    if code != "EBUSY" {panic("busy");}
+    read.cancel();
+    let cancelled = await read.outcome();
+    if !read.isCancelled() {panic("cancel read");}
+    let alias = second;
+    alias.close();
+    second.close();
+    if await peer.read(16) != "" {panic("isolated peer EOF");}
+    peer.close();
+    if await client.write("ping") != 4 || await server.read(16) != "ping" {panic("TCP");}
+    await server.write("pong");
+    await server.shutdown();
+    if await client.read(16) != "pong" || await client.read(16) != "" {panic("TCP EOF");}
+}
+
+fn checkUdp() {
+    let a = await UdpSocket::bind("127.0.0.1", 0);
+    let b = await UdpSocket::bind("127.0.0.1", 0);
+    defer a.close();
+    defer b.close();
+    let stopped = b.receive(100);
+    yieldNow();
+    stopped.cancel();
+    let outcome = await stopped.outcome();
+    let incoming = b.receive(100);
+    await a.sendTo("test", "127.0.0.1", b.localPort());
+    let packet = await incoming;
+    if packet.address() != "127.0.0.1" || packet.port() != a.localPort() || packet.data() != "test" {
+        panic("UDP packet");
+    }
+    await b.connect(packet.address(), packet.port());
+    await b.send("");
+    let empty = await a.receive(100);
+    if empty.data() != "" || empty.truncated() {panic("empty packet");}
+}
+
+fn checkPipe() {
+    let listener = await PipeListener::listen("loop.sock", 2);
+    defer listener.close();
+    let incoming = listener.accept();
+    let client = await PipeConnection::connect("loop.sock");
+    defer client.close();
+    let server = await incoming;
+    defer server.close();
+    await client.write("local");
+    if await server.read(8) != "local" {panic("pipe");}
+}
+
+fn main() {
+    checkFiles();
+    checkTcp();
+    checkUdp();
+    checkPipe();
+    let addresses = await Dns::resolveAll("127.0.0.1");
+    if addresses[0] != "127.0.0.1" || await Dns::resolve("127.0.0.1") != "127.0.0.1" {panic("DNS");}
+    let signalTask = Signal::wait(2);
+    yieldNow();
+    signalTask.cancel();
+    let cancelled = await signalTask.outcome();
+    if !signalTask.isCancelled() {panic("signal cancellation");}
+    if await Console::read(16) != "input" {panic("stdin");}
+    await Console::write("ok");
+}

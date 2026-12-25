@@ -189,7 +189,10 @@ impl Generator<'_> {
         }
         Ok(Value::new(
             result.clone(),
-            format!("{code}{} }})",s.checked_call(result, format!("callback.call(callback.env{list})"))),
+            format!(
+                "{code}{} }})",
+                s.checked_call(result, format!("callback.call(callback.env{list})"))
+            ),
         ))
     }
     /// Select a visible overload and emit a call to its specialization.
@@ -366,7 +369,10 @@ impl Generator<'_> {
         }
         Ok(Value::new(
             sig.result.clone(),
-            format!("({{ {pre}{} }})",s.checked_call(&sig.result,format!("{}({})", sig.name, values.join(", ")))),
+            format!(
+                "({{ {pre}{} }})",
+                s.checked_call(&sig.result, format!("{}({})", sig.name, values.join(", ")))
+            ),
         ))
     }
     /// Adapt the concrete closure ABI to the runtime's erased work callback.
@@ -413,8 +419,9 @@ impl Generator<'_> {
             "spawn" | "array" | "box" | "recover" | "delete" | "move" => (false, 1),
             "new" => (false, 0),
             "address" | "empty" | "valid" | "read" | "lock" | "unlock" | "bytes" => (true, 0),
-            "get" | "equal" | "write" | "task_outcome" => (true, if op == "task_outcome" { 0 } else { 1 }),
-            "task_then" | "task_catch" => (true, 1),
+            "task_outcome" => (true, 0),
+            "get" | "equal" | "write" | "task_then" | "task_catch" => (true, 1),
+            "set" => (true, 2),
             _ => return Err(format!("Unknown intrinsic {op}")),
         };
         if args.len() != arity || receiver.is_some() != instance {
@@ -451,12 +458,19 @@ impl Generator<'_> {
                     );
                 }
                 format!("lm_task_observe({r},{adapter},sizeof({ty}))")
-            },
+            }
             "task_then" => {
                 let output = elem()?;
                 let callback = &args[0];
                 let callback_type = callback.ty.c();
-                let input = receiver.as_ref().unwrap().ty.1.first().cloned().unwrap_or_else(|| Ty::simple("void"));
+                let input = receiver
+                    .as_ref()
+                    .unwrap()
+                    .ty
+                    .1
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| Ty::simple("void"));
                 let input_c = input.c();
                 let output_c = output.c();
                 let adapter = format!("lm_task_success_{}", callback.ty.key());
@@ -471,7 +485,12 @@ impl Generator<'_> {
                 let output = elem()?;
                 let callback = &args[0];
                 let callback_type = callback.ty.c();
-                let error_type = callback.ty.1.first().cloned().unwrap_or_else(|| Ty::simple("Error"));
+                let error_type = callback
+                    .ty
+                    .1
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| Ty::simple("Error"));
                 let error_c = error_type.c();
                 let output_c = output.c();
                 let adapter = format!("lm_task_catch_{}", callback.ty.key());

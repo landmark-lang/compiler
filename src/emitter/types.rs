@@ -77,7 +77,7 @@ impl Ty {
             "Task" => "lm_Task *",
             // The runtime owns native handles. Landmark copies share identity,
             // descriptor state and close semantics with the original object.
-            "TcpListener" | "TcpConnection" | "UdpSocket" | "Datagram" | "PipeListener" | "PipeConnection" | "File" | "FileInfo" | "FileEvent" => "lm_IO *",
+            name if optimizer::io_object(name) => "lm_IO *",
             "int" | "int64" => "int64_t",
             "uint" | "uint64" => "uint64_t",
             "int16" => "int16_t",

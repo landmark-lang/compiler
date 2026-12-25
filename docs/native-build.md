@@ -146,7 +146,12 @@ Both calls enqueue work before either wait. The output is `83`. The second wait 
 | `spawn(work)` | Schedule a zero-argument function or closure. A return type of `T` gives `Task[T]`. A void callback gives `Task[Unit]`. |
 | `sleep(ms)` | Schedule a one-shot libuv timer and return `Task[Unit]`. A negative duration raises a runtime error. |
 | `await handle` | Evaluate the operand once. Return a copy of its result immediately if ready, otherwise park the current continuation. This prefix keyword has the same precedence as `ref`. Use `(await handle).field` to access a result field. |
-| `handle.isReady()` | Test completion without suspending. A zero handle reports false. Awaiting a zero handle fails. |
+| `handle.isReady()` | Test whether a successful result is available. A zero handle reports false. Awaiting a zero handle fails. |
+| `handle.cancel()` | Request cancellation once. Returns false for repeated or terminal requests. |
+| `handle.isCancellationRequested()` | Test whether the producer received a request. |
+| `handle.isCancelled()` | Test whether the producer finished cancellation cleanup. |
+| `handle.isCompleted()` | Test for success, failure or cancellation. |
+| `await handle.outcome()` | Observe `Completed(T)`, `Failed(Error)` or `Cancelled` without propagating the producer’s failure or cancellation. |
 | `yieldNow()` | Offer another runnable task a turn. Generated loops also check the scheduler's execution budget on every iteration. |
 | `Promise[T]` | Generic alias of `Task[T]` with identical type and ABI. |
 
@@ -154,9 +159,10 @@ Both calls enqueue work before either wait. The output is `83`. The second wait 
 
 1. The runtime schedules the entry point as a resumable task. The compiler emits a typed adapter for each spawned callback signature. The adapter copies its closure descriptor into application storage before enqueueing. Captured values are snapshots. Use an explicit reference to share mutable storage.
 2. Generated `Task[T]` values are opaque `lm_Task *` handles. The underlying `lmk_Task` is a pooled scheduler record. The completion record and result survive reuse of that scheduler record. The runtime checks the requested byte width and the compiler checks the concrete result type.
-3. `await` lowers to `lm_await` in `runtime/src/task/result.c`. A pending wait links the current producer dependency, checks for a cycle and parks the caller with `lmk_task_park`. The runtime saves the current C stack and returns control to libuv. No nested event loop or busy wait is involved.
+3. `await` lowers to `lm_await_into` in `runtime/src/task/result.c`. A pending wait links the current producer dependency, checks for a cycle and parks the caller with `lmk_task_park`. The runtime saves the current C stack and returns control to libuv. No nested event loop or busy wait is involved.
 4. The producer publishes its result through `lmk_completer_resolve`, detaches its waiters and enqueues each one on the owning scheduler. A timer uses the existing `landmark_task_sleep_scope` bridge. The last runnable task resumes its saved stack even when the queue has shrunk to one item.
-5. The event loop drains scheduled work even when its handle is discarded. A cycle, unassigned callback, incompatible wait or cross-loop access fails explicitly. The runtime uses its existing panic path for failures. Tasks currently have no cancellation API or catchable result channel. Return a Landmark result value for recoverable application errors.
+5. The event loop drains scheduled work even when its handle is discarded. A cycle, unassigned callback, incompatible wait or cross-loop access fails explicitly. A plain wait propagates cancellation or I/O failure through lexical cleanup. Use `outcome()` to inspect either condition or `catch` to recover from a failure. Process panics remain fatal.
+6. Generated I/O classes share an opaque `lm_IO *` per live resource. A producer owns its native buffer until the completion callback. Cancelling a waiter leaves its dependencies running. Cancel an owned operation directly and await its outcome to synchronize cleanup.
 
 ### Regression checks
 

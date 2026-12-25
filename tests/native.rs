@@ -30,10 +30,40 @@ impl Project {
             .unwrap()
     }
     fn run(&self) -> Output {
-        Command::new(self.0.join("build/debug/probe"))
+        self.execute(None)
+    }
+    /// Lost wakeups and missing loop checkpoints must fail the fixture
+    /// instead of blocking every subsequent native test indefinitely.
+    fn execute(&self, input: Option<&[u8]>) -> Output {
+        use std::io::Write;
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+        let mut command = Command::new(self.0.join("build/debug/probe"));
+        if input.is_some() {
+            command.current_dir(&self.0).stdin(Stdio::piped());
+        }
+        let mut child = command
             .env("LMK_ARENA_SIZE", "1024")
-            .output()
-            .unwrap()
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if let Some(bytes) = input {
+            child.stdin.take().unwrap().write_all(bytes).unwrap();
+        }
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= deadline {
+                child.kill().unwrap();
+                let output = child.wait_with_output().unwrap();
+                panic!(
+                    "native test timed out: {}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        child.wait_with_output().unwrap()
     }
     fn fail(&self, src: &str, expected: &str) {
         self.source(src);
@@ -379,7 +409,12 @@ fn task_continuations() {
             "caller\nproducer\nsibling\nproducer\nready\ncancelled\ndrained\n"
         );
         let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
-        assert!(c.contains("lm_await_into(") && c.contains("lm_spawn(") && c.contains("lm_task_cancel(") && c.contains("lm_task_should_cancel("));
+        assert!(
+            c.contains("lm_await_into(")
+                && c.contains("lm_spawn(")
+                && c.contains("lm_task_cancel(")
+                && c.contains("lm_task_should_cancel(")
+        );
         assert!(!c.contains("uv_run("));
     }
     for (body, msg) in [
@@ -471,4 +506,16 @@ fn module_identity_and_base_contracts() {
         "must implement",
     );
     p.fail("base Reader[type T]{fn get(this):T;} class C{} impl Reader[int] for C {fn get(this):string{return \"a\";}} fn main(){}","matching signature");
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK, libuv and local sockets"]
+fn io_objects() {
+    let p = Project::new("io");
+    p.fail("fn main(){let fake = TcpConnection {};}", "Opaque type");
+    p.source(include_str!("fixtures/io.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute(Some(b"input"))), "ok");
+    }
 }

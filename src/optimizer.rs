@@ -401,6 +401,9 @@ impl<'a> Eval<'a> {
                     ty.clone()
                 };
                 let (base, types) = type_parts(&label);
+                if io_object(base) {
+                    return Err("Opaque type cannot be constructed by fields".into());
+                }
                 let owner = self
                     .symbols
                     .type_key(n.context.unwrap_or(NULL_NODE), base)?;
@@ -1196,6 +1199,24 @@ pub fn execute(a: &AstArena, symbols: &Symbols, mut env: Env, id: NodeId) -> Res
     }
     Ok(env)
 }
+/// The object and its native handles belong to the runtime. Share this list
+/// between reflection, literal validation and the C ABI mapping.
+pub fn io_object(name: &str) -> bool {
+    matches!(
+        name,
+        "TcpListener"
+            | "TcpConnection"
+            | "UdpSocket"
+            | "Datagram"
+            | "PipeListener"
+            | "PipeConnection"
+            | "File"
+            | "FileInfo"
+            | "FileEvent"
+            | "Terminal"
+    )
+}
+
 /// Return a known host ABI width. Aggregate layouts are determined in C.
 pub fn primitive_size(name: &str) -> Option<i64> {
     Some(match name {
@@ -1204,6 +1225,7 @@ pub fn primitive_size(name: &str) -> Option<i64> {
         "int32" | "uint32" | "float32" => 4,
         "int" | "uint" | "float64" | "int64" | "uint64" => 8,
         "int128" | "uint128" => 16,
+        name if io_object(name) => std::mem::size_of::<usize>() as i64,
         "Ref" | "any" | "ByteArray" | "Task" => std::mem::size_of::<usize>() as i64,
         _ => return None,
     })

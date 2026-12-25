@@ -4,7 +4,7 @@
 
 A cancellation request may arrive at any time. A task becomes **cancelled** only after its execution has stopped, its cleanup has run, and the runtime has published the terminal outcome. Every copy of the task handle observes the same outcome.
 
-The existing compiler and runtime support tasks, suspension and resumption. The cancellation API, state transitions, cleanup propagation, groups and tokens below are proposed changes. The examples illustrate the intended language contract. They are not runnable against the current SDK.
+**Implementation status.** The SDK implements handle cancellation, ordinary and observed waits, task chaining, deferred cleanup and libuv I/O. Sections 1–4 describe the contract and include illustrative internal designs. Section 5 covers proposed groups and tokens. Section 6 identifies the implementation files and the differences from the initial design.
 
 ## 1. What a Landmark program should see
 
@@ -36,7 +36,7 @@ fn main() {
 
 The producer owns its private timer, so it registers a cleanup to cancel it. This matters because cancelling a waiter leaves an independently scheduled producer running. If the timer already completed, the deferred request has no effect.
 
-### Proposed standard library surface
+### Standard library surface
 
 ```landmark
 enum TaskOutcome[type T] {
@@ -185,13 +185,13 @@ Register the wakeup before parking. Normal completion and cancellation must clai
 
 ### Waiting for another Landmark task
 
-If B awaits A and B is cancelled, remove B from A's waiter list, repair the head and tail, clear B's `waitingFor` and waiter links, then enqueue B for cleanup. A and its other waiters continue normally. Extend the current singly linked list with a previous link or an equivalent removable registration.
+If B awaits A and B is cancelled, remove B from A's waiter list, repair the head and tail, clear B's `waitingFor` and waiter links, then enqueue B for cleanup. A and its other waiters continue normally. The waiter list has both previous and next links for constant-time removal.
 
 If A is cancelled instead, wake all its waiters after A publishes cancellation. Each waiter follows its own ordinary or observed wait policy. Preserve cycle detection when adding dependency edges.
 
 ### Timers and native I/O
 
-The timer adapter currently calls `landmark_task_sleep_scope`, parks and treats any negative status as a timer failure. Route `UV_ECANCELED` through cancellation handling. The existing `lmk_uv_timer_stop` calls `__lmk_uv_cancel_pending`, which can already schedule a wakeup through `__lmk_uv_request_finish`. Avoid enqueueing that task a second time.
+The timer adapter uses the same request registration as other I/O. Route `UV_ECANCELED` through cancellation handling. The existing `lmk_uv_timer_stop` calls `__lmk_uv_cancel_pending`, which can already schedule a wakeup through `__lmk_uv_request_finish`. Avoid enqueueing that task a second time.
 
 Share finalization between expiry and cancellation. Stop the timer, settle the request once, release request and handle pins exactly once, and close the handle. Retain any handle memory required by the close callback.
 
@@ -208,7 +208,7 @@ Cancellation latency includes the time needed for uninterruptible native work to
 
 ## 4. Compiler-generated cleanup and propagation
 
-The current emitter dereferences the pointer returned by `lm_await` immediately. Replace that assumption with a status-aware internal ABI. The following proposed interface writes a result only on success.
+The emitter uses a status-aware internal ABI that writes a result only on success.
 
 ```c
 typedef enum {
@@ -335,5 +335,88 @@ Keep tokens optional. Basic cancellation works through the task handle alone.
 
 ## 6. Implementation order and absolute file paths
 
-The paths below point to the current local checkout. Each phase lists the files to change or inspect. The group and token phase names an existing directory because the proposed modules do not yet have assigned filenames.
+Follow one request from the handle through the owner loop to the generated return path. Paths refer to this checkout.
 
+### 1. Persist the result
+
+The producer publishes once and clears its scheduler pointer. The entry task reports an unhandled cancellation or error after unwinding. An accepted cancellation wins over a later native result.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/result.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/result.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/include/lmk/values.h`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/include/lmk/values.h>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/entry.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/entry.c>)
+
+### 2. Account for suspension
+
+A blocked task has one active waiter link or one native request. The native callback keeps ownership until it finishes. A runnable task already has a queue entry.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/include/lmk/const.h`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/include/lmk/const.h>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/runtime.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/runtime.c>)
+
+### 3. Emit checkpoints
+
+Loop entry, explicit yields and returns from ordinary functions and callbacks check task state. The task owns the cleanup mask across suspensions.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/function.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/function.rs>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/calls.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/calls.rs>)
+
+### 4. Drain native operations
+
+Timers, reads, accepts, signals and watchers can be detached. Filesystem and DNS operations retain request storage through the callback. A write already handed to the OS can finish after cancellation. Its effects may remain visible.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/io/libuv.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/io/libuv.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/io/objects.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/io/objects.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/mem/lifetime.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/mem/lifetime.c>)
+
+### 5. Preserve typed outcomes
+
+Ordinary await copies only a ready value. Each observed wait uses the compiler-generated variant layout. This preserves padding, typed payloads and nested outcome views. A view does not start a producer.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/expression.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/expression.rs>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/types.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/types.rs>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/enums.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/enums.rs>)
+
+### 6. Propagate through cleanup
+
+The first recoverable failure survives subsequent cleanup failures. A failed await in cleanup stops that expression and allows the other defers to run. Entry failure terminates with a nonzero status. Runtime waits are unavailable at compile time.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/mod.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/mod.rs>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/optimizer.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/optimizer.rs>)
+
+### 7. Expose the public API
+
+Use ordinary functions returning typed tasks. Native I/O errors expose the libuv name through Error.code(). A process panic remains fatal.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/task.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/task.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/lmk/result.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/lmk/result.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/io/io.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/io/io.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/lmk/env.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/lmk/env.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/std.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/std.lmk>)
+
+### 8. Keep structured cancellation optional
+
+The proposed group and token APIs belong alongside the task module. Independent tasks currently need explicit ownership and cancellation.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async>)
+
+### 9. Exercise the scheduler and generated programs
+
+Run the compiler native fixtures and the Meson tests with address and undefined behavior sanitizers. The I/O test owns its temporary directory, sockets and pseudo-terminal.
+
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/native.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/native.rs>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/tasks.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/tasks.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/io.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/io.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/tasks.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/tasks.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.py`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.py>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/timers.py`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/timers.py>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/meson.build`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/meson.build>)
+
+## 7. Regression checklist
+
+- Cancel before dispatch, after yielding, during a loop, inside a nested helper and while parked. Repeat through aliases and after every terminal outcome.
+- Cancel one waiter and preserve the producer and other waiters. Cancel the producer and check ordinary waits, observed waits, chained callbacks and late observers after scheduler slot reuse.
+- Verify completed payloads, including absent options, zero references and Unit. Distinguish cancellation from a native error and ensure catch receives the original code.
+- Check reverse cleanup order and exactly-once execution. Allow cleanup to suspend. Exercise failure inside a deferred expression and verify its remaining operands never run.
+- Race requests against native completion. Check that a cancelled accept or read leaves its socket reusable. Check for leaked pins, duplicate wakeups, unfinished results and live handles that would prevent loop exit.
+- Use bounded test timeouts and exercise optimized generated C. Reject runtime waits during compile-time evaluation.
+- For future groups and tokens, test shared sources, removal of stale subscriptions, closed admission, child cleanup and isolation of independent tasks.

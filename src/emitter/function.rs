@@ -16,6 +16,9 @@ impl Scope {
     /// Unwind the lexical path that reached this suspension. The return value
     /// is an ABI placeholder only. Every caller checks the task before using it.
     pub(super) fn checkpoint(&self) -> String {
+        if self.in_cleanup {
+            return "if (lm_task_unwinding()) goto cleanup_done; ".into();
+        }
         let mut code = String::from("if (lm_task_unwinding()) { ");
         for (_, cleanup) in self.deferred.iter().rev() {
             code += cleanup;
@@ -26,6 +29,21 @@ impl Scope {
             code += &format!("return ({}){{0}}; }} ", self.result.c());
         }
         code
+    }
+
+    /// A normal scope exit may itself suspend or fail during cleanup. In
+    /// that case propagate only through the still-active outer scopes.
+    fn finish_scope(&self, start: usize) -> String {
+        if start == self.deferred.len() {
+            return String::new();
+        }
+        let mut code = String::new();
+        for (_, cleanup) in self.deferred[start..].iter().rev() {
+            code += cleanup;
+        }
+        let mut parent = self.clone();
+        parent.deferred.truncate(start);
+        code + &parent.checkpoint()
     }
 
     /// A helper or callback may suspend arbitrarily deep in its call tree.
@@ -455,10 +473,8 @@ impl Generator<'_> {
                         if s.loops == 0 {
                             return Err(error(n, "Loop directive outside a loop"));
                         }
-                        for (_, code) in s.deferred.iter().rev().take_while(|(l, _)| *l == s.loops)
-                        {
-                            out += code;
-                        }
+                        let start = s.deferred.partition_point(|(depth, _)| *depth < s.loops);
+                        out += &s.finish_scope(start);
                         out += if d.kind == DirectiveKind::Break {
                             "break;\n"
                         } else {
@@ -471,8 +487,9 @@ impl Generator<'_> {
                         // across suspensions until this expression finishes.
                         let mut cleanup = s.clone();
                         cleanup.deferred.clear();
+                        cleanup.in_cleanup = true;
                         let x = self.expr(&cleanup, d.arg1.unwrap(), None)?;
-                        s.deferred.push((s.loops, format!("lm_cleanup_begin(); (void)({}); lm_cleanup_end();\n", x.code)));
+                        s.deferred.push((s.loops, format!("{{ __label__ cleanup_done; bool previous=lm_cleanup_begin(); (void)({}); cleanup_done: lm_cleanup_end(previous); }}\n", x.code)));
                     }
                     _ => return Err(error(n, "Unexpected directive")),
                 },
@@ -489,9 +506,7 @@ impl Generator<'_> {
             }
         }
         if !returns {
-            for (_, code) in s.deferred[start..].iter().rev() {
-                out += code;
-            }
+            out += &s.finish_scope(start);
         }
         Ok((out, returns))
     }
@@ -554,7 +569,13 @@ impl Generator<'_> {
         let (mut body, ret) = self.block(&mut child, &cond.children)?;
         if looping {
             // Budget every iteration, including paths ending in continue.
-            body.insert_str(0, &format!("lmk_task_yield();\nif (lm_task_should_cancel()) {{ {} }}\n",s.checkpoint()));
+            body.insert_str(
+                0,
+                &format!(
+                    "lmk_task_yield();\nif (lm_task_should_cancel()) {{ {} }}\n",
+                    s.checkpoint()
+                ),
+            );
         }
         if n.kind == AstKind::Else {
             return Ok((format!("{{\n{body}}}\n"), ret));

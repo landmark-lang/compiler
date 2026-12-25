@@ -156,8 +156,16 @@ fn cancellationChecks() {
         return match x {Completed(n) => n, Cancelled => -1, Failed(_) => -2,};
     });
     if await chained != 123456 {panic("outcome chain");}
+    let absent = spawn(fn(): Option[int] { return None; });
+    let none = await absent.outcome();
+    let isNone = match none {Completed(v) => v.isNone(), Cancelled => false, Failed(_) => false,};
+    if !isNone {panic("successful absence");}
+    let pointer = spawn(fn(): Ref[int] { let zero: Ref[int]; return zero; });
+    let zero = await pointer.outcome();
+    let isZero = match zero {Completed(v) => v.isNull(), Cancelled => false, Failed(_) => false,};
+    if !isZero {panic("successful zero reference");}
     let spinning = spawn(fn() {
-        while true { yieldNow(); }
+        while true { continue; }
     });
     yieldNow();
     spinning.cancel();

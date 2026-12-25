@@ -269,7 +269,7 @@ impl Generator<'_> {
             AstValue::MatchBody(m) => self.match_expr(s, id, m, expected),
             AstValue::ObjectLiteral(obj) => {
                 let t = self.ty(obj.data_type.as_ref().unwrap(), &s.sub)?;
-                if t.is("Ref") || t.is("Array") || t.is("Task") {
+                if t.is("Ref") || t.is("Array") || t.is("Task") || optimizer::io_object(&t.0) {
                     return Err("Opaque type cannot be constructed by fields".into());
                 }
                 self.register(&t)?;
