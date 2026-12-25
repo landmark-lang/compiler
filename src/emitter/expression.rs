@@ -23,7 +23,7 @@ impl Generator<'_> {
             .iter()
             .filter_map(|(name, v)| v.constant.clone().map(|c| (name.clone(), c)))
             .collect();
-        let c = optimizer::evaluate(self.a, &self.symbols, vars, id)?;
+        let c = optimizer::evaluate(self.a, &self.symbols, s.access(), s.sub.clone(), vars, id)?;
         let mut out = self.constant(c);
         if let Some(call) = self.node(id).as_function_call() {
             let candidates = self.symbols.candidates("", &self.node(id).id);
@@ -36,9 +36,18 @@ impl Generator<'_> {
                     (&call.generic_template, &f.generic_template)
                 {
                     let mut sub = s.sub.clone();
-                    for (p, v) in generics.list.iter().zip(&g.list) {
-                        self.bind(&mut sub, p, &self.ty(v, &s.sub)?)?;
-                    }
+                    let args = g
+                        .list
+                        .iter()
+                        .map(|v| self.ty(v, &s.sub))
+                        .collect::<Res<Vec<_>>>()?;
+                    self.semantics().bind_all(
+                        &mut sub,
+                        &generics.list,
+                        &args,
+                        &self.node(*func).id,
+                        true,
+                    )?;
                     out =
                         self.convert(out, &self.ty(f.return_type.as_ref().unwrap(), &sub)?, false)?;
                 }
@@ -60,14 +69,21 @@ impl Generator<'_> {
                         (
                             c,
                             s.comptime.contains(key) && v.writable && !s.runtime_branch,
-                            v.ty.0.clone(),
+                            v.ty.label(),
                         ),
                     )
                 })
             })
             .collect();
-        let changes = optimizer::execute(self.a, &self.symbols, bindings, id)
-            .map_err(|e| error(self.node(id), e))?;
+        let changes = optimizer::execute(
+            self.a,
+            &self.symbols,
+            s.access(),
+            s.sub.clone(),
+            bindings,
+            id,
+        )
+        .map_err(|e| error(self.node(id), e))?;
         for (key, (c, _, _)) in changes {
             if s.comptime.contains(&key) {
                 let old = &s.vars[&key];
@@ -82,7 +98,19 @@ impl Generator<'_> {
     /// for later specialization. Strings and arrays still need runtime storage.
     pub(super) fn constant(&self, c: Constant) -> Value {
         let (ty, code) = match &c {
-            Constant::Pointer(..) | Constant::Location(_) => {
+            Constant::Zero(_) | Constant::Pointer(None, _) => {
+                let t = c.ty();
+                let mut v = Value::new(t.clone(), format!("({}){{0}}", t.c()));
+                v.constant = Some(c);
+                return v;
+            }
+            Constant::Float32(f) => ("float32", format!("{f:?}f")),
+            Constant::ArrayView(..)
+            | Constant::Callable(..)
+            | Constant::Address(_)
+            | Constant::Context(_)
+            | Constant::Pointer(Some(_), _)
+            | Constant::Location(_) => {
                 unreachable!("checked by the evaluator before materialization")
             }
             Constant::Integer(bits, name) => {
@@ -150,7 +178,15 @@ impl Generator<'_> {
                 value.constant = Some(c);
                 return value;
             }
-            Constant::Tuple(items) | Constant::Array(items) => {
+            Constant::Array(items, elem) if items.is_empty() => {
+                let mut v = Value::new(
+                    Ty::of("Array", elem.clone()),
+                    format!("lm_array(NULL,0,sizeof({}))", elem.c()),
+                );
+                v.constant = Some(c);
+                return v;
+            }
+            Constant::Tuple(items) | Constant::Array(items, _) => {
                 let values = items
                     .iter()
                     .map(|v| self.constant(v.clone()))
@@ -191,6 +227,9 @@ impl Generator<'_> {
     pub(super) fn convert(&self, v: Value, t: &Ty, explicit: bool) -> Res<Value> {
         if v.ty == *t || v.ty.is("Never") {
             return Ok(v);
+        }
+        if !v.ty.converts_to(t, explicit) {
+            return Err(format!("Expected {}, got {}", t.label(), v.ty.label()));
         }
         let code = if (v.ty.integer() && t.integer())
             || ((v.ty.float() || v.ty.integer()) && t.float())
@@ -234,8 +273,8 @@ impl Generator<'_> {
             return Err(format!("Expected {}, got {}", t.label(), v.ty.label()));
         };
         let mut out = Value::new(t.clone(), code);
-        if t.integer() && v.ty.integer() {
-            out.constant = v.constant.map(|value| value.at_width(&t.0)).transpose()?;
+        if (t.integer() || t.float()) && (v.ty.integer() || v.ty.float()) {
+            out.constant = v.constant.map(|value| value.convert_to(&t.0)).transpose()?;
         }
         Ok(out)
     }
@@ -243,24 +282,47 @@ impl Generator<'_> {
     /// for literals and constructors. Callers enforce the final conversion.
     pub(super) fn expr(&mut self, s: &Scope, id: NodeId, expected: Option<&Ty>) -> Res<Value> {
         let n = self.node(id);
-        if n.flags & FLAG_COMPTIME != 0 {
-            return self.evaluate(s, id).map_err(|e| error(n, e));
+        if s.worker {
+            let allowed = match &n.value {
+                AstValue::Literal(_) | AstValue::Expression(_) => true,
+                AstValue::Identifier(_) => s.vars.contains_key(&n.id),
+                AstValue::PropertyReference(r) => !r.is_static,
+                _ => false,
+            };
+            if !allowed {
+                return Err(error(
+                    n,
+                    "Worker isolation forbids globals, captures and ordinary calls",
+                ));
+            }
         }
-        self.lower(s, id, expected).map_err(|e| error(n, e))
+        let v = if n.flags & FLAG_COMPTIME != 0 {
+            self.evaluate(s, id)
+        } else {
+            self.lower(s, id, expected)
+        }
+        .map_err(|e| error(n, e))?;
+        if s.worker && !v.ty.transferable() && !v.ty.is("void") {
+            return Err(error(n, "Worker expression is not transferable"));
+        }
+        Ok(v)
     }
     /// Dispatch by AST shape after handling required compile-time evaluation.
     fn lower(&mut self, s: &Scope, id: NodeId, expected: Option<&Ty>) -> Res<Value> {
         let n = self.node(id);
         match &n.value {
+            AstValue::Literal(text) if n.kind == AstKind::ContextLiteral => {
+                self.context_literal(s, text)
+            }
             AstValue::Literal(_) => Ok(self.constant(optimizer::literal(n)?)),
             AstValue::Identifier(_) => {
                 if let Some(v) = s.vars.get(&n.id) {
                     return Ok(v.clone());
                 }
                 if let Some(t) = expected.filter(|t| self.is_enum(t)) {
-                    return self.construct(t.clone(), &n.id, vec![]);
+                    return self.construct(s, t.clone(), &n.id, vec![]);
                 }
-                self.function_value(&n.id, expected)
+                self.function_value(s, &n.id, expected)
             }
             AstValue::FunctionCall(c) => self.call(s, id, c, expected),
             AstValue::PropertyReference(r) => self.member(s, r, expected),
@@ -269,12 +331,12 @@ impl Generator<'_> {
             AstValue::MatchBody(m) => self.match_expr(s, id, m, expected),
             AstValue::ObjectLiteral(obj) => {
                 let t = self.ty(obj.data_type.as_ref().unwrap(), &s.sub)?;
-                if t.is("Ref") || t.is("Array") || t.is("Task") || optimizer::io_object(&t.0) {
-                    return Err("Opaque type cannot be constructed by fields".into());
-                }
+                self.semantics().check_literal(&t)?;
                 self.register(&t)?;
                 let fields = self.fields(&t)?;
-                let mut init = vec![];
+                // C does not order initializer expressions. Emit one full
+                // statement per field so calls observe Landmark source order.
+                let mut init = format!("({{ {} record_value={{0}}; ", t.c());
                 let mut seen = HashSet::new();
                 for p in &obj.properties {
                     if !seen.insert(&p.name) {
@@ -284,25 +346,22 @@ impl Generator<'_> {
                         .iter()
                         .find(|(name, _)| name == &p.name)
                         .ok_or_else(|| format!("Unknown field {}", p.name))?;
+                    self.symbols
+                        .field_access(self.a, &s.access(), &t.0, &p.name)?;
                     let value = self.expr(s, p.value.unwrap(), Some(field))?;
-                    init.push(format!(
-                        ".f_{}={}",
+                    init += &format!(
+                        "record_value.f_{}={}; ",
                         p.name,
-                        self.convert(value, field, false)?.code
-                    ));
+                        self.convert(value, field, false)?.transfer()
+                    );
                 }
-                if init.is_empty() {
-                    init.push("0".into());
-                }
-                Ok(Value::new(
-                    t.clone(),
-                    format!("({}){{{}}}", t.c(), init.join(", ")),
-                ))
+                Ok(Value::new(t, init + "record_value; })"))
             }
             AstValue::Block(b) => {
                 let list = n.kind == AstKind::ListLiteral;
                 let mut types = vec![];
                 let mut values = vec![];
+                let mut init = String::new();
                 let mut elem = expected.filter(|t| t.is("Array")).map(|t| t.1[0].clone());
                 for (i, &child) in b.children.iter().enumerate() {
                     let target = if list {
@@ -319,8 +378,13 @@ impl Generator<'_> {
                     if list {
                         elem = Some(v.ty.clone());
                     }
+                    init += &format!("{} element_{id}_{i}={}; ", v.ty.c(), v.transfer());
+                    if list {
+                        init +=
+                            &self.hold(&v.ty, "lm_destination()", &format!("element_{id}_{i}"))?;
+                    }
                     types.push(v.ty);
-                    values.push(v.code);
+                    values.push(format!("element_{id}_{i}"));
                 }
                 if list {
                     let t = elem.ok_or("Empty list requires an array type")?;
@@ -332,14 +396,18 @@ impl Generator<'_> {
                     };
                     Ok(Value::new(
                         Ty::of("Array", t.clone()),
-                        format!("lm_array({data},{},sizeof({}))", values.len(), t.c()),
+                        format!(
+                            "({{ {init} lm_array({data},{},sizeof({})); }})",
+                            values.len(),
+                            t.c()
+                        ),
                     ))
                 } else {
                     let t = Ty("tuple".into(), types);
                     self.register(&t)?;
                     Ok(Value::new(
                         t.clone(),
-                        format!("({}){{{}}}", t.c(), values.join(", ")),
+                        format!("({{ {init} ({}){{{}}}; }})", t.c(), values.join(", ")),
                     ))
                 }
             }
@@ -383,13 +451,13 @@ impl Generator<'_> {
             return Ok(match op {
                 Typename => self.constant(Constant::Str(t.label())),
                 TypeOf => self.constant(Constant::Int(code as i64)),
-                _ => {
-                    if let Some(size) = optimizer::primitive_size(&t.0) {
-                        self.constant(Constant::Int(size))
-                    } else {
-                        Value::new(Ty::simple("int"), format!("((int64_t)sizeof({}))", t.c()))
-                    }
-                }
+                _ => self.constant(Constant::Int(
+                    self.semantics()
+                        .layout(&t)?
+                        .size
+                        .try_into()
+                        .map_err(|_| "Layout too large for int")?,
+                )),
             });
         }
         let Some(left) = e.left else {
@@ -422,8 +490,15 @@ impl Generator<'_> {
                 return Ok(Value::new(t, format!("&({})", x.code)));
             }
             let token = if op == Not { "!" } else { "-" };
-            if let Some(method) = self.overload(&x.ty, token, 1) {
-                return self.invoke(s, x.ty.clone(), Some(x), &method, vec![], vec![], None);
+            if self.symbols.has_operator(&x.ty, token, 1) {
+                return self.invoke(
+                    s,
+                    x.ty.clone(),
+                    Some(x),
+                    Lookup::Operator(token, None),
+                    vec![],
+                    vec![],
+                );
             }
             return match op {
                 Not if x.ty.is("boolean") => Ok(Value::new(x.ty, format!("(!({}))", x.code))),
@@ -433,41 +508,54 @@ impl Generator<'_> {
                 _ => Err("Illegal unary operand".into()),
             };
         };
-        if op == InlineAssign {
+        if matches!(
+            op,
+            InlineAssign
+                | AssignAdd
+                | AssignSubtract
+                | AssignMultiply
+                | AssignDivide
+                | AssignRemainder
+        ) {
             if let Some(sub) = self
                 .node(left)
                 .as_expression()
                 .filter(|e| e.operator == Some(SubscriptGet))
             {
                 let a = self.expr(s, sub.left.unwrap(), None)?;
-                if let Some(method) = self.overload(&a.ty, "[]=", 3) {
-                    let index = self.expr(s, sub.right.unwrap(), None)?;
-                    let v = self.expr(s, right, None)?;
-                    return self.invoke(
-                        s,
-                        a.ty.clone(),
-                        Some(a),
-                        &method,
-                        vec![index, v],
-                        vec![],
-                        None,
-                    );
-                }
+                let key = self.expr(s, sub.right.unwrap(), None)?;
+                let rhs = self.expr(s, right, None)?;
+                return self.index_assign(s, op, a, key, rhs);
             }
         }
         let a = self.expr(s, left, None)?;
         if matches!(op, InstanceOf | Typecast) {
-            let t = self.operand_type(s, right)?;
+            let t = if op == InstanceOf {
+                let d = self
+                    .node(right)
+                    .type_operand
+                    .as_ref()
+                    .ok_or("Missing type after is")?;
+                self.semantics().pattern(d, &s.sub)?
+            } else {
+                self.operand_type(s, right)?
+            };
             if op == InstanceOf {
-                let yes = t == a.ty;
+                let yes = self.semantics().satisfies(&a.ty, &t);
                 return Ok(Value::new(
                     Ty::simple("boolean"),
                     format!("((void)({}), {yes})", a.code),
                 ));
             }
-            if let Some(method) = self.overload(&a.ty, "as", 1) {
-                let v = self.invoke(s, a.ty.clone(), Some(a), &method, vec![], vec![], None)?;
-                return self.convert(v, &t, false);
+            if a.ty != t && self.symbols.has_operator(&a.ty, "as", 1) {
+                return self.invoke(
+                    s,
+                    a.ty.clone(),
+                    Some(a),
+                    Lookup::Operator("as", Some(&t)),
+                    vec![],
+                    vec![],
+                );
             }
             return self.convert(a, &t, true);
         }
@@ -488,12 +576,43 @@ impl Generator<'_> {
             return Err("Assignment requires a mutable location".into());
         }
         let b = self.expr(s, right, if assignment { Some(&a.ty) } else { None })?;
-        if let Some(method) = self.overload(&a.ty, token, 2) {
-            return self.invoke(s, a.ty.clone(), Some(a), &method, vec![b], vec![], None);
+        if self.symbols.has_operator(&a.ty, token, 2) {
+            return self.invoke(
+                s,
+                a.ty.clone(),
+                Some(a),
+                Lookup::Operator(token, None),
+                vec![b],
+                vec![],
+            );
         }
         if assignment {
             let b = self.convert(b, &a.ty, false)?;
             if matches!(op, InlineAssign | AssignConstruct) {
+                let owner = a.storage.as_deref().unwrap_or("lm_region_of(previous)");
+                let hold = if s.worker {
+                    String::new()
+                } else {
+                    self.hold(&a.ty, owner, "replacement")?
+                };
+                if let Some(drop) = self.drop_helper(&a.ty)? {
+                    let c = a.ty.c();
+                    let flag = a
+                        .owner_flag
+                        .as_ref()
+                        .map(|v| format!("{v}=true;"))
+                        .unwrap_or_default();
+                    if a.owner_flag.is_some() && a.owner_flag == b.owner_flag {
+                        return Ok(a);
+                    }
+                    let code=format!("({{ {c} *previous=&({}); {c} replacement={}; {hold}{drop}(previous); *previous=replacement; {flag} {} (void)0; }})",
+                        a.code,b.transfer(),s.checkpoint());
+                    return Ok(Value::new(Ty::simple("void"), code));
+                }
+                if !hold.is_empty() {
+                    let c = a.ty.c();
+                    return Ok(Value::new(a.ty,format!("({{ {c} *previous=&({}); {c} replacement={}; {hold} *previous=replacement; }})",a.code,b.code)));
+                }
                 return Ok(Value::new(a.ty, format!("({} = {})", a.code, b.code)));
             }
             let v = self.math(Value::new(a.ty.clone(), "(*dest)"), b, &token[..1])?;
@@ -518,7 +637,7 @@ impl Generator<'_> {
             return Ok(Value::new(
                 boolean,
                 format!(
-                    "{}lm_equal({},{})",
+                    "({{ lmk_String lstr={1}; lmk_String rstr={2}; {0}lm_equal(lstr,rstr); }})",
                     if op == NotEquals { "!" } else { "" },
                     a.code,
                     b.code
@@ -550,12 +669,78 @@ impl Generator<'_> {
         }
         self.math(a, b, token)
     }
-    /// Use total arity to distinguish unary and binary uses of the same token.
-    fn overload(&self, t: &Ty, token: &str, arity: usize) -> Option<String> {
-        self.symbols
-            .operators
-            .get(&(t.0.clone(), token.into(), arity))
-            .cloned()
+    /// Freeze the receiver address and key before the read. A compound
+    /// operation reads exactly once, evaluates its right operand next, then
+    /// passes the replacement to the same object's setter.
+    fn index_assign(
+        &mut self,
+        s: &Scope,
+        op: AstOp,
+        a: Value,
+        key: Value,
+        rhs: Value,
+    ) -> Res<Value> {
+        if !a.place || !a.writable {
+            return Err("Indexed assignment needs a mutable receiver".into());
+        }
+        let owner = a.ty.clone();
+        let mut pre = format!(
+            "{} *indexed_object=&({}); {} indexed_key={}; ",
+            owner.c(),
+            a.code,
+            key.ty.c(),
+            key.code
+        );
+        let recv = Value::new(owner.clone(), "(*indexed_object)").place(true);
+        let key = Value::new(key.ty, "indexed_key");
+        let value = if op == InlineAssign {
+            rhs
+        } else {
+            let get = self.invoke(
+                s,
+                owner.clone(),
+                Some(recv.clone()),
+                Lookup::Operator("[]", None),
+                vec![key.clone()],
+                vec![],
+            )?;
+            pre += &format!("{} indexed_item={}; ", get.ty.c(), get.code);
+            let item = Value::new(get.ty, "indexed_item").place(true);
+            let token = op.spelling().unwrap();
+            if self.symbols.has_operator(&item.ty, token, 2) {
+                let assign = self.invoke(
+                    s,
+                    item.ty.clone(),
+                    Some(item.clone()),
+                    Lookup::Operator(token, None),
+                    vec![rhs],
+                    vec![],
+                )?;
+                pre += &format!("(void)({}); ", assign.code);
+                item
+            } else if self.symbols.has_operator(&item.ty, &token[..1], 2) {
+                self.invoke(
+                    s,
+                    item.ty.clone(),
+                    Some(item),
+                    Lookup::Operator(&token[..1], None),
+                    vec![rhs],
+                    vec![],
+                )?
+            } else {
+                let rhs = self.convert(rhs, &item.ty, false)?;
+                self.math(item, rhs, &token[..1])?
+            }
+        };
+        let set = self.invoke(
+            s,
+            owner,
+            Some(recv),
+            Lookup::Operator("[]=", None),
+            vec![key, value],
+            vec![],
+        )?;
+        Ok(Value::new(set.ty, format!("({{ {pre}{}; }})", set.code)))
     }
     /// Sequence operands and guard invalid integer operations before executing
     /// them in C. Floor division adjusts a truncated quotient when signs differ

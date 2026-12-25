@@ -1,0 +1,36 @@
+fn compute(n:int):int {
+    let mut total=0;
+    let mut i=0;
+    while i<n {total+=i; i+=1;}
+    return total;
+}
+fn increment(cell:AtomicInt):int {
+    let mut i=0;
+    while i<10000 {cell.fetchAdd(1);i+=1;}
+    return i;
+}
+fn send(channel:IntChannel):boolean {return channel.trySend(42);}
+fn receive(channel:IntChannel):int {return channel.receiveOr(-1);}
+fn spin(cell:AtomicInt):int {
+    cell.store(1);
+    while cell.load()==1 {}
+    return 0;
+}
+fn main() {
+    if await parallel(__local, compute,10)!=45 {panic("calculation");}
+    let cell=AtomicInt::new(__local, 0);
+    let a=parallel(__local, increment,cell);
+    let b=parallel(__local, increment,cell);
+    if await a!=10000 || await b!=10000 || !cell.compareExchange(20000,0){panic("atomic");}
+    let pipe=IntChannel::new(__local, 1);
+    if !await parallel(__local, send,pipe) || pipe.trySend(1){panic("channel");}
+    if await parallel(__local, receive,pipe)!=42 || await parallel(__local, receive,pipe)!=-1 || !pipe.trySend(42){panic("worker receive");}
+    pipe.close();
+    if pipe.tryReceive().unwrap()!=42 || pipe.tryReceive().isSome() || pipe.trySend(5){panic("close");}
+    let running=parallel(__local, spin,cell);
+    while cell.load()!=1 { await sleep(__local, 1); }
+    running.cancel();
+    await running.outcome(__local);
+    if !running.isCancelled(){panic("worker cancellation");}
+    Console::printLine("isolated");
+}

@@ -1,19 +1,19 @@
 # Cooperative task cancellation in Landmark
 
-**Design proposal · 25 December 2026**
+**Implementation guide · 25 December 2026**
 
 A cancellation request may arrive at any time. A task becomes **cancelled** only after its execution has stopped, its cleanup has run, and the runtime has published the terminal outcome. Every copy of the task handle observes the same outcome.
 
-**Implementation status.** The SDK implements handle cancellation, ordinary and observed waits, task chaining, deferred cleanup and libuv I/O. Sections 1–4 describe the contract and include illustrative internal designs. Section 5 covers proposed groups and tokens. Section 6 identifies the implementation files and the differences from the initial design.
+**Implementation status.** The SDK implements handle cancellation, ordinary and observed waits, task chaining, deferred cleanup and libuv I/O. Sections 1–4 describe the contract and include illustrative internal designs. Section 5 covers the implemented groups, tokens and deadlines. Section 6 identifies the implementation files and the differences from the initial design.
 
 ## 1. What a Landmark program should see
 
 Keep ordinary function signatures and the existing `await` keyword. Any function may return a `Task[T]`, pass a handle to another function or await it. Cancellation requires no `async` annotation, new keyword or mandatory token parameter.
 
 ```landmark
-fn delayedValue(): Task[int] {
-    return spawn(fn(): int {
-        let timer = sleep(5000);
+fn delayedValue(ctx: Context): Task[int] {
+    return spawn(ctx, fn(): int {
+        let timer = sleep(__local, 5000);
         defer timer.cancel();
         await timer;
         return 42;
@@ -21,11 +21,11 @@ fn delayedValue(): Task[int] {
 }
 
 fn main() {
-    let work = delayedValue();
-    await sleep(100);
+    let work = delayedValue(__local);
+    await sleep(__local, 100);
     work.cancel();
 
-    let result = await work.outcome();
+    let result = await work.outcome(__local);
     match result {
         Completed(value) => Console::printLine(value as string),
         Cancelled => Console::printLine("Work cancelled"),
@@ -62,7 +62,7 @@ final class Task[type T] {
     public fn isCompleted(this): boolean;
 
     #intrinsic("task_outcome")
-    public fn outcome(this): Task[TaskOutcome[T]];
+    public fn outcome(this, ctx: Context): Task[TaskOutcome[T]];
 }
 ```
 
@@ -73,13 +73,13 @@ final class Task[type T] {
 | `isCancellationRequested()` | A request was accepted. Keep this observable after cancellation finishes. |
 | `isCancelled()` | Cleanup finished and the published outcome is `Cancelled`. |
 | `isCompleted()` | The task reached any terminal state. |
-| `outcome()` | Return an awaitable view of the same completion record. The implementation must preserve the view when it is copied or passed to another function. |
+| `outcome(__local)` | Return an awaitable view of the same completion record. The implementation must preserve the view when it is copied or passed to another function. |
 
 ### Two ways to wait
 
 **Ordinary wait.** `let value = await work;` produces `T` on success. If the target was cancelled, propagate cancellation through the current task's call frames, running their defers. A failed target follows the error propagation path. An awaiting function keeps its original return type.
 
-**Observed wait.** `let result = await work.outcome();` returns `Completed(value)`, `Cancelled` or `Failed(err)`. This lets the caller recover from the target’s cancellation. If the caller itself receives a cancellation request while waiting, it still unwinds. Observing another task does not mask the caller’s own cancellation.
+**Observed wait.** `let result = await work.outcome(__local);` returns `Completed(value)`, `Cancelled` or `Failed(err)`. This lets the caller recover from the target’s cancellation. If the caller itself receives a cancellation request while waiting, it still unwinds. Observing another task does not mask the caller’s own cancellation.
 
 For `Task[Option[T]]`, a successful absence is `Completed(None)`. Cancellation is `Cancelled`. A zero `Ref[T]` can also be a valid successful result. Never use a null pointer, a zero value or `None` as a cancellation signal.
 
@@ -225,24 +225,21 @@ A stored outcome view must identify its source handle and payload type even when
 
 ### Example cleanup sequence
 
-This example uses illustrative file APIs. Assume the read operation borrows the buffer until native completion.
+A file read uses a private native buffer. The producer retains its file and publishes the returned bytes into the selected lifetime.
 
 ```landmark
-fn processFile(path: string): Task[int] {
-    return spawn(fn(): int {
-        let file = File::open(path);
-        defer file.close();
-
-        let buffer = new[byte]();
-        defer delete(buffer);
-
-        let count = await file.read(buffer);
-        return count;
+fn processFile(ctx: Context, path: string): Task[int] {
+    return spawn(ctx, fn(): int {
+        let file = await File::open(__local, path);
+        defer await file.close(__local);
+        let data = await file.read(__local, 4096);
+        return data.bytes(__local).size();
     });
 }
 ```
 
-If the caller owns the read, it must cancel and drain it before deleting the buffer. If the read is independent, it must retain a sufficient pin or private copy. Detaching a waiter alone cannot establish that a borrowed buffer is safe to release.
+Cancelling a waiter leaves the read in flight. File close serializes behind pending work. The final native callback releases scratch storage.
+
 
 The generated code should follow this control flow. The helper names below are illustrative.
 
@@ -286,52 +283,44 @@ Mask cancellation while running cleanup, including cleanup that suspends. Restor
 ### Structured task groups
 
 ```landmark
-fn loadResources(): Task[Resources] {
-    return spawn(fn(): Resources {
-        let group = TaskGroup::new();
+fn loadValues(ctx: Context): Task[Array[int]] {
+    return spawn(ctx, fn(): Array[int] {
+        let group = TaskGroup[int]::new(__local, 2);
         defer group.close();
-
-        let images = group.spawn(fn(): Images { return loadImages(); });
-        let fonts = group.spawn(fn(): Fonts { return loadFonts(); });
-
-        return Resources {
-            images: await images,
-            fonts: await fonts,
-        };
+        group.spawn(__local, fn(): int { return 20; });
+        group.spawn(__local, fn(): int { return 22; });
+        return await group.all(__local);
     });
 }
 ```
 
-On parent cancellation, request cancellation of unfinished group members, prevent new admissions and wait for the children to finish cleanup. Make group closure idempotent. A normal close joins owned children. Keep the group and captured resources alive until the last child settles.
+The positive limit controls the number of active children. Queued jobs retain their captures without a coroutine stack. Use `TaskGroup[Unit]` for void functions. A group has a single result type. Wrap heterogeneous results in an enum if necessary.
+
+Call `all(__local)` once for results in submission order or `race(__local)` once to keep the first terminal result and cancel the remaining children. Both stop admission. Both wait for the last child to finish cleanup. Cancelling the join requests cancellation of every unfinished child, even when the join has not started.
+
+Register `defer group.close()` where the parent owns the group's lifetime. A normal close seals the group and drains every child. Cancellation before or during this drain also requests child cancellation. Repeated calls are safe. The close operation discards child outcomes to preserve the parent's original unwind. Observe child errors with `await` or `outcome(__local)`. Calling `cancel()` alone only requests cancellation.
 
 ### Cancellation tokens
 
 ```landmark
-final class CancellationToken {
-    public fn isCancellationRequested(this): boolean;
-    public fn checkpoint(this);
-}
-
-final class CancellationSource {
-    public fn new(): Self;
-    public fn token(this): CancellationToken;
-    public fn cancel(this): boolean;
+fn stopTogether() {
+    let source = CancellationSource::new(__local);
+    let token = source.token();
+    let first = sleep(__local, 1000).withCancellation(token);
+    let second = sleep(__local, 2000).withCancellation(token);
+    source.cancel();
+    await first.outcome(__local);
+    await second.outcome(__local);
 }
 ```
 
-A source owns cancellation authority. Its tokens let unrelated operations observe the same request. A checkpoint propagates cancellation into the current task. Operations that should wake immediately while parked must subscribe to the source and unregister when settled.
+Only the source can issue the request. Its first `cancel()` returns true. A token lets another operation inspect `isCancellationRequested()` or call `checkpoint()` to propagate a pending request into the current task. A checkpoint respects the cleanup mask. Bind a producer with `withCancellation(token)` to interrupt a parked wait. Each producer unregisters on completion. Binding after a request cancels immediately.
 
-```landmark
-let source = CancellationSource::new();
-let first = downloadImage(source.token());
-let second = downloadVideo(source.token());
+### Deadlines and workers
 
-source.cancel();
-let imageOutcome = await first.outcome();
-let videoOutcome = await second.outcome();
-```
+`task.timeout(__local, milliseconds)` and `task.deadline(__local, monotonicMilliseconds() + delay)` own the producer. A timer win requests cancellation, drains cleanup and raises `ETIMEDOUT`. A producer win cancels the timer. Cancelling the wrapper drains both. A separately spawned dependency remains independent unless explicitly bound or owned.
 
-Keep tokens optional. Basic cancellation works through the task handle alone.
+For `parallel(__local, work, input)`, the runtime first tries to cancel queued libuv work. A running worker checks an atomic request at loop checkpoints. The loop resumes the producer through libuv's completion callback before releasing the worker buffers. No scheduler queue or Landmark arena is mutated by the worker.
 
 ## 6. Implementation order and absolute file paths
 
@@ -394,9 +383,13 @@ Use ordinary functions returning typed tasks. Native I/O errors expose the libuv
 
 ### 8. Keep structured cancellation optional
 
-The proposed group and token APIs belong alongside the task module. Independent tasks currently need explicit ownership and cancellation.
+Groups, tokens, mutexes and deadlines share the event loop. Isolated worker cancellation uses the same task handle and resumes only through the owner loop.
 
-- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/group.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/group.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/worker.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/std/async/worker.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/coordination.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/coordination.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/worker.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/src/task/worker.c>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/worker.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/src/emitter/worker.rs>)
 
 ### 9. Exercise the scheduler and generated programs
 
@@ -404,6 +397,8 @@ Run the compiler native fixtures and the Meson tests with address and undefined 
 
 - [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/native.rs`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/native.rs>)
 - [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/tasks.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/tasks.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/groups.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/groups.lmk>)
+- [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/workers.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/workers.lmk>)
 - [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/io.lmk`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/compiler/tests/fixtures/io.lmk>)
 - [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/tasks.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/tasks.c>)
 - [`/Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.c`](</Users/the-infinite/Projects/Nemesys LLC/Landmark/runtime/tests/io.c>)
@@ -419,4 +414,4 @@ Run the compiler native fixtures and the Meson tests with address and undefined 
 - Check reverse cleanup order and exactly-once execution. Allow cleanup to suspend. Exercise failure inside a deferred expression and verify its remaining operands never run.
 - Race requests against native completion. Check that a cancelled accept or read leaves its socket reusable. Check for leaked pins, duplicate wakeups, unfinished results and live handles that would prevent loop exit.
 - Use bounded test timeouts and exercise optimized generated C. Reject runtime waits during compile-time evaluation.
-- For future groups and tokens, test shared sources, removal of stale subscriptions, closed admission, child cleanup and isolation of independent tasks.
+- For groups and tokens, test shared sources, removal of stale subscriptions, closed admission, child cleanup and isolation of independent tasks.

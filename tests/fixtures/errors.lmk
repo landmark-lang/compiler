@@ -1,0 +1,51 @@
+class Denied {public reason:string;}
+impl RuntimeError for Denied {
+    fn message(this):string {return this.reason;}
+    fn code(this):string {return "DENIED";}
+    fn stackTrace(this):string {return "";}
+}
+fn validate(n:int):int {
+    if n<0 {raise(Denied{reason:"negative"});}
+    return n*2;
+}
+fn inner(log:Ref[int],n:int):int{
+    defer log.set(log.deref().unwrap()+1);
+    return validate(n)+1;
+}
+fn decline(error:Error):boolean {return false;}
+fn accept(error:Error):boolean {return error.code()=="DENIED";}
+
+fn stagedErrors():int{
+    let log=copy(__local, 0);
+    let first=try(inner(log,-1));
+    if first.unwrapErr().message()!="negative" || log.deref().unwrap()!=1 {panic("staged error");}
+    if !catch(validate,accept,-1) || catch(validate,accept,1) {panic("staged catch");}
+    let refused=try(catch(validate,decline,-1));
+    if !refused.isErr() || refused.error().unwrap().code()!="DENIED" {panic("staged rethrow");}
+    return try(validate,21).unwrap();
+}
+
+fn main(){
+    if comptime(stagedErrors())!=42 {panic("staged result");}
+    let log=copy(__local, 0);
+    let first=try(inner(log,-1));
+    if !first.isErr() || first.unwrapOr(4)!=4 || first.error().unwrap().message()!="negative" {panic("failure");}
+    let problem=first.unwrapErr();
+    if problem.code()!="DENIED" || problem.stackTrace().bytes(__local).size()==0 {panic("trace");}
+    if log.deref().unwrap()!=1 || try(inner(log,20)).unwrap()!=41 {panic("cleanup");}
+    if !catch(validate,accept,-1) || catch(validate,accept,20) {panic("handler");}
+    if !try(catch(validate,decline,-1)).isErr() {panic("rethrow");}
+    let asValue=try(validate,21);
+    if !asValue.isOkay() || asValue.value().unwrap()!=42 {panic("okay");}
+    let task=spawn(__local, fn():int {await sleep(__local, 0);return inner(log,-2);});
+    let failed=try(await task);
+    if failed.unwrapErr().code()!="DENIED" || log.deref().unwrap()!=3 {panic("task failure");}
+    let again=task.catch(__local, fn(err:Error):int {return 42;});
+    if await again!=42 {panic("chain");}
+    let stop=sleep(__local, 500);
+    stop.cancel();
+    let waiting=spawn(__local, fn():int{let ignored=try(await stop);return 1;});
+    await waiting.outcome(__local);
+    if !waiting.isCancelled() {panic("cancellation caught");}
+    Console::printLine("handled");
+}

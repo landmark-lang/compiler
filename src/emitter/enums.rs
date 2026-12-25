@@ -3,37 +3,21 @@
 use super::*;
 impl Generator<'_> {
     pub(super) fn is_enum(&self, t: &Ty) -> bool {
-        self.symbols
-            .types
-            .get(&t.0)
-            .is_some_and(|&id| self.node(id).kind == AstKind::EnumDeclaration)
+        self.semantics().is_enum(t)
     }
-    /// Resolve payloads in declaration order. Position determines the ABI tag.
     pub(super) fn variants(&self, t: &Ty) -> Res<Vec<(String, Vec<Ty>)>> {
-        let sub = self.sub(t)?;
-        let en = self
-            .symbols
-            .types
-            .get(&t.0)
-            .and_then(|&id| self.node(id).as_enum())
-            .ok_or("Expected an enum")?;
-        let mut result = vec![];
-        for &id in &en.children.children {
-            let n = self.node(id);
-            if let Some(v) = n.as_enum_variant() {
-                result.push((
-                    n.id.clone(),
-                    v.parameters
-                        .iter()
-                        .map(|p| self.ty(p, &sub))
-                        .collect::<Res<_>>()?,
-                ));
-            }
-        }
-        Ok(result)
+        self.semantics().variants(t)
     }
     /// Validate the payload and initialize only the selected union member.
-    pub(super) fn construct(&mut self, t: Ty, name: &str, args: Vec<Value>) -> Res<Value> {
+    pub(super) fn construct(
+        &mut self,
+        s: &Scope,
+        t: Ty,
+        name: &str,
+        args: Vec<Value>,
+    ) -> Res<Value> {
+        self.symbols
+            .variant_access(self.a, &s.access(), &t.0, name)?;
         let variants = self.variants(&t)?;
         let (tag, (_, params)) = variants
             .iter()
@@ -44,11 +28,14 @@ impl Generator<'_> {
             return Err(format!("{name} expects {} arguments", params.len()));
         }
         self.register(&t)?;
-        let mut init = format!("({}){{.tag={tag}", t.c());
+        let mut init = format!("({{ {} variant_value={{.tag={tag}}}; ", t.c());
         for (i, (p, v)) in params.iter().zip(args).enumerate() {
-            init += &format!(", .data.v_{name}.p{i}={}", self.convert(v, p, false)?.code);
+            init += &format!(
+                "variant_value.data.v_{name}.p{i}={}; ",
+                self.convert(v, p, false)?.transfer()
+            );
         }
-        Ok(Value::new(t, init + "}"))
+        Ok(Value::new(t, init + "variant_value; })"))
     }
     /// Evaluate the subject once and bind payload names within the matching arm.
     /// Require a single result type and exhaustive, distinct tags. A corrupted
@@ -78,6 +65,8 @@ impl Generator<'_> {
                 .enumerate()
                 .find(|(_, v)| v.0 == p.id)
                 .ok_or_else(|| error(p, "Unknown pattern"))?;
+            self.symbols
+                .variant_access(self.a, &s.access(), &x.ty.0, &p.id)?;
             if !seen.insert(tag) {
                 return Err(error(p, "Duplicate pattern"));
             }
@@ -106,16 +95,31 @@ impl Generator<'_> {
                 arms += &format!("case {tag}: {};\n", val.code);
             } else {
                 let target = result.get_or_insert(val.ty.clone());
-                arms += &format!(
-                    "case {tag}: match_{id}={}; break;\n",
-                    self.convert(val, target, false)?.code
-                );
+                let value = self.convert(val, target, false)?;
+                if target.is("void") {
+                    arms += &format!("case {tag}: {}; break;\n", value.code);
+                } else {
+                    arms += &format!("case {tag}: match_{id}={}; break;\n", value.code);
+                }
             }
         }
         if seen.len() != variants.len() {
             return Err("Non-exhaustive match".into());
         }
-        let t = result.ok_or("Cannot infer match result")?;
-        Ok(Value::new(t.clone(),format!("({{ {} subject_{id}={}; {} match_{id}={{0}}; switch(subject_{id}.tag){{{arms}default:lm_fail(\"Invalid enum tag\");}} match_{id}; }})",x.ty.c(),x.code,t.c())))
+        // A match used for effects (such as reporting a cancelled task)
+        // has no C result slot. Still evaluate exactly one selected arm.
+        let t = result.unwrap_or_else(|| Ty::simple("Never"));
+        let (slot, output) = if t.is("void") || t.is("Never") {
+            (String::new(), "(void)0".to_string())
+        } else {
+            (
+                format!("{} match_{id}={{0}}; ", t.c()),
+                format!("match_{id}"),
+            )
+        };
+        Ok(Value::new(t,format!(
+            "({{ {} subject_{id}={}; {slot}switch(subject_{id}.tag){{{arms}default:lm_fail(\"Invalid enum tag\");}} {output}; }})",
+            x.ty.c(),x.code
+        )))
     }
 }

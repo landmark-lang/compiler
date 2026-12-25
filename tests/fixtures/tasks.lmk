@@ -1,8 +1,8 @@
 // One producer may have many waiters. Either can outlive its caller.
 fn delayed(x: int): Promise[int] {
-    return spawn(fn(): int {
+    return spawn(__local, fn(): int {
         Console::printLine("producer");
-        await sleep(2);
+        await sleep(__local, 2);
         return x + 1;
     });
 }
@@ -12,7 +12,7 @@ fn waitFor[type T](handle: Task[T]): T {
 }
 
 fn addLater(input: Task[int], amount: int): Task[int] {
-    return spawn(fn(): int {
+    return spawn(__local, fn(): int {
         let n = waitFor(input);
         return n + amount;
     });
@@ -28,7 +28,7 @@ fn main() {
     let shared = delayed(40);
     let first = addLater(shared, 1);
     let second = addLater(shared, 2);
-    let background: Task[Unit] = spawn(worker);
+    let background: Task[Unit] = spawn(__local, worker);
     if shared.isReady() { panic("premature completion"); }
     Console::printLine("caller");
 
@@ -36,78 +36,78 @@ fn main() {
     await background;
     if total != 85 || !shared.isReady() || await shared != 41 { panic("lost result"); }
 
-    let cell = Ref[int]::of(5);
-    let address = spawn(fn(): Ref[int] {
-        await sleep(0);
+    let cell = Ref[int]::of(__local, 5);
+    let address = spawn(__local, fn(): Ref[int] {
+        await sleep(__local, 0);
         cell.set(8);
         return cell;
     });
     let same = await address;
     if same != cell || cell.deref().unwrap() != 8 { panic("reference result"); }
-    let pending = spawn(fn(): Task[int] { return delayed(10); });
+    let pending = spawn(__local, fn(): Task[int] { return delayed(10); });
     if await await pending != 11 {panic("nested task");}
 
-    let status = spawn(fn(): Option[string] {return Some("ready");});
+    let status = spawn(__local, fn(): Option[string] {return Some("ready");});
     let result = await status;
     Console::printLine(result.unwrap());
 
-    let counter = Ref[int]::of(0);
-    let loopTask = spawn(fn() {
+    let counter = Ref[int]::of(__local, 0);
+    let loopTask = spawn(__local, fn() {
         let mut i = 0;
         while i < 1000 {
             i += 1;
             if i == 999 && counter.deref().unwrap() == 0 { panic("starved sibling"); }
         }
     });
-    let marker = spawn(fn() { counter.set(1); });
+    let marker = spawn(__local, fn() { counter.set(1); });
     await loopTask;
     await marker;
     // This work must drain through the scheduler even without a retained handle.
-    spawn(fn() {
-        await sleep(1);
+    spawn(__local, fn() {
+        await sleep(__local, 1);
         Console::printLine("drained");
     });
 
-    let cancelled = spawn(fn(): int {
-        await sleep(100);
+    let cancelled = spawn(__local, fn(): int {
+        await sleep(__local, 100);
         return 42;
     });
     cancelled.cancel();
     if !cancelled.isCancellationRequested() { panic("cancellation not requested"); }
-    let outcome = await cancelled.outcome();
+    let outcome = await cancelled.outcome(__local);
     if cancelled.isCancelled() { Console::printLine("cancelled"); }
 
-    let beforeStart = spawn(fn(): int { return 7; });
+    let beforeStart = spawn(__local, fn(): int { return 7; });
     if !beforeStart.cancel() { panic("before-start cancellation rejected"); }
     if beforeStart.cancel() { panic("repeated cancellation accepted"); }
-    let beforeOutcome = await beforeStart.outcome();
+    let beforeOutcome = await beforeStart.outcome(__local);
     if !beforeStart.isCancelled() { panic("before-start task not cancelled"); }
 
-    let mut cleanup = Ref[int]::of(0);
-    let deferred = spawn(fn(): int {
+    let mut cleanup = Ref[int]::of(__local, 0);
+    let deferred = spawn(__local, fn(): int {
         defer cleanup.set(cleanup.deref().unwrap() + 1);
         defer cleanup.set(cleanup.deref().unwrap() + 10);
-        await sleep(100);
+        await sleep(__local, 100);
         return 42;
     });
     yieldNow();
     if !deferred.cancel() { panic("timer cancellation rejected"); }
     if deferred.cancel() { panic("repeated cancellation accepted"); }
-    let deferredOutcome = await deferred.outcome();
+    let deferredOutcome = await deferred.outcome(__local);
     if cleanup.deref().unwrap() != 11 { panic("deferred cleanup mismatch"); }
 
-    let sourceTask = spawn(fn(): int { return 40; });
-    let transformed = sourceTask.then(fn(value: int): int { return value + 2; });
+    let sourceTask = spawn(__local, fn(): int { return 40; });
+    let transformed = sourceTask.then(__local, fn(value: int): int { return value + 2; });
     if await transformed != 42 { panic("then failed"); }
-    let recovered = sourceTask.catch(fn(error: Error): int { return 41; });
+    let recovered = sourceTask.catch(__local, fn(error: Error): int { return 41; });
     if await recovered != 40 { panic("catch passthrough failed"); }
 
-    let cpuTask = spawn(fn(): int { let mut i = 0; while i < 100000 { i += 1; } return i; });
+    let cpuTask = spawn(__local, fn(): int { let mut i = 0; while i < 100000 { i += 1; } return i; });
     yieldNow();
     cpuTask.cancel();
-    let cpuOutcome = await cpuTask.outcome();
+    let cpuOutcome = await cpuTask.outcome(__local);
 
-    let completed = spawn(fn(): int { return 9; });
+    let completed = spawn(__local, fn(): int { return 9; });
     if await completed != 9 { panic("completed task lost"); }
     if completed.cancel() { panic("completed cancellation accepted"); }
 }
@@ -121,54 +121,54 @@ fn cancelledHelper(handle: Task[Unit]): int {
 }
 
 fn cleanupStep(log: Ref[int]) {
-    await sleep(1);
+    await sleep(__local, 1);
     log.set(log.deref().unwrap() * 10 + 2);
 }
 
 fn cancellationChecks() {
-    let timer = sleep(60000);
-    let log = Ref[int]::of(0);
-    let waiter = spawn(fn(): int {
+    let timer = sleep(__local, 60000);
+    let log = Ref[int]::of(__local, 0);
+    let waiter = spawn(__local, fn(): int {
         defer log.set(log.deref().unwrap() * 10 + 1);
         defer cleanupStep(log);
         let invalid = 1 / cancelledHelper(timer);
         return invalid;
     });
-    let survivor = spawn(fn(): int {
+    let survivor = spawn(__local, fn(): int {
         return cancelledHelper(timer);
     });
     yieldNow();
     waiter.cancel();
-    let observation = await waiter.outcome();
+    let observation = await waiter.outcome(__local);
     if !waiter.isCancelled() || timer.isCancellationRequested() || log.deref().unwrap() != 21 {
         panic("cancelled waiter or cleanup");
     }
     timer.cancel();
-    let propagated = await survivor.outcome();
-    let late = await survivor.outcome();
+    let propagated = await survivor.outcome(__local);
+    let late = await survivor.outcome(__local);
     if !survivor.isCancelled() { panic("missed dependency cancellation"); }
-    let done = spawn(fn(): int {return 123456;});
-    let observed = done.outcome();
+    let done = spawn(__local, fn(): int {return 123456;});
+    let observed = done.outcome(__local);
     let value = await observed;
     let actual = match value {Completed(n) => n, Cancelled => -1, Failed(_) => -2,};
     if actual != 123456 { panic("outcome payload"); }
-    let chained = observed.then(fn(x: TaskOutcome[int]): int {
+    let chained = observed.then(__local, fn(x: TaskOutcome[int]): int {
         return match x {Completed(n) => n, Cancelled => -1, Failed(_) => -2,};
     });
     if await chained != 123456 {panic("outcome chain");}
-    let absent = spawn(fn(): Option[int] { return None; });
-    let none = await absent.outcome();
+    let absent = spawn(__local, fn(): Option[int] { return None; });
+    let none = await absent.outcome(__local);
     let isNone = match none {Completed(v) => v.isNone(), Cancelled => false, Failed(_) => false,};
     if !isNone {panic("successful absence");}
-    let pointer = spawn(fn(): Ref[int] { let zero: Ref[int]; return zero; });
-    let zero = await pointer.outcome();
+    let pointer = spawn(__local, fn(): Ref[int] { let zero: Ref[int]; return zero; });
+    let zero = await pointer.outcome(__local);
     let isZero = match zero {Completed(v) => v.isNull(), Cancelled => false, Failed(_) => false,};
     if !isZero {panic("successful zero reference");}
-    let spinning = spawn(fn() {
+    let spinning = spawn(__local, fn() {
         while true { continue; }
     });
     yieldNow();
     spinning.cancel();
-    let stop = await spinning.outcome();
+    let stop = await spinning.outcome(__local);
     if !spinning.isCancelled() {panic("cancelled loop");}
 }

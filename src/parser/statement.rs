@@ -9,6 +9,28 @@ impl Parser {
         parent: NodeId,
         context: NodeId,
     ) -> ParseResult<NodeId> {
+        // A named lifetime is a lexical declaration. Keep "lifetime"
+        // contextual so existing identifiers and method names remain legal.
+        if self.next().kind == TokenKind::Identifier
+            && self.next().value == "lifetime"
+            && self.peek(1).kind == TokenKind::Identifier
+        {
+            self.cursor += 1;
+            let token = self.eat(TokenKind::Identifier, "a lifetime name")?;
+            self.parse_end_of_statement()?;
+            let id = arena.init_ast(
+                AstKind::VariableDeclaration,
+                self.file.clone(),
+                Some(context),
+                Some(parent),
+                token.span.line,
+                token.span.column,
+            );
+            let node = arena.get_mut(id).unwrap();
+            node.flags |= crate::ast::FLAG_LIFETIME;
+            node.id = token.value;
+            return Ok(id);
+        }
         match self.next().kind {
             TokenKind::Comptime if self.peek(1).kind == TokenKind::LBrace => {
                 self.cursor += 1;

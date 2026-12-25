@@ -25,10 +25,32 @@ fn annotations(out: &mut String, key: &str, attrs: &[(String, String)]) -> Strin
 }
 
 impl Generator<'_> {
+    /// Emit one builder per ID so the switch needs stack space only for
+    /// the selected record, even in a debug build with address sanitization.
+    pub(super) fn emit_lookup(&mut self) -> Res<()> {
+        if !self.seen.contains("lm_type_lookup") {
+            return Ok(());
+        }
+        let result = Ty::of("Option", Ty::simple("TypeInfo")).c();
+        let mut dispatch = format!("static {result} lm_type_lookup(int64_t id){{switch(id){{\n");
+        for id in 32..self.symbols.registry.capacity() {
+            let ty = self
+                .symbols
+                .registry
+                .lookup(id)
+                .ok_or("Unregistered reflection ID")?;
+            let value = self.constant(self.semantics().describe(&ty)?);
+            self.body+=&format!("static {result} lm_info_{id}(void){{return ({result}){{.tag=1,.data.v_Some.p0={}}};}}\n",value.code);
+            dispatch += &format!("case {id}:return lm_info_{id}();\n");
+        }
+        self.body += &format!("{dispatch}default:return ({result}){{0}};}}}}\n");
+        Ok(())
+    }
+
     /// Build the runtime type table from the final specialization set. Use C
     /// layout expressions so offsets include the target compiler's padding.
     pub(super) fn reflection(&self) -> Res<String> {
-        let mut out = format!("lmk_table_init({});\n", self.codes.len() + 32);
+        let mut out = format!("lmk_table_init({});\n", self.symbols.registry.capacity());
         for (ty, id) in &self.codes {
             let label = ty.label();
             let c = ty.c();
@@ -70,6 +92,29 @@ impl Generator<'_> {
                     ));
                 }
                 out+=&format!("static const lmk_ReflectProperty fields_{id}[]={{ {} }};\ntype_{id}.properties=fields_{id}; type_{id}.propertyCount={};\n",fields.join(",\n"),fields.len());
+            }
+            let mut methods = vec![];
+            for mid in self.semantics().methods(ty) {
+                let method = self.node(mid);
+                let attrs =
+                    annotations(&mut out, &format!("method_{id}_{mid}"), &method.attributes);
+                // The runtime's erased callback ABI cannot safely invoke an
+                // arbitrary specialized function. Expose metadata only.
+                methods.push(format!(
+                    "{{{},{},NULL,{attrs}}}",
+                    quote(&method.id),
+                    method.id.len()
+                ));
+            }
+            if !methods.is_empty() {
+                out+=&format!("static const lmk_ReflectMethod methods_{id}[]={{ {} }};\ntype_{id}.methods=methods_{id}; type_{id}.methodCount={};\n",methods.join(","),methods.len());
+            }
+            if self.is_enum(ty) {
+                for (name, _) in self.variants(ty)? {
+                    let vid = self.symbols.registry.variant(ty, &name);
+                    let variant = format!("{label}::{name}");
+                    out+=&format!("lmk_table_set({vid},lmk_table_initType({},{},{vid},sizeof((({c}*)0)->data.v_{name})));\n",quote(&variant),variant.len());
+                }
             }
             out += &format!("lmk_table_set({id}, type_{id});\n");
         }

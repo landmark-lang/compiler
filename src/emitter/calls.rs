@@ -38,6 +38,7 @@ impl Generator<'_> {
         };
         let call = member.as_function_call();
         if let Some(module) = ns.filter(|_| call.is_none()) {
+            self.symbols.global_access(self.a, s.ns, module, name)?;
             return self
                 .globals
                 .get(&(module, name.clone()))
@@ -61,7 +62,7 @@ impl Generator<'_> {
                 .iter()
                 .any(|&i| self.node(i).id == *name && self.node(i).kind == AstKind::EnumVariant)
         {
-            return self.construct(ty, name, args);
+            return self.construct(s, ty, name, args);
         }
         if let Some(recv) = &receiver {
             if let Some((_, t)) = self
@@ -70,8 +71,12 @@ impl Generator<'_> {
                 .find(|(field, _)| field == name)
             {
                 let mut field = Value::new(t, format!("({}).f_{name}", recv.code));
-                field.place = recv.place;
-                field.writable = recv.writable;
+                let assignable = self
+                    .symbols
+                    .field_access(self.a, &s.access(), &ty.0, name)?;
+                field.storage = recv.storage.clone();
+                field.place = recv.place && assignable;
+                field.writable = recv.writable && assignable;
                 return if call.is_some() {
                     self.call_value(s, field, args)
                 } else {
@@ -86,7 +91,7 @@ impl Generator<'_> {
         if owner.is("Ref") && owner.1.is_empty() {
             if let Some(t) = expected.filter(|t| t.is("Ref")) {
                 owner = t.clone();
-            } else if let Some(val) = args.first() {
+            } else if let Some(val) = args.last() {
                 owner = Ty::of("Ref", val.ty.clone());
             }
         }
@@ -96,7 +101,7 @@ impl Generator<'_> {
             .flat_map(|g| &g.list)
             .map(|d| self.ty(d, &s.sub))
             .collect::<Res<_>>()?;
-        self.invoke(s, owner, receiver, name, args, explicit, ns)
+        self.invoke(s, owner, receiver, Lookup::Named(name, ns), args, explicit)
     }
 
     /// Classify a call before overload selection. Calls through a stored value,
@@ -110,6 +115,9 @@ impl Generator<'_> {
         expected: Option<&Ty>,
     ) -> Res<Value> {
         let name = &self.node(id).id;
+        if matches!(name.as_str(), "try" | "catch") {
+            return self.recover(s, id, c, name == "catch");
+        }
         let mut types = vec![];
         if let Some(g) = &c.generic_template {
             for d in &g.list {
@@ -151,11 +159,11 @@ impl Generator<'_> {
                 .filter(|t| t.is("Option"))
                 .cloned()
                 .unwrap_or_else(|| Ty::of("Option", args[0].ty.clone()));
-            return self.construct(t, name, args);
+            return self.construct(s, t, name, args);
         }
         if let Some(t) = expected.filter(|t| self.is_enum(t)) {
             if self.variants(t)?.iter().any(|v| v.0 == *name) {
-                return self.construct(t.clone(), name, args);
+                return self.construct(s, t.clone(), name, args);
             }
         }
         let candidates = self.symbols.candidates("", name);
@@ -165,11 +173,18 @@ impl Generator<'_> {
         {
             return self.evaluate(s, id);
         }
-        self.invoke(s, Ty::default(), None, name, args, types, None)
+        self.invoke(
+            s,
+            Ty::default(),
+            None,
+            Lookup::Named(name, None),
+            args,
+            types,
+        )
     }
     /// Evaluate the callback once, check that it has an entry point, then
     /// pass its environment and arguments using the exact function signature.
-    fn call_value(&mut self, s: &Scope, callee: Value, args: Vec<Value>) -> Res<Value> {
+    pub(super) fn call_value(&mut self, s: &Scope, callee: Value, args: Vec<Value>) -> Res<Value> {
         if !callee.ty.is("fn") {
             return Err("Expected callable value".into());
         }
@@ -206,121 +221,41 @@ impl Generator<'_> {
         s: &Scope,
         owner: Ty,
         receiver: Option<Value>,
-        name: &str,
+        lookup: Lookup<'_>,
         args: Vec<Value>,
         explicit: Vec<Ty>,
-        ns: Option<NodeId>,
     ) -> Res<Value> {
-        let mut options = vec![];
-        let mut mismatch = None;
-        'candidate: for id in self.symbols.candidates(&owner.0, name) {
-            let n = self.node(id);
-            if ns.is_some() && n.context != ns {
-                continue;
-            }
-            if n.scope & SCOPE_INTERNAL != 0 && n.context != Some(s.ns) && owner.0.is_empty() {
-                continue;
-            }
-            let f = n.as_function().unwrap();
-            if f.params.len() != args.len() + receiver.is_some() as usize {
-                continue;
-            }
-            let mut sub = if owner.0.is_empty() {
-                Sub::new()
-            } else {
-                self.sub(&owner)?
-            };
-            if let Some(g) = &f.generic_template {
-                if !explicit.is_empty() && g.list.len() != explicit.len() {
-                    continue;
-                }
-                let mut inferred = Sub::new();
-                if explicit.is_empty() {
-                    let names = g
-                        .list
-                        .iter()
-                        .filter_map(|p| p.type_data)
-                        .map(|id| self.node(id).id.clone())
-                        .collect::<HashSet<_>>();
-                    for (&p, v) in f.params.iter().skip(receiver.is_some() as usize).zip(&args) {
-                        let param = self.node(p);
-                        if let Some(d) = &param.as_variable().unwrap().data_type {
-                            let ty = if param.flags & FLAG_REFERENCE != 0 && v.ty.is("Ref") {
-                                &v.ty.1[0]
-                            } else {
-                                &v.ty
-                            };
-                            if let Err(reason) = infer(self.a, d, ty, &names, &mut inferred) {
-                                mismatch = Some(reason);
-                                continue 'candidate;
-                            }
-                        }
-                    }
-                }
-                for (i, p) in g.list.iter().enumerate() {
-                    let key = &self.node(p.type_data.ok_or("Missing type parameter")?).id;
-                    let Some(t) = explicit.get(i).or_else(|| inferred.get(key)) else {
-                        mismatch = Some(format!("Cannot infer {key} for {name}"));
-                        continue 'candidate;
-                    };
-                    if t.is("void") {
-                        continue 'candidate;
-                    }
-                    if let Err(reason) = self.bind(&mut sub, p, t) {
-                        mismatch = Some(reason);
-                        continue 'candidate;
-                    }
-                }
-            } else if !explicit.is_empty() {
-                continue;
-            }
-            let sig = self.signature(id, &sub)?;
-            if sig.receiver != receiver.is_some() {
-                continue;
-            }
-            if args
-                .iter()
-                .zip(&sig.params)
-                .all(|(a, t)| self.convert(a.clone(), t, false).is_ok())
-            {
-                let score = args
-                    .iter()
-                    .zip(&sig.params)
-                    .filter(|(a, t)| a.ty != **t)
-                    .count();
-                // Prefer a concrete declaration when it ties an inferred overload.
-                options.push((
-                    (score, f.generic_template.is_some()),
-                    n.context != Some(s.ns),
-                    id,
-                    sub,
-                    sig,
-                ));
-            }
-        }
-        options.sort_by_key(|v| (v.0, v.1));
-        let Some((score, other, id, sub, sig)) = options.first() else {
-            if let Some(reason) = mismatch {
-                return Err(reason);
-            }
-            return Err(format!(
-                "No compatible function {}::{name}({})",
-                owner.label(),
-                args.iter()
-                    .map(|a| a.ty.label())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ));
-        };
-        if options
-            .get(1)
-            .is_some_and(|v| v.0 == *score && v.1 == *other)
+        let arguments = args
+            .iter()
+            .map(|v| Argument {
+                ty: v.ty.clone(),
+                known: v.constant.as_ref(),
+            })
+            .collect::<Vec<_>>();
+        let BoundCall { id, sub, sig } = self.semantics().select(Call {
+            access: &s.access(),
+            owner: &owner,
+            receiver: receiver.as_ref().map(|v| v.writable),
+            lookup,
+            args: &arguments,
+            explicit: &explicit,
+        })?;
+        let n = self.node(id);
+        if s.worker
+            && !(matches!(
+                attr(n, "native"),
+                Some(
+                    "lm_atomic_load"
+                        | "lm_atomic_store"
+                        | "lm_atomic_compare"
+                        | "lm_atomic_add"
+                        | "lm_channel_send"
+                        | "lm_channel_receive_or"
+                        | "lm_channel_close"
+                )
+            ))
         {
-            return Err(format!("Ambiguous function {name}"));
-        }
-        let n = self.node(*id);
-        if sig.mutable && !receiver.as_ref().is_some_and(|r| r.writable) {
-            return Err(format!("{name} needs a mutable receiver"));
+            return Err("Worker isolation permits only synchronized handle operations".into());
         }
         let args = args
             .into_iter()
@@ -350,22 +285,85 @@ impl Generator<'_> {
         }
         self.register(&sig.result)?;
         if let Some(op) = attr(n, "intrinsic") {
-            return self.intrinsic(op, receiver, args, sig.result.clone());
+            // A static query needs no runtime table. A dynamic lookup must
+            // wait until all reachable specializations have been discovered.
+            if op == "type_info" {
+                let ty = sub.get("T").ok_or("Missing reflected type")?;
+                self.register(ty)?;
+                let mut descriptor = self.constant(self.semantics().describe(ty)?);
+                descriptor.code = format!(
+                    "({{ LM_FRAME(NULL,lm_context({})); {}; }})",
+                    args[0].code, descriptor.code
+                );
+                descriptor.constant = None;
+                return Ok(descriptor);
+            }
+            if op == "type_lookup" {
+                if self.seen.insert("lm_type_lookup".into()) {
+                    self.prototypes +=
+                        &format!("static {} lm_type_lookup(int64_t id);\n", sig.result.c());
+                }
+                return Ok(Value::new(
+                    sig.result,
+                    format!(
+                        "({{ lmk_Lifetime *where=lm_context({}); int64_t key={}; LM_FRAME(NULL,where); lm_type_lookup(key); }})",
+                        args[0].code,args[1].code
+                    ),
+                ));
+            }
+            let mut out = self.intrinsic(op, receiver, args, sig.result.clone())?;
+            if matches!(op, "raise" | "write" | "delete" | "set") {
+                out.code = format!("({{ (void)({}); {} (void)0; }})", out.code, s.checkpoint());
+            }
+            return Ok(out);
         }
-        let sig = self.specialize(*id, sub.clone(), None, &known)?;
+        let sig = self.specialize(id, sub, None, &known)?;
         let mut pre = String::new();
         let mut values = vec![];
+        // Mutating native string calls replace their backing buffer. Track
+        // the destination of the receiver even when it is a captured field.
+        let receiver_owner = receiver
+            .as_ref()
+            .and_then(|v| v.storage.clone())
+            .unwrap_or_else(|| "lm_region_of(recv)".into());
         if let Some(x) = receiver {
             if x.place {
                 pre += &format!("{} *recv=&({}); ", owner.c(), x.code);
             } else {
                 pre += &format!("{} temp={}; {} *recv=&temp; ", owner.c(), x.code, owner.c());
             }
+            if self.semantics().destructor(&owner) == Some(id) {
+                if let Some(flag) = x.owner_flag {
+                    // Manual destruction of a lexical owner consumes its
+                    // complete cleanup, including fields and active payloads.
+                    let drop = self
+                        .drop_helper(&owner)?
+                        .ok_or("Missing owner destructor")?;
+                    return Ok(Value::new(
+                        Ty::simple("void"),
+                        format!(
+                            "({{ {pre}{flag}=false; {drop}(recv); {} (void)0; }})",
+                            s.checkpoint()
+                        ),
+                    ));
+                }
+            }
             values.push("recv".into());
         }
         for (i, v) in runtime_args.iter().enumerate() {
             pre += &format!("{} arg_{id}_{i}={}; ", v.ty.c(), v.code);
             values.push(format!("arg_{id}_{i}"));
+        }
+        // A native allocator gets its first Context through the task frame.
+        // Context methods themselves receive an ordinary pointer to self.
+        if let Some(native) = attr(n, "native") {
+            if runtime_args.first().is_some_and(|v| v.ty.is("Context")) {
+                let arena = values.remove(sig.receiver as usize);
+                if matches!(native, "lm_append" | "lm_append_code") {
+                    pre += &format!("lm_region_depend({receiver_owner},{arena}); ");
+                }
+                pre += &format!("LM_FRAME(NULL,lm_context({arena})); ");
+            }
         }
         Ok(Value::new(
             sig.result.clone(),
@@ -380,7 +378,7 @@ impl Generator<'_> {
     /// Copy the closure descriptor before enqueueing. The scheduler may not
     /// start the callback until the function returning the task has exited.
     /// The typed adapter writes into storage supplied by the completer.
-    fn spawn_adapter(&mut self, work: &Value, result: &Ty) -> Res<String> {
+    fn spawn_adapter(&mut self, work: &Value, result: &Ty, group: Option<&str>) -> Res<String> {
         let [ret] = work.ty.1.as_slice() else {
             return Err("spawn requires a zero-argument function".into());
         };
@@ -398,8 +396,11 @@ impl Generator<'_> {
             };
             self.body+=&format!("static void {adapter}(void *raw,void *out) {{ {callback} job=*({callback} *)raw; {call} }}\n");
         }
+        let start = group
+            .map(|g| format!("lm_group_spawn({g},"))
+            .unwrap_or_else(|| "lm_spawn(".into());
         Ok(format!(
-            r#"({{ {callback} *job=__lmk_chunk_alloc(sizeof(*job)); *job={}; if(!job->call) lm_fail("Unassigned task callback"); lm_spawn({adapter},job,sizeof({output})); }})"#,
+            r#"({{ {callback} *job=lm_new_block(sizeof(*job)); *job={}; if(!job->call) lm_fail("Unassigned task callback"); {start}{adapter},job,sizeof({output})); }})"#,
             work.code
         ))
     }
@@ -414,12 +415,76 @@ impl Generator<'_> {
         args: Vec<Value>,
         result: Ty,
     ) -> Res<Value> {
-        let r = receiver.as_ref().map(|v| v.code.as_str()).unwrap_or("");
+        // Evaluate the receiver before its arguments. A nested argument
+        // can suspend, so materialize each argument exactly once.
+        let mut pre = String::new();
+        let r = if let Some(value) = &receiver {
+            pre += &format!("{} native_self={}; ", value.ty.c(), value.code);
+            "native_self"
+        } else {
+            ""
+        };
+        let mut args = args;
+        for (i, v) in args.iter_mut().enumerate() {
+            let name = format!("native_arg_{i}");
+            let expr = if op == "box" && i == 1 || op == "write" || op == "set" && i == 1 {
+                v.transfer()
+            } else {
+                v.code.clone()
+            };
+            let expr = if i == 1
+                && v.inline_capture
+                && matches!(
+                    op,
+                    "spawn" | "group_spawn" | "task_then" | "task_catch" | "box"
+                ) {
+                format!("({{ LM_FRAME(NULL,lm_context(native_arg_0)); {expr}; }})")
+            } else {
+                expr
+            };
+            pre += &format!("{} {name}={}; ", v.ty.c(), expr);
+            v.code = name;
+        }
+        // Explicit allocator contexts select the arena only after evaluating
+        // all arguments in the caller. The cleanup guard restores it even
+        // if a native operation suspends or propagation returns early.
+        if matches!(
+            op,
+            "array"
+                | "new"
+                | "box"
+                | "move"
+                | "parallel"
+                | "spawn"
+                | "group_spawn"
+                | "task_then"
+                | "task_catch"
+                | "group_all"
+                | "task_outcome"
+                | "bytes"
+        ) {
+            if !args.first().is_some_and(|v| v.ty.is("Context")) {
+                return Err("Allocation requires a Context argument".into());
+            }
+            let target = args.remove(0);
+            pre += &format!("LM_FRAME(NULL,lm_context({})); ", target.code);
+        }
+        if matches!(
+            op,
+            "parallel" | "spawn" | "group_spawn" | "task_then" | "task_catch" | "box"
+        ) {
+            for v in &args {
+                pre += &self.hold(&v.ty, "lm_destination()", &v.code)?;
+            }
+        }
         let (instance, arity) = match op {
-            "spawn" | "array" | "box" | "recover" | "delete" | "move" => (false, 1),
+            "raise" | "spawn" | "array" | "box" | "recover" | "delete" | "move" => (false, 1),
             "new" => (false, 0),
             "address" | "empty" | "valid" | "read" | "lock" | "unlock" | "bytes" => (true, 0),
-            "task_outcome" => (true, 0),
+            "task_outcome" | "group_all" => (true, 0),
+            "group_spawn" => (true, 1),
+            "parallel" => (false, 2),
+            "channel_receive" => (true, 0),
             "get" | "equal" | "write" | "task_then" | "task_catch" => (true, 1),
             "set" => (true, 2),
             _ => return Err(format!("Unknown intrinsic {op}")),
@@ -434,7 +499,14 @@ impl Generator<'_> {
                 .ok_or_else(|| format!("Missing element type for {op}"))
         };
         let code = match op {
-            "spawn" => self.spawn_adapter(&args[0], elem()?)?,
+            "raise"=>format!("lm_raise({0}.f_rawMessage,{0}.f_rawStackTrace,{0}.f_rawCode)",args[0].code),
+            "spawn" | "group_spawn" => self.spawn_adapter(&args[0], elem()?,(op=="group_spawn").then_some(r))?,
+            "parallel" => self.worker_adapter(&args[0],&args[1],elem()?)?,
+            "channel_receive" =>format!("({{ {} received={{0}}; if(lm_channel_receive(&{r},&received.data.v_Some.p0))received.tag=1; received; }})",result.c()),
+            "group_all" => {
+                let element=elem()?.1.first().ok_or("Missing group element type")?;
+                format!("lm_group_all({r},sizeof({}))",element.c())
+            }
             "task_outcome" => {
                 // Only the generated translation unit knows variant padding,
                 // marker bytes and the concrete payload's alignment.
@@ -479,7 +551,7 @@ impl Generator<'_> {
                         "static void {adapter}(void *raw,const void *input,void *out) {{ {callback_type} job=*({callback_type} *)raw; {input_c} value=*({input_c} const *)input; *({output_c} *)out=job.call(job.env,value); }}\n"
                     );
                 }
-                format!("({{ {callback_type} *job=__lmk_chunk_alloc(sizeof(*job)); *job={}; if(!job->call) lm_fail(\"Unassigned task callback\"); lm_task_then({r},{adapter},job,sizeof({output_c})); }})", callback.code)
+                format!("({{ {callback_type} *job=lm_new_block(sizeof(*job)); *job={}; if(!job->call) lm_fail(\"Unassigned task callback\"); lm_task_then({r},{adapter},job,sizeof({output_c})); }})", callback.code)
             }
             "task_catch" => {
                 let output = elem()?;
@@ -499,7 +571,7 @@ impl Generator<'_> {
                         "static void {adapter}(void *raw,const lmk_LandmarkError *error,void *out) {{ {callback_type} job=*({callback_type} *)raw; {error_c} value={{.f_rawMessage=error->message,.f_rawStackTrace=error->reason,.f_rawCode=error->code}}; *({output_c} *)out=job.call(job.env,value); }}\n"
                     );
                 }
-                format!("({{ {callback_type} *job=__lmk_chunk_alloc(sizeof(*job)); *job={}; if(!job->call) lm_fail(\"Unassigned task callback\"); lm_task_catch({r},{adapter},job,sizeof({output_c})); }})", callback.code)
+                format!("({{ {callback_type} *job=lm_new_block(sizeof(*job)); *job={}; if(!job->call) lm_fail(\"Unassigned task callback\"); lm_task_catch({r},{adapter},job,sizeof({output_c})); }})", callback.code)
             }
             "array" => format!("lm_array(NULL,{},sizeof({}))", args[0].code, elem()?.c()),
             "new" | "box" => {
@@ -510,11 +582,19 @@ impl Generator<'_> {
                     .first()
                     .map(|x| x.code.clone())
                     .unwrap_or_else(|| format!("({c}){{0}}"));
-                format!("({{ {c} initial={v}; ({c} *)lm_box(&initial,sizeof({c}),{tag}); }})")
+                if let Some(drop)=self.drop_helper(t)?{
+                    format!("({{ {c} initial={v}; ({c} *)lm_box_owned(&initial,sizeof({c}),{tag},{drop}); }})")
+                }else{
+                    format!("({{ {c} initial={v}; ({c} *)lm_box(&initial,sizeof({c}),{tag}); }})")
+                }
             }
             "recover" => format!("lm_recover({},{})", args[0].code, self.register(elem()?)?),
             "delete" => format!("lm_delete({})", args[0].code),
-            "move" => format!("lm_move({},__static)", args[0].code),
+            "move" => {
+                let c=elem()?.c();
+                let hold=self.hold(elem()?,"lm_destination()","(*moved)")?;
+                format!("({{ {c} *moved=lm_move({},lm_destination()); {hold} moved; }})",args[0].code)
+            },
             "address" => format!("((void*)({r}))"),
             "empty" => format!("(({r})==NULL)"),
             "valid" => format!("lm_valid({r},sizeof(*({r})))"),
@@ -531,8 +611,10 @@ impl Generator<'_> {
             "write" => {
                 let c = args[0].ty.c();
                 let value = &args[0].code;
+                let hold=self.hold(&args[0].ty,"lm_region_of(ptr)","replacement")?;
+                let destroy=self.drop_helper(&args[0].ty)?.map(|f|format!("{f}(ptr); ")).unwrap_or_default();
                 format!(
-                    r#"({{ {c} *ptr={r}; {c} replacement={value}; if(!lm_writable(ptr,sizeof(*ptr))) lm_fail("Invalid reference write"); (void)(*ptr=replacement); }})"#
+                    r#"({{ {c} *ptr={r}; {c} replacement={value}; if(!lm_writable(ptr,sizeof(*ptr))) lm_fail("Invalid reference write"); {hold}{destroy}(void)(*ptr=replacement); }})"#
                 )
             }
             "lock" | "unlock" => format!("lm_{op}({r})"),
@@ -548,7 +630,8 @@ impl Generator<'_> {
                 let index = &args[0].code;
                 let access = format!("(*({elem}*)lm_at(arr,index,sizeof({elem})))");
                 let body = if op == "set" {
-                    format!("{elem} item={}; (void)({access}=item)", args[1].code)
+                    let hold=self.hold(&args[1].ty,"lm_region_of(arr.data)","item")?;
+                    format!("{elem} item={}; {hold}(void)({access}=item)", args[1].code)
                 } else {
                     access
                 };
@@ -563,52 +646,6 @@ impl Generator<'_> {
             ),
             _ => unreachable!(),
         };
-        Ok(Value::new(result, code))
+        Ok(Value::new(result, format!("({{ {pre}{code}; }})")))
     }
-}
-/// Infer a consistent substitution from parameters, including nested tuples,
-/// callbacks and parameterized types. An incompatible candidate cannot veto
-/// a different overload with a matching signature.
-fn infer(
-    arena: &AstArena,
-    d: &DataType,
-    actual: &Ty,
-    names: &HashSet<String>,
-    out: &mut Sub,
-) -> Res<()> {
-    let name = d.typename.split('[').next().unwrap();
-    if names.contains(name) {
-        if let Some(old) = out.get(name) {
-            if old != actual {
-                return Err(format!(
-                    "Conflicting types for {name}: {} and {}",
-                    old.label(),
-                    actual.label()
-                ));
-            }
-        }
-        out.insert(name.to_owned(), actual.clone());
-    } else if matches!(name, "fn" | "tuple") && actual.is(name) {
-        let Some(node) = d.type_data.and_then(|i| arena.get(i)) else {
-            return Ok(());
-        };
-        let params = if let Some(f) = node.as_functional_type() {
-            if let (Some(ret), Some(ty)) = (&f.return_type, actual.1.last()) {
-                infer(arena, ret, ty, names, out)?;
-            }
-            &f.params
-        } else {
-            &node.as_block().ok_or("Malformed tuple type")?.children
-        };
-        for (&id, ty) in params.iter().zip(&actual.1) {
-            if let Some(param) = arena.get(id).and_then(|n| n.type_operand.as_ref()) {
-                infer(arena, param, ty, names, out)?;
-            }
-        }
-    } else if let Some(g) = &d.template {
-        for (p, t) in g.list.iter().zip(&actual.1) {
-            infer(arena, p, t, names, out)?;
-        }
-    }
-    Ok(())
 }

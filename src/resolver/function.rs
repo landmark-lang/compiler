@@ -1,7 +1,7 @@
 use super::LmkAstResolver;
 use crate::ast::{
-    AstKind, DataType, FunctionId, GenericTemplate, NodeId, ValueType,
-    FLAG_EXTERNAL, FLAG_MUTABLE, FLAG_REFERENCE, SCOPE_LOCAL,
+    AstKind, DataType, FunctionId, GenericTemplate, NodeId, ValueType, FLAG_EXTERNAL, FLAG_MUTABLE,
+    FLAG_REFERENCE, SCOPE_LOCAL,
 };
 
 impl LmkAstResolver {
@@ -25,7 +25,10 @@ impl LmkAstResolver {
         let id = self.get_id(ast).unwrap_or_default();
 
         for (i, &param_id) in params.iter().enumerate() {
-            let is_mut = self.get_flags(param_id).map(|f| f & FLAG_MUTABLE != 0).unwrap_or(false);
+            let is_mut = self
+                .get_flags(param_id)
+                .map(|f| f & FLAG_MUTABLE != 0)
+                .unwrap_or(false);
             if is_mut {
                 new_sig.push_str("mut ");
             }
@@ -56,7 +59,10 @@ impl LmkAstResolver {
             }
         }
 
-        let is_external = self.get_flags(ast).map(|f| f & FLAG_EXTERNAL != 0).unwrap_or(false);
+        let is_external = self
+            .get_flags(ast)
+            .map(|f| f & FLAG_EXTERNAL != 0)
+            .unwrap_or(false);
         if is_external {
             self.pop_context();
             self.set_resolved(ast);
@@ -135,7 +141,8 @@ impl LmkAstResolver {
                 Some(a) => a,
                 None => return,
             };
-            match arena.get(ast)
+            match arena
+                .get(ast)
                 .and_then(|n| n.as_function_call())
                 .and_then(|call| call.function_identifier.as_ref())
                 .map(|id| (id.tag.clone(), id.signature.clone()))
@@ -163,15 +170,18 @@ impl LmkAstResolver {
                 Some(c) => c,
                 None => return,
             };
-            call.arguments.iter().map(|&arg_id| {
-                self.get_data_type(arg_id).unwrap_or_else(|| DataType {
-                    type_data: None,
-                    typename: String::new(),
-                    value_type: ValueType::Unknown,
-                    template: None,
-                    is_reference_type: false,
+            call.arguments
+                .iter()
+                .map(|&arg_id| {
+                    self.get_data_type(arg_id).unwrap_or_else(|| DataType {
+                        type_data: None,
+                        typename: String::new(),
+                        value_type: ValueType::Unknown,
+                        template: None,
+                        is_reference_type: false,
+                    })
                 })
-            }).collect()
+                .collect()
         };
 
         let call_template: Option<Box<GenericTemplate>> = {
@@ -179,7 +189,8 @@ impl LmkAstResolver {
                 Some(a) => a,
                 None => return,
             };
-            arena.get(ast)
+            arena
+                .get(ast)
                 .and_then(|n| n.as_function_call())
                 .and_then(|call| call.generic_template.clone())
         };
@@ -202,7 +213,8 @@ impl LmkAstResolver {
             };
             if let Some(ns_id) = self.get_namespace(ns_ast) {
                 if let Some(matched) = self.match_function_in_namespace(ns_id, &fn_id) {
-                    if self.resolve_matched_call(ast, matched, call_template.as_deref(), &arg_types) {
+                    if self.resolve_matched_call(ast, matched, call_template.as_deref(), &arg_types)
+                    {
                         return;
                     }
                 }
@@ -225,7 +237,13 @@ impl LmkAstResolver {
             };
             if let Some(ns_id) = self.get_namespace(ns_ast) {
                 if let Some(matched) = self.match_function_in_namespace(ns_id, &fn_id) {
-                    if self.try_generic_match(ast, matched, &fn_id, call_template.as_deref(), &arg_types) {
+                    if self.try_generic_match(
+                        ast,
+                        matched,
+                        &fn_id,
+                        call_template.as_deref(),
+                        &arg_types,
+                    ) {
                         return;
                     }
                 }
@@ -237,7 +255,13 @@ impl LmkAstResolver {
                     if child_kind == Some(AstKind::FunctionDeclaration)
                         && child_id_str.as_deref() == Some(&tag)
                     {
-                        if self.try_generic_match(ast, child_id, &fn_id, call_template.as_deref(), &arg_types) {
+                        if self.try_generic_match(
+                            ast,
+                            child_id,
+                            &fn_id,
+                            call_template.as_deref(),
+                            &arg_types,
+                        ) {
                             return;
                         }
                     }
@@ -298,7 +322,8 @@ impl LmkAstResolver {
                 Some(a) => a,
                 None => return false,
             };
-            arena.get(candidate)
+            arena
+                .get(candidate)
                 .and_then(|n| n.as_function())
                 .and_then(|f| f.generic_template.as_ref())
                 .is_some()
@@ -338,7 +363,10 @@ impl LmkAstResolver {
         let decl_params = self.get_fn_params(candidate).unwrap_or_default();
 
         for (i, &param_id) in decl_params.iter().enumerate() {
-            let is_mut = self.get_flags(param_id).map(|f| f & FLAG_MUTABLE != 0).unwrap_or(false);
+            let is_mut = self
+                .get_flags(param_id)
+                .map(|f| f & FLAG_MUTABLE != 0)
+                .unwrap_or(false);
             if is_mut {
                 new_sig.push_str("mut ");
             }
@@ -413,7 +441,8 @@ impl LmkAstResolver {
                         Some(a) => a,
                         None => return true,
                     };
-                    arena.get(matched)
+                    arena
+                        .get(matched)
                         .and_then(|n| n.as_function())
                         .and_then(|f| f.generic_template.as_ref())
                         .is_some()
@@ -469,5 +498,3 @@ impl LmkAstResolver {
         }
     }
 }
-
-

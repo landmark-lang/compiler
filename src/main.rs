@@ -19,8 +19,8 @@ fn usage() {
          \n  help      Print this help message\
          \n  version   Print the compiler version\
          \n  clean     Remove build artifacts\
-         \n  get       (stub) Install dependencies\
-         \n  remove    (stub) Remove a dependency\
+         \n  get       [--dev] [--from=<mirror>] [package-dir ...] Install and lock dependencies\
+         \n  remove    <name ...> Remove project dependencies\
          \n  new       Create a new package\
          \n\nOptions (for build/install):\
          \n  -O0 ... -O3     Optimization level\n  --sanitize      Address and undefined behavior checks\n  --debug         Build in debug mode\
@@ -76,7 +76,11 @@ fn configure_directories() -> CompilerPaths {
             }
             root
         });
-    CompilerPaths::from_root(root.to_string_lossy().into_owned())
+    let mut paths = CompilerPaths::from_root(root.to_string_lossy().into_owned());
+    if let Ok(lib) = env::var("LMK_LIB") {
+        paths.lib = lib;
+    }
+    paths
 }
 
 fn run_build(install: bool) -> i32 {
@@ -196,16 +200,15 @@ fn run_clean() -> i32 {
     0
 }
 
-fn run_get_deps(_args: &[String]) -> i32 {
-    eprintln!("⚠️  'get' is not yet implemented for the Rust frontend.");
-    eprintln!("   In the Go version, this downloaded and cached dependencies.");
-    eprintln!("   For now, ensure dependencies are available in the configured paths.");
-    0
-}
-
-fn run_remove_dep(_args: &[String]) -> i32 {
-    eprintln!("⚠️  'remove' is not yet implemented for the Rust frontend.");
-    0
+fn dependencies(args: &[String], remove: bool) -> i32 {
+    let paths = configure_directories();
+    match landmark_frontend::packages::command(args, Path::new(&paths.lib), remove) {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("Dependency error: {e}");
+            1
+        }
+    }
 }
 
 fn run_new_package(args: &[String]) -> i32 {
@@ -268,8 +271,8 @@ fn main() {
             0
         }
         "clean" => run_clean(),
-        "get" => run_get_deps(&args[2..]),
-        "remove" => run_remove_dep(&args[2..]),
+        "get" => dependencies(&args[2..], false),
+        "remove" => dependencies(&args[2..], true),
         "new" => run_new_package(&args[2..]),
         unknown => {
             eprintln!("❌ Unknown verb '{}'.", unknown);

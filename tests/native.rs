@@ -44,6 +44,7 @@ impl Project {
         }
         let mut child = command
             .env("LMK_ARENA_SIZE", "1024")
+            .env("LMK_ARENA_STATS", "1")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -63,7 +64,15 @@ impl Project {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        child.wait_with_output().unwrap()
+        let output = child.wait_with_output().unwrap();
+        if output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                err.contains(" active=0 reserved=0 "),
+                "Leaked lifetime or missing arena report: {err}"
+            );
+        }
+        output
     }
     fn fail(&self, src: &str, expected: &str) {
         self.source(src);
@@ -118,11 +127,11 @@ fn references_operators_and_comptime() {
         ("let x: fn(int); x(1);", "Unassigned callback"),
         ("let x=4; let r=ref x; r.set(1);", "Invalid reference write"),
         (
-            "let p=Ref::of(4);p.lock();p.set(5);",
+            "let p=Ref::of(__local, 4);p.lock();p.set(5);",
             "Invalid reference write",
         ),
         (
-            "let p=Ref::of(4);delete(p);p.set(1);",
+            "let p=Ref::of(__local, 4);delete(p);p.set(1);",
             "Invalid reference write",
         ),
     ] {
@@ -165,6 +174,7 @@ fn test_package() {
             Command::new(&exe)
                 .args(["a b", "🗺", ""])
                 .env("LMK_ARENA_SIZE", "1024")
+                .env("LMK_ARENA_STATS", "1")
                 .output()
                 .unwrap(),
         );
@@ -190,7 +200,7 @@ fn rejects_invalid_programs() {
         ("fn main(){let x=undefined;}", "Use None"),
         ("fn main(){let x:Ref[Ref[int]];}", "constraint"),
         (
-            "fn main(){let x=Ref[int]::of(2);let y:int=x.deref();}",
+            "fn main(){let x=Ref[int]::of(__local, 2);let y:int=x.deref();}",
             "Expected int",
         ),
         (
@@ -248,7 +258,7 @@ fn rejects_invalid_programs() {
             "overflow",
         ),
         (
-            "fn main(){let x=Ref[int]::of(5);let y:Ref[string]=x;}",
+            "fn main(){let x=Ref[int]::of(__local, 5);let y:Ref[string]=x;}",
             "Expected Ref",
         ),
     ] {
@@ -419,9 +429,9 @@ fn task_continuations() {
     }
     for (body, msg) in [
         ("let t:Task[int]; await t;", "unassigned task"),
-        ("await sleep(-1);", "Negative sleep"),
-        ("let slot=new[Task[int]](); let t=spawn(fn():int{ let me=slot.deref().unwrap(); return await me; });slot.set(t); await t;", "Cyclic task wait"),
-        ("let f:fn(); spawn(f);","Unassigned task callback"),
+        ("await sleep(__local, -1);", "Negative sleep"),
+        ("let slot=new[Task[int]](__local); let t=spawn(__local, fn():int{ let me=slot.deref().unwrap(); return await me; });slot.set(t); await t;", "Cyclic task wait"),
+        ("let f:fn(); spawn(__local, f);","Unassigned task callback"),
     ] {
         p.source(&format!("fn main(){{{body}}}"));
         success(p.build(&["--debug","--sanitize","-O3"]));
@@ -430,10 +440,13 @@ fn task_continuations() {
         assert!(!result.status.success() && err.contains(msg) && !err.contains("Sanitizer"),"{err}");
     }
     p.fail("fn main(){ await 42; }", "await expects Task");
-    p.fail("fn main(){let x=comptime(await sleep(0));}", "Cannot await");
-    p.fail("fn main(){let x:int=sleep(0);}", "Expected int");
     p.fail(
-        "fn main(){let x=spawn(fn(n:int):int{return n;});}",
+        "fn main(){let x=comptime(await sleep(__local, 0));}",
+        "Cannot await",
+    );
+    p.fail("fn main(){let x:int=sleep(__local, 0);}", "Expected int");
+    p.fail(
+        "fn main(){let x=spawn(__local, fn(n:int):int{return n;});}",
         "No compatible",
     );
 }
@@ -453,10 +466,10 @@ fn staged_storage_and_specialization() {
         assert_eq!(c.contains("unreachable branch"), level == "-O0");
     }
     for (src,msg) in [
-        ("fn main(){let p=comptime(Ref[int]::of(3));}", "cannot escape"),
-        ("fn main(){let x=comptime(tuple(1,new[int]()));}", "cannot escape"),
+        ("fn main(){let p=comptime(Ref[int]::of(__local, 3));}", "cannot escape"),
+        ("fn main(){let x=comptime(tuple(1,new[int](__local)));}", "cannot escape"),
         ("comptime {let x=1;let r=ref x;r.set(2);} fn main(){}", "reference write"),
-        ("comptime {let r=copy(5);delete(r);r.set(2);} fn main(){}", "Invalid compile-time reference"),
+        ("comptime {let r=copy(__local, 5);delete(r);r.set(2);} fn main(){}", "Invalid compile-time reference"),
         ("comptime {let mut n:byte=255; n+=1;} fn main(){}", "overflow"),
         ("comptime {let mut n:uint128=340282366920938463463374607431768211455; n+=1;} fn main(){}", "overflow"),
         ("fn repeat[type T](x:T,y:T):T{return x;} fn main(){let a=repeat(1,true);}","Conflicting types"),
@@ -517,5 +530,394 @@ fn io_objects() {
     for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
         assert_eq!(success(p.execute(Some(b"input"))), "ok");
+    }
+}
+
+/// Visibility follows the lexical type and namespace across both execution
+/// stages. A public method can create a private representation. Outside code
+/// cannot bypass it by importing an alias, borrowing, or staging an expression.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn visibility_and_mutation() {
+    let p = Project::new("visibility");
+    fs::write(
+        p.0.join("src/vault.lmk"),
+        r#"
+        internal let hidden=3;
+        internal class Local {}
+        internal fn secret():int{return 3;}
+        final class Sealed {}
+        class Vault {
+            exclusive contents: int;
+            classified revision: int;
+            public final id: int;
+            internal public fn implementation(this): int {return this.contents;}
+            exclusive fn privateValue(this):int{return this.contents;}
+            public fn read(this):int{return this.privateValue();}
+        }
+        impl Vault {
+            public fn make(n:int):Self {return Self {contents:n,revision:2,id:1};}
+            public fn capture(this):fn()=>int {return fn():int{return this.contents;};}
+        }
+    "#,
+    )
+    .unwrap();
+    let import = r#"import "self:vault" as v;"#;
+    p.source(&format!(
+        "{import} {}",
+        r#"
+        fn main(){
+            let item = Vault::make(42);
+            let callback = item.capture();
+            if item.read()!=42 || callback()!=42 || item.id!=1 {panic("access");}
+        }
+    "#
+    ));
+    success(p.build(&["--debug", "--sanitize"]));
+    success(p.run());
+    for (body, error) in [
+        ("let mut list:List[int]; list.count=1;", "exclusive"),
+        ("let x=Vault::make(1); let y=x.contents;", "exclusive"),
+        ("let x=Vault::make(1); let y=ref x.contents;", "exclusive"),
+        (
+            "let x=Ref::of(__local, Vault::make(1)); let y=x.deref().unwrap().contents;",
+            "exclusive",
+        ),
+        ("let x=Vault{contents:1};", "exclusive"),
+        ("let x=Vault::make(1); let y=x.revision;", "classified"),
+        ("let x=Vault::make(1); x.privateValue();", "exclusive"),
+        ("let x=Vault::make(1); x.implementation();", "internal"),
+        ("let mut x=Vault::make(1); x.id=2;", "mutable"),
+        ("let mut x=Vault::make(1); let y=ref x.id;", "addressable"),
+        ("let x=v::hidden;", "internal"),
+        ("let x:v::Local;", "internal"),
+        ("let x=v::secret();", "internal"),
+        ("let x=comptime(Vault{contents:1});", "exclusive"),
+        ("let x=comptime(secret());", "internal"),
+    ] {
+        p.fail(&format!("{import} fn main(){{{body}}}"), error);
+    }
+    p.fail(
+        &format!("{import} impl Sealed {{fn extra(this){{}}}} fn main(){{}}"),
+        "final class",
+    );
+    p.fail(
+        "class Boxed {exclusive n:int;} fn main(){let x=Boxed{n:1};}",
+        "exclusive",
+    );
+    p.fail("class A {exclusive x:int;} impl A {fn build():Self{return Self{x:1};}} fn main(){let a=A::build();let c=fn():int{return a.x;};}","exclusive");
+    p.fail(
+        "class A {public final x:int;} comptime {let mut a=A{x:1};a.x=2;} fn main(){}",
+        "final field",
+    );
+}
+
+/// A witness joins a specific owner and a specific instantiation of a base.
+/// Both the interpreter and the backend must check the whole relationship.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn concrete_generic_contracts() {
+    let p = Project::new("contracts");
+    let common = r#"
+        base Accept[type T] {}
+        type Maybe[type N] = Option[N];
+        class Holder[type T] { public item:T; }
+        impl Accept[Maybe[T]] for Holder {}
+        fn check[type X == Accept[Option[T]],type T](item:X,value:T):T { return value; }
+    "#;
+    p.source(&format!(r#"{common}
+        base Mapper[type T] {{fn apply[type Y == NumberType](this,f:fn(Self,T) => Y):Y;}}
+        impl Mapper[int] for Holder[int] {{
+            fn apply[type R == NumberType](this,f:fn(Holder[int],int) => R):R{{return f(this,this.item);}}
+        }}
+        fn main(){{
+            let h=Holder[int]{{item:1}};
+            let n=check(h,21);
+            let m=comptime(check(Holder[int]{{item:2}},21));
+            Console::printLine((n+m) as string);
+        }}"#));
+    success(p.build(&["--debug", "--sanitize", "-O2"]));
+    assert_eq!(success(p.run()), "42\n");
+    for call in [
+        r#"check(Holder[int]{item:1},"wrong")"#,
+        r#"comptime(check(Holder[int]{item:1},"wrong"))"#,
+    ] {
+        p.fail(
+            &format!("{common} fn main(){{let bad={call};}}"),
+            "violates constraint",
+        );
+    }
+    p.fail(
+        &format!("{common} impl Accept[Option[int]] for Holder[int] {{}} fn main(){{}}"),
+        "Overlapping",
+    );
+    p.fail(
+        &format!("{common} impl Accept[Option[T]] for Holder {{}} fn main(){{}}"),
+        "Overlapping",
+    );
+    p.fail(&format!("{common} fn reject[type X != Accept[Maybe[int]]](a:X){{}} fn main(){{reject(Holder[int]{{item:1}});}}"),"violates constraint");
+    p.fail("base A[type T]{} class C{} impl A[int] for C{} class Need[type T == A[string]]{} fn main(){let x:Need[C];}","violates constraint");
+    p.fail(
+        "base A[type T]{} class C{} impl A for C{} fn main(){}",
+        "expects 1 type",
+    );
+    p.fail("base A {fn run[type T == NumberType](this,x:T);} class C{} impl A for C {fn run[type U](this,x:U){}} fn main(){}","matching signature");
+    p.fail("base A {fn run(this,x:fn(Self) => int);} class C{} impl A for C {fn run(this,x:fn(int) => int){}} fn main(){}","matching signature");
+    p.fail("class C[type T]{} impl C[int] {fn value(this):int{return 1;}} fn main(){let x:C[string];let y=x.value();}","compatible function");
+}
+
+/// The base owns its spelling. Applicability depends on arguments and the
+/// requested conversion type, even for same-named method implementations.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn inherited_operators() {
+    let p = Project::new("operators");
+    p.source(include_str!("fixtures/traits.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "42\n");
+    }
+    let base = r#"base Add { #operator("+") fn add(this,x:int):Self; } class C{}"#;
+    p.fail(&format!(r#"{base} impl Add for C {{#operator("-") fn add(this,x:int):Self{{return this;}}}} fn main(){{}}"#),"base requires +");
+    p.fail(&format!(r#"{base} impl Add for C {{fn add(this,x:int):Self{{return this;}} fn add(this,x:boolean):Self{{return this;}}}} fn main(){{let c:C;let a=c+true;}}"#),"compatible operator");
+    p.fail(&format!(r#"{base} impl Add for C {{fn add(this,x:int):Self{{return this;}}}} impl C {{#operator("+") fn plus(this,x:int):Self{{return this;}}}} fn main(){{}}"#),"Conflicting operator");
+    p.fail(r#"class C{} impl Into[int] for C {fn into(this):int{return 1;}} fn main(){let c:C;let bad=c as byte;}"#,"No conversion");
+    p.fail(
+        r#"base A {#operator("[]=") fn set(this,k:int,v:int);} fn main(){}"#,
+        "mut this",
+    );
+    p.fail(
+        r#"class C{#operator("<") fn lt(this,n:int):int{return n;}} fn main(){}"#,
+        "must return boolean",
+    );
+    p.fail(r#"class C{#operator("+") fn a(this,i:int16):Self{return this;} #operator("+") fn b(this,i:byte):Self{return this;}} fn main(){let c:C;let x=c+1;}"#,"Ambiguous operator");
+    p.source(&format!(r#"{base} impl Add for C {{#operator("+") fn add(this,x:int):Self{{return this;}}}} fn main(){{let c:C;let x=c+1;}}"#));
+    success(p.build(&["--debug"]));
+    success(p.run());
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn staged_layout_and_lookup_tables() {
+    let p = Project::new("parity");
+    p.source(include_str!("fixtures/parity.lmk"));
+    for level in ["-O0", "-O1", "-O2", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "42\n");
+    }
+    p.fail(
+        "class Cycle{public child:Cycle;} fn main(){let c:Cycle;}",
+        "Recursive by-value",
+    );
+    p.fail(
+        "fn main(){let table=comptime(Array[int]::ofSize(__local, 9999999999));}",
+        "storage quota",
+    );
+    p.fail("fn bad(x:int):int{return 2/x;} fn middle():int{return bad(0);} fn main(){let a=comptime(middle());}","in comptime middle");
+}
+
+/// Function exits must reclaim all private arenas, including cyclic boxes
+/// and tasks whose callbacks have resumed after suspension.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn arena_reclamation() {
+    let p = Project::new("reclamation");
+    p.source(include_str!("fixtures/reclamation.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "bounded\n");
+    }
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn deterministic_destruction() {
+    let p = Project::new("destruction");
+    p.source(include_str!("fixtures/destruction.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "clean\nfinal\n");
+    }
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn recoverable_errors() {
+    let p = Project::new("errors");
+    p.source(include_str!("fixtures/errors.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "handled\n");
+    }
+    p.fail("fn main(){raise(1);}", "violates constraint");
+    p.fail(
+        "fn main(){let v=catch(1,fn(n:int):boolean{return true;});}",
+        "handler",
+    );
+    p.source(
+        r#"fn leaf(){raise(Error::new("bad","E_TEST"));} fn outer(){leaf();} fn main(){outer();}"#,
+    );
+    success(p.build(&["--debug", "--sanitize"]));
+    let result = p.run();
+    let err = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        !result.status.success()
+            && err.contains("E_TEST")
+            && err.contains("at leaf (main.lmk:")
+            && err.contains("at outer (main.lmk:")
+            && !err.contains("Sanitizer"),
+        "{err}"
+    );
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn reflected_specializations() {
+    let p = Project::new("reflection");
+    p.source(include_str!("fixtures/reflection.lmk"));
+    success(p.build(&["--debug", "--sanitize", "-O2"]));
+    assert_eq!(success(p.run()), "Boxed[int]\n");
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn structured_groups() {
+    let p = Project::new("groups");
+    p.source(include_str!("fixtures/groups.lmk"));
+    success(p.build(&["--debug", "--sanitize", "-O2"]));
+    assert_eq!(success(p.run()), "joined\n");
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn isolated_workers() {
+    let p = Project::new("workers");
+    p.source(include_str!("fixtures/workers.lmk"));
+    success(p.build(&["--debug", "--sanitize", "-O2"]));
+    assert_eq!(success(p.run()), "isolated\n");
+    p.fail(
+        "fn read(p:Ref[int]):int{return 0;} fn main(){let t=parallel(__local, read,copy(__local, 1));}",
+        "scalar",
+    );
+    p.fail(
+        "fn main(){let t=parallel(__local, fn(n:int):int{return n;},1);}",
+        "named function",
+    );
+    p.fail(
+        "fn io(n:int):int{yieldNow();return n;} fn main(){let t=parallel(__local, io,1);}",
+        "Worker isolation",
+    );
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn package_commands_and_native_cache() {
+    let p = Project::new("locked");
+    let lib = p.0.join("packages");
+    let dep = p.0.join("math");
+    fs::create_dir_all(dep.join("src")).unwrap();
+    fs::write(
+        dep.join("config.json"),
+        r#"{"name":"math","versionCode":7,"version":"1.2.0","type":"library"}"#,
+    )
+    .unwrap();
+    fs::write(dep.join("src/core.lmk"), "fn answer():int{return 42;}").unwrap();
+    p.source("import \"math:core\"; fn main(){ Console::printLine(answer() as string); }");
+    let cli = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .current_dir(&p.0)
+            .env("LMK_LIB", &lib)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    success(cli(&["get", "math"]));
+    let lock = fs::read(p.0.join("lmk.lock")).unwrap();
+    success(cli(&["get"]));
+    assert_eq!(lock, fs::read(p.0.join("lmk.lock")).unwrap());
+    success(cli(&["build", "--debug"]));
+    assert_eq!(success(p.run()), "42\n");
+    let obj = p.0.join("build/debug/native/package.o");
+    let original = fs::metadata(&obj).unwrap().modified().unwrap();
+    success(cli(&["build", "--debug"]));
+    assert_eq!(original, fs::metadata(&obj).unwrap().modified().unwrap());
+    fs::write(&obj, "corrupt").unwrap();
+    success(cli(&["build", "--debug"]));
+    assert_eq!(success(p.run()), "42\n");
+    let installed = lib.join("math/7/src/core.lmk");
+    fs::write(&installed, "fn answer():int{return 43;}").unwrap();
+    let result = cli(&["build", "--debug"]);
+    assert!(
+        !result.status.success() && String::from_utf8_lossy(&result.stderr).contains("lmk.lock")
+    );
+    assert!(!cli(&["get", "math"]).status.success());
+    success(cli(&["get"]));
+    success(cli(&["build", "--debug"]));
+    assert_eq!(success(p.run()), "43\n");
+    success(cli(&["remove", "math"]));
+    assert!(installed.is_file());
+    assert!(!cli(&["remove", "math"]).status.success());
+    assert!(!cli(&["build", "--debug"]).status.success());
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK"]
+fn source_diagnostics() {
+    let p = Project::new("diagnostics");
+    p.source("fn broken(){let x=missingFirst;}\nfn another(){let y=missingSecond;}\nfn main(){}");
+    let out = p.build(&["--debug"]);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success()
+            && err.contains("missingFirst")
+            && err.contains("missingSecond")
+            && err.contains("main.lmk:2:")
+            && err.contains('^'),
+        "{err}"
+    );
+}
+
+/// The same concrete Context ABI governs explicit allocation, receiver
+/// storage, deferred destruction and tasks that outlive their submitter.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn lifetime_contexts() {
+    let p = Project::new("contexts");
+    p.source(include_str!("fixtures/lifetimes.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "lifetimes\n");
+        let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
+        assert!(c.contains("LM_LIFETIME(") && c.contains("lm_object()"));
+        assert!(!c.contains("LM_ROOT") && !c.contains("lm_collect"));
+    }
+    p.fail("fn main(){let p=new[int]();}", "No compatible function");
+    p.fail("fn main(){let p=copy(0,1);}", "No compatible function");
+    p.fail(
+        "fn main(){let c=__object;}",
+        "requires an enclosing receiver",
+    );
+    p.fail("fn main(){let c:Context;}", "explicit lifetime");
+    p.fail("fn main(){let c=comptime(__local);}", "cannot escape");
+}
+
+/// Compile the first complete examples directly from the migration and
+/// cancellation guides. This checks both call syntax and shutdown counts.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn documented_lifetimes_and_cancellation() {
+    let p = Project::new("context_docs");
+    for (guide, output) in [
+        (include_str!("../docs/lifetimes.md"), ""),
+        (
+            include_str!("../docs/task-cancellation.md"),
+            "Work cancelled\n",
+        ),
+    ] {
+        let (_, sample) = guide.split_once("```landmark\n").unwrap();
+        let (source, _) = sample.split_once("```").unwrap();
+        p.source(source);
+        success(p.build(&["--debug", "--sanitize", "-O0"]));
+        assert_eq!(success(p.run()), output);
     }
 }

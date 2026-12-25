@@ -5,18 +5,55 @@ on:
     branches: [stable]
   pull_request:
     branches: [stable]
+  workflow_dispatch:
 
-env:
-  CARGO_TERM_COLOR: always
+permissions:
+  contents: read
 
 jobs:
-  test:
+  frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Rust toolchain
-        run: rustup show
-      - name: cargo check
-        run: cargo check --workspace
-      - name: cargo test
-        run: cargo test --workspace
+      - run: cargo test --locked --workspace
+
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CC: clang
+      LMK_ARENA_SIZE: "1024"
+      LMK_ROOT: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: compiler
+      - uses: actions/checkout@v4
+        with:
+          repository: landmark-lang/runtime
+          ref: stable
+          path: runtime
+          token: ${{ secrets.LANDMARK_SDK_READ || github.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: landmark-lang/stdlib
+          ref: dev
+          path: std
+          token: ${{ secrets.LANDMARK_SDK_READ || github.token }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libuv1-dev meson ninja-build
+      - if: runner.os == 'macOS'
+        run: brew install meson ninja libuv
+      - name: Check runtime with sanitizers
+        run: |
+          meson setup native runtime -Db_sanitize=address,undefined -Db_lundef=false
+          meson test -C native --print-errorlogs
+      - name: Install the example dependency and exercise the complete SDK
+        working-directory: compiler
+        run: |
+          cargo build --locked
+          target/debug/lmc get --path=test tests/fixtures/server
+          cargo test --locked --test native -- --include-ignored

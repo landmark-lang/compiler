@@ -13,11 +13,13 @@ impl LmkAstResolver {
         };
         let params = {
             let arena = self.arena.read().ok();
-            arena.and_then(|a| {
-                let node = a.get(ast)?;
-                let variant = node.as_enum_variant()?;
-                Some(variant.parameters.clone())
-            }).unwrap_or_default()
+            arena
+                .and_then(|a| {
+                    let node = a.get(ast)?;
+                    let variant = node.as_enum_variant()?;
+                    Some(variant.parameters.clone())
+                })
+                .unwrap_or_default()
         };
 
         if let Some(ref data_type) = dt {

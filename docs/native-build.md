@@ -2,6 +2,8 @@
 
 The acceptance target is `compiler/test`. A successful run starts through the runtime's scheduler, executes the Landmark program, passes its internal checks and exits with status zero. It must also preserve its output when rebuilt with unchanged sources, when optimized and when linked to a separately built copy of the same runtime.
 
+See [Implementation milestones](implementation-status.md) for current language rules, reflection, cancellation, worker isolation, lockfiles and regression fixtures.
+
 ## Reproduce the build
 
 Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. `LMK_ROOT` can override SDK discovery with an absolute path.
@@ -123,16 +125,16 @@ The compiler reserves short-circuit `&&` and `||`, direct assignment `:=`, `awai
 Ordinary functions can return a `Task[T]` handle. The caller chooses when to use `await`. No function modifier propagates through callers. The standard library defines these operations in `std/async/task.lmk`. The compiler imports them through `std/std.lmk`.
 
 ```landmark
-fn incrementLater(value: int): Task[int] {
-    return spawn(fn(): int {
-        await sleep(1);
+fn incrementLater(ctx: Context, value: int): Task[int] {
+    return spawn(ctx, fn(): int {
+        await sleep(__local, 1);
         return value + 1;
     });
 }
 
 fn main() {
-    let a = incrementLater(40);
-    let b = incrementLater(41);
+    let a = incrementLater(__local, 40);
+    let b = incrementLater(__local, 41);
     let total = await a + await b;
     if total != 83 || await a != 41 { panic("Unexpected task result"); }
     Console::printLine(total as string);
@@ -143,15 +145,15 @@ Both calls enqueue work before either wait. The output is `83`. The second wait 
 
 | Expression | Behavior |
 | --- | --- |
-| `spawn(work)` | Schedule a zero-argument function or closure. A return type of `T` gives `Task[T]`. A void callback gives `Task[Unit]`. |
-| `sleep(ms)` | Schedule a one-shot libuv timer and return `Task[Unit]`. A negative duration raises a runtime error. |
+| `spawn(__local, work)` | Schedule a zero-argument function or closure. A return type of `T` gives `Task[T]`. A void callback gives `Task[Unit]`. |
+| `sleep(__local, ms)` | Schedule a one-shot libuv timer and return `Task[Unit]`. A negative duration raises a runtime error. |
 | `await handle` | Evaluate the operand once. Return a copy of its result immediately if ready, otherwise park the current continuation. This prefix keyword has the same precedence as `ref`. Use `(await handle).field` to access a result field. |
 | `handle.isReady()` | Test whether a successful result is available. A zero handle reports false. Awaiting a zero handle fails. |
 | `handle.cancel()` | Request cancellation once. Returns false for repeated or terminal requests. |
 | `handle.isCancellationRequested()` | Test whether the producer received a request. |
 | `handle.isCancelled()` | Test whether the producer finished cancellation cleanup. |
 | `handle.isCompleted()` | Test for success, failure or cancellation. |
-| `await handle.outcome()` | Observe `Completed(T)`, `Failed(Error)` or `Cancelled` without propagating the producer’s failure or cancellation. |
+| `await handle.outcome(__local)` | Observe `Completed(T)`, `Failed(Error)` or `Cancelled` without propagating the producer’s failure or cancellation. |
 | `yieldNow()` | Offer another runnable task a turn. Generated loops also check the scheduler's execution budget on every iteration. |
 | `Promise[T]` | Generic alias of `Task[T]` with identical type and ABI. |
 
@@ -161,12 +163,16 @@ Both calls enqueue work before either wait. The output is `83`. The second wait 
 2. Generated `Task[T]` values are opaque `lm_Task *` handles. The underlying `lmk_Task` is a pooled scheduler record. The completion record and result survive reuse of that scheduler record. The runtime checks the requested byte width and the compiler checks the concrete result type.
 3. `await` lowers to `lm_await_into` in `runtime/src/task/result.c`. A pending wait links the current producer dependency, checks for a cycle and parks the caller with `lmk_task_park`. The runtime saves the current C stack and returns control to libuv. No nested event loop or busy wait is involved.
 4. The producer publishes its result through `lmk_completer_resolve`, detaches its waiters and enqueues each one on the owning scheduler. A timer uses the existing `landmark_task_sleep_scope` bridge. The last runnable task resumes its saved stack even when the queue has shrunk to one item.
-5. The event loop drains scheduled work even when its handle is discarded. A cycle, unassigned callback, incompatible wait or cross-loop access fails explicitly. A plain wait propagates cancellation or I/O failure through lexical cleanup. Use `outcome()` to inspect either condition or `catch` to recover from a failure. Process panics remain fatal.
+5. The event loop drains scheduled work even when its handle is discarded. A cycle, unassigned callback, incompatible wait or cross-loop access fails explicitly. A plain wait propagates cancellation or I/O failure through lexical cleanup. Use `outcome(__local)` to inspect either condition or `catch` to recover from a failure. Process panics remain fatal.
 6. Generated I/O classes share an opaque `lm_IO *` per live resource. A producer owns its native buffer until the completion callback. Cancelling a waiter leaves its dependencies running. Cancel an owned operation directly and await its outcome to synchronize cleanup.
 
 ### Regression checks
 
 Run `cargo test --locked --test native task_continuations -- --ignored` inside `compiler/`. The fixture exercises two consumers, repeated waits, nested tasks, values returned by reference, a timer, a yielding sibling, CPU-loop fairness and work that completes after the entry point returns. The Meson task test separately checks 16 waiters and 300 subsequent scheduler allocations. The native timer regression checks that callback-style adapters finish in B, A, C order with both piped and redirected output.
+
+## Allocation contexts
+
+[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 3 and diagnose retained memory.
 
 ## Option and the reference ABI
 
@@ -177,17 +183,17 @@ let empty: Ref[int32];
 let mut value: int32 = 10;
 let borrowed = ref value;
 borrowed.set(12);
-let owned = Ref[int32]::of(value);
+let owned = Ref[int32]::of(__local, value);
 let before = owned.deref();
-let moved = move(owned);
+let moved = move(__local, owned);
 delete(moved);
 let answer = match before { Some(n) => n, None => 0, };
 ```
 
 - A `Ref[T]` local, parameter, field or result uses the C representation of `T` followed by one pointer indirection. For example, `Ref[int32]` is `int32_t *`. A zero reference is `NULL`. Lifetime and type information live in runtime allocation records. The `ReferenceType` exclusion prevents nested references and references to `ByteArray`.
-- `ref x` borrows addressable storage. The compiler promotes addressed bindings to runtime cells. A write through a borrow of an immutable binding fails. `new[T]()` allocates a zero value. `Ref[T]::of(x)` and `copy(x)` allocate an owned shallow copy. Copying the reference itself aliases the pointee.
+- `ref x` borrows addressable storage. The compiler promotes addressed bindings to runtime cells. A write through a borrow of an immutable binding fails. `new[T](__local)` allocates a zero value. `Ref[T]::of(__local, x)` and `copy(__local, x)` allocate an owned shallow copy. Copying the reference itself aliases the pointee.
 - `isNull()` tests pointer equality with zero. `isValid()` checks the whole pointee range. `deref()` returns a copy in `Option[T]`. Calling `unwrap()` on `None` raises a controlled runtime error. On a reference, `unwrap()` instead erases its address to `any`. `Ref[T]::from(address)` recovers only a registered allocation base with the matching type code. Unregistered C pointers can pass through the ABI but fail managed dereference.
-- `lock()` pins owned storage until the matching `unlock()`. While pinned, reference writes, moves and deletion fail. This is a lifetime guard and provides no cross-thread mutual exclusion. `move` produces a new allocation and invalidates the old aliases. `delete` invalidates owned storage. An invalidated alias can still be nonzero. Backing arena memory remains reserved until teardown.
+- `lock()` pins owned storage until the matching `unlock()`. While pinned, reference writes, moves and deletion fail. This is a lifetime guard and provides no cross-thread mutual exclusion. `move` produces a new allocation and invalidates the old aliases. `delete` invalidates owned storage. An invalidated alias can still be nonzero. A tombstone stays reserved until its arena retires.
 
 ## Compile-time evaluation and optimization
 
@@ -232,6 +238,6 @@ Use `import "self:left" as l;` and `import "self:right" as r;` when modules decl
 ## Verification boundaries
 
 - The tested target is macOS on Apple silicon. Recheck the native matrix and the sanitizer fiber hooks before relying on another host's `ucontext` implementation.
-- Task stacks are fixed at 256 KiB. Escaping captures, result storage and task handles use the application lifetime. Budget for retained values in long-running services. Cross-loop task transfer is unsupported.
-- The compile-time interpreter enforces Landmark rules for the operations above. Host pointers, native calls, arbitrary effectful index updates and compiler references escaping an evaluation remain outside its supported model. The tests exercise a subset of possible language programs.
+- Task stacks are fixed at 256 KiB. Suspended tasks retain their submission arenas. Use the lifetime counters to measure retention. Cross-loop task transfer is unsupported.
+- The compile-time interpreter enforces Landmark rules for the operations above. Host pointers, scheduler operations, foreign calls and compiler references escaping an evaluation remain outside its supported model. The tests exercise a subset of possible language programs.
 - The runtime and generated C are tested together. Clean sanitizer runs cover the exercised paths and cannot prove the absence of undefined behavior for all inputs.

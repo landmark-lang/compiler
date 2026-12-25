@@ -1,5 +1,6 @@
 import "self:helpers/text";
 import "self:demo";
+import "std:math/util";
 
 export
 fn onPanic(err: Error): boolean {
@@ -28,7 +29,7 @@ fn testPassReference(reference: Ref[Environment]) {
 	if f != 0.002 { panic("Floating-point assignment failed"); }
 
 	// Get the arguments out.
-	let args = env.arguments();
+	let args = env.arguments(__local);
 
 	// Print each argument 1 by 1.
 	while i < args.size() {
@@ -80,21 +81,54 @@ class TestClass {
 // Returning the handle lets the caller decide when to wait. The closure
 // must keep its argument alive after this function returns.
 internal
-fn incrementLater(value: int): Task[int] {
-	return spawn(fn(): int {
-		await sleep(1);
+fn incrementLater(ctx: Context, value: int): Task[int] {
+	return spawn(ctx, fn(): int {
+		await sleep(__local, 1);
 		return value + 1;
 	});
 }
 
+// Exercise the same collection operators in the interpreter and the
+// runtime. The List implementation inherits get and set from its base.
+fn collectionCheck(): int {
+    let mut items: List[int];
+    items.add(20);
+    items.add(21);
+    items[1] += 1;
+    return items[0] + items.pop().unwrap();
+}
+
+// A calculation submitted to the worker pool uses only its input.
+fn doubleValue(value: int): int {
+    return value * 2;
+}
+
+fn checkLibrary() {
+    let staged = comptime(collectionCheck());
+    let descriptor = TypeInfo::of[SomeEnum[int]](__local);
+    if staged != 42 || collectionCheck() != staged || descriptor.variants[0].payload[1] != "int" {
+        panic("Generic library contract failed");
+    }
+
+    let tasks = TaskGroup[int]::new(__local, 2);
+    tasks.spawn(__local, fn(): int { return await parallel(__local, doubleValue, 21); });
+    tasks.spawn(__local, fn(): int { return collectionCheck(); });
+    let answers = await tasks.all(__local);
+    if answers[0] != staged || answers[1] != staged || squareRoot(4.0) != 2.0 {
+        panic("Task or math library contract failed");
+    }
+}
+
 fn main(env: mut Environment) {
-	let pending = incrementLater(41);
+    checkLibrary();
+	lifetime request;
+	let pending = incrementLater(request, 41);
 
 	// Print this one.
 	let mut str = "   Hello";
-	str.append(0x1F5FA);
-	str.append("   from Landmark!     ");
-	str = str.trim();
+	str.append(__local, 0x1F5FA);
+	str.append(__local, "   from Landmark!     ");
+	str = str.trim(__local);
 	Console::print("Str is \"");
 	Console::print(str);
 	Console::printLine("\".");
@@ -113,7 +147,7 @@ fn main(env: mut Environment) {
 	}
 
 	let empty: Ref[int32];
-	let owned = Ref[int32]::of(comptime(6 * 7));
+	let owned = Ref[int32]::of(__local, comptime(6 * 7));
 	if !empty.isNull() || !empty.deref().isNone() || owned.deref().unwrap() != 42 {
 		panic("Unexpected reference value");
 	}
@@ -135,7 +169,7 @@ fn main(env: mut Environment) {
 
 	// This is fair.
 	let str1 = "Hello hellish hell";
-	let tester = str1.removeAll("ell");
+	let tester = str1.removeAll(__local, "ell");
 
 	// Print this.
 	Console::printLine(tester);

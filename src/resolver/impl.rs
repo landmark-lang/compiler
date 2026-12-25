@@ -1,7 +1,5 @@
 use super::LmkAstResolver;
-use crate::ast::{
-    AstKind, AstValue, DataType, FunctionId, NodeId,
-};
+use crate::ast::{AstKind, AstValue, DataType, FunctionId, NodeId};
 use crate::parser::types::ResolvedContext;
 
 impl LmkAstResolver {
@@ -129,7 +127,11 @@ impl LmkAstResolver {
         }
         let fn_data = node.as_function()?;
 
-        if fn_data.identifier.as_ref().map_or(true, |id| id.signature.is_empty()) {
+        if fn_data
+            .identifier
+            .as_ref()
+            .map_or(true, |id| id.signature.is_empty())
+        {
             return None;
         }
 
@@ -163,11 +165,7 @@ impl LmkAstResolver {
         Some(ast)
     }
 
-    pub fn match_function_in_namespace(
-        &self,
-        ns: NodeId,
-        fn_id: &FunctionId,
-    ) -> Option<NodeId> {
+    pub fn match_function_in_namespace(&self, ns: NodeId, fn_id: &FunctionId) -> Option<NodeId> {
         let arena = self.arena.read().ok()?;
         let node = arena.get(ns)?;
         let ns_data = node.as_namespace()?;
@@ -387,7 +385,8 @@ impl LmkAstResolver {
     }
 
     pub fn get_expression_data(
-        &self, ast: NodeId,
+        &self,
+        ast: NodeId,
     ) -> Option<(Option<NodeId>, Option<NodeId>, Option<crate::ast::AstOp>)> {
         let arena = self.arena.read().ok()?;
         let node = arena.get(ast)?;
@@ -396,12 +395,17 @@ impl LmkAstResolver {
     }
 
     pub fn get_function_call_data(
-        &self, ast: NodeId,
+        &self,
+        ast: NodeId,
     ) -> Option<(Option<NodeId>, Option<crate::ast::FunctionId>, Vec<NodeId>)> {
         let arena = self.arena.read().ok()?;
         let node = arena.get(ast)?;
         let call = node.as_function_call()?;
-        Some((call.tagged, call.function_identifier.clone(), call.arguments.clone()))
+        Some((
+            call.tagged,
+            call.function_identifier.clone(),
+            call.arguments.clone(),
+        ))
     }
 
     pub fn get_conditional(&self, ast: NodeId) -> Option<(Option<NodeId>, Option<NodeId>)> {
@@ -426,7 +430,8 @@ impl LmkAstResolver {
     }
 
     pub fn get_property_reference(
-        &self, ast: NodeId,
+        &self,
+        ast: NodeId,
     ) -> Option<(Option<NodeId>, Option<NodeId>, String)> {
         let arena = self.arena.read().ok()?;
         let node = arena.get(ast)?;

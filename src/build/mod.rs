@@ -175,9 +175,29 @@ pub fn build_package(
     manifest
         .validate()
         .map_err(|e| build_error("MANIFEST", e))?;
+    config
+        .paths
+        .check_abi()
+        .map_err(|e| build_error("SDK", e))?;
+    crate::packages::verify(
+        Path::new(&config.working_directory),
+        Path::new(&config.paths.lib),
+        manifest,
+    )
+    .map_err(|e| build_error("DEPENDENCY", e))?;
     let plan = build_plan(config, manifest, install);
     ensure_output_dir(&plan.output_dir)?;
     ensure_output_dir(&plan.dist_dir)?;
+    // Both profiles emit into dist. Keep concurrent invocations from
+    // linking one invocation's header against the other one's source.
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(Path::new(&plan.dist_dir).join(".build.lock"))
+        .map_err(|e| build_error("LOCK", e.to_string()))?;
+    lock.lock()
+        .map_err(|e| build_error("LOCK", e.to_string()))?;
     print_build_banner(config, manifest);
     let mut arena = AstArena::new();
     let mut parser = crate::parser::Parser::new_with_paths(
@@ -200,7 +220,7 @@ pub fn build_package(
             .collect());
     }
     let program = crate::emitter::emit(&mut arena, &parser.namespaces, root, app, config.level())
-        .map_err(|e| build_error("LOWER", e))?;
+        .map_err(crate::config::diagnostic::lowering_errors)?;
     let path = Path::new(&plan.dist_dir);
     let src = path.join(format!("{}.lmk.c", manifest.name));
     let header = format!("{}.lmk.h", manifest.name);

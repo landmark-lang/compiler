@@ -30,16 +30,16 @@ fn update(ptr: Ref[int]) {
 }
 
 comptime fn compute(): int {
-    let check = copy(0);
+    let check = copy(__local, 0);
     updateLater(check);
     if check.deref().unwrap()!=9 || pick(check)!=4 || pick(5)!=3 {panic("staged call");}
     let mut n = 5;
     let a = ref n;
     update(a);
     n += 1;
-    let b = Ref[int]::of(a.deref().unwrap());
+    let b = Ref[int]::of(__local, a.deref().unwrap());
     let alias = b;
-    let c = move(b);
+    let c = move(__local, b);
     if alias.isValid() {panic("move");}
     c.lock();
     c.unlock();
@@ -49,7 +49,7 @@ comptime fn compute(): int {
     counter.bump(2);
     let mut items = [1,2,3];
     items[1] += counter.value;
-    let p = new[int]();
+    let p = new[int](__local);
     p.set(items[1]);
     return p.deref().unwrap();
 }
@@ -75,7 +75,7 @@ fn main() {
     let c = Counter {value: 1};
     let opt: Wrapped[int] = Some(c.echo[int](value));
     let selected = first(tuple(opt.unwrap(), "ok"));
-    let p = Ref[int]::of(1);
+    let p = Ref[int]::of(__local, 1);
     if pick(p)!=4 || pick(2)!=3 {panic("overload");}
     if selected != 12 { panic("comptime storage"); }
     Console::printLine(selected as string);

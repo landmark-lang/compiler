@@ -1,6 +1,6 @@
 # Roadmap
 
-For the current native build pipeline, language contracts and verification steps, see [Native builds](docs/native-build.md). The checklist below records historical implementation goals.
+For the current native build pipeline, language contracts and verification steps, see [Implementation milestones](docs/implementation-status.md) and [Native builds](docs/native-build.md). The checklist below records historical implementation goals.
 
 ## Lexer
 

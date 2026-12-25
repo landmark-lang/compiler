@@ -84,19 +84,19 @@ fn main() {
     if borrow.deref().unwrap() != 11 { panic("borrow"); }
     borrow.set(12);
     if value != 12 { panic("write"); }
-    let owned = Ref[int32]::of(value);
+    let owned = Ref[int32]::of(__local, value);
     let alias = owned;
     owned.lock();
     owned.unlock();
     owned.set(21);
     if !alias.isValid() || alias.deref().unwrap() != 21 { panic("alias"); }
-    let moved = move(owned);
+    let moved = move(__local, owned);
     if alias.isValid() || !moved.isValid() { panic("move"); }
     delete(moved);
     if moved.isValid() || !moved.deref().isNone() { panic("delete"); }
-    let fresh = new[int32]();
+    let fresh = new[int32](__local);
     if fresh.deref().unwrap() != 0 { panic("new"); }
-    let saved = copy(value);
+    let saved = copy(__local, value);
     if saved.deref().unwrap() != 12 { panic("copy"); }
     let opt: Option[int] = Some(4);
     let absent: Option[int] = None;

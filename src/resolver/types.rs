@@ -1,7 +1,5 @@
 use super::{LmkAstResolver, LmkTypeMetadata};
-use crate::ast::{
-    AstKind, AstValue, DataType, NodeId, ValueType,
-};
+use crate::ast::{AstKind, AstValue, DataType, NodeId, ValueType};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
@@ -92,12 +90,19 @@ impl LmkAstResolver {
         };
 
         if alias.0.is_empty() {
-            self.emit_error("RES-TYPEALIAS-001", "Type alias is missing".to_owned(), type_alias);
+            self.emit_error(
+                "RES-TYPEALIAS-001",
+                "Type alias is missing".to_owned(),
+                type_alias,
+            );
             return;
         }
         if alias.1.is_empty() {
-            self.emit_error("RES-TYPEALIAS-002",
-                format!("Type alias '{}' has no mapping", alias.0), type_alias);
+            self.emit_error(
+                "RES-TYPEALIAS-002",
+                format!("Type alias '{}' has no mapping", alias.0),
+                type_alias,
+            );
             return;
         }
 
@@ -221,9 +226,7 @@ impl LmkAstResolver {
                 _ => return,
             };
 
-            let ns_ast = self
-                .current_context()
-                .and_then(|ctx| ctx.ast);
+            let ns_ast = self.current_context().and_then(|ctx| ctx.ast);
             let ns_id = ns_ast.and_then(|a| self.get_namespace(a));
 
             if let Some(ns_id) = ns_id {
@@ -417,7 +420,9 @@ impl LmkAstResolver {
                 Some(n) => n,
                 None => return,
             };
-            node.as_block().map(|b| b.children.clone()).unwrap_or_default()
+            node.as_block()
+                .map(|b| b.children.clone())
+                .unwrap_or_default()
         };
 
         for &param_id in &children {

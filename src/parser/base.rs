@@ -51,7 +51,9 @@ impl Parser {
         while self.next().kind != TokenKind::RBrace {
             let attrs = self.attributes()?;
             let (flags, scope) = self.eat_modifiers(Some(AstKind::ClassDeclaration))?;
-            let method = self.parse_function_declaration(arena, context, id, flags, scope)?;
+            // Namespace visibility on the implementation applies to every member.
+            let method =
+                self.parse_function_declaration(arena, context, id, flags, scope | ast_scope)?;
             arena.get_mut(method).unwrap().attributes = attrs;
             arena
                 .get_mut(id)

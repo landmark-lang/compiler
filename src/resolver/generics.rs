@@ -132,7 +132,10 @@ impl LmkAstResolver {
                 .iter()
                 .map(|dt| self.substitute_in_data_type(dt, mapping))
                 .collect();
-            GenericTemplate { list, ..gt.as_ref().clone() }
+            GenericTemplate {
+                list,
+                ..gt.as_ref().clone()
+            }
         });
 
         DataType {
@@ -355,19 +358,28 @@ mod tests {
     #[test]
     fn template_satisfied_by_exact() {
         let r = resolver();
-        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("int")])).is_ok());
+        assert!(r
+            .is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("int")]))
+            .is_ok());
     }
 
     #[test]
     fn template_satisfied_by_wildcard() {
         let r = resolver();
-        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("?")])).is_ok());
+        assert!(r
+            .is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("?")]))
+            .is_ok());
     }
 
     #[test]
     fn template_satisfied_by_mismatched_lengths() {
         let r = resolver();
-        assert!(r.is_template_satisfied_by(&template(vec![dt("int")]), &template(vec![dt("int"), dt("string")])).is_err());
+        assert!(r
+            .is_template_satisfied_by(
+                &template(vec![dt("int")]),
+                &template(vec![dt("int"), dt("string")])
+            )
+            .is_err());
     }
 
     #[test]

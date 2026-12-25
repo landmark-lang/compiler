@@ -107,8 +107,11 @@ impl LmkAstResolver {
         }
 
         let Some(class_dt) = class_dt else {
-            self.emit_error("RES-BASEIMPL-001",
-                "Base implementation does not have a valid implementation class".to_owned(), ast);
+            self.emit_error(
+                "RES-BASEIMPL-001",
+                "Base implementation does not have a valid implementation class".to_owned(),
+                ast,
+            );
             self.set_resolved(ast);
             return;
         };
@@ -116,8 +119,11 @@ impl LmkAstResolver {
         let base_dt = match base_dt {
             Some(dt) => dt,
             None => {
-                self.emit_error("RES-BASEIMPL-002",
-                    "Base implementation does not have a valid base type".to_owned(), ast);
+                self.emit_error(
+                    "RES-BASEIMPL-002",
+                    "Base implementation does not have a valid base type".to_owned(),
+                    ast,
+                );
                 self.set_resolved(ast);
                 return;
             }

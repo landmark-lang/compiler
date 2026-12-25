@@ -150,7 +150,10 @@ impl Token {
     }
 
     pub fn is_unary_operator(&self) -> bool {
-        matches!(self.kind, TokenKind::Not | TokenKind::Minus | TokenKind::Await)
+        matches!(
+            self.kind,
+            TokenKind::Not | TokenKind::Minus | TokenKind::Await
+        )
     }
 
     pub fn is_operator(&self) -> bool {

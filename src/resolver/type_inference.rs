@@ -52,8 +52,7 @@ impl LmkAstResolver {
         // decl_template itself (e.g., if the return type has a generic that
         // wasn't covered by params, it stays unresolved for now).
         for entry in &decl_template.list {
-            if entry.value_type == ValueType::Generic
-                && !ctx.mapping.contains_key(&entry.typename)
+            if entry.value_type == ValueType::Generic && !ctx.mapping.contains_key(&entry.typename)
             {
                 // If the arg wasn't provided, we leave it unbound.
                 // The caller must handle this case.
@@ -163,7 +162,10 @@ impl LmkAstResolver {
                 .iter()
                 .map(|dt| self.substitute_inferred(dt, inference))
                 .collect();
-            GenericTemplate { list, ..gt.as_ref().clone() }
+            GenericTemplate {
+                list,
+                ..gt.as_ref().clone()
+            }
         });
 
         DataType {

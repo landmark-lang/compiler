@@ -58,7 +58,13 @@ impl Parser {
         let mut template = Self::new_generic_template();
         let mut raw_entries = Vec::new();
 
-        self.parse_generic_template_entries(arena, parent, context, &mut template, &mut raw_entries)?;
+        self.parse_generic_template_entries(
+            arena,
+            parent,
+            context,
+            &mut template,
+            &mut raw_entries,
+        )?;
         self.finalize_generic_template(template, raw_entries)
     }
 
@@ -230,12 +236,8 @@ impl Parser {
         let disallow = self.next().kind == TokenKind::LogicalNot;
         self.cursor += 1;
         let constraint_type = self.parse_data_type(arena, parent, context)?;
-        let constraint = self.create_constraint_type_identifier(
-            arena,
-            parent,
-            context,
-            &constraint_type,
-        );
+        let constraint =
+            self.create_constraint_type_identifier(arena, parent, context, &constraint_type);
 
         if let Some(node) = arena.get_mut(id) {
             if let AstValue::GenericType(ref mut generic) = node.value {
@@ -276,6 +278,9 @@ impl Parser {
         if let Some(node) = arena.get_mut(id) {
             node.id = data_type.typename.clone();
             node.alias = data_type.typename.clone();
+            // Preserve the full constraint. Reconstructing it from its displayed
+            // name loses callback parameters and nested tuple structure.
+            node.type_operand = Some(data_type.clone());
         }
 
         id

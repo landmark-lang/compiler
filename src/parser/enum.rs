@@ -1,5 +1,5 @@
 use super::{ParseResult, Parser};
-use crate::ast::{scope, AstArena, AstKind, AstValue, DataType, NodeId, ValueType};
+use crate::ast::{AstArena, AstKind, AstValue, DataType, NodeId, ValueType};
 use crate::model::token::{Token, TokenKind};
 
 impl Parser {
@@ -156,28 +156,26 @@ impl Parser {
         context: NodeId,
         inherited_scope: u32,
     ) -> ParseResult<NodeId> {
+        // Variants and methods share the same annotation and visibility
+        // grammar as class members. Preserve it for access and reflection.
+        let attributes = self.attributes()?;
+        let (flags, access) = self.eat_modifiers(Some(AstKind::EnumDeclaration))?;
+        let scope = inherited_scope | access;
         let token = self.next().clone();
-        let (ast, scope) = match token.kind {
-            TokenKind::ScopeNamespace => {
-                self.cursor += 1;
-                let scope = if token.value == "internal" {
-                    scope::INTERNAL
-                } else {
-                    scope::DECLARED
-                };
-                (self.parse_enum_body(arena, enum_id, context, scope)?, 0)
-            }
+        let ast = match token.kind {
             TokenKind::Identifier => {
-                let ast = self.parse_enum_variant(arena, enum_id)?;
+                if flags != 0 {
+                    return Err(self.error("PARSE-ENUM-003", "Unexpected flag on an enum variant."));
+                }
+                let id = self.parse_enum_variant(arena, enum_id)?;
                 if self.next().kind != TokenKind::RBrace {
                     self.eat(TokenKind::Comma, "a comma between enum variants")?;
                 }
-                (ast, inherited_scope)
+                id
             }
-            TokenKind::Function => (
-                self.parse_function_declaration(arena, context, enum_id, 0, inherited_scope)?,
-                0,
-            ),
+            TokenKind::Function => {
+                self.parse_function_declaration(arena, context, enum_id, flags, scope)?
+            }
             _ => {
                 return Err(self.error(
                     "PARSE-ENUM-002",
@@ -185,12 +183,9 @@ impl Parser {
                 ))
             }
         };
-
-        if scope != 0 {
-            if let Some(node) = arena.get_mut(ast) {
-                node.scope |= scope;
-            }
-        }
+        let node = arena.get_mut(ast).unwrap();
+        node.attributes = attributes;
+        node.scope |= scope;
         Ok(ast)
     }
 }

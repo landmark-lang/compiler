@@ -83,7 +83,7 @@ impl Diagnostic {
         };
         const COLOR_RESET: &str = "\x1b[0m";
 
-        if let Some(ref span) = self.primary_span {
+        let mut output = if let Some(ref span) = self.primary_span {
             format!(
                 "{} {}From: '{}' at {},{}\n{}: {}{}\n",
                 icon,
@@ -112,7 +112,26 @@ impl Diagnostic {
                 self.message,
                 COLOR_RESET,
             )
+        };
+        if let Some(span) = &self.primary_span {
+            output += &format!(
+                "  --> {}:{}:{} [{}]\n",
+                span.source_path.display(),
+                span.line,
+                span.column,
+                self.code
+            );
+            output += &excerpt(span);
         }
+        for span in self.secondary_spans.iter().rev() {
+            output += &format!(
+                "  at {}:{}:{}\n",
+                span.source_path.display(),
+                span.line,
+                span.column
+            );
+        }
+        output
     }
 
     pub fn is_error(&self) -> bool {
@@ -126,4 +145,55 @@ impl Diagnostic {
         self.secondary_spans.push(span);
         self
     }
+}
+
+/// A nested lowering error starts with the caller locations, followed by
+/// the failing expression. Keep the innermost location primary and report
+/// enclosing calls once each. Plain messages need no synthetic location.
+pub fn lowering_errors(message: String) -> Vec<Diagnostic> {
+    message
+        .split('\0')
+        .map(|mut text| {
+            let mut locations = Vec::new();
+            while let Some((prefix, rest)) = text.split_once(".lmk:") {
+                let Some((line, rest)) = rest.split_once(':') else {
+                    break;
+                };
+                let Some((column, rest)) = rest.split_once(": ") else {
+                    break;
+                };
+                let (Ok(line), Ok(column)) = (line.parse(), column.parse()) else {
+                    break;
+                };
+                if prefix.contains('\n') {
+                    break;
+                }
+                let span = SourceSpan::new(format!("{prefix}.lmk"), line, column, 0, 0);
+                if locations.last() != Some(&span) {
+                    locations.push(span);
+                }
+                text = rest;
+            }
+            let mut d = Diagnostic::error("LOWER", DiagnosticDomain::Type, text, locations.pop());
+            d.secondary_spans = locations;
+            d
+        })
+        .collect()
+}
+
+/// Lexer columns count bytes. Convert the prefix to display characters
+/// without slicing inside a UTF-8 code point. Keep tab stops aligned.
+fn excerpt(span: &SourceSpan) -> String {
+    let Ok(source) = std::fs::read_to_string(&span.source_path) else {
+        return String::new();
+    };
+    let Some(line) = source.lines().nth(span.line.saturating_sub(1) as usize) else {
+        return String::new();
+    };
+    let prefix = line
+        .char_indices()
+        .take_while(|(i, _)| *i < span.column.saturating_sub(1) as usize)
+        .map(|(_, c)| if c == '\t' { '\t' } else { ' ' })
+        .collect::<String>();
+    format!("{:>5} | {line}\n      | {prefix}^\n", span.line)
 }

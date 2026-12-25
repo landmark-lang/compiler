@@ -16,8 +16,11 @@ impl LmkAstResolver {
         let ns_id = match self.get_namespace(literal) {
             Some(id) => id,
             None => {
-                self.emit_error("RES-STRING-001",
-                    "Cannot find string class. Incomplete stdlib definition.".to_owned(), literal);
+                self.emit_error(
+                    "RES-STRING-001",
+                    "Cannot find string class. Incomplete stdlib definition.".to_owned(),
+                    literal,
+                );
                 return;
             }
         };
@@ -31,8 +34,11 @@ impl LmkAstResolver {
                 Some(id) => id,
                 None => {
                     drop(arena);
-                    self.emit_error("RES-STRING-001",
-                        "Cannot find string class. Incomplete stdlib definition.".to_owned(), literal);
+                    self.emit_error(
+                        "RES-STRING-001",
+                        "Cannot find string class. Incomplete stdlib definition.".to_owned(),
+                        literal,
+                    );
                     return;
                 }
             };

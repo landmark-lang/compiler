@@ -1,17 +1,25 @@
 //! Typed lowering into one translation unit and its public declarations.
 mod calls;
+mod drop;
 mod enums;
+mod errors;
 mod expression;
 mod function;
 mod reflection;
+mod regions;
 mod types;
+mod worker;
+use crate::resolver::access::Access;
+use crate::semantic::{
+    calls::{Argument, BoundCall, Call, Lookup},
+    Semantics, Sub, Ty,
+};
 use crate::{
     ast::*,
     optimizer::{self, Constant},
     resolver::symbols::{attr, Symbols},
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
-use types::*;
 type Res<T> = Result<T, String>;
 /// One package's C declarations and definitions. The build driver writes the
 /// header first and supplies its include directive when writing the body.
@@ -32,6 +40,14 @@ struct Value {
     place: bool,
     writable: bool,
     constant: Option<Constant>,
+    /// Only storage introduced by a local or global declaration owns cleanup.
+    named: Option<NodeId>,
+    /// Destination of stores through a global, captured field or receiver.
+    storage: Option<String>,
+    /// Snapshotting a lambda has no arbitrary argument side effects. It can
+    /// use a task's explicit destination as soon as that argument is bound.
+    inline_capture: bool,
+    owner_flag: Option<String>,
 }
 impl Value {
     fn new(ty: Ty, code: impl Into<String>) -> Self {
@@ -41,6 +57,10 @@ impl Value {
             place: false,
             writable: false,
             constant: None,
+            named: None,
+            storage: None,
+            inline_capture: false,
+            owner_flag: None,
         }
     }
     fn place(mut self, writable: bool) -> Self {
@@ -60,9 +80,19 @@ struct Scope {
     loops: usize,
     deferred: Vec<(usize, String)>,
     in_cleanup: bool,
+    recover: Option<String>,
+    trace: bool,
+    worker: bool,
+    receiver: bool,
+    standalone: bool,
     ns: NodeId,
     comptime: HashSet<String>,
     runtime_branch: bool,
+}
+impl Scope {
+    fn access(&self) -> Access {
+        Access::new(self.ns, self.sub.get("Self").map_or("", |ty| ty.0.as_str()))
+    }
 }
 /// State shared by all specializations in a package.
 ///
@@ -81,6 +111,8 @@ struct Generator<'a> {
     globals: BTreeMap<(NodeId, String), Value>,
     specializations: HashMap<(NodeId, String), usize>,
     level: u8,
+    app: bool,
+    global_drops: Vec<String>,
 }
 /// Encode source bytes as one C string literal. Fixed-width octal escapes
 /// keep following digits unambiguous and preserve embedded zero bytes.
@@ -122,7 +154,7 @@ pub fn emit(
     level: u8,
 ) -> Res<Program> {
     let symbols = Symbols::resolve(a, namespaces)?;
-    optimizer::optimize(a, level);
+    optimizer::optimize(a, &symbols, level);
     let mut g = Generator {
         a,
         symbols,
@@ -135,6 +167,8 @@ pub fn emit(
         globals: BTreeMap::new(),
         specializations: HashMap::new(),
         level,
+        app,
+        global_drops: vec![],
     };
     let mut init = String::new();
     let mut scope = Scope::default();
@@ -159,9 +193,18 @@ pub fn emit(
     let mut panic = None;
     let mut exit = None;
     let (roots, check_only) = optimizer::declaration_plan(a, root, app, level);
+    // Independent top-level bodies get their own diagnostics. Failed
+    // emission never reaches the native toolchain or the artifact cache.
+    let mut diagnostics = Vec::new();
     for id in roots {
         let n = g.node(id);
-        let func = g.specialize(id, Sub::new(), None, &BTreeMap::new())?;
+        let func = match g.specialize(id, Sub::new(), None, &BTreeMap::new()) {
+            Ok(sig) => sig,
+            Err(message) => {
+                diagnostics.push(error(n, message));
+                continue;
+            }
+        };
         match n.id.as_str() {
             "main" if app => {
                 if main.is_some()
@@ -194,9 +237,30 @@ pub fn emit(
             _ => (),
         }
     }
+    if !diagnostics.is_empty() {
+        for id in check_only {
+            if let Err(msg) = g.specialize(id, Sub::new(), None, &BTreeMap::new()) {
+                diagnostics.push(error(g.node(id), msg));
+            }
+        }
+        return Err(diagnostics.join("\0"));
+    }
+    // Materialize types mentioned only by a nested compile-time query.
+    for ty in g.symbols.registry.types() {
+        g.register(&ty)?;
+    }
+    g.emit_lookup()?;
     if app {
         let main = main.ok_or("Application has no main function")?;
         g.body+=&format!("void *lmk$onPanic(void *receiver,lmk_Context ctx,...) {{ (void)receiver; (void)ctx; {} return NULL; }}\nvoid *lmk$onExit(void *receiver,lmk_Context ctx,...) {{ (void)receiver; (void)ctx; {} return NULL; }}\n",panic.unwrap_or_default(),exit.unwrap_or_default());
+        if !g.global_drops.is_empty() {
+            g.body += "static void lm_destroy_globals(void){\n";
+            for cleanup in g.global_drops.iter().rev() {
+                g.body += cleanup;
+            }
+            g.body += "}\n";
+            init = "lm_register_global_cleanup(lm_destroy_globals);\n".to_owned() + &init;
+        }
         g.body += "void lmk_main(lmk_Environment *env) {\n(void)env;\n";
         let metadata = g.reflection()?;
         g.body += &metadata;
@@ -214,7 +278,8 @@ pub fn emit(
     }
     let program = Program {
         header: format!(
-            "#pragma once\n#include <lmk/values.h>\n{}{}{}",
+            "#pragma once\n#include <lmk/values.h>\n_Static_assert(LMK_SDK_ABI == {}, \"Landmark SDK ABI mismatch\");\n{}{}{}",
+            crate::config::SDK_ABI,
             g.forwards, g.definitions, g.prototypes
         ),
         body: std::mem::take(&mut g.body),
@@ -222,9 +287,15 @@ pub fn emit(
     // Freeze the artifact before validating unused concrete declarations.
     // Already reached specializations short-circuit through the symbol set.
     for id in check_only {
-        g.specialize(id, Sub::new(), None, &BTreeMap::new())?;
+        if let Err(msg) = g.specialize(id, Sub::new(), None, &BTreeMap::new()) {
+            diagnostics.push(error(g.node(id), msg));
+        }
     }
-    Ok(program)
+    if diagnostics.is_empty() {
+        Ok(program)
+    } else {
+        Err(diagnostics.join("\0"))
+    }
 }
 impl<'a> Generator<'a> {
     /// Give local globals priority and omit ambiguous imported names. A
@@ -234,7 +305,9 @@ impl<'a> Generator<'a> {
         let mut seen = HashSet::new();
         if let Some(module) = self.node(ns).as_namespace() {
             for ((owner, name), value) in &self.globals {
-                if module.imports.contains(owner) {
+                if module.imports.contains(owner)
+                    && self.symbols.global_access(self.a, ns, *owner, name).is_ok()
+                {
                     if seen.insert(name) {
                         vars.insert(name.clone(), value.clone());
                     } else {

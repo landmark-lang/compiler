@@ -16,10 +16,15 @@ impl Scope {
     /// Unwind the lexical path that reached this suspension. The return value
     /// is an ABI placeholder only. Every caller checks the task before using it.
     pub(super) fn checkpoint(&self) -> String {
+        let mut code = self
+            .recover
+            .as_ref()
+            .map(|label| format!("if(lm_failure_pending()) goto {label}; "))
+            .unwrap_or_default();
         if self.in_cleanup {
-            return "if (lm_task_unwinding()) goto cleanup_done; ".into();
+            return code + "if (lm_task_unwinding()) goto cleanup_done; ";
         }
-        let mut code = String::from("if (lm_task_unwinding()) { ");
+        code += "if (lm_task_unwinding()) { ";
         for (_, cleanup) in self.deferred.iter().rev() {
             code += cleanup;
         }
@@ -63,34 +68,12 @@ impl Generator<'_> {
     /// Native bindings keep the runtime symbol. Exports use a stable public name.
     pub(super) fn signature(&self, id: NodeId, sub: &Sub) -> Res<Signature> {
         let n = self.node(id);
-        let f = n.as_function().unwrap();
-        let mut params = vec![];
-        let mut receiver = false;
-        let mut mutable = false;
-        for &pid in &f.params {
-            let p = self.node(pid);
-            if p.id == "this" {
-                if !params.is_empty() || receiver || !sub.contains_key("Self") {
-                    return Err(error(p, "Invalid receiver"));
-                }
-                receiver = true;
-                mutable = p.flags & FLAG_MUTABLE != 0;
-            } else {
-                let d = p
-                    .as_variable()
-                    .unwrap()
-                    .data_type
-                    .as_ref()
-                    .ok_or_else(|| error(p, "Missing parameter type"))?;
-                let t = self.ty(d, sub)?;
-                params.push(if p.flags & FLAG_REFERENCE != 0 {
-                    Ty::of("Ref", t)
-                } else {
-                    t
-                });
-            }
-        }
-        let result = self.ty(f.return_type.as_ref().unwrap(), sub)?;
+        let crate::semantic::calls::Signature {
+            params,
+            result,
+            receiver,
+            mutable,
+        } = self.semantics().signature(id, sub)?;
         let name = if let Some(native) = attr(n, "native") {
             native.to_string()
         } else if n.flags & FLAG_EXTERNAL != 0 {
@@ -126,6 +109,19 @@ impl Generator<'_> {
         capture: Option<&Scope>,
         known: &BTreeMap<NodeId, Constant>,
     ) -> Res<Signature> {
+        self.specialize_mode(id, sub, capture, known, false)
+    }
+
+    /// Isolated workers never share the ordinary specialization's bindings
+    /// or its address-taken local cells, even for an identical signature.
+    pub(super) fn specialize_mode(
+        &mut self,
+        id: NodeId,
+        sub: Sub,
+        capture: Option<&Scope>,
+        known: &BTreeMap<NodeId, Constant>,
+        worker: bool,
+    ) -> Res<Signature> {
         let n = self.node(id);
         let f = n.as_function().unwrap();
         let mut sig = self.signature(id, &sub).map_err(|e| error(n, e))?;
@@ -139,6 +135,9 @@ impl Generator<'_> {
                 .entry((id, format!("{known:?}")))
                 .or_insert(next);
             sig.name += &format!("_ct_{key}");
+        }
+        if worker {
+            sig.name = format!("lm_isolated_{id}");
         }
         let name = &sig.name;
         if name.len() > 4096 {
@@ -154,21 +153,78 @@ impl Generator<'_> {
             return Err(error(n, "Function has no implementation"));
         }
         let mut scope = Scope {
-            vars: self.module_vars(n.context.unwrap()),
+            vars: if worker {
+                BTreeMap::new()
+            } else {
+                self.module_vars(n.context.unwrap())
+            },
+            worker,
             ns: n.context.unwrap(),
             result: sig.result.clone(),
             sub,
             ..Scope::default()
         };
         let mut args = vec![];
-        let mut setup = String::new();
+        // A leaf export returning a C argument can still be linked without
+        // pulling a runtime into the embedding process. It has no safe point.
+        let leaf_export = !self.app
+            && n.flags & FLAG_EXPORTED != 0
+            && f.children.children.iter().all(|&stmt| {
+                self.node(stmt).as_directive().is_some_and(|d| {
+                    d.kind == DirectiveKind::Return
+                        && d.arg1.is_none_or(|i| {
+                            matches!(
+                                self.node(i).value,
+                                AstValue::Identifier(_) | AstValue::Literal(_)
+                            )
+                        })
+                })
+            });
+        scope.trace = !leaf_export;
+        scope.standalone = leaf_export || worker;
+        scope.receiver = sig.receiver;
+        let mut setup = if leaf_export {
+            String::new()
+        } else {
+            let file = std::path::Path::new(&n.source)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&n.source);
+            let function = if n.id.is_empty() { "<callback>" } else { &n.id };
+            format!(
+                "lm_stack_probe(); LM_TRACE({},{},{},{});\n",
+                quote(function),
+                quote(file),
+                n.line,
+                n.column
+            )
+        };
+        if !scope.standalone {
+            let receiver = if sig.receiver { "self" } else { "NULL" };
+            let target = f
+                .params
+                .iter()
+                .skip(sig.receiver as usize)
+                .zip(&sig.params)
+                .find(|(_, t)| t.is("Context"))
+                .map(|(pid, _)| format!("lm_context(a_{pid})"))
+                .unwrap_or_else(|| "NULL".into());
+            setup += &format!("LM_FRAME({receiver},{target});\n");
+            if sig.receiver {
+                // Preserve the owner of by-value receivers when a method
+                // calls another method on itself or on an embedded field.
+                setup += "lm_frame.extent=sizeof(*self);\n";
+            }
+        }
         if let Some(outer) = capture {
             args.push("void *capture".into());
-            setup += "(void)capture;\n";
             let mut layout = String::from("unsigned char marker; ");
+            setup += "(void)capture;\n";
             for (key, val) in &outer.vars {
                 layout += &format!("{} f_{key}; ", val.ty.c());
                 let mut v = val.clone();
+                v.owner_flag = None;
+                v.storage = Some("lm_region_of(capture)".into());
                 v.code = format!("((struct cap_{name}*)capture)->f_{key}");
                 scope.vars.insert(key.clone(), v);
             }
@@ -178,10 +234,9 @@ impl Generator<'_> {
             let t = scope.sub["Self"].clone();
             self.register(&t)?;
             args.push(format!("{} *self", t.c()));
-            setup += "(void)self;\n";
-            scope
-                .vars
-                .insert("this".into(), Value::new(t, "(*self)").place(sig.mutable));
+            let mut this = Value::new(t, "(*self)").place(sig.mutable);
+            this.storage = Some("lm_object()".into());
+            scope.vars.insert("this".into(), this);
         }
         for (&pid, t) in f.params.iter().skip(sig.receiver as usize).zip(&sig.params) {
             let p = self.node(pid);
@@ -195,12 +250,14 @@ impl Generator<'_> {
             let c = t.c();
             args.push(format!("{c} a_{pid}"));
             setup += &format!("(void)a_{pid};\n");
-            let code = if self.symbols.addressed.contains(&p.id) {
+
+            let code = if !worker && self.symbols.addressed.contains(&p.id) {
                 let tag = self.register(t)?;
                 let writable = p.flags & FLAG_MUTABLE != 0;
                 setup += &format!(
                     "{c} *cell_{pid} = lm_cell(sizeof({c}),{tag},{writable}); *cell_{pid}=a_{pid};\n"
                 );
+                setup += &self.hold(t, "lm_destination()", &format!("a_{pid}"))?;
                 format!("(*cell_{pid})")
             } else {
                 format!("a_{pid}")
@@ -233,11 +290,19 @@ impl Generator<'_> {
 
     /// Adapt a named function to the callback ABI. The adapter accepts the
     /// environment slot even when there are no captured values.
-    pub(super) fn function_value(&mut self, name: &str, expected: Option<&Ty>) -> Res<Value> {
+    pub(super) fn function_value(
+        &mut self,
+        s: &Scope,
+        name: &str,
+        expected: Option<&Ty>,
+    ) -> Res<Value> {
         let mut options = vec![];
         for id in self.symbols.candidates("", name) {
             let n = self.node(id);
-            if n.flags & FLAG_COMPTIME != 0 || n.as_function().unwrap().generic_template.is_some() {
+            if s.access().check(n, "").is_err()
+                || n.flags & FLAG_COMPTIME != 0
+                || n.as_function().unwrap().generic_template.is_some()
+            {
                 continue;
             }
             let sig = self.signature(id, &Sub::new())?;
@@ -264,38 +329,53 @@ impl Generator<'_> {
             let decl = format!("{} {wrapper}(void *context{args})", sig.result.c());
             self.prototypes += &format!("{decl};\n");
             let ret = if sig.result.is("void") { "" } else { "return " };
+            // When a native allocator is passed as a callback its adapter
+            // must install exactly the same destination as a direct call.
+            let mut enter = String::new();
+            if attr(self.node(*id), "native").is_some()
+                && sig.params.first().is_some_and(|p| p.is("Context"))
+            {
+                values.remove(0);
+                enter = "LM_FRAME(NULL,lm_context(p0));".into();
+            }
             self.body += &format!(
-                "{decl} {{(void)context; {ret}{}({});}}\n",
+                "{decl} {{(void)context; {enter}{ret}{}({});}}\n",
                 sig.name,
                 values.join(", ")
             );
         }
-        Ok(Value::new(
-            ty.clone(),
-            format!("({}){{NULL,{wrapper}}}", ty.c()),
-        ))
+        let mut value = Value::new(ty.clone(), format!("({}){{NULL,{wrapper}}}", ty.c()));
+        value.named = Some(*id);
+        Ok(value)
     }
 
     /// Allocate a capture record and snapshot visible bindings. The record
     /// must outlive the creating C stack frame because the callback can escape.
     pub(super) fn closure(&mut self, s: &Scope, id: NodeId) -> Res<Value> {
-        let sig = self.specialize(id, s.sub.clone(), Some(s), &BTreeMap::new())?;
+        let names = self.semantics().capture_names(id);
+        let mut outer = s.clone();
+        outer.vars.retain(|key, _| names.contains(key.as_str()));
+        let sig = self.specialize(id, s.sub.clone(), Some(&outer), &BTreeMap::new())?;
         let mut args = sig.params;
         args.push(sig.result);
         let ty = Ty("fn".into(), args);
         self.register(&ty)?;
         let name = sig.name;
         let mut fields = String::new();
-        for (key, v) in &s.vars {
-            fields += &format!("cap->f_{key}={}; ", v.code);
+        if outer.vars.is_empty() {
+            return Ok(Value::new(
+                ty.clone(),
+                format!("({}){{NULL,{name}}}", ty.c()),
+            ));
         }
-        Ok(Value::new(
-            ty.clone(),
-            format!(
-                "({{struct cap_{name} *cap=__lmk_chunk_alloc(sizeof(*cap)); {fields}({}){{cap,{name}}};}})",
-                ty.c()
-            ),
-        ))
+        for (key, v) in &outer.vars {
+            fields += &format!("cap->f_{key}={}; ", v.code);
+            fields += &self.hold(&v.ty, "lm_destination()", &format!("cap->f_{key}"))?;
+        }
+        let mut value=Value::new(ty.clone(),format!(
+            "({{struct cap_{name} *cap=lm_new_block(sizeof(*cap)); {fields}({}){{cap,{name}}};}})",ty.c()));
+        value.inline_capture = true;
+        Ok(value)
     }
     /// Resolve the initializer in the old scope, then install the new binding.
     ///
@@ -305,6 +385,18 @@ impl Generator<'_> {
     pub(super) fn local(&mut self, s: &mut Scope, id: NodeId, out: &mut String) -> Res<()> {
         let n = self.node(id);
         let v = n.as_variable().unwrap();
+        if n.flags & FLAG_LIFETIME != 0 {
+            if s.worker {
+                return Err("Worker isolation forbids lifetime creation".into());
+            }
+            let name = format!("region_{id}");
+            *out += &format!("LM_LIFETIME({name});\n");
+            s.vars.insert(
+                n.id.clone(),
+                Value::new(Ty::simple("Context"), name).place(false),
+            );
+            return Ok(());
+        }
         let expected = v
             .data_type
             .as_ref()
@@ -323,6 +415,9 @@ impl Generator<'_> {
             }
         } else {
             let t = expected.ok_or("Missing variable type")?;
+            if t.is("Context") {
+                return Err("Context needs an explicit lifetime".into());
+            }
             let zero = if t.is("Ref") || t.is("Task") {
                 "NULL".to_string()
             } else {
@@ -351,7 +446,12 @@ impl Generator<'_> {
             .parent
             .and_then(|p| self.a.get(p))
             .is_some_and(|p| p.kind == AstKind::Namespace);
-        let addressed = self.symbols.addressed.contains(&n.id);
+        if s.worker && !init.ty.transferable() {
+            return Err("Worker local is not transferable".into());
+        }
+        // Globals need an arena address so even a method called from a
+        // short-lived frame sees the static owner through __object.
+        let addressed = !s.worker && (global || self.symbols.addressed.contains(&n.id));
         if global {
             let (name, star) = if addressed {
                 (format!("cell_{id}"), "*")
@@ -367,17 +467,32 @@ impl Generator<'_> {
         } else {
             format!("{c} ")
         };
+        let moved = init.transfer();
         let code = if addressed {
             *out += &format!(
-                "{decl}cell_{id} = lm_cell(sizeof({c}),{tag},{mutable});\n*cell_{id} = {};\n",
-                init.code
+                "{c} initial_{id}={};\n{decl}cell_{id} = lm_cell(sizeof({c}),{tag},{mutable});\n*cell_{id} = initial_{id};\n",
+                moved
             );
             format!("(*cell_{id})")
         } else {
-            *out += &format!("{decl}v_{id} = {};\n", init.code);
+            *out += &format!("{decl}v_{id} = {};\n", moved);
             format!("v_{id}")
         };
+        if addressed || global {
+            *out += &self.hold(
+                &init.ty,
+                if global {
+                    "__static"
+                } else {
+                    "lm_destination()"
+                },
+                &code,
+            )?;
+        }
         let mut v = Value::new(init.ty, code).place(mutable);
+        if global {
+            v.storage = Some("__static".into());
+        }
         if !mutable {
             v.constant = init.constant;
             if v.constant.is_none()
@@ -396,10 +511,19 @@ impl Generator<'_> {
                         .iter()
                         .filter_map(|(key, v)| v.constant.clone().map(|c| (key.clone(), c)))
                         .collect();
-                    v.constant = optimizer::evaluate(self.a, &self.symbols, vars, expr).ok();
+                    v.constant = optimizer::evaluate(
+                        self.a,
+                        &self.symbols,
+                        s.access(),
+                        s.sub.clone(),
+                        vars,
+                        expr,
+                    )
+                    .ok();
                 }
             }
         }
+        self.own_binding(s, id, &mut v, global, out)?;
         s.vars.insert(n.id.clone(), v);
         Ok(())
     }
@@ -439,6 +563,20 @@ impl Generator<'_> {
                     continue;
                 }
             }
+            if s.trace {
+                // Keep debugger locations independent of the checkout path.
+                let file = std::path::Path::new(&n.source)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(&n.source);
+                out += &format!(
+                    "\n#line {} {}\nlm_trace_at({},{});\n",
+                    n.line.max(1),
+                    quote(file),
+                    n.line,
+                    n.column
+                );
+            }
             match &n.value {
                 AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
                 AstValue::Directive(d) => match d.kind {
@@ -450,11 +588,23 @@ impl Generator<'_> {
                             let x = self.expr(s, v, Some(&s.result))?;
                             let x = self.convert(x, &s.result, false).map_err(|e| error(n, e))?;
                             if x.ty.is("Never") {
-                                out += &format!("(void)({});\n", x.code);
+                                // Never has no materialized value or destructor.
+                                out += &format!(
+                                    "(void)({}); lm_fail(\"Never function returned\");\n",
+                                    x.code
+                                );
                                 returns = true;
                                 continue;
                             } else {
-                                out += &format!("{} result_{id} = {};\n", s.result.c(), x.code);
+                                out +=
+                                    &format!("{} result_{id} = {};\n", s.result.c(), x.transfer());
+                                if !s.standalone {
+                                    out += &self.hold(
+                                        &s.result,
+                                        "lm_caller()",
+                                        &format!("result_{id}"),
+                                    )?;
+                                }
                             }
                         } else if !s.result.is("void") {
                             return Err(error(n, "Missing return value"));
@@ -482,6 +632,12 @@ impl Generator<'_> {
                         };
                     }
                     DirectiveKind::Defer => {
+                        if s.worker {
+                            return Err(error(
+                                n,
+                                "Worker calculations cannot register deferred actions",
+                            ));
+                        }
                         // Never recursively expand the already registered defers
                         // into a cleanup expression. The runtime masks cancellation
                         // across suspensions until this expression finishes.
@@ -489,7 +645,7 @@ impl Generator<'_> {
                         cleanup.deferred.clear();
                         cleanup.in_cleanup = true;
                         let x = self.expr(&cleanup, d.arg1.unwrap(), None)?;
-                        s.deferred.push((s.loops, format!("{{ __label__ cleanup_done; bool previous=lm_cleanup_begin(); (void)({}); cleanup_done: lm_cleanup_end(previous); }}\n", x.code)));
+                        s.deferred.push((s.loops, format!("{{ __label__ cleanup_done; lm_Cleanup previous=lm_cleanup_enter(); (void)({}); cleanup_done: lm_cleanup_exit(previous); }}\n", x.code)));
                     }
                     _ => return Err(error(n, "Unexpected directive")),
                 },
@@ -500,8 +656,27 @@ impl Generator<'_> {
                 }
                 _ => {
                     let x = self.expr(s, id, None)?;
-                    out += &format!("(void)({});\n", x.code);
-                    returns |= x.ty.is("Never");
+                    if !x.place && !x.ty.is("void") && !x.ty.is("Never") {
+                        if let Some(drop) = self.drop_helper(&x.ty)? {
+                            out += &format!(
+                                "{{ {} temporary={}; {drop}(&temporary); {} }}\n",
+                                x.ty.c(),
+                                x.code,
+                                s.checkpoint()
+                            );
+                        } else {
+                            out += &format!("(void)({});\n", x.code);
+                        }
+                    } else {
+                        out += &format!("(void)({});\n", x.code);
+                    }
+                    if x.ty.is("Never") {
+                        // Recovery unwinds by a checked return. A native
+                        // implementation which falls through has broken its
+                        // contract, even if the surrounding function is void.
+                        out += "lm_fail(\"Never function returned\");\n";
+                        returns = true;
+                    }
                 }
             }
         }

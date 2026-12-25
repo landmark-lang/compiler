@@ -1,0 +1,2 @@
+// Keep the example's transitive import independent of the developer's SDK.
+import "self:lib";

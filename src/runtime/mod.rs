@@ -58,6 +58,33 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
+fn fingerprint(hash: Sha256) -> String {
+    hash.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Include the artifact itself in each stamp. An interrupted build or
+/// external modification cannot turn a stale object into a cache hit.
+fn stamp(key: &str, path: &Path) -> Result<String, String> {
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{key} {}",
+        fingerprint(Sha256::new().chain_update(bytes))
+    ))
+}
+
+fn reusable(key: &str, path: &Path, record: &Path) -> bool {
+    matches!((fs::read_to_string(record),stamp(key,path)),(Ok(saved),Ok(actual)) if saved==actual)
+}
+
+fn hash_file(hash: &mut Sha256, path: &Path) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    for data in [path.as_os_str().as_encoded_bytes(), bytes.as_slice()] {
+        hash.update((data.len() as u64).to_le_bytes());
+        hash.update(data);
+    }
+    Ok(())
+}
+
 /// Build the package object and its matching runtime archive.
 ///
 /// Hash the tool invocation, architecture, source files and headers before
@@ -77,11 +104,6 @@ pub fn assemble(
 ) -> Result<(), String> {
     let rt = Path::new(&config.paths.root).join("runtime");
     let obj = dir.join("package.o");
-    run(cc(config)
-        .args(["-Wall", "-Werror=return-type", "-c"])
-        .arg(source)
-        .arg("-o")
-        .arg(&obj))?;
     let mut files = vec![];
     for sub in ["src", "include"] {
         collect(&rt.join(sub), &mut files)
@@ -89,19 +111,51 @@ pub fn assemble(
     }
     files.sort();
     let mut hash = Sha256::new();
-    hash.update(format!("{:?} {}", cc(config), std::env::consts::ARCH));
-    for f in &files {
-        hash.update(f.as_os_str().as_encoded_bytes());
-        hash.update(fs::read(f).map_err(|e| e.to_string())?);
+    let version = Command::new(cc(config).get_program())
+        .arg("--version")
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !version.status.success() {
+        return Err("Cannot determine native compiler version".into());
     }
-    let key = hash
-        .finalize()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
+    hash.update(version.stdout);
+    hash.update(format!(
+        "{:?} {}",
+        cc(config),
+        crate::build::build_target_triple()
+    ));
+    for name in [
+        "SDKROOT",
+        "CPATH",
+        "C_INCLUDE_PATH",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "DEVELOPER_DIR",
+    ] {
+        hash.update(format!("{name}={:?}", std::env::var_os(name)));
+    }
+    for f in files.iter().filter(|p| p.extension().unwrap() == "h") {
+        hash_file(&mut hash, f)?;
+    }
+    let mut package_hash = hash.clone();
+    for f in files.iter().filter(|p| p.extension().unwrap() == "c") {
+        hash_file(&mut hash, f)?;
+    }
+    let key = fingerprint(hash);
+    hash_file(&mut package_hash, source)?;
+    hash_file(&mut package_hash, &source.with_extension("h"))?;
+    let package_key = fingerprint(package_hash);
+    let package_stamp = dir.join("package.sha256");
+    if !reusable(&package_key, &obj, &package_stamp) {
+        run(cc(config)
+            .args(["-Wall", "-Werror=return-type", "-c"])
+            .arg(source)
+            .arg("-o")
+            .arg(&obj))?;
+        fs::write(&package_stamp, stamp(&package_key, &obj)?).map_err(|e| e.to_string())?;
+    }
     let archive = dir.join("liblmk_rt.a");
-    let stamp = dir.join("runtime.sha256");
-    if !archive.is_file() || fs::read_to_string(&stamp).unwrap_or_default() != key {
+    let runtime_stamp = dir.join("runtime.sha256");
+    if !reusable(&key, &archive, &runtime_stamp) {
         let mut objects = vec![];
         for (i, file) in files
             .iter()
@@ -116,7 +170,7 @@ pub fn assemble(
             fs::remove_file(&archive).map_err(|e| e.to_string())?;
         }
         run(Command::new("ar").arg("rcs").arg(&archive).args(objects))?;
-        fs::write(stamp, key).map_err(|e| e.to_string())?;
+        fs::write(runtime_stamp, stamp(&key, &archive)?).map_err(|e| e.to_string())?;
     }
     if !app {
         return run(Command::new("ar").arg("rcs").arg(output).arg(obj));

@@ -1,0 +1,54 @@
+import "std:lmk/collection";
+
+base Increment {
+    #operator("+")
+    public fn plus(this, addend: int): Self;
+}
+
+class Meter { public amount:int; }
+
+impl Increment for Meter {
+    fn plus(this, addend:int):Self {return Meter{amount:this.amount+addend};}
+    // Overloading the name does not register a second operator.
+    fn plus(this, other:boolean):Self {return this;}
+}
+
+impl Into[int] for Meter {
+    fn into(this):int {return this.amount;}
+}
+
+impl Into[string] for Meter {
+    fn into(this):string {return this.amount as string;}
+}
+
+impl Meter {
+    #operator("+")
+    fn combine(this, other:Meter):Meter {return this+other.amount;}
+}
+
+impl IndexedCollection[int,int] for Meter {
+    fn get(this, key:int):int {return this.amount+key;}
+    fn set(mut this, key:int, value:int) {this.amount=value-key;}
+}
+
+fn nextKey(count:Ref[int]):int {
+    let n=count.deref().unwrap();
+    count.set(n+1);
+    return n;
+}
+
+fn exercise():int {
+    let mut calls=0;
+    let mut m=Meter{amount:31}+Meter{amount:4};
+    m[nextKey(ref calls)]+=3;
+    let mut a=[4,5,6];
+    a[nextKey(ref calls)]-=1;
+    if calls!=2 || m as string!="38" || a[1]!=4 {panic("wrong operator evaluation");}
+    return (m as int)+a[1];
+}
+
+fn main() {
+    let compileValue=comptime(exercise());
+    if exercise()!=compileValue {panic("staging mismatch");}
+    Console::printLine(compileValue as string);
+}

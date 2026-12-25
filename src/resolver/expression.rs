@@ -1,5 +1,5 @@
 use super::LmkAstResolver;
-use crate::ast::{AstKind, AstOp, AstValue, DataType, NodeId, ValueType, LmkIdentifier};
+use crate::ast::{AstKind, AstOp, AstValue, DataType, LmkIdentifier, NodeId, ValueType};
 
 impl LmkAstResolver {
     pub fn resolve_expression(&mut self, ast: NodeId) {
@@ -169,14 +169,22 @@ impl LmkAstResolver {
                 | AstOp::AssignRemainder
                 | AstOp::AssignDivide
         ) {
-            if let Some(l) = left { self.resolve_expression_unit(l); }
-            if let Some(r) = right { self.resolve_expression(r); }
+            if let Some(l) = left {
+                self.resolve_expression_unit(l);
+            }
+            if let Some(r) = right {
+                self.resolve_expression(r);
+            }
             self.resolve_assignment_expression(ast);
             return;
         }
 
-        if let Some(l) = left { self.resolve_expression(l); }
-        if let Some(r) = right { self.resolve_expression(r); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
+        if let Some(r) = right {
+            self.resolve_expression(r);
+        }
 
         if self.is_logical_operation(op) {
             self.validate_logical_expression(ast);
@@ -265,9 +273,18 @@ impl LmkAstResolver {
     pub fn resolve_assignment_expression(&mut self, ast: NodeId) {
         let (lhs_dt, rhs_dt) = {
             let arena = self.arena.read().ok();
-            let a = match arena { Some(a) => a, _ => return };
-            let node = match a.get(ast) { Some(n) => n, _ => return };
-            let e = match node.as_expression() { Some(e) => e, _ => return };
+            let a = match arena {
+                Some(a) => a,
+                _ => return,
+            };
+            let node = match a.get(ast) {
+                Some(n) => n,
+                _ => return,
+            };
+            let e = match node.as_expression() {
+                Some(e) => e,
+                _ => return,
+            };
             let lhs = e.left.and_then(|l| self.get_data_type(l));
             let rhs = e.right.and_then(|r| self.get_data_type(r));
             (lhs, rhs)
@@ -296,8 +313,12 @@ impl LmkAstResolver {
             Some(d) => d,
             None => return,
         };
-        if let Some(l) = left { self.resolve_expression(l); }
-        if let Some(r) = right { self.resolve_expression(r); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
+        if let Some(r) = right {
+            self.resolve_expression(r);
+        }
     }
 
     pub fn resolve_subscript_set(&mut self, ast: NodeId) {
@@ -305,8 +326,12 @@ impl LmkAstResolver {
             Some(d) => d,
             None => return,
         };
-        if let Some(l) = left { self.resolve_expression(l); }
-        if let Some(r) = right { self.resolve_expression(r); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
+        if let Some(r) = right {
+            self.resolve_expression(r);
+        }
     }
 
     pub fn resolve_instance_of(&mut self, ast: NodeId) {
@@ -318,7 +343,9 @@ impl LmkAstResolver {
                     .and_then(|e| e.left)
             })
         };
-        if let Some(l) = left { self.resolve_expression(l); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
 
         if let Some(ns_id) = self.get_namespace(ast) {
             let bt = self.lookup_type_in_ns(ns_id, "boolean");
@@ -354,7 +381,11 @@ impl LmkAstResolver {
             }
         }
 
-        self.emit_error("RES-IDENT-001", format!("Unresolved identifier '{}'", id), ast);
+        self.emit_error(
+            "RES-IDENT-001",
+            format!("Unresolved identifier '{}'", id),
+            ast,
+        );
     }
 
     pub fn resolve_object_reference(&mut self, ast: NodeId) {
@@ -480,7 +511,9 @@ impl LmkAstResolver {
                     .and_then(|e| e.left)
             })
         };
-        if let Some(l) = left { self.resolve_expression(l); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
 
         if let Some(ns_id) = self.get_namespace(ast) {
             let tt = self.lookup_type_in_ns(ns_id, "Task");
@@ -499,7 +532,9 @@ impl LmkAstResolver {
                     .and_then(|e| e.left)
             })
         };
-        if let Some(l) = left { self.resolve_expression(l); }
+        if let Some(l) = left {
+            self.resolve_expression(l);
+        }
 
         if let Some(ns_id) = self.get_namespace(ast) {
             let tt = self.lookup_type_in_ns(ns_id, "Task");

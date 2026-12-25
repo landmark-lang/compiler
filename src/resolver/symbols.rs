@@ -1,7 +1,10 @@
 //! Immutable declaration index, shared by specialization and constant evaluation.
 //! The AST keeps call targets intact. A single node may have different bindings
 //! and different concrete types in separate generic instantiations.
-use crate::ast::*;
+use crate::{
+    ast::*,
+    semantic::{Implementation, Sub, Ty},
+};
 use std::collections::{HashMap, HashSet};
 
 /// Look up an attribute payload after the parser has checked uniqueness.
@@ -15,13 +18,18 @@ pub fn attr<'a>(n: &'a AstNode, key: &str) -> Option<&'a str> {
 /// owner. Operator keys include the receiver in the total parameter count.
 #[derive(Default)]
 pub struct Symbols {
+    pub registry: crate::semantic::layout::TypeRegistry,
     pub types: HashMap<String, NodeId>,
     /// Canonical keys for declarations sharing a source name across modules.
+    internal_types: HashMap<String, NodeId>,
     scoped: HashMap<(NodeId, String), String>,
     imports: HashMap<NodeId, HashSet<NodeId>>,
     pub functions: HashMap<(String, String), Vec<NodeId>>,
-    pub operators: HashMap<(String, String, usize), String>,
-    pub bases: HashSet<(String, String)>,
+    pub operators: HashMap<(String, String, usize), Vec<NodeId>>,
+    pub bases: HashMap<String, NodeId>,
+    pub implementations: Vec<Implementation>,
+    pub(super) method_owners: HashMap<NodeId, Ty>,
+    pub(super) inherited: HashMap<NodeId, String>,
     pub globals: Vec<NodeId>,
     pub checks: Vec<NodeId>,
     pub addressed: HashSet<String>,
@@ -34,9 +42,7 @@ impl Symbols {
     pub fn resolve(a: &AstArena, namespaces: &[NodeId]) -> Result<Self, String> {
         let mut s = Self::default();
         s.index_modules(a, namespaces)?;
-        let mut base_ops = HashMap::new();
         let mut members = vec![];
-        let mut bases = HashMap::new();
         let mut implementations = vec![];
         for &ns in namespaces {
             let space = a.get(ns).unwrap();
@@ -46,24 +52,13 @@ impl Symbols {
                     s.checks.push(id);
                     continue;
                 }
-                let (name, children, base) = match &n.value {
-                    AstValue::Base(b) => {
-                        if bases.insert(n.id.clone(), b).is_some() {
-                            return Err(format!("Duplicate base {}", n.id));
-                        }
-                        for &m in &b.children.children {
-                            let method = a.get(m).unwrap();
-                            if let Some(op) = attr(method, "operator") {
-                                base_ops.insert((n.id.clone(), method.id.clone()), op.to_owned());
-                            }
-                        }
-                        continue;
-                    }
+                let (name, children) = match &n.value {
+                    AstValue::Base(_) => continue,
                     AstValue::BaseImplementation(b) => {
                         let name = b
                             .class
                             .as_ref()
-                            .unwrap()
+                            .ok_or("An implementation requires an owner and a body")?
                             .typename
                             .split('[')
                             .next()
@@ -78,13 +73,19 @@ impl Symbols {
                             .as_ref()
                             .map(|d| d.typename.split('[').next().unwrap())
                             .unwrap_or("");
-                        if !base.is_empty() {
-                            s.bases.insert((name.clone(), base.into()));
-                            implementations.push((base, b));
+                        let declaration = a.get(s.types[&name]).unwrap();
+                        if base.is_empty()
+                            && declaration.flags & FLAG_FINAL != 0
+                            && declaration.context != Some(ns)
+                        {
+                            return Err(format!(
+                                "Cannot extend final class {name} outside its namespace"
+                            ));
                         }
-                        (name, b.children.children.clone(), base.to_owned())
+                        implementations.push((name.clone(), id));
+                        (name, b.children.children.clone())
                     }
-                    AstValue::Function(_) => (String::new(), vec![id], String::new()),
+                    AstValue::Function(_) => (String::new(), vec![id]),
                     AstValue::Variable(v) => {
                         if !v
                             .initial_value
@@ -101,68 +102,50 @@ impl Symbols {
                             AstValue::Enum(e) => e.children.children.clone(),
                             _ => vec![],
                         };
-                        (key, children, String::new())
+                        (key, children)
                     }
                 };
                 for m in children {
-                    members.push((name.clone(), m, base.clone(), space.id.starts_with("std::")));
+                    members.push((name.clone(), m, space.id.starts_with("std::")));
                 }
             }
         }
-        for (name, implementation) in implementations {
-            let base = bases
-                .get(name)
-                .ok_or_else(|| format!("Unknown base {name}"))?;
-            super::contracts::validate(a, base, implementation)?;
+        for (name, id) in implementations {
+            let node = a.get(id).unwrap();
+            super::contracts::validate(a, &mut s, &name, id)
+                .map_err(|msg| format!("{}:{}:{}: {msg}", node.source, node.line, node.column))?;
         }
+        super::contracts::headers(a, &s)?;
         let mut exports = HashSet::new();
-        for (owner, id, base, std) in members {
+        for (owner, id, std) in members {
             let n = a.get(id).unwrap();
             let Some(f) = n.as_function() else { continue };
+            if f.generic_template.is_some() {
+                let ctx = crate::semantic::Semantics { a, symbols: &s };
+                let sub = if owner.is_empty() {
+                    Sub::new()
+                } else {
+                    let t = s
+                        .method_owners
+                        .get(&id)
+                        .cloned()
+                        .map(Ok)
+                        .unwrap_or_else(|| {
+                            super::contracts::receiver(ctx, &owner, id, None).map(|v| v.0)
+                        })?;
+                    ctx.owner(&t)?
+                };
+                super::contracts::signature(ctx, n, sub)
+                    .map_err(|msg| format!("{}:{}:{}: {msg}", n.source, n.line, n.column))?;
+            }
             if n.flags & FLAG_EXPORTED != 0 && !exports.insert(&n.id) {
                 return Err(format!("Duplicate exported name {}", n.id));
             }
             if !std && (attr(n, "native").is_some() || attr(n, "intrinsic").is_some()) {
                 return Err("Only the standard library may declare compiler intrinsics".into());
             }
-            if let Some(op) = attr(n, "operator")
-                .or_else(|| base_ops.get(&(base, n.id.clone())).map(String::as_str))
-            {
-                let arity = match op {
-                    "-" if f.params.len() == 1 => 1,
-                    "!" | "as" => 1,
-                    "[]=" => 3,
-                    "+" | "-" | "*" | "/" | "/~" | "%" | "==" | "!=" | "<" | ">" | "<=" | ">="
-                    | "&" | "|" | "^" | "<<" | ">>" | "[]" | "=" | "+=" | "-=" | "*=" | "/="
-                    | "%=" => 2,
-                    _ => return Err(format!("Unknown or reserved operator {op}")),
-                };
-                if owner.is_empty()
-                    || f.params.len() != arity
-                    || a.get(f.params[0]).unwrap().id != "this"
-                {
-                    return Err(format!("Invalid receiver or arity for #operator({op})"));
-                }
-                if matches!(op, "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "[]=")
-                    && a.get(f.params[0]).unwrap().flags & FLAG_MUTABLE == 0
-                {
-                    return Err(format!("Operator {op} requires mut this"));
-                }
-                if matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=" | "!")
-                    && f.return_type
-                        .as_ref()
-                        .is_none_or(|t| t.typename != "boolean")
-                {
-                    return Err(format!("Operator {op} must return boolean"));
-                }
-                let key = (owner.clone(), op.to_owned(), arity);
-                if s.operators
-                    .insert(key, n.id.clone())
-                    .is_some_and(|old| old != n.id)
-                {
-                    return Err(format!("Conflicting operator {op} on {owner}"));
-                }
-            }
+            s.register_operator(a, &owner, id)
+                .map_err(|msg| format!("{}:{}:{}: {msg}", n.source, n.line, n.column))?;
             s.functions
                 .entry((owner, n.id.clone()))
                 .or_default()
@@ -193,7 +176,10 @@ impl Symbols {
             for &id in &module.children.children {
                 let n = a.get(id).unwrap();
                 match &n.value {
-                    AstValue::Class(_) | AstValue::Enum(_) | AstValue::TypeAlias(_) => {
+                    AstValue::Class(_)
+                    | AstValue::Enum(_)
+                    | AstValue::TypeAlias(_)
+                    | AstValue::Base(_) => {
                         by_name.entry(n.id.clone()).or_default().push((ns, id));
                     }
                     AstValue::Variable(v) => {
@@ -217,7 +203,15 @@ impl Symbols {
                 } else {
                     format!("ns{ns}_{name}")
                 };
-                if self.types.insert(key.clone(), id).is_some()
+                if a.get(id).unwrap().scope & SCOPE_INTERNAL != 0 {
+                    self.internal_types.insert(key.clone(), ns);
+                }
+                let index = if a.get(id).unwrap().as_base().is_some() {
+                    &mut self.bases
+                } else {
+                    &mut self.types
+                };
+                if index.insert(key.clone(), id).is_some()
                     || self.scoped.insert((ns, name.clone()), key).is_some()
                 {
                     return Err(format!("Duplicate type {name}"));
@@ -230,6 +224,18 @@ impl Symbols {
     /// Resolve alias-qualified names exactly. For an unqualified collision
     /// prefer a local declaration, then a unique direct import.
     pub fn type_key(&self, ns: NodeId, name: &str) -> Result<String, String> {
+        let key = self.lookup_type(ns, name)?;
+        if self
+            .internal_types
+            .get(&key)
+            .is_some_and(|&module| module != ns)
+        {
+            return Err(format!("Cannot access internal type {name}"));
+        }
+        Ok(key)
+    }
+
+    fn lookup_type(&self, ns: NodeId, name: &str) -> Result<String, String> {
         if let Some((alias, item)) = name.split_once("::") {
             let target = self
                 .aliases
@@ -244,7 +250,7 @@ impl Symbols {
         if let Some(local) = self.scoped.get(&(ns, name.into())) {
             return Ok(local.clone());
         }
-        if self.types.contains_key(name) {
+        if self.types.contains_key(name) || self.bases.contains_key(name) {
             return Ok(name.into());
         }
         let mut imports = self
@@ -262,48 +268,26 @@ impl Symbols {
         Ok(first.cloned().unwrap_or_else(|| name.into()))
     }
 
-    /// Compile-time aggregate construction and runtime specialization must
-    /// agree on positive and negative base constraints.
-    pub fn validate_argument(
-        &self,
-        a: &AstArena,
-        node: &AstNode,
-        actual: &str,
-    ) -> Result<(), String> {
-        if let Some(g) = node.as_generic_type() {
-            for &filter in &g.filters {
-                let name = a.get(filter).unwrap().id.split('[').next().unwrap();
-                let numeric = matches!(
-                    actual,
-                    "byte"
-                        | "int"
-                        | "int16"
-                        | "int32"
-                        | "int64"
-                        | "int128"
-                        | "uint"
-                        | "uint16"
-                        | "uint32"
-                        | "uint64"
-                        | "uint128"
-                        | "float32"
-                        | "float64"
-                );
-                let matches = actual == name
-                    || self.bases.contains(&(actual.into(), name.into()))
-                    || (name == "NumberType" && numeric);
-                if matches == g.disallow {
-                    return Err(format!("{actual} violates constraint on {}", node.id));
-                }
-            }
-        }
-        Ok(())
+    /// A specialized implementation is available only for a receiver
+    /// matching its declared owner. Ordinary class methods have no filter.
+    pub fn applicable(&self, id: NodeId, owner: &Ty) -> bool {
+        self.method_owners
+            .get(&id)
+            .is_none_or(|pattern| pattern.accepts(owner, &mut Sub::new()))
     }
+
     /// Return declarations sharing an owner and name for overload selection.
     pub fn candidates(&self, owner: &str, name: &str) -> Vec<NodeId> {
         self.functions
             .get(&(owner.to_owned(), name.to_owned()))
             .cloned()
             .unwrap_or_default()
+    }
+}
+
+impl Symbols {
+    /// Look up an inherited spelling without changing source annotations.
+    pub fn operator_of(&self, id: NodeId) -> Option<&str> {
+        self.inherited.get(&id).map(String::as_str)
     }
 }

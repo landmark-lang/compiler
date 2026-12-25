@@ -1,12 +1,12 @@
-/// Complete Landmark compile-time AST type system.
-///
-/// Design choices vs. the Go implementation:
-/// - `AstValue` is a proper Rust enum (no `any` / type-erasure).
-/// - Nodes are stored in an `AstArena` and referenced by `NodeId`, avoiding
-///   Rc/RefCell cycles while still supporting back-references (parent /
-///   context).
-/// - All flag / scope / operator values are typed Rust constants rather than
-///   untyped integer literals.
+//! Complete Landmark compile-time AST type system.
+//!
+//! Design choices vs. the Go implementation:
+//! - `AstValue` is a proper Rust enum (no `any` / type-erasure).
+//! - Nodes are stored in an `AstArena` and referenced by `NodeId`, avoiding
+//!   Rc/RefCell cycles while still supporting back-references (parent /
+//!   context).
+//! - All flag / scope / operator values are typed Rust constants rather than
+//!   untyped integer literals.
 
 // ── Node identity ─────────────────────────────────────────────────────────────
 
@@ -150,10 +150,13 @@ pub mod flags {
     pub const EXTERNAL: u32 = 1 << 23;
     pub const EXPORTED: u32 = 1 << 22;
     pub const COMPTIME: u32 = 1 << 21;
+    /// A lexical arena owner introduced by a lifetime declaration.
+    pub const LIFETIME: u32 = 1 << 20;
     pub const NATIVE: u32 = 1 << 19;
 }
 
 // Top-level flag constants (Go-style naming)
+pub const FLAG_LIFETIME: u32 = flags::LIFETIME;
 pub const FLAG_UNSAFE: u32 = flags::UNSAFE;
 pub const FLAG_MUTABLE: u32 = flags::MUTABLE;
 pub const FLAG_FINAL: u32 = flags::FINAL;

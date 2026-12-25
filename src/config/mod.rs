@@ -156,6 +156,12 @@ pub struct ResolvedDependency {
 impl PackageManifest {
     /// Reject unsafe path components and duplicate names across normal and development dependencies.
     pub fn validate(&self) -> Result<(), String> {
+        if self.lmk.min > VERSION_CODE || (self.lmk.max != 0 && self.lmk.max < VERSION_CODE) {
+            return Err(format!(
+                "{} requires compiler compatibility {} through {}, found {VERSION_CODE}",
+                self.name, self.lmk.min, self.lmk.max
+            ));
+        }
         let mut seen = std::collections::HashSet::new();
         for name in std::iter::once(&self.name).chain(
             self.dependencies
@@ -224,5 +230,32 @@ impl BuildConfig {
     pub fn level(&self) -> u8 {
         self.optimization
             .unwrap_or(if self.debug_mode { 0 } else { 3 })
+    }
+}
+
+/// Generated code, the native headers and the standard library form a
+/// single SDK. Keep this version separate from the package language level.
+pub const SDK_ABI: u32 = 3;
+impl CompilerPaths {
+    pub fn check_abi(&self) -> Result<(), String> {
+        for (file, prefix) in [
+            (format!("{}/abi.version", self.std), ""),
+            (
+                format!("{}/runtime/include/lmk/abi.h", self.root),
+                "#define LMK_SDK_ABI ",
+            ),
+        ] {
+            let data = std::fs::read_to_string(&file)
+                .map_err(|e| format!("Cannot check SDK ABI at {file}: {e}"))?;
+            let found = data
+                .lines()
+                .find_map(|s| s.strip_prefix(prefix)?.trim().parse::<u32>().ok());
+            if found != Some(SDK_ABI) {
+                return Err(format!(
+                    "Incompatible SDK ABI in {file}. Expected {SDK_ABI}"
+                ));
+            }
+        }
+        Ok(())
     }
 }

@@ -15,7 +15,13 @@ impl Parser {
             TokenKind::Function,
             "the 'fn' keyword for a function literal",
         )?;
-        let id = self.init_function_literal_node(arena, parent, context, token.span.line, token.span.column);
+        let id = self.init_function_literal_node(
+            arena,
+            parent,
+            context,
+            token.span.line,
+            token.span.column,
+        );
         self.parse_function_literal_parameters(arena, id, context)?;
         self.parse_function_literal_return_type(arena, id, context)?;
         self.parse_function_literal_body(arena, id, context, token.span.line, token.span.column)?;
