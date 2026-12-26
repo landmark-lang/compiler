@@ -296,12 +296,29 @@ impl Generator<'_> {
                 ));
             }
         }
+        // Nested calls temporarily replace the active expression. Restore
+        // it on failure as well so later diagnostics keep their own sites.
+        let prior = self.facts.as_mut().and_then(|facts| facts.site.replace(id));
         let v = if n.flags & FLAG_COMPTIME != 0 {
             self.evaluate(s, id)
         } else {
             self.lower(s, id, expected)
+        };
+        if let Some(facts) = self.facts.as_mut() {
+            facts.site = prior;
+            if let Ok(value) = &v {
+                let site = n
+                    .as_property_reference()
+                    .and_then(|p| p.value)
+                    .unwrap_or(id);
+                facts
+                    .types
+                    .entry(site)
+                    .or_default()
+                    .insert(value.ty.clone());
+            }
         }
-        .map_err(|e| error(n, e))?;
+        let v = v.map_err(|e| error(n, e))?;
         if s.worker && !v.ty.transferable() && !v.ty.is("void") {
             return Err(error(n, "Worker expression is not transferable"));
         }

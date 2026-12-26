@@ -96,6 +96,25 @@ impl Parser {
         import.map(|id| (id != NULL_NODE).then_some(id))
     }
 
+    fn parse_import_path(&mut self) -> ParseResult<String> {
+        self.eat(TokenKind::Include, "the 'import' keyword")?;
+        let str_tok = self.eat(TokenKind::LiteralString, "a string literal import URI")?;
+        let path = str_tok.value;
+
+        self.validate_import_path(&path)?;
+
+        Ok(path)
+    }
+
+    /// Check an import without reading a module, resolving dependencies or
+    /// modifying a namespace. Editors resolve against unsaved buffers and
+    /// must share the compiler's path rules, alias syntax and terminator.
+    pub fn parse_import_syntax(&mut self) -> ParseResult<()> {
+        self.parse_import_path()?;
+        self.parse_import_alias()?;
+        self.parse_end_of_statement()
+    }
+
     fn parse_import_alias(&mut self) -> ParseResult<Option<String>> {
         if self.next().kind != TokenKind::As {
             return Ok(None);
@@ -255,11 +274,7 @@ impl Parser {
         arena: &mut AstArena,
         context: NodeId,
     ) -> ParseResult<()> {
-        self.eat(TokenKind::Include, "the 'import' keyword")?;
-        let str_tok = self.eat(TokenKind::LiteralString, "a string literal import URI")?;
-        let path = str_tok.value.clone();
-
-        self.validate_import_path(&path)?;
+        let path = self.parse_import_path()?;
 
         let job_id = self.create_import_job(path.clone());
 
@@ -606,6 +621,14 @@ impl Parser {
     ) -> ParseResult<NodeId> {
         use crate::io::read_source_file;
 
+        if let Some(provider) = &self.source_provider {
+            let source = provider(path).map_err(|message| self.error("IMPORT", message))?;
+            self.lex_file(path, &source);
+            let id = self.parse_namespace(arena, namespace_id)?;
+            self.namespaces.push(id);
+            return Ok(id);
+        }
+
         let mut src = read_source_file(path)
             .map_err(|e| self.error("BUILD-001", format!("Cannot read source file: {}", e)))?;
 
@@ -616,17 +639,7 @@ impl Parser {
         hash.update(serde_json::to_vec(&self.manifest).expect("manifest serializes"));
         src.hashcode = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
 
-        // Update parser state for this file.
-        self.file = path.to_owned();
-        self.current_directory = parent_dir(path);
-
-        // Lex.
-        let mut lexer = crate::lexer::Lexer::new(&src.content, path);
-        let tokens = lexer.tokenize();
-        // Forward lexer diagnostics.
-        self.diagnostics.append(&mut lexer.diagnostics);
-        self.tokens = tokens;
-        self.cursor = 0;
+        self.lex_file(path, &src.content);
 
         // Incremental build: check checksum.
         let checksum_path = format!(
@@ -653,6 +666,20 @@ impl Parser {
         self.namespaces.push(ns_id);
         self.source_meta.insert(checksum_path, src);
         Ok(ns_id)
+    }
+
+    fn lex_file(&mut self, path: &str, content: &str) {
+        // Update parser state for this file.
+        self.file = path.to_owned();
+        self.current_directory = parent_dir(path);
+
+        // Lex.
+        let mut lexer = crate::lexer::Lexer::new(content, path);
+        let tokens = lexer.tokenize();
+        // Forward lexer diagnostics.
+        self.diagnostics.append(&mut lexer.diagnostics);
+        self.tokens = tokens;
+        self.cursor = 0;
     }
 }
 

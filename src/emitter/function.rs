@@ -428,6 +428,9 @@ impl Generator<'_> {
         if init.ty.is("void") || init.ty.is("Never") {
             return Err(error(n, "A variable needs a value"));
         }
+        if let Some(facts) = self.facts.as_mut() {
+            facts.types.entry(id).or_default().insert(init.ty.clone());
+        }
         let tag = self.register(&init.ty)?;
         if n.flags & FLAG_COMPTIME != 0 {
             if init.constant.is_none() {
@@ -539,144 +542,23 @@ impl Generator<'_> {
             if returns {
                 break;
             }
-            if n.kind == AstKind::CompileTime {
-                self.compile_block(s, id)?;
-                continue;
-            }
-            if let Some(e) = n.as_expression() {
-                if matches!(
-                    e.operator,
-                    Some(
-                        AstOp::InlineAssign
-                            | AstOp::AssignConstruct
-                            | AstOp::AssignAdd
-                            | AstOp::AssignSubtract
-                            | AstOp::AssignMultiply
-                            | AstOp::AssignDivide
-                            | AstOp::AssignRemainder
-                    )
-                ) && e
-                    .left
-                    .is_some_and(|lhs| s.comptime.contains(&self.node(lhs).id))
-                {
-                    self.compile_block(s, id)?;
-                    continue;
-                }
-            }
-            if s.trace {
-                // Keep debugger locations independent of the checkout path.
-                let file = std::path::Path::new(&n.source)
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or(&n.source);
-                out += &format!(
-                    "\n#line {} {}\nlm_trace_at({},{});\n",
-                    n.line.max(1),
-                    quote(file),
-                    n.line,
-                    n.column
-                );
-            }
-            match &n.value {
-                AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
-                AstValue::Directive(d) => match d.kind {
-                    DirectiveKind::Return => {
-                        if let Some(v) = d.arg1 {
-                            if s.result.is("void") {
-                                return Err(error(n, "Void function cannot return a value"));
-                            }
-                            let x = self.expr(s, v, Some(&s.result))?;
-                            let x = self.convert(x, &s.result, false).map_err(|e| error(n, e))?;
-                            if x.ty.is("Never") {
-                                // Never has no materialized value or destructor.
-                                out += &format!(
-                                    "(void)({}); lm_fail(\"Never function returned\");\n",
-                                    x.code
-                                );
-                                returns = true;
-                                continue;
-                            } else {
-                                out +=
-                                    &format!("{} result_{id} = {};\n", s.result.c(), x.transfer());
-                                if !s.standalone {
-                                    out += &self.hold(
-                                        &s.result,
-                                        "lm_caller()",
-                                        &format!("result_{id}"),
-                                    )?;
-                                }
-                            }
-                        } else if !s.result.is("void") {
-                            return Err(error(n, "Missing return value"));
-                        }
-                        for (_, code) in s.deferred.iter().rev() {
-                            out += code;
-                        }
-                        out += &if s.result.is("void") {
-                            "return;\n".into()
-                        } else {
-                            format!("return result_{id};\n")
-                        };
-                        returns = true;
-                    }
-                    DirectiveKind::Break | DirectiveKind::Continue => {
-                        if s.loops == 0 {
-                            return Err(error(n, "Loop directive outside a loop"));
-                        }
-                        let start = s.deferred.partition_point(|(depth, _)| *depth < s.loops);
-                        out += &s.finish_scope(start);
-                        out += if d.kind == DirectiveKind::Break {
-                            "break;\n"
-                        } else {
-                            "continue;\n"
-                        };
-                    }
-                    DirectiveKind::Defer => {
-                        if s.worker {
-                            return Err(error(
-                                n,
-                                "Worker calculations cannot register deferred actions",
-                            ));
-                        }
-                        // Never recursively expand the already registered defers
-                        // into a cleanup expression. The runtime masks cancellation
-                        // across suspensions until this expression finishes.
-                        let mut cleanup = s.clone();
-                        cleanup.deferred.clear();
-                        cleanup.in_cleanup = true;
-                        let x = self.expr(&cleanup, d.arg1.unwrap(), None)?;
-                        s.deferred.push((s.loops, format!("{{ __label__ cleanup_done; lm_Cleanup previous=lm_cleanup_enter(); (void)({}); cleanup_done: lm_cleanup_exit(previous); }}\n", x.code)));
-                    }
-                    _ => return Err(error(n, "Unexpected directive")),
-                },
-                AstValue::Conditional(_) => {
-                    let (code, ret) = self.conditional(s, id)?;
+            match self.statement(s, id) {
+                Ok((code, ret)) => {
                     out += &code;
-                    returns |= ret;
+                    returns = ret;
                 }
-                _ => {
-                    let x = self.expr(s, id, None)?;
-                    if !x.place && !x.ty.is("void") && !x.ty.is("Never") {
-                        if let Some(drop) = self.drop_helper(&x.ty)? {
-                            out += &format!(
-                                "{{ {} temporary={}; {drop}(&temporary); {} }}\n",
-                                x.ty.c(),
-                                x.code,
-                                s.checkpoint()
-                            );
-                        } else {
-                            out += &format!("(void)({});\n", x.code);
-                        }
-                    } else {
-                        out += &format!("(void)({});\n", x.code);
-                    }
-                    if x.ty.is("Never") {
-                        // Recovery unwinds by a checked return. A native
-                        // implementation which falls through has broken its
-                        // contract, even if the surrounding function is void.
-                        out += "lm_fail(\"Never function returned\");\n";
-                        returns = true;
-                    }
+                Err(message) => {
+                    // Builds still fail on the first invalid statement.
+                    // A check can recover at the next statement boundary.
+                    // Do not invent a second missing-return error when the
+                    // return expression itself failed to type check.
+                    let Some(facts) = self.facts.as_mut() else {
+                        return Err(message);
+                    };
+                    facts.errors.push(error(n, message));
+                    returns = n
+                        .as_directive()
+                        .is_some_and(|d| d.kind == DirectiveKind::Return);
                 }
             }
         }
@@ -685,6 +567,154 @@ impl Generator<'_> {
         }
         Ok((out, returns))
     }
+    /// Check one statement and return its code and control-flow effect.
+    /// The caller owns the enclosing block's deferred cleanup boundary.
+    fn statement(&mut self, s: &mut Scope, id: NodeId) -> Res<(String, bool)> {
+        let mut out = String::new();
+        let mut returns = false;
+        let n = self.node(id);
+        if n.kind == AstKind::CompileTime {
+            self.compile_block(s, id)?;
+            return Ok((out, returns));
+        }
+        if let Some(e) = n.as_expression() {
+            if matches!(
+                e.operator,
+                Some(
+                    AstOp::InlineAssign
+                        | AstOp::AssignConstruct
+                        | AstOp::AssignAdd
+                        | AstOp::AssignSubtract
+                        | AstOp::AssignMultiply
+                        | AstOp::AssignDivide
+                        | AstOp::AssignRemainder
+                )
+            ) && e
+                .left
+                .is_some_and(|lhs| s.comptime.contains(&self.node(lhs).id))
+            {
+                self.compile_block(s, id)?;
+                return Ok((out, returns));
+            }
+        }
+        if s.trace {
+            // Keep debugger locations independent of the checkout path.
+            let file = std::path::Path::new(&n.source)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&n.source);
+            out += &format!(
+                "\n#line {} {}\nlm_trace_at({},{});\n",
+                n.line.max(1),
+                quote(file),
+                n.line,
+                n.column
+            );
+        }
+        match &n.value {
+            AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
+            AstValue::Directive(d) => match d.kind {
+                DirectiveKind::Return => {
+                    if let Some(v) = d.arg1 {
+                        if s.result.is("void") {
+                            return Err(error(n, "Void function cannot return a value"));
+                        }
+                        let x = self.expr(s, v, Some(&s.result))?;
+                        let x = self.convert(x, &s.result, false).map_err(|e| error(n, e))?;
+                        if x.ty.is("Never") {
+                            // Never has no materialized value or destructor.
+                            out += &format!(
+                                "(void)({}); lm_fail(\"Never function returned\");\n",
+                                x.code
+                            );
+                            returns = true;
+                            return Ok((out, returns));
+                        } else {
+                            out += &format!("{} result_{id} = {};\n", s.result.c(), x.transfer());
+                            if !s.standalone {
+                                out += &self.hold(
+                                    &s.result,
+                                    "lm_caller()",
+                                    &format!("result_{id}"),
+                                )?;
+                            }
+                        }
+                    } else if !s.result.is("void") {
+                        return Err(error(n, "Missing return value"));
+                    }
+                    for (_, code) in s.deferred.iter().rev() {
+                        out += code;
+                    }
+                    out += &if s.result.is("void") {
+                        "return;\n".into()
+                    } else {
+                        format!("return result_{id};\n")
+                    };
+                    returns = true;
+                }
+                DirectiveKind::Break | DirectiveKind::Continue => {
+                    if s.loops == 0 {
+                        return Err(error(n, "Loop directive outside a loop"));
+                    }
+                    let start = s.deferred.partition_point(|(depth, _)| *depth < s.loops);
+                    out += &s.finish_scope(start);
+                    out += if d.kind == DirectiveKind::Break {
+                        "break;\n"
+                    } else {
+                        "continue;\n"
+                    };
+                }
+                DirectiveKind::Defer => {
+                    if s.worker {
+                        return Err(error(
+                            n,
+                            "Worker calculations cannot register deferred actions",
+                        ));
+                    }
+                    // Never recursively expand the already registered defers
+                    // into a cleanup expression. The runtime masks cancellation
+                    // across suspensions until this expression finishes.
+                    let mut cleanup = s.clone();
+                    cleanup.deferred.clear();
+                    cleanup.in_cleanup = true;
+                    let x = self.expr(&cleanup, d.arg1.unwrap(), None)?;
+                    s.deferred.push((s.loops, format!("{{ __label__ cleanup_done; lm_Cleanup previous=lm_cleanup_enter(); (void)({}); cleanup_done: lm_cleanup_exit(previous); }}\n", x.code)));
+                }
+                _ => return Err(error(n, "Unexpected directive")),
+            },
+            AstValue::Conditional(_) => {
+                let (code, ret) = self.conditional(s, id)?;
+                out += &code;
+                returns |= ret;
+            }
+            _ => {
+                let x = self.expr(s, id, None)?;
+                if !x.place && !x.ty.is("void") && !x.ty.is("Never") {
+                    if let Some(drop) = self.drop_helper(&x.ty)? {
+                        out += &format!(
+                            "{{ {} temporary={}; {drop}(&temporary); {} }}\n",
+                            x.ty.c(),
+                            x.code,
+                            s.checkpoint()
+                        );
+                    } else {
+                        out += &format!("(void)({});\n", x.code);
+                    }
+                } else {
+                    out += &format!("(void)({});\n", x.code);
+                }
+                if x.ty.is("Never") {
+                    // Recovery unwinds by a checked return. A native
+                    // implementation which falls through has broken its
+                    // contract, even if the surrounding function is void.
+                    out += "lm_fail(\"Never function returned\");\n";
+                    returns = true;
+                }
+            }
+        }
+        Ok((out, returns))
+    }
+
     /// Lower only the selected arm and propagate assignments to existing
     /// compile-time variables without leaking its local declarations.
     fn selected_block(&mut self, s: &mut Scope, block: &LmkBlock) -> Res<(String, bool)> {

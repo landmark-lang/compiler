@@ -6,13 +6,13 @@ See [Implementation milestones](implementation-status.md) for current language r
 
 ## Reproduce the build
 
-Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. `LMK_ROOT` can override SDK discovery with an absolute path.
+Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
 
 1. Check that `lib/server/1/config.json` describes the installed `server` package at version `0.0.1`, distribution `full`. The manifest in `compiler/test/config.json` selects it. Dependency resolution reads installed manifests and sources locally.
 2. Run the frontend and SDK tests, then install the compiler into the sibling `bin/` directory. The native tests require the SDK and are skipped by plain `cargo test`.
 
 ```sh
-export LMK_ROOT="$PWD"
+export LMK_HOME="$PWD"
 (cd compiler && cargo test --locked -- --include-ignored && ./build.sh)
 ```
 

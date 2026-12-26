@@ -155,7 +155,14 @@ pub fn lowering_errors(message: String) -> Vec<Diagnostic> {
         .split('\0')
         .map(|mut text| {
             let mut locations = Vec::new();
-            while let Some((prefix, rest)) = text.split_once(".lmk:") {
+            while let Some((prefix, extension, rest)) = [".lmk:", ".landmark:"]
+                .into_iter()
+                .filter_map(|ext| {
+                    text.split_once(ext)
+                        .map(|(p, r)| (p, ext.trim_end_matches(':'), r))
+                })
+                .min_by_key(|(p, _, _)| p.len())
+            {
                 let Some((line, rest)) = rest.split_once(':') else {
                     break;
                 };
@@ -168,7 +175,7 @@ pub fn lowering_errors(message: String) -> Vec<Diagnostic> {
                 if prefix.contains('\n') {
                     break;
                 }
-                let span = SourceSpan::new(format!("{prefix}.lmk"), line, column, 0, 0);
+                let span = SourceSpan::new(format!("{prefix}{extension}"), line, column, 0, 0);
                 if locations.last() != Some(&span) {
                     locations.push(span);
                 }

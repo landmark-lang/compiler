@@ -69,7 +69,12 @@ impl ImportJobs {
 
 // ── Parser state ──────────────────────────────────────────────────────────────
 
+/// A source provider owns the entire read policy for an in-memory session.
+/// An error never falls back to reading a stale file from disk.
+type SourceProvider = Box<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
+
 pub struct Parser {
+    source_provider: Option<SourceProvider>,
     // Per-file parser state.
     pub file: String,
     pub current_directory: String,
@@ -115,6 +120,7 @@ impl Parser {
         let current_directory = root.clone() + "/src";
         let source_root = current_directory.clone();
         Self {
+            source_provider: None,
             file: String::new(),
             current_directory,
             tokens: Vec::new(),
@@ -133,6 +139,17 @@ impl Parser {
             source_meta: HashMap::new(),
             import_meta: HashMap::new(),
         }
+    }
+
+    /// Resolve every source, including recursive imports, through the supplied
+    /// overlay. Editor sessions neither consult nor update the build cache.
+    /// Package identities still come from validated installed manifests.
+    pub fn use_sources(
+        &mut self,
+        provider: impl Fn(&str) -> Result<String, String> + Send + Sync + 'static,
+    ) {
+        self.source_provider = Some(Box::new(provider));
+        self.full_graph = true;
     }
 
     // ── Diagnostic helpers ────────────────────────────────────────────────────

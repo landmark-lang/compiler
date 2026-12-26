@@ -94,12 +94,27 @@ impl Scope {
         Access::new(self.ns, self.sub.get("Self").map_or("", |ty| ty.0.as_str()))
     }
 }
+/// Source-level results of a check. Node IDs are valid only in the supplied
+/// arena. Preserve multiple instantiations of the same generic body instead
+/// of silently overwriting one specialization's types with another's.
+#[derive(Default)]
+pub struct CheckFacts {
+    pub types: BTreeMap<NodeId, std::collections::BTreeSet<Ty>>,
+    pub calls: BTreeMap<NodeId, std::collections::BTreeSet<NodeId>>,
+    pub receivers: BTreeMap<NodeId, std::collections::BTreeSet<Ty>>,
+    /// Accessible receiver members for incomplete property expressions.
+    pub members: BTreeMap<NodeId, BTreeMap<NodeId, String>>,
+    errors: Vec<String>,
+    site: Option<NodeId>,
+}
+
 /// State shared by all specializations in a package.
 ///
 /// Collect forwards, layouts, prototypes and bodies separately. Discovering
 /// a new type while lowering a body must put its declaration before the body.
 /// The type codes also identify allocations during erased reference recovery.
 struct Generator<'a> {
+    facts: Option<&'a mut CheckFacts>,
     a: &'a AstArena,
     symbols: Symbols,
     codes: BTreeMap<Ty, usize>,
@@ -153,9 +168,42 @@ pub fn emit(
     app: bool,
     level: u8,
 ) -> Res<Program> {
+    lower(a, namespaces, root, app, level, None)
+}
+
+/// Check a source graph with the same type selection, ownership rules and
+/// mandatory constant evaluator used by a build. No artifact is assembled,
+/// no native tool is run and the caller retains partial facts on failure.
+pub fn check(
+    a: &mut AstArena,
+    namespaces: &[NodeId],
+    root: NodeId,
+    app: bool,
+    facts: &mut CheckFacts,
+) -> Res<()> {
+    *facts = CheckFacts::default();
+    if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts)) {
+        facts.errors.push(message);
+    }
+    if facts.errors.is_empty() {
+        Ok(())
+    } else {
+        Err(std::mem::take(&mut facts.errors).join("\0"))
+    }
+}
+
+fn lower<'a>(
+    a: &'a mut AstArena,
+    namespaces: &[NodeId],
+    root: NodeId,
+    app: bool,
+    level: u8,
+    facts: Option<&'a mut CheckFacts>,
+) -> Res<Program> {
     let symbols = Symbols::resolve(a, namespaces)?;
     optimizer::optimize(a, &symbols, level);
     let mut g = Generator {
+        facts,
         a,
         symbols,
         codes: BTreeMap::new(),
@@ -176,7 +224,8 @@ pub fn emit(
         let n = g.node(id);
         scope.ns = n.context.unwrap();
         scope.vars = g.module_vars(scope.ns);
-        g.local(&mut scope, id, &mut init)?;
+        g.local(&mut scope, id, &mut init)
+            .map_err(|msg| error(n, msg))?;
         if g.globals
             .insert((scope.ns, n.id.clone()), scope.vars[&n.id].clone())
             .is_some()
@@ -236,6 +285,22 @@ pub fn emit(
             }
             _ => (),
         }
+    }
+    if g.facts.is_some() {
+        // Uncalled concrete methods and imported helpers also need editor
+        // diagnostics. A generic body is checked at each concrete use.
+        g.check_remaining(&mut diagnostics);
+        if app && main.is_none() && diagnostics.is_empty() {
+            diagnostics.push("Application has no main function".into());
+        }
+        return if diagnostics.is_empty() {
+            Ok(Program {
+                header: String::new(),
+                body: String::new(),
+            })
+        } else {
+            Err(diagnostics.join("\0"))
+        };
     }
     if !diagnostics.is_empty() {
         for id in check_only {
@@ -298,6 +363,47 @@ pub fn emit(
     }
 }
 impl<'a> Generator<'a> {
+    /// Already visited signatures short-circuit in specialize_mode. Skip
+    /// symbolic owners and parameters that require a concrete staged value.
+    fn check_remaining(&mut self, diagnostics: &mut Vec<String>) {
+        let mut entries: Vec<_> = self
+            .symbols
+            .functions
+            .iter()
+            .flat_map(|((owner, _), ids)| ids.iter().map(move |&id| (id, owner.clone())))
+            .collect();
+        entries.sort_unstable();
+        for (id, owner) in entries {
+            let n = self.node(id);
+            let f = n.as_function().unwrap();
+            if n.context
+                .is_some_and(|ns| self.node(ns).id.starts_with("std::"))
+                || n.flags & (FLAG_COMPTIME | FLAG_EXTERNAL) != 0
+                || f.generic_template.is_some()
+                || f.params
+                    .iter()
+                    .any(|&p| self.node(p).flags & FLAG_COMPTIME != 0)
+            {
+                continue;
+            }
+            let sub = if owner.is_empty() {
+                Sub::new()
+            } else {
+                let ty = Ty::simple(&owner);
+                if !self.symbols.applicable(id, &ty) {
+                    continue;
+                }
+                let Ok(sub) = self.semantics().owner(&ty) else {
+                    continue;
+                };
+                sub
+            };
+            if let Err(msg) = self.specialize(id, sub, None, &BTreeMap::new()) {
+                diagnostics.push(error(n, msg));
+            }
+        }
+    }
+
     /// Give local globals priority and omit ambiguous imported names. A
     /// qualified lookup reads the original module slot directly.
     fn module_vars(&self, ns: NodeId) -> BTreeMap<String, Value> {

@@ -36,6 +36,23 @@ impl Generator<'_> {
             let recv = self.expr(s, head, None)?;
             (recv.ty.clone(), Some(recv))
         };
+        if self.facts.is_some() && ns.is_none() && member.as_function_call().is_none() {
+            let candidates = self.member_candidates(s, &ty, r.is_static);
+            if let Some(facts) = self.facts.as_mut() {
+                facts
+                    .members
+                    .entry(r.value.unwrap())
+                    .or_default()
+                    .extend(candidates);
+            }
+        }
+        if let Some(facts) = self.facts.as_mut() {
+            facts
+                .receivers
+                .entry(r.value.unwrap())
+                .or_default()
+                .insert(ty.clone());
+        }
         let call = member.as_function_call();
         if let Some(module) = ns.filter(|_| call.is_none()) {
             self.symbols.global_access(self.a, s.ns, module, name)?;
@@ -102,6 +119,81 @@ impl Generator<'_> {
             .map(|d| self.ty(d, &s.sub))
             .collect::<Res<_>>()?;
         self.invoke(s, owner, receiver, Lookup::Named(name, ns), args, explicit)
+    }
+
+    /// Completion uses the same access rules and owner substitutions as a
+    /// call, but there may be no arguments yet. Keep every applicable
+    /// overload until a call is bound. Generic methods can still be listed
+    /// before their method-level parameters are known.
+    fn member_candidates(&self, s: &Scope, ty: &Ty, is_static: bool) -> BTreeMap<NodeId, String> {
+        let mut result = BTreeMap::new();
+        let access = s.access();
+        let ctx = self.semantics();
+        let owner = ctx.owner(ty).ok();
+        for ((key, _), methods) in &self.symbols.functions {
+            if key != &ty.0 {
+                continue;
+            }
+            for &id in methods {
+                let n = self.node(id);
+                let f = n.as_function().unwrap();
+                let instance = f.params.first().is_some_and(|&p| self.node(p).id == "this");
+                if instance == is_static
+                    || !self.symbols.applicable(id, ty)
+                    || access.check(n, key).is_err()
+                {
+                    continue;
+                }
+                let detail = owner
+                    .as_ref()
+                    .and_then(|sub| ctx.signature(id, sub).ok())
+                    .map_or_else(
+                        || format!("fn {}", n.id),
+                        |sig| {
+                            format!(
+                                "fn {}({}): {}",
+                                n.id,
+                                sig.params
+                                    .iter()
+                                    .map(Ty::label)
+                                    .collect::<Vec<_>>()
+                                    .join(", "),
+                                sig.result.label()
+                            )
+                        },
+                    );
+                result.insert(id, detail);
+            }
+        }
+        if let Some(&owner) = self.symbols.types.get(&ty.0) {
+            let n = self.node(owner);
+            let children = n
+                .as_class()
+                .map(|c| &c.children)
+                .or_else(|| n.as_enum().map(|e| &e.children));
+            if let Some(children) = children {
+                let fields = if is_static {
+                    vec![]
+                } else {
+                    ctx.fields(ty).unwrap_or_default()
+                };
+                for &id in &children.children {
+                    let member = self.node(id);
+                    if access.check(member, &ty.0).is_err() {
+                        continue;
+                    }
+                    if is_static && member.as_enum_variant().is_some() {
+                        result.insert(id, member.id.clone());
+                    }
+                    if !is_static && member.as_variable().is_some() {
+                        if let Some((_, t)) = fields.iter().find(|(name, _)| name == &member.id) {
+                            result.insert(id, format!("{}: {}", member.id, t.label()));
+                        }
+                    }
+                }
+            }
+        }
+        result
     }
 
     /// Classify a call before overload selection. Calls through a stored value,
@@ -240,6 +332,17 @@ impl Generator<'_> {
             args: &arguments,
             explicit: &explicit,
         })?;
+        if let Some(facts) = self.facts.as_mut() {
+            if let Some(site) = facts.site {
+                let target = self
+                    .a
+                    .get(site)
+                    .and_then(|n| n.as_property_reference())
+                    .and_then(|r| r.value)
+                    .unwrap_or(site);
+                facts.calls.entry(target).or_default().insert(id);
+            }
+        }
         let n = self.node(id);
         if s.worker
             && !(matches!(

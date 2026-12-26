@@ -68,8 +68,12 @@ fn configure_directories() -> CompilerPaths {
         .or_else(|| env::current_dir().ok())
         .unwrap_or_else(|| PathBuf::from("."));
 
-    let root = env::var_os("LMK_ROOT")
+    // Share the installation root with the editor. Keep LMK_ROOT as a
+    // fallback for existing command-line builds and SDK scripts.
+    let root = env::var_os("LMK_HOME")
         .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("LMK_ROOT").map(PathBuf::from))
         .unwrap_or_else(|| {
             if !root.join("std/std.lmk").exists() && root.join("../std/std.lmk").exists() {
                 return root.parent().unwrap().to_owned();
