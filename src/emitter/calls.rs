@@ -598,6 +598,7 @@ impl Generator<'_> {
                 | "task_catch"
                 | "group_all"
                 | "task_outcome"
+                | "task_pending"
                 | "bytes"
         ) {
             if !args.first().is_some_and(|v| v.ty.is("Context")) {
@@ -616,7 +617,8 @@ impl Generator<'_> {
         }
         let (instance, arity) = match op {
             "raise" | "spawn" | "array" | "box" | "recover" | "delete" | "move" => (false, 1),
-            "new" => (false, 0),
+            "new" | "task_pending" => (false, 0),
+            "task_resolve" | "task_reject" => (false, 2),
             "address" | "empty" | "valid" | "read" | "lock" | "unlock" | "bytes" => (true, 0),
             "task_outcome" | "group_all" => (true, 0),
             "group_spawn" => (true, 1),
@@ -643,6 +645,39 @@ impl Generator<'_> {
             "group_all" => {
                 let element=elem()?.1.first().ok_or("Missing group element type")?;
                 format!("lm_group_all({r},sizeof({}))",element.c())
+            }
+            "task_pending" => {
+                // The runtime stores opaque bytes. Use the same concrete
+                // layout for a manually produced result as for typed await.
+                let payload = elem()?;
+                if !result.is("Task") || payload.is("void") || payload.is("Never") {
+                    return Err("Expected a Task with a storable result type".into());
+                }
+                // Every await copies the payload. A by-value destructor
+                // would run once per waiter for the same owned resource.
+                if self.semantics().needs_drop(payload)? {
+                    return Err("A shared task result cannot own a Droppable value. Use Ref[T] instead".into());
+                }
+                self.register(payload)?;
+                format!("lm_task_pending(sizeof({}))", payload.c())
+            }
+            "task_resolve" => {
+                let target = &args[0];
+                let value = &args[1];
+                if !target.ty.is("Task") || target.ty.1.first() != Some(&value.ty) {
+                    return Err("Task completion requires its declared result type".into());
+                }
+                // Retain nested references in the result arena before waking
+                // observers. No suspension is possible between the state check
+                // and publication, so a losing attempt retains nothing.
+                let hold = self.hold(&value.ty, "lm_region_of(native_arg_0)", &value.code)?;
+                format!("({{ bool settled=false; if (!lm_task_completed(&native_arg_0)) {{ {hold} settled=lm_task_resolve(native_arg_0,&native_arg_1,sizeof(native_arg_1)); }} settled; }})")
+            }
+            "task_reject" => {
+                if !args[0].ty.is("Task") || !args[1].ty.is("Error") {
+                    return Err("Task failure requires a task and an Error".into());
+                }
+                "lm_task_reject(native_arg_0,native_arg_1.f_rawMessage,native_arg_1.f_rawStackTrace,native_arg_1.f_rawCode)".into()
             }
             "task_outcome" => {
                 // Only the generated translation unit knows variant padding,

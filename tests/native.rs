@@ -451,6 +451,44 @@ fn task_continuations() {
     );
 }
 
+/// A completer can outlive the producing frame and wake many consumers.
+/// Reject attempts to bypass its type or take over an arbitrary task.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn task_completer() {
+    let p = Project::new("completer");
+    p.source(include_str!("fixtures/completer.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "completed\n");
+    }
+    p.fail(
+        r#"fn main(){let c=TaskCompleter[int]::new(__local); c.complete("wrong");}"#,
+        "No compatible function",
+    );
+    p.fail(
+        "fn main(){let c=TaskCompleter[int]::new(__local); c.complete();}",
+        "No compatible function",
+    );
+    p.fail(
+        "fn main(){TaskCompleter[Unit]::resolvePending(sleep(__local,1),await sleep(__local,0));}",
+        "exclusive",
+    );
+    p.fail(
+        "class Guard {} impl Droppable for Guard {fn drop(this){}} fn main(){let c=TaskCompleter[Option[Guard]]::new(__local);}",
+        "cannot own a Droppable",
+    );
+    p.source("fn main(){let c=TaskCompleter[int]::new(__local); await c.task();}");
+    success(p.build(&["--debug", "--sanitize", "-O0"]));
+    let output = p.run();
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && err.contains("unfinished Landmark tasks")
+            && !err.contains("Sanitizer"),
+        "{err}"
+    );
+}
+
 /// Pair positive staging cases with escape and width diagnostics. Check
 /// optimization at the C boundary before the host compiler can prune code.
 #[test]
