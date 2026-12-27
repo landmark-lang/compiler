@@ -1,8 +1,10 @@
 import "std:math/util";
 
 comptime fn factorial(n: int): int {
-    if n <= 1 { return 1; }
-    return n * factorial(n-1);
+    if n <= 1 {
+        return 1;
+    }
+    return n * factorial(n - 1);
 }
 
 fn total(n: int): int {
@@ -23,22 +25,30 @@ class Pair {
 impl Pair {
     #operator("+")
     public fn plus(this, other: Pair): Pair {
-        return Pair {value: this.value + other.value};
+        return Pair { value: this.value + other.value };
     }
 }
 
-fn identity[type T](value: T): T { return value; }
+fn identity[type T](value: T): T {
+    return value;
+}
 
 comptime {
-    if factorial(4) != 24 { panic("comptime failed"); }
+    if factorial(4) != 24 {
+        panic("comptime failed");
+    }
 }
 
 fn scaled(comptime n: int, x: int): int {
-    if comptime(n == 0) { return 0; }
+    if comptime(n == 0) {
+        return 0;
+    }
     return x * n;
 }
 
-fn inc(value: int): int {return value + 1;}
+fn inc(value: int): int {
+    return value + 1;
+}
 
 enum Payload[type T] {
     Empty,
@@ -46,90 +56,176 @@ enum Payload[type T] {
 }
 
 fn main() {
-    let baseValue = 2+3;
-    let derived = comptime(baseValue*2);
-    if derived != 10 {panic("constant propagation");}
+    let baseValue = 2 + 3;
+    let derived = comptime(baseValue * 2);
+    if derived != 10 {
+        panic("constant propagation");
+    }
     comptime let positions = [3, 6, 8];
     let triple = comptime(tuple(1, positions[1], positions.size()));
     let gid = comptime(identity[int](7));
-    if triple.$1 != 6 || triple.$2 != 3 || gid != 7 {panic("comptime aggregates");}
+    if triple.$1 != 6 || triple.$2 != 3 || gid != 7 {
+        panic("comptime aggregates");
+    }
     let named: fn(int) => int = inc;
-    if named(8) != 9 { panic("function adapter"); }
+    if named(8) != 9 {
+        panic("function adapter");
+    }
     comptime let sumValue = Payload[int]::Data(44, "ok");
-    let selected = comptime(match sumValue { Data(n, _) => n, Empty => 1/0, });
+    let selected = comptime(match sumValue {
+        Data(n, _) => n,
+        Empty => 1 / 0,
+    });
     let knownOpt = comptime(Option[int]::Some(7));
     let knownValue = comptime(knownOpt.unwrap());
-    if !comptime(Option[int]::None.isNone()) {panic("constant None");}
-    if selected != 44 || knownValue != 7 || knownOpt.unwrap() != 7 {panic("constant enum");}
+    if !comptime(Option[int]::None.isNone()) {
+        panic("constant None");
+    }
+    if selected != 44 || knownValue != 7 || knownOpt.unwrap() != 7 {
+        panic("constant enum");
+    }
     let item = Payload[int]::Data(44, "ok");
-    let payload = match item { Data(n, _) => n, Empty => 0, };
-    if payload != 44 {panic("enum");}
-    when false {panic("when");}
+    let payload = match item {
+        Data(n, _) => n,
+        Empty => 0,
+    };
+    if payload != 44 {
+        panic("enum");
+    }
+    when false {
+        panic("when");
+    }
     comptime let mut scale = 1;
-    comptime { while scale < 3 { scale += 1; } }
-    if comptime(scale == 3) { scale += 1; } else { scale += 10; }
+    comptime {
+        while scale < 3 {
+            scale += 1;
+        }
+    }
+    if comptime(scale == 3) {
+        scale += 1;
+    } else {
+        scale += 10;
+    }
     let mut sample = 5;
-    if scaled(scale, sample) != 20 || scaled(0, sample) != 0 { panic("specialization"); }
+    if scaled(scale, sample) != 20 || scaled(0, sample) != 0 {
+        panic("specialization");
+    }
     let none: Option[string];
-    if !none.isNone() {panic("default option");}
-    if sizeof(Ref[int32]) != sizeof(any) {panic("pointer size");}
+    if !none.isNone() {
+        panic("default option");
+    }
+    if sizeof(Ref[int32]) != sizeof(any) {
+        panic("pointer size");
+    }
     let empty: Ref[int32];
-    if !empty.isNull() || empty.isValid() || !empty.deref().isNone() { panic("zero"); }
+    if !empty.isNull() || empty.isValid() || !empty.deref().isNone() {
+        panic("zero");
+    }
     let mut value: int32 = 10;
     let borrow = ref value;
     let erased = borrow.unwrap();
     let recovered = Ref[int32]::from(erased);
-    if !recovered.isValid() || !Ref[string]::from(erased).isNull() {panic("recover");}
+    if !recovered.isValid() || !Ref[string]::from(erased).isNull() {
+        panic("recover");
+    }
     value += 1;
-    if borrow.deref().unwrap() != 11 { panic("borrow"); }
+    if borrow.deref().unwrap() != 11 {
+        panic("borrow");
+    }
     borrow.set(12);
-    if value != 12 { panic("write"); }
+    if value != 12 {
+        panic("write");
+    }
     let owned = Ref[int32]::of(__local, value);
     let alias = owned;
     owned.lock();
     owned.unlock();
     owned.set(21);
-    if !alias.isValid() || alias.deref().unwrap() != 21 { panic("alias"); }
+    if !alias.isValid() || alias.deref().unwrap() != 21 {
+        panic("alias");
+    }
     let moved = move(__local, owned);
-    if alias.isValid() || !moved.isValid() { panic("move"); }
+    if alias.isValid() || !moved.isValid() {
+        panic("move");
+    }
     delete(moved);
-    if moved.isValid() || !moved.deref().isNone() { panic("delete"); }
+    if moved.isValid() || !moved.deref().isNone() {
+        panic("delete");
+    }
     let fresh = new[int32](__local);
-    if fresh.deref().unwrap() != 0 { panic("new"); }
+    if fresh.deref().unwrap() != 0 {
+        panic("new");
+    }
     let saved = copy(__local, value);
-    if saved.deref().unwrap() != 12 { panic("copy"); }
+    if saved.deref().unwrap() != 12 {
+        panic("copy");
+    }
     let opt: Option[int] = Some(4);
     let absent: Option[int] = None;
-    if !opt.isSome() || !absent.isNone() { panic("option"); }
-    let picked = match opt {Some(x) => x, None => 0,};
-    if picked != 4 {panic("match");}
-    comptime let left = Pair {value: 2};
-    comptime let right = Pair {value: 3};
+    if !opt.isSome() || !absent.isNone() {
+        panic("option");
+    }
+    let picked = match opt {
+        Some(x) => x,
+        None => 0,
+    };
+    if picked != 4 {
+        panic("match");
+    }
+    comptime let left = Pair { value: 2 };
+    comptime let right = Pair { value: 3 };
     let folded = comptime(left + right);
     let direct = comptime(left.plus(right).value);
-    if direct != 5 || folded.value != 5 || !folded.other.isNull() {panic("constant operator");}
+    if direct != 5 || folded.value != 5 || !folded.other.isNull() {
+        panic("constant operator");
+    }
     let a = Pair { value: 2 };
     let b = Pair { value: 3 };
     let c = a + b;
-    if c.value != 5 || !c.other.isNull() { panic("operator"); }
+    if c.value != 5 || !c.other.isNull() {
+        panic("operator");
+    }
     let mut numbers: List[int];
     let mut k = 0;
-    while k < 15 {numbers.add(k);k+=1;}
+    while k < 15 {
+        numbers.add(k);
+        k += 1;
+    }
     numbers[14] = 55;
-    if numbers.size()!=15 || numbers[14]!=55 || numbers.pop().unwrap()!=55 {panic("list");}
+    if numbers.size() != 15 || numbers[14] != 55 || numbers.pop().unwrap() != 55 {
+        panic("list");
+    }
     let mut cursor = "ab".iter();
-    if cursor.next().unwrap()!=97 || cursor.next().unwrap()!=98 || !cursor.next().isNone() {panic("iterator");}
-    if "A🗺".reverse() != "🗺A" {panic("unicode");}
+    if cursor.next().unwrap() != 97 || cursor.next().unwrap() != 98 || !cursor.next().isNone() {
+        panic("iterator");
+    }
+    if "A🗺".reverse() != "🗺A" {
+        panic("unicode");
+    }
     let mut arr = [2, 4, 8];
     arr[1] = 7;
-    if arr[1] != 7 { panic("array"); }
-    let fun = fn(n: int): int {return n + picked;};
-    if fun(6) != 10 {panic("closure");}
-    if identity[int](8) != 8 {panic("generic");}
-    if !Regex::isValid("^ok$") || Regex::isValid("[") || !Regex::matches("^o.+", "okay") {panic("regex");}
-    if (-7 /~ 3) != -3 || (-4 >> 1) != -2 || (2 << 3) != 16 {panic("signed math");}
-    if squareRoot(9.0) != 3.0 {panic("math");}
+    if arr[1] != 7 {
+        panic("array");
+    }
+    let fun = fn(n: int): int {
+        return n + picked;
+    };
+    if fun(6) != 10 {
+        panic("closure");
+    }
+    if identity[int](8) != 8 {
+        panic("generic");
+    }
+    if !Regex::isValid("^ok$") || Regex::isValid("[") || !Regex::matches("^o.+", "okay") {
+        panic("regex");
+    }
+    if (-7 /~ 3) != -3 || (-4 >> 1) != -2 || (2 << 3) != 16 {
+        panic("signed math");
+    }
+    if squareRoot(9.0) != 3.0 {
+        panic("math");
+    }
     let sum = comptime(total(5));
     comptime let product = factorial(5);
-    Console::printLine((sum+product) as string);
+    Console::printLine((sum + product) as string);
 }

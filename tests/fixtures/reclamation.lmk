@@ -1,75 +1,94 @@
 class Node {
-    public value:int;
-    public edge:Ref[Self];
+    public value: int;
+    public edge: Ref[Self];
 }
 
-fn escape(n:int):Ref[int] {
-    let mut x=Node{value:n};
+fn escape(n: int): Ref[int] {
+    let mut x = Node { value: n };
     return ref x.value;
 }
 
-fn snapshot(n:int):fn() => int {
-    let p=escape(n);
-    return fn():int {return p.deref().unwrap();};
+fn snapshot(n: int): fn() => int {
+    let p = escape(n);
+    return fn(): int {
+        return p.deref().unwrap();
+    };
 }
 
-fn extraValue():int {
+fn extraValue(): int {
     return 2;
 }
 
-fn useTemporary(p:Ref[int],extra:int):int {return p.deref().unwrap()+extra;}
-
-fn producer(n:int):Task[Ref[int]] {
-    let incoming=escape(n);
-    return spawn(__local, fn():Ref[int] {
-        let result=Ref[int]::of(__local, incoming.deref().unwrap()+2);
-        await sleep(__local, 0);
-        return result;
-    });
+fn useTemporary(p: Ref[int], extra: int): int {
+    return p.deref().unwrap() + extra;
 }
 
-fn churn(n:int) {
-    let items=Array[Ref[int]]::ofSize(__local, 32);
-    let a=Ref[Node]::of(__local, Node{value:n});
-    let b=Ref[Node]::of(__local, Node{value:n,edge:a});
-    a.set(Node{value:n,edge:b});
-    let label=n as string;
-    let obsolete=copy(__local, n);
-    let alias=obsolete;
+fn producer(n: int): Task[Ref[int]] {
+    let incoming = escape(n);
+    return spawn(
+        __local,
+        fn(): Ref[int] {
+            let result = Ref[int]::of(__local, incoming.deref().unwrap() + 2);
+            await sleep(__local, 0);
+            return result;
+        }
+    );
+}
+
+fn churn(n: int) {
+    let items = Array[Ref[int]]::ofSize(__local, 32);
+    let a = Ref[Node]::of(__local, Node { value: n });
+    let b = Ref[Node]::of(__local, Node { value: n, edge: a });
+    a.set(Node { value: n, edge: b });
+    let label = n as string;
+    let obsolete = copy(__local, n);
+    let alias = obsolete;
     delete(obsolete);
-    let replacement=copy(__local, n+1);
-    if alias.isValid() || !replacement.isValid() {panic("stale reference reused");}
+    let replacement = copy(__local, n + 1);
+    if alias.isValid() || !replacement.isValid() {
+        panic("stale reference reused");
+    }
 }
 
-fn checkProducer(n:int){
-    let item=await producer(n);
-    if !item.isValid(){panic("task result");}
+fn checkProducer(n: int) {
+    let item = await producer(n);
+    if !item.isValid() {
+        panic("task result");
+    }
 }
 
 fn main() {
-    let saved=snapshot(42);
-    let result=producer(40);
-    let mut pending=Array[Task[Ref[int]]]::ofSize(__local, 12);
-    let mut i=0;
-    while i<12 {
-        pending[i]=producer(i);
-        i+=1;
+    let saved = snapshot(42);
+    let result = producer(40);
+    let mut pending = Array[Task[Ref[int]]]::ofSize(__local, 12);
+    let mut i = 0;
+    while i < 12 {
+        pending[i] = producer(i);
+        i += 1;
     }
-    let mut total=0;
-    i=0;
-    while i<12 {
-        total+= (await pending[i]).deref().unwrap();
-        i+=1;
+    let mut total = 0;
+    i = 0;
+    while i < 12 {
+        total += (await pending[i]).deref().unwrap();
+        i += 1;
     }
-    if total!=90 || useTemporary(escape(40),extraValue())!=42 {panic("temporary lifetime");}
-    let initial=Context::activeLifetimes();
-    i=0;
-    while i<6000 {
+    if total != 90 || useTemporary(escape(40), extraValue()) != 42 {
+        panic("temporary lifetime");
+    }
+    let initial = Context::activeLifetimes();
+    i = 0;
+    while i < 6000 {
         churn(i);
-        if i%50==0 {checkProducer(i);}
-        i+=1;
+        if i % 50 == 0 {
+            checkProducer(i);
+        }
+        i += 1;
     }
-    if Context::activeLifetimes()!=initial {panic("retained arena");}
-    if saved()!=42 || (await result).deref().unwrap()!=42 {panic("escape");}
+    if Context::activeLifetimes() != initial {
+        panic("retained arena");
+    }
+    if saved() != 42 || (await result).deref().unwrap() != 42 {
+        panic("escape");
+    }
     Console::printLine("bounded");
 }

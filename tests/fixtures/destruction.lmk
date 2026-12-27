@@ -1,92 +1,136 @@
 // The decimal digits give the observable order of cleanup.
-class Guard { public log:Ref[int]; public digit:int; }
-fn record(log:Ref[int], digit:int) {
-    log.set(log.deref().unwrap()*10+digit);
+class Guard {
+    public log: Ref[int];
+    public digit: int;
 }
+
+fn record(log: Ref[int], digit: int) {
+    log.set(log.deref().unwrap() * 10 + digit);
+}
+
 impl Droppable for Guard {
-    fn drop(this) {record(this.log,this.digit);}
+    fn drop(this) {
+        record(this.log, this.digit);
+    }
 }
-class Group {public first:Guard; public last:Guard;}
 
-class Outer {public child:Guard;}
+class Group {
+    public first: Guard;
+    public last: Guard;
+}
+
+class Outer {
+    public child: Guard;
+}
+
 impl Droppable for Outer {
-    fn drop(this){record(this.child.log,6);}
+    fn drop(this) {
+        record(this.child.log, 6);
+    }
 }
 
-fn payloadCleanup():int {
-    let log=copy(__local, 0);
-    let guard=makeGuard(log,7);
-    let outer=Outer{child:guard};
+fn payloadCleanup(): int {
+    let log = copy(__local, 0);
+    let guard = makeGuard(log, 7);
+    let outer = Outer { child: guard };
     outer.drop();
-    let item=makeGuard(log,8);
-    let boxed=Ref[Guard]::of(__local, item);
+    let item = makeGuard(log, 8);
+    let boxed = Ref[Guard]::of(__local, item);
     delete(boxed);
     return log.deref().unwrap();
 }
 
-fn makeGuard(log:Ref[int],digit:int):Guard {
-    let x=Guard{log:log,digit:digit};
+fn makeGuard(log: Ref[int], digit: int): Guard {
+    let x = Guard { log: log, digit: digit };
     return x;
 }
-fn nested(log:Ref[int]) {
-    let first=makeGuard(log,1);
-    defer record(log,2);
-    let more=Group{first:makeGuard(log,3),last:makeGuard(log,4)};
-    if true {let inner=makeGuard(log,5); return;}
+
+fn nested(log: Ref[int]) {
+    let first = makeGuard(log, 1);
+    defer record(log, 2);
+    let more = Group { first: makeGuard(log, 3), last: makeGuard(log, 4) };
+    if true {
+        let inner = makeGuard(log, 5);
+        return;
+    }
 }
-fn exercise():int {
-    let log=copy(__local, 0);
+
+fn exercise(): int {
+    let log = copy(__local, 0);
     nested(log);
     return log.deref().unwrap();
 }
 
-fn replace(log:Ref[int]){
-    let mut owner=makeGuard(log,1);
-    owner=makeGuard(log,2);
-    let other=owner;
-    let first=makeGuard(log,3);
+fn replace(log: Ref[int]) {
+    let mut owner = makeGuard(log, 1);
+    owner = makeGuard(log, 2);
+    let other = owner;
+    let first = makeGuard(log, 3);
     first.drop();
-    let ptr=Ref[Guard]::of(__local, makeGuard(log,4));
-    let second=move(__local, ptr);
+    let ptr = Ref[Guard]::of(__local, makeGuard(log, 4));
+    let second = move(__local, ptr);
     delete(second);
 }
 
-fn looping(log:Ref[int]){
-    let mut i=0;
+fn looping(log: Ref[int]) {
+    let mut i = 0;
     forever {
-        i+=1;
-        let item=makeGuard(log,i);
-        if i==1 {continue;}
+        i += 1;
+        let item = makeGuard(log, i);
+        if i == 1 {
+            continue;
+        }
         break;
     }
 }
 
-class AsyncGuard {public log:Ref[int];}
-impl Droppable for AsyncGuard {
-    fn drop(this){await sleep(__local, 0);record(this.log,7);}
-}
-let shutdown=GuardOnExit{};
-class GuardOnExit {}
-impl Droppable for GuardOnExit {
-    fn drop(this){await sleep(__local, 0);Console::printLine("final");}
+class AsyncGuard {
+    public log: Ref[int];
 }
 
-fn main(){
-    if payloadCleanup()!=678 || comptime(payloadCleanup())!=678 {panic("explicit cleanup");}
-    if exercise()!=54321 || comptime(exercise())!=54321 {panic("cleanup order");}
-    let log=copy(__local, 0);
+impl Droppable for AsyncGuard {
+    fn drop(this) {
+        await sleep(__local, 0);
+        record(this.log, 7);
+    }
+}
+
+let shutdown = GuardOnExit {};
+class GuardOnExit {}
+
+impl Droppable for GuardOnExit {
+    fn drop(this) {
+        await sleep(__local, 0);
+        Console::printLine("final");
+    }
+}
+
+fn main() {
+    if payloadCleanup() != 678 || comptime(payloadCleanup()) != 678 {
+        panic("explicit cleanup");
+    }
+    if exercise() != 54321 || comptime(exercise()) != 54321 {
+        panic("cleanup order");
+    }
+    let log = copy(__local, 0);
     replace(log);
-    if log.deref().unwrap()!=1342 {panic("transfer");}
+    if log.deref().unwrap() != 1342 {
+        panic("transfer");
+    }
     log.set(0);
     looping(log);
-    if log.deref().unwrap()!=12 {panic("loop");}
-    let job=spawn(__local, fn(){
-        let guard=AsyncGuard{log:log};
+    if log.deref().unwrap() != 12 {
+        panic("loop");
+    }
+    let job = spawn(__local, fn() {
+        let guard = AsyncGuard { log: log };
         await sleep(__local, 50);
     });
     yieldNow();
     job.cancel();
     await job.outcome(__local);
-    if log.deref().unwrap()!=127 {panic("cancellation");}
+    if log.deref().unwrap() != 127 {
+        panic("cancellation");
+    }
     Console::printLine("clean");
 }

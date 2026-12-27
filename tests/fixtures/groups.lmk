@@ -1,97 +1,214 @@
-fn main(){
-    let source=CancellationSource::new(__local);
-    let token=source.token();
-    let early=sleep(__local, 60000).withCancellation(token);
-    let other=sleep(__local, 60000).withCancellation(token);
-    if !source.cancel() || source.cancel() || !token.isCancellationRequested() { panic("token"); }
-    let late=sleep(__local, 60000).withCancellation(token);
+fn main() {
+    let source = CancellationSource::new(__local);
+    let token = source.token();
+    let early = sleep(__local, 60000).withCancellation(token);
+    let other = sleep(__local, 60000).withCancellation(token);
+    if !source.cancel() || source.cancel() || !token.isCancellationRequested() {
+        panic("token");
+    }
+    let late = sleep(__local, 60000).withCancellation(token);
     await early.outcome(__local);
     await other.outcome(__local);
     await late.outcome(__local);
-    if !early.isCancelled() || !other.isCancelled() || !late.isCancelled() { panic("binding"); }
+    if !early.isCancelled() || !other.isCancelled() || !late.isCancelled() {
+        panic("binding");
+    }
 
-    let checked=spawn(__local, fn():int{token.checkpoint();panic("missed checkpoint");return 0;});
+    let checked = spawn(
+        __local,
+        fn(): int {
+            token.checkpoint();
+            panic("missed checkpoint");
+            return 0;
+        }
+    );
     await checked.outcome(__local);
-    if !checked.isCancelled(){panic("checkpoint");}
+    if !checked.isCancelled() {
+        panic("checkpoint");
+    }
 
-    let progress=copy(__local, 0);
-    let parent=spawn(__local, fn(){
-        let children=TaskGroup[Unit]::new(__local, 1);
-        defer children.close();
-        children.spawn(__local, fn(){
-            let timer=sleep(__local, 60000);
-            defer timer.cancel();
-            defer progress.set(2);
-            progress.set(1);
-            await timer;
-        });
-    });
-    while progress.deref().unwrap()==0 {yieldNow();}
+    let progress = copy(__local, 0);
+    let parent = spawn(
+        __local,
+        fn() {
+            let children = TaskGroup[Unit]::new(__local, 1);
+            defer children.close();
+            children.spawn(
+                __local,
+                fn() {
+                    let timer = sleep(__local, 60000);
+                    defer timer.cancel();
+                    defer progress.set(2);
+                    progress.set(1);
+                    await timer;
+                }
+            );
+        }
+    );
+    while progress.deref().unwrap() == 0 {
+        yieldNow();
+    }
     parent.cancel();
     await parent.outcome(__local);
-    if !parent.isCancelled() || progress.deref().unwrap()!=2 {panic("scope drain");}
+    if !parent.isCancelled() || progress.deref().unwrap() != 2 {
+        panic("scope drain");
+    }
 
-    let g=TaskGroup[int]::new(__local, 1);
-    let first=g.spawn(__local, fn():int{ await sleep(__local, 1);return 20; });
-    let second=g.spawn(__local, fn():int{ if !first.isReady(){panic("limit");} return 22; });
-    let values=await g.all(__local);
+    let g = TaskGroup[int]::new(__local, 1);
+    let first = g.spawn(__local, fn(): int {
+        await sleep(__local, 1);
+        return 20;
+    });
+    let second = g.spawn(__local, fn(): int {
+        if !first.isReady() {
+            panic("limit");
+        }
+        return 22;
+    });
+    let values = await g.all(__local);
     g.close();
     g.close();
-    if values.size()!=2 || values[0]+values[1]!=42 || await second!=22 {panic("order");}
-    let empty=await TaskGroup[int]::new(__local, 3).all(__local);
-    if empty.size()!=0 {panic("empty");}
+    if values.size() != 2 || values[0] + values[1] != 42 || await second != 22 {
+        panic("order");
+    }
+    let empty = await TaskGroup[int]::new(__local, 3).all(__local);
+    if empty.size() != 0 {
+        panic("empty");
+    }
 
-    let racers=TaskGroup[int]::new(__local, 2);
-    let slow=racers.spawn(__local, fn():int{let timer=sleep(__local, 60000);defer timer.cancel();await timer;return 1;});
-    racers.spawn(__local, fn():int{return 42;});
-    let queued=racers.spawn(__local, fn():int{panic("queued");return 0;});
-    if await racers.race(__local)!=42 || !slow.isCancelled() || !queued.isCancelled(){panic("race");}
+    let racers = TaskGroup[int]::new(__local, 2);
+    let slow = racers.spawn(
+        __local,
+        fn(): int {
+            let timer = sleep(__local, 60000);
+            defer timer.cancel();
+            await timer;
+            return 1;
+        }
+    );
+    racers.spawn(__local, fn(): int {
+        return 42;
+    });
+    let queued = racers.spawn(__local, fn(): int {
+        panic("queued");
+        return 0;
+    });
+    if await racers.race(__local) != 42 || !slow.isCancelled() || !queued.isCancelled() {
+        panic("race");
+    }
 
-    let fast=spawn(__local, fn():int{return 42;});
-    if await fast.timeout(__local, 60000)!=42 {panic("fast");}
-    let stalled=sleep(__local, 60000);
-    let result=try(await stalled.deadline(__local, monotonicMilliseconds()+5));
-    if result.unwrapErr().code()!="ETIMEDOUT" || !stalled.isCancelled(){panic("timeout");}
+    let fast = spawn(__local, fn(): int {
+        return 42;
+    });
+    if await fast.timeout(__local, 60000) != 42 {
+        panic("fast");
+    }
+    let stalled = sleep(__local, 60000);
+    let result = try(await stalled.deadline(__local, monotonicMilliseconds() + 5));
+    if result.unwrapErr().code() != "ETIMEDOUT" || !stalled.isCancelled() {
+        panic("timeout");
+    }
 
-    let mark=copy(__local, 0);
-    let pending=TaskGroup[int]::new(__local, 1);
-    let busy=pending.spawn(__local, fn():int{defer mark.set(42);let timer=sleep(__local, 60000);defer timer.cancel();await timer;return 1;});
-    let never=pending.spawn(__local, fn():int{panic("never");return 2;});
-    let join=pending.all(__local);
+    let mark = copy(__local, 0);
+    let pending = TaskGroup[int]::new(__local, 1);
+    let busy = pending.spawn(
+        __local,
+        fn(): int {
+            defer mark.set(42);
+            let timer = sleep(__local, 60000);
+            defer timer.cancel();
+            await timer;
+            return 1;
+        }
+    );
+    let never = pending.spawn(__local, fn(): int {
+        panic("never");
+        return 2;
+    });
+    let join = pending.all(__local);
     yieldNow();
     join.cancel();
     await join.outcome(__local);
-    if !busy.isCancelled() || !never.isCancelled() || mark.deref().unwrap()!=42 {panic("drain");}
+    if !busy.isCancelled() || !never.isCancelled() || mark.deref().unwrap() != 42 {
+        panic("drain");
+    }
     // Queuing many jobs must retain captures without allocating a stack
     // for every item. The common void overload yields one Unit per job.
-    let batch=TaskGroup[Unit]::new(__local, 3);
-    let count=AtomicInt::new(__local, 0);
-    let mut i=0;
-    while i<300 {batch.spawn(__local, fn(){count.fetchAdd(1);});i+=1;}
-    let units=await batch.all(__local);
-    if units.size()!=300 || count.load()!=300 {panic("batch");}
+    let batch = TaskGroup[Unit]::new(__local, 3);
+    let count = AtomicInt::new(__local, 0);
+    let mut i = 0;
+    while i < 300 {
+        batch.spawn(__local, fn() {
+            count.fetchAdd(1);
+        });
+        i += 1;
+    }
+    let units = await batch.all(__local);
+    if units.size() != 300 || count.load() != 300 {
+        panic("batch");
+    }
 
-    let failing=TaskGroup[int]::new(__local, 1);
-    failing.spawn(__local, fn():int {raise(Error::new("group","E_GROUP"));});
-    failing.spawn(__local, fn():int {return 2;});
-    if try(await failing.all(__local)).unwrapErr().code()!="E_GROUP" {panic("failure");}
+    let failing = TaskGroup[int]::new(__local, 1);
+    failing.spawn(__local, fn(): int {
+        raise(Error::new("group", "E_GROUP"));
+    });
+    failing.spawn(__local, fn(): int {
+        return 2;
+    });
+    if try(await failing.all(__local)).unwrapErr().code() != "E_GROUP" {
+        panic("failure");
+    }
 
-    let interrupted=TaskGroup[int]::new(__local, 1);
-    let blocker=interrupted.spawn(__local, fn():int {await sleep(__local, 1);return 3;});
-    let skipped=interrupted.spawn(__local, fn():int {return 4;});
-    let pendingJoin=interrupted.all(__local);
+    let interrupted = TaskGroup[int]::new(__local, 1);
+    let blocker = interrupted.spawn(__local, fn(): int {
+        await sleep(__local, 1);
+        return 3;
+    });
+    let skipped = interrupted.spawn(__local, fn(): int {
+        return 4;
+    });
+    let pendingJoin = interrupted.all(__local);
     pendingJoin.cancel();
     await pendingJoin.outcome(__local);
-    if !blocker.isCompleted() || !skipped.isCancelled(){panic("early cancellation");}
+    if !blocker.isCompleted() || !skipped.isCancelled() {
+        panic("early cancellation");
+    }
 
-    let lock=Mutex::new(__local);
-    let entered=copy(__local, 0);
-    let holder=spawn(__local, fn():int{return lock.withLock(fn():int{entered.set(1);await sleep(__local, 10);entered.set(2);return 40;});});
-    let waiter=spawn(__local, fn():int{return lock.withLock(fn():int{panic("cancelled waiter");return 0;});});
-    let next=spawn(__local, fn():int{return lock.withLock(fn():int{return entered.deref().unwrap();});});
+    let lock = Mutex::new(__local);
+    let entered = copy(__local, 0);
+    let holder = spawn(
+        __local,
+        fn(): int {
+            return lock.withLock(fn(): int {
+                entered.set(1);
+                await sleep(__local, 10);
+                entered.set(2);
+                return 40;
+            });
+        }
+    );
+    let waiter = spawn(
+        __local,
+        fn(): int {
+            return lock.withLock(fn(): int {
+                panic("cancelled waiter");
+                return 0;
+            });
+        }
+    );
+    let next = spawn(
+        __local,
+        fn(): int {
+            return lock.withLock(fn(): int {
+                return entered.deref().unwrap();
+            });
+        }
+    );
     yieldNow();
     waiter.cancel();
     await waiter.outcome(__local);
-    if await holder+await next!=42 || !waiter.isCancelled(){panic("mutex");}
+    if await holder + await next != 42 || !waiter.isCancelled() {
+        panic("mutex");
+    }
     Console::printLine("joined");
 }

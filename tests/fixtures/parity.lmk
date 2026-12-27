@@ -1,75 +1,119 @@
 class Entry[type T] {
-    public tag:byte;
-    public value:T;
-    public next:Ref[Self];
-    public fn make(value:T):Self {return Self{value:value};}
+    public tag: byte;
+    public value: T;
+    public next: Ref[Self];
+    public fn make(value: T): Self {
+        return Self { value: value };
+    }
 }
 
-enum Choice[type T] {Empty, Some(T),}
+enum Choice[type T] {
+    Empty,
+    Some(T),
+}
 
 type Address = Ref[Entry[int]];
-fn witness[type T](value:T):int {
-    if typeof(T)!=typeof(value) || typename(value)!=typename(T) {panic("type identity");}
-    if sizeof(T)!=sizeof(value) {panic("layout");}
+fn witness[type T](value: T): int {
+    if typeof(T) != typeof(value) || typename(value) != typename(T) {
+        panic("type identity");
+    }
+    if sizeof(T) != sizeof(value) {
+        panic("layout");
+    }
     return typeof(T);
 }
 
-fn build():Array[int] {
-    let mut result=Array[int]::ofSize(__local, 6);
-    let mut i=0;
-    while i<result.size() {
-        result[i]=i*i;
-        i+=1;
+fn build(): Array[int] {
+    let mut result = Array[int]::ofSize(__local, 6);
+    let mut i = 0;
+    while i < result.size() {
+        result[i] = i * i;
+        i += 1;
     }
     return result;
 }
 
-fn check():int {
-    let mut x=Entry[int]::make(30);
-    if !x.next.isNull() || x.tag!=0 {panic("default fields");}
-    let ptr=ref x.value;
+fn check(): int {
+    let mut x = Entry[int]::make(30);
+    if !x.next.isNull() || x.tag != 0 {
+        panic("default fields");
+    }
+    let ptr = ref x.value;
     ptr.set(33);
-    if x.value!=33 {panic("projection");}
-    return x.value+build()[3];
+    if x.value != 33 {
+        panic("projection");
+    }
+    return x.value + build()[3];
 }
 
-fn applyTwice(work:fn(int) => int):int {return work(10)+work(10);}
-fn increased(n:int):int {return n+1;}
-fn shared():int {
-    let mut n=0;
-    let step=fn(x:int):int {n+=1;return x+n;};
-    let mut table=[1,2,3];
-    let mut alias=table;
-    alias[0]=table[1]+1;
-    let again=step;
-    if applyTwice(step)!=23 || again(10)!=13 || applyTwice(increased)!=22 {panic("callback");}
-    if table[0]!=3 || n!=0 {panic("capture");}
+fn applyTwice(work: fn(int) => int): int {
+    return work(10) + work(10);
+}
+
+fn increased(n: int): int {
+    return n + 1;
+}
+
+fn shared(): int {
+    let mut n = 0;
+    let step = fn(x: int): int {
+        n += 1;
+        return x + n;
+    };
+    let mut table = [1, 2, 3];
+    let mut alias = table;
+    alias[0] = table[1] + 1;
+    let again = step;
+    if applyTwice(step) != 23 || again(10) != 13 || applyTwice(increased) != 22 {
+        panic("callback");
+    }
+    if table[0] != 3 || n != 0 {
+        panic("capture");
+    }
     return table.get(0);
 }
 
-fn takeNext(ptr:Ref[int]):int {
-    let n=ptr.deref().unwrap();
-    ptr.set(n+1);
+fn takeNext(ptr: Ref[int]): int {
+    let n = ptr.deref().unwrap();
+    ptr.set(n + 1);
     return n;
 }
-fn ordered():int {
-    let mut n=1;
-    let fields=tuple(takeNext(ref n),takeNext(ref n));
-    let items=[takeNext(ref n),takeNext(ref n)];
-    let small:float32=0.5;
-    let sum=small+2;
-    if sum!=2.5 || !(n is NumberType) {panic("number");}
-    return fields.$0*1000+fields.$1*100+items[0]*10+items[1];
+
+fn ordered(): int {
+    let mut n = 1;
+    let fields = tuple(takeNext(ref n), takeNext(ref n));
+    let items = [takeNext(ref n), takeNext(ref n)];
+    let small: float32 = 0.5;
+    let sum = small + 2;
+    if sum != 2.5 || !(n is NumberType) {
+        panic("number");
+    }
+    return fields.$0 * 1000 + fields.$1 * 100 + items[0] * 10 + items[1];
 }
-fn main(){
-    if ordered()!=1234 || comptime(ordered())!=1234 {panic("order");}
-    if shared()!=comptime(shared()) {panic("staged callback");}
-    let x=comptime(Entry[int]::make(42));
-    let lookup=comptime(build());
-    if x.value!=42 || !x.next.isNull() || lookup[4]!=16 {panic("table");}
-    if witness(x)!=comptime(witness(Entry[int]::make(0))) {panic("registry");}
-    if sizeof(Entry[int])!=24 || sizeof(Address)!=sizeof(any) {panic("layout");}
-    if comptime(sizeof(Choice[int]))!=24 || comptime(sizeof(tuple(int,byte)))!=16 {panic("union");}
-    if comptime(check())!=check(){panic("staged check");}
+
+fn main() {
+    if ordered() != 1234 || comptime(ordered()) != 1234 {
+        panic("order");
+    }
+    if shared() != comptime(shared()) {
+        panic("staged callback");
+    }
+    let x = comptime(Entry[int]::make(42));
+    let lookup = comptime(build());
+    if x.value != 42 || !x.next.isNull() || lookup[4] != 16 {
+        panic("table");
+    }
+    if witness(x) != comptime(witness(Entry[int]::make(0))) {
+        panic("registry");
+    }
+    if sizeof(Entry[int]) != 24 || sizeof(Address) != sizeof(any) {
+        panic("layout");
+    }
+    if comptime(sizeof(Choice[int])) != 24 || comptime(sizeof(tuple(int, byte))) != 16 {
+        panic("union");
+    }
+    if comptime(check()) != check() {
+        panic("staged check");
+    }
     Console::printLine(check() as string);
 }

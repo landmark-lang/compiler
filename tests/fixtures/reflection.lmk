@@ -1,29 +1,50 @@
 class Boxed[type T] {
-    public flag:byte;
-    exclusive final value:T;
+    public flag: byte;
+    exclusive final value: T;
 }
-impl Into[int] for Boxed[int] {
-    fn into(this):int { return this.value; }
-}
-enum Answer[type T] { Empty, Data(T), }
 
-fn inspect():int {
-    let info=TypeInfo::of[Boxed[int]](__local);
-    if info.fields[1].offset!=8 || info.fields[1].writable || info.fields[1].visibility!="exclusive" { panic("field"); }
-    if info.methods[0].symbol!="as" || info.bases[0]!="Into[int]" || info.arguments[0]!="int" { panic("method"); }
-    let answer=TypeInfo::of[Answer[int]](__local);
-    let data=answer.variants[1];
-    if data.id==answer.id || data.tag!=1 || data.payload[0]!="int" { panic("variant"); }
-    let payload=TypeInfo::lookup(__local, data.id).unwrap();
-    if payload.name!="Answer[int]::Data" || payload.size!=16 { panic("payload"); }
-    if TypeInfo::lookup(__local, -1).isSome() { panic("unknown id"); }
+impl Into[int] for Boxed[int] {
+    fn into(this): int {
+        return this.value;
+    }
+}
+
+enum Answer[type T] {
+    Empty,
+    Data(T),
+}
+
+fn inspect(): int {
+    let info = TypeInfo::of[Boxed[int]](__local);
+    if info.fields[1].offset != 8 || info.fields[1].writable || info.fields[1].visibility != "exclusive" {
+        panic("field");
+    }
+    if info.methods[0].symbol != "as" || info.bases[0] != "Into[int]" || info.arguments[0] != "int" {
+        panic("method");
+    }
+    let answer = TypeInfo::of[Answer[int]](__local);
+    let data = answer.variants[1];
+    if data.id == answer.id || data.tag != 1 || data.payload[0] != "int" {
+        panic("variant");
+    }
+    let payload = TypeInfo::lookup(__local, data.id).unwrap();
+    if payload.name != "Answer[int]::Data" || payload.size != 16 {
+        panic("payload");
+    }
+    if TypeInfo::lookup(__local, -1).isSome() {
+        panic("unknown id");
+    }
     return info.id;
 }
 
-fn main(){
-    let id=comptime(inspect());
-    if inspect()!=id || id!=typeof(Boxed[int]) { panic("identity"); }
-    let info=TypeInfo::lookup(__local, id).unwrap();
-    if info.fields[1].typeName!="int" { panic("lookup"); }
+fn main() {
+    let id = comptime(inspect());
+    if inspect() != id || id != typeof(Boxed[int]) {
+        panic("identity");
+    }
+    let info = TypeInfo::lookup(__local, id).unwrap();
+    if info.fields[1].typeName != "int" {
+        panic("lookup");
+    }
     Console::printLine(info.name);
 }

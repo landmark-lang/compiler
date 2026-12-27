@@ -1,0 +1,138 @@
+class Failure {
+    public reason: string;
+}
+
+impl RuntimeError for Failure {
+    fn message(this): string {
+        return this.reason;
+    }
+    fn code(this): string {
+        return "DENIED";
+    }
+    fn stackTrace(this): string {
+        return "callback";
+    }
+}
+
+// The result must keep a reference alive past the producer's local frame.
+fn deliver(c: TaskCompleter[Option[Ref[int]]]) {
+    let ptr = copy(__local, 42);
+    c.complete(Option[Ref[int]]::Some(ptr));
+}
+
+fn deny(c: TaskCompleter[int]): boolean {
+    let message = "permission denied".slice(__local, 11, 17);
+    return c.completeError(Failure { reason: message });
+}
+
+fn abandon(token: CancellationToken) {
+    let c = TaskCompleter[int]::new(__local);
+    c.task().withCancellation(token);
+}
+
+fn temporaryToken(handle: Task[int]) {
+    let source = CancellationSource::new(__local);
+    handle.withCancellation(source.token());
+}
+
+fn main() {
+    let c = TaskCompleter[int]::new(__local);
+    let alias = c;
+    let handle = c.task();
+    if c.isCompleted() || handle.isReady() {
+        panic("already ready");
+    }
+    let first = spawn(__local, fn(): int {
+        return await handle;
+    });
+    let interrupted = spawn(__local, fn(): int {
+        return await handle;
+    });
+    let second = handle.then(__local, fn(n: int): int {
+        return n + 1;
+    });
+    yieldNow();
+    interrupted.cancel();
+    await interrupted.outcome(__local);
+    if !interrupted.isCancelled() || handle.isCompleted() {
+        panic("waiter");
+    }
+    if !alias.complete(41) || !c.isCompleted() || !handle.isReady() {
+        panic("publication");
+    }
+    if c.complete(0) || c.completeError(Error::new("late", "E")) || handle.cancel() {
+        panic("duplicate");
+    }
+    if await first != 41 || await second != 42 || await handle != 41 {
+        panic("shared result");
+    }
+
+    let signal = Completer[Unit]::new(__local);
+    let producer = spawn(__local, fn() {
+        signal.complete();
+    });
+    await signal.task();
+    await producer;
+    if signal.complete() {
+        panic("unit");
+    }
+
+    let data = TaskCompleter[Option[Ref[int]]]::new(__local);
+    deliver(data);
+    let item = await data.task();
+    if item.unwrap().deref().unwrap() != 42 {
+        panic("reference");
+    }
+
+    let failure = TaskCompleter[int]::new(__local);
+    let failed = failure.task();
+    let recovered = failed.catch(__local, fn(e: Error): int {
+        return 42;
+    });
+    yieldNow();
+    if !deny(failure) || failure.complete(0) {
+        panic("failure");
+    }
+    let error = try(await failed).unwrapErr();
+    if error.message() != "denied" || error.code() != "DENIED" || !error.stackTrace().startsWith("callback") {
+        panic("error");
+    }
+    if await recovered != 42 || failed.isReady() || !failed.isCompleted() {
+        panic("catch");
+    }
+
+    let source = CancellationSource::new(__local);
+    let baseline = Context::activeLifetimes();
+    abandon(source.token());
+    let stopped = TaskCompleter[int]::new(__local);
+    temporaryToken(stopped.task());
+    if Context::activeLifetimes() != baseline {
+        panic("abandoned registration");
+    }
+    let bound = stopped.task().withCancellation(source.token());
+    let waiter = spawn(__local, fn(): int {
+        return await bound;
+    });
+    yieldNow();
+    source.cancel();
+    await waiter.outcome(__local);
+    if !waiter.isCancelled() || !bound.isCancelled() || stopped.complete(42) {
+        panic("token");
+    }
+    let late = TaskCompleter[int]::new(__local);
+    late.task().withCancellation(source.token());
+    if !late.isCompleted() || late.cancel() {
+        panic("late token");
+    }
+
+    let cancelled = TaskCompleter[int]::new(__local);
+    if !cancelled.cancel() || !cancelled.task().isCancelled() {
+        panic("cancel");
+    }
+    let slow = TaskCompleter[int]::new(__local);
+    let timed = try(await slow.task().timeout(__local, 1));
+    if timed.unwrapErr().code() != "ETIMEDOUT" || !slow.task().isCancelled() {
+        panic("timeout");
+    }
+    Console::printLine("completed");
+}

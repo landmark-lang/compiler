@@ -1,126 +1,189 @@
 class Storage {
-    public result:Ref[int];
-    public fn inner(mut this){this.result=copy(__object,42);}
+    public result: Ref[int];
+    public fn inner(mut this) {
+        this.result = copy(__object, 42);
+    }
 }
+
 class Container {
-    public prefix:int;
-    public storage:Storage;
-    public fn outer(mut this){this.storage.inner();}
+    public prefix: int;
+    public storage: Storage;
+    public fn outer(mut this) {
+        this.storage.inner();
+    }
 }
+
 class Item {
-    public value:int;
-    public fn allocate(this):Ref[int] {
+    public value: int;
+    public fn allocate(this): Ref[int] {
         return copy(__object, this.value);
     }
 }
-class Guard { public count:Ref[int]; }
-impl Droppable for Guard {
-    fn drop(this) {this.count.set(this.count.deref().unwrap()+1);}
+
+class Guard {
+    public count: Ref[int];
 }
 
-fn make(ctx:Context, n:int):Ref[int] {
-    let item=Item{value:n};
+impl Droppable for Guard {
+    fn drop(this) {
+        this.count.set(this.count.deref().unwrap() + 1);
+    }
+}
+
+fn make(ctx: Context, n: int): Ref[int] {
+    let item = Item { value: n };
     return item.allocate();
 }
 
-fn escaped():Ref[int] {
+fn escaped(): Ref[int] {
     lifetime request;
-    return make(request,42);
+    return make(request, 42);
 }
 
 // A task can be the only owner after the submitter exits. The final
 // release must run user cleanup on a stack that is still resumable.
-class AsyncGuard {public flag:Ref[int];}
-impl Droppable for AsyncGuard {
-    fn drop(this){await sleep(__local,0);this.flag.set(1);}
-}
-fn detached(flag:Ref[int]){
-    lifetime work;
-    let guard=Ref[AsyncGuard]::of(work,AsyncGuard{flag:flag});
-    spawn(work,fn(){await sleep(__local,0);});
+class AsyncGuard {
+    public flag: Ref[int];
 }
 
-fn invalidAlias():Ref[int] {
+impl Droppable for AsyncGuard {
+    fn drop(this) {
+        await sleep(__local, 0);
+        this.flag.set(1);
+    }
+}
+
+fn detached(flag: Ref[int]) {
+    lifetime work;
+    let guard = Ref[AsyncGuard]::of(work, AsyncGuard { flag: flag });
+    spawn(work, fn() {
+        await sleep(__local, 0);
+    });
+}
+
+fn invalidAlias(): Ref[int] {
     lifetime session;
-    let alias=copy(session,1);
+    let alias = copy(session, 1);
     delete(alias);
     return alias;
 }
 
-fn delayed():Task[Ref[int]] {
+fn delayed(): Task[Ref[int]] {
     lifetime work;
-    let result=copy(work,41);
-    return spawn(work, fn():Ref[int] {
-        await sleep(__local,0);
-        return copy(work,result.deref().unwrap()+1);
-    });
+    let result = copy(work, 41);
+    return spawn(
+        work,
+        fn(): Ref[int] {
+            await sleep(__local, 0);
+            return copy(work, result.deref().unwrap() + 1);
+        }
+    );
 }
 
-fn boxGuard(ctx:Context,log:Ref[int]):Ref[Guard] {
-    let guard=Guard{count:log};
-    return copy(ctx,guard);
+fn boxGuard(ctx: Context, log: Ref[int]): Ref[Guard] {
+    let guard = Guard { count: log };
+    return copy(ctx, guard);
 }
-fn staged(ctx:Lifetime):int {
+
+fn staged(ctx: Lifetime): int {
     lifetime scratch;
-    let a=copy(scratch,42);
-    if !scratch.owns(a.unwrap()) {panic("staged ownership");}
-    let b=move(ctx,a);
-    if !ctx.owns(b.unwrap()) || scratch.owns(a.unwrap()) {panic("staged move");}
-    let log=copy(ctx,0);
+    let a = copy(scratch, 42);
+    if !scratch.owns(a.unwrap()) {
+        panic("staged ownership");
+    }
+    let b = move(ctx, a);
+    if !ctx.owns(b.unwrap()) || scratch.owns(a.unwrap()) {
+        panic("staged move");
+    }
+    let log = copy(ctx, 0);
     if true {
         lifetime temp;
-        let guard=boxGuard(temp,log);
+        let guard = boxGuard(temp, log);
     }
-    if log.deref().unwrap()!=1 {panic("staged drop");}
+    if log.deref().unwrap() != 1 {
+        panic("staged drop");
+    }
     return b.deref().unwrap();
 }
 
-fn main(){
-    let mut owner:Container;
+fn main() {
+    let mut owner: Container;
     owner.outer();
-    if !__local.owns(owner.storage.result.unwrap()) {panic("nested receiver");}
-    let log=copy(__local,0);
-    let baseline=Context::activeLifetimes();
-    let bytes=Context::reservedBytes();
-    let mut i=0;
-    while i<32 {
-        lifetime request;
-        let ptr=make(request,42);
-        if !request.owns(ptr.unwrap()) || request.objects()<1 {panic("object placement");}
-        let capacity=request.capacity();
-        let data=Array[int]::ofSize(request,capacity+1);
-        if request.capacity()<=capacity || request.allocatedBytes()<=capacity {panic("growth");}
-        if ptr.deref().unwrap()!=42 {panic("relocated");}
-        let guard=Ref[Guard]::of(request,Guard{count:log});
-        let task=spawn(request,fn():int{return ptr.deref().unwrap();});
-        if await task!=42 {panic("local task");}
-        let token=CancellationSource::new(request);
-        let t=sleep(request,0).withCancellation(token.token());
-        await t;
-        if request.references()!=1 {panic("task pin");}
-        i+=1;
-        if i%2==0 {continue;}
+    if !__local.owns(owner.storage.result.unwrap()) {
+        panic("nested receiver");
     }
-    if log.deref().unwrap()!=32 || Context::activeLifetimes()!=baseline || Context::reservedBytes()!=bytes {panic("arena drain");}
-    let done=copy(__local,0);
+    let log = copy(__local, 0);
+    let baseline = Context::activeLifetimes();
+    let bytes = Context::reservedBytes();
+    let mut i = 0;
+    while i < 32 {
+        lifetime request;
+        let ptr = make(request, 42);
+        if !request.owns(ptr.unwrap()) || request.objects() < 1 {
+            panic("object placement");
+        }
+        let capacity = request.capacity();
+        let data = Array[int]::ofSize(request, capacity + 1);
+        if request.capacity() <= capacity || request.allocatedBytes() <= capacity {
+            panic("growth");
+        }
+        if ptr.deref().unwrap() != 42 {
+            panic("relocated");
+        }
+        let guard = Ref[Guard]::of(request, Guard { count: log });
+        let task = spawn(request, fn(): int {
+            return ptr.deref().unwrap();
+        });
+        if await task != 42 {
+            panic("local task");
+        }
+        let token = CancellationSource::new(request);
+        let t = sleep(request, 0).withCancellation(token.token());
+        await t;
+        if request.references() != 1 {
+            panic("task pin");
+        }
+        i += 1;
+        if i % 2 == 0 {
+            continue;
+        }
+    }
+    if log.deref().unwrap() != 32 || Context::activeLifetimes() != baseline || Context::reservedBytes() != bytes {
+        panic("arena drain");
+    }
+    let done = copy(__local, 0);
     detached(done);
-    while done.deref().unwrap()==0 {yieldNow();}
-    if Context::activeLifetimes()!=baseline {panic("detached work");}
-    let permanent=__static;
-    let ptr=copy(permanent,0);
-    if !permanent.owns(ptr.unwrap()) {panic("static");}
-    let mut slots=Array[Ref[int]]::ofSize(__local,1);
+    while done.deref().unwrap() == 0 {
+        yieldNow();
+    }
+    if Context::activeLifetimes() != baseline {
+        panic("detached work");
+    }
+    let permanent = __static;
+    let ptr = copy(permanent, 0);
+    if !permanent.owns(ptr.unwrap()) {
+        panic("static");
+    }
+    let mut slots = Array[Ref[int]]::ofSize(__local, 1);
     if true {
         lifetime short;
-        slots[0]=copy(short,41);
+        slots[0] = copy(short, 41);
     }
-    if slots[0].deref().unwrap()!=41 {panic("cross-arena array store");}
-    let stale=invalidAlias();
-    let saved=escaped();
-    if stale.isValid() {panic("stale alias");}
-    let later=await delayed();
-    if later.deref().unwrap()!=42 || saved.deref().unwrap()!=42 {panic("escape");}
-    let folded=comptime(staged(__local));
-    if folded!=42 || staged(__local)!=folded {panic("staging");}
+    if slots[0].deref().unwrap() != 41 {
+        panic("cross-arena array store");
+    }
+    let stale = invalidAlias();
+    let saved = escaped();
+    if stale.isValid() {
+        panic("stale alias");
+    }
+    let later = await delayed();
+    if later.deref().unwrap() != 42 || saved.deref().unwrap() != 42 {
+        panic("escape");
+    }
+    let folded = comptime(staged(__local));
+    if folded != 42 || staged(__local) != folded {
+        panic("staging");
+    }
     Console::printLine("lifetimes");
 }

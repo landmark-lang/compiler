@@ -10,18 +10,27 @@ class Counter {
 
 class Holder[type T] {
     public data: T;
-    public fn read(this): T {return this.data;}
+    public fn read(this): T {
+        return this.data;
+    }
 }
 
 type Wrapped[type T] = Option[T];
 
-fn first[type T](items: tuple(T, string)): T {return items.$0;}
+fn first[type T](items: tuple(T, string)): T {
+    return items.$0;
+}
 
-fn pick[type T != ReferenceType](value: T): int {return 3;}
-fn pick(value: Ref[int]): int {return 4;}
+fn pick[type T != ReferenceType](value: T): int {
+    return 3;
+}
+
+fn pick(value: Ref[int]): int {
+    return 4;
+}
 
 fn updateLater(ptr: Ref[int]) {
-    defer ptr.set(ptr.deref().unwrap()+1);
+    defer ptr.set(ptr.deref().unwrap() + 1);
     defer ptr.set(8);
 }
 
@@ -32,7 +41,9 @@ fn update(ptr: Ref[int]) {
 comptime fn compute(): int {
     let check = copy(__local, 0);
     updateLater(check);
-    if check.deref().unwrap()!=9 || pick(check)!=4 || pick(5)!=3 {panic("staged call");}
+    if check.deref().unwrap() != 9 || pick(check) != 4 || pick(5) != 3 {
+        panic("staged call");
+    }
     let mut n = 5;
     let a = ref n;
     update(a);
@@ -40,21 +51,27 @@ comptime fn compute(): int {
     let b = Ref[int]::of(__local, a.deref().unwrap());
     let alias = b;
     let c = move(__local, b);
-    if alias.isValid() {panic("move");}
+    if alias.isValid() {
+        panic("move");
+    }
     c.lock();
     c.unlock();
-    let mut counter = Counter {value: c.deref().unwrap()};
+    let mut counter = Counter { value: c.deref().unwrap() };
     delete(c);
-    if c.isValid() {panic("delete");}
+    if c.isValid() {
+        panic("delete");
+    }
     counter.bump(2);
-    let mut items = [1,2,3];
+    let mut items = [1, 2, 3];
     items[1] += counter.value;
     let p = new[int](__local);
     p.set(items[1]);
     return p.deref().unwrap();
 }
 
-internal fn unusedDeclaration(): int { return 77; }
+internal fn unusedDeclaration(): int {
+    return 77;
+}
 
 comptime fn wide(n: uint128): uint128 {
     return (n << 100) + 1;
@@ -63,20 +80,32 @@ comptime fn wide(n: uint128): uint128 {
 fn main() {
     let upper = wide(1);
     let expected: uint128 = 1267650600228229401496703205377;
-    if upper != expected || (upper as string) != "1267650600228229401496703205377" {panic("wide result");}
+    if upper != expected || (upper as string) != "1267650600228229401496703205377" {
+        panic("wide result");
+    }
     let maximum = comptime(340282366920938463463374607431768211455 as uint128);
-    if (maximum as string) != "340282366920938463463374607431768211455" {panic("uint128 max");}
-    if false {panic("unreachable branch");}
+    if (maximum as string) != "340282366920938463463374607431768211455" {
+        panic("uint128 max");
+    }
+    if false {
+        panic("unreachable branch");
+    }
 
     let value = compute();
     comptime let nested = Some(Some(13));
-    let materialized = comptime(Holder[Option[Option[int]]] {data: nested});
-    if materialized.read().unwrap().unwrap() != 13 || comptime(nested.unwrap().unwrap()) != 13 {panic("nested constant");}
-    let c = Counter {value: 1};
+    let materialized = comptime(Holder[Option[Option[int]]] { data: nested });
+    if materialized.read().unwrap().unwrap() != 13 || comptime(nested.unwrap().unwrap()) != 13 {
+        panic("nested constant");
+    }
+    let c = Counter { value: 1 };
     let opt: Wrapped[int] = Some(c.echo[int](value));
     let selected = first(tuple(opt.unwrap(), "ok"));
     let p = Ref[int]::of(__local, 1);
-    if pick(p)!=4 || pick(2)!=3 {panic("overload");}
-    if selected != 12 { panic("comptime storage"); }
+    if pick(p) != 4 || pick(2) != 3 {
+        panic("overload");
+    }
+    if selected != 12 {
+        panic("comptime storage");
+    }
     Console::printLine(selected as string);
 }

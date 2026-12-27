@@ -2,90 +2,80 @@ import "self:helpers/text";
 import "self:demo";
 import "std:math/util";
 
-export
-fn onPanic(err: Error): boolean {
-	// We just say we handled the error. Last last, nothing go spoil.
-	return true;
+export fn onPanic(err: Error): boolean {
+    // We just say we handled the error. Last last, nothing go spoil.
+    return true;
 }
 
 type Modulator = fn() => tuple(int32, string);
 
-internal
-enum SomeEnum[type T] {
-	Variant1(string, T),
-	Variant2,
-	Variant3,
+internal enum SomeEnum[type T] {
+    Variant1(string, T),
+    Variant2,
+    Variant3,
 }
 
-internal
-fn testPassReference(reference: Ref[Environment]) {
-	// After dereferencing...
-	let env = reference.deref().unwrap();
+internal fn testPassReference(reference: Ref[Environment]) {
+    // After dereferencing...
+    let env = reference.deref().unwrap();
 
-	// Let us get the arguments.
-	let mut i = 0;
-	let mut f = 0.001;
-	f *= 2.0;
-	if f != 0.002 { panic("Floating-point assignment failed"); }
+    // Let us get the arguments.
+    let mut i = 0;
+    let mut f = 0.001;
+    f *= 2.0;
+    if f != 0.002 {
+        panic("Floating-point assignment failed");
+    }
 
-	// Get the arguments out.
-	let args = env.arguments(__local);
+    // Get the arguments out.
+    let args = env.arguments(__local);
 
-	// Print each argument 1 by 1.
-	while i < args.size() {
-		// Retrieve the item
-		let item = args[i];
+    // Print each argument 1 by 1.
+    while i < args.size() {
+        // Retrieve the item
+        let item = args[i];
 
-		// Now, print out this one.
-		Console::printLine(item);
+        // Now, print out this one.
+        Console::printLine(item);
 
-		// Increment.
-		i += 1;
-	}
+        // Increment.
+        i += 1;
+    }
 }
 
-internal
-class SomeClass {
-	internal public
-	val: int32;
+internal class SomeClass {
+    internal public val: int32;
 
-	internal public
-	tp: tuple(int32, int32);
+    internal public tp: tuple(int32, int32);
 
-	internal public
-	fun: fn(int32);
+    internal public fun: fn(int32);
 
-	internal public
-	fn doYeah(mut this) {
-		Console::printLine("JoJo. Konno Dio-sama desu?");
+    internal public fn doYeah(mut this) {
+        Console::printLine("JoJo. Konno Dio-sama desu?");
 
-		this.fun = fn(value: int32) {
-			Console::printLine(value as string);
-		};
+        this.fun = fn(value: int32) {
+            Console::printLine(value as string);
+        };
 
-		this.fun(33);
-	}
+        this.fun(33);
+    }
 }
 
-internal
-class TestClass {
-	// This is fair enough
-	internal public
-	some: SomeClass;
+internal class TestClass {
+    // This is fair enough
+    internal public some: SomeClass;
 
-	// This is fair enough.
-	internal public
-	tp: tuple(int32, SomeClass);
+    // This is fair enough.
+    internal public tp: tuple(int32, SomeClass);
 }
 
 // Returning the handle lets the caller decide when to wait. The closure
 // must keep its argument alive after this function returns.
-internal
-fn incrementLater(ctx: Context, value: int): Task[int] {
-	return spawn(ctx, fn(): int {
-		await sleep(__local, 1);
-		return value + 1;
-	});
+internal fn incrementLater(ctx: Context, value: int): Task[int] {
+    return spawn(ctx, fn(): int {
+        await sleep(__local, 1);
+        return value + 1;
+    });
 }
 
 // Exercise the same collection operators in the interpreter and the
@@ -111,8 +101,12 @@ fn checkLibrary() {
     }
 
     let tasks = TaskGroup[int]::new(__local, 2);
-    tasks.spawn(__local, fn(): int { return await parallel(__local, doubleValue, 21); });
-    tasks.spawn(__local, fn(): int { return collectionCheck(); });
+    tasks.spawn(__local, fn(): int {
+        return await parallel(__local, doubleValue, 21);
+    });
+    tasks.spawn(__local, fn(): int {
+        return collectionCheck();
+    });
     let answers = await tasks.all(__local);
     if answers[0] != staged || answers[1] != staged || squareRoot(4.0) != 2.0 {
         panic("Task or math library contract failed");
@@ -121,60 +115,62 @@ fn checkLibrary() {
 
 fn main(env: mut Environment) {
     checkLibrary();
-	lifetime request;
-	let pending = incrementLater(request, 41);
+    lifetime request;
+    let pending = incrementLater(request, 41);
 
-	// Print this one.
-	let mut str = "   Hello";
-	str.append(__local, 0x1F5FA);
-	str.append(__local, "   from Landmark!     ");
-	str = str.trim(__local);
-	Console::print("Str is \"");
-	Console::print(str);
-	Console::printLine("\".");
+    // Print this one.
+    let mut str = "   Hello";
+    str.append(__local, 0x1F5FA);
+    str.append(__local, "   from Landmark!     ");
+    str = str.trim(__local);
+    Console::print("Str is \"");
+    Console::print(str);
+    Console::printLine("\".");
 
-	// Next, we test multiple references.
-	let mut test: TestClass;
+    // Next, we test multiple references.
+    let mut test: TestClass;
 
-	// Now we pull out the big ones.
-	test.some.tp.$0 = 1;
+    // Now we pull out the big ones.
+    test.some.tp.$0 = 1;
 
-	// Check reflection and tuple storage.
-	let code = typeof(int32);
-	let name = typename(int32);
-	if name != "int32" || code != typeof(int32) || test.some.tp.$0 != 1 {
-		panic("Unexpected type or tuple value");
-	}
+    // Check reflection and tuple storage.
+    let code = typeof(int32);
+    let name = typename(int32);
+    if name != "int32" || code != typeof(int32) || test.some.tp.$0 != 1 {
+        panic("Unexpected type or tuple value");
+    }
 
-	let empty: Ref[int32];
-	let owned = Ref[int32]::of(__local, comptime(6 * 7));
-	if !empty.isNull() || !empty.deref().isNone() || owned.deref().unwrap() != 42 {
-		panic("Unexpected reference value");
-	}
-	delete(owned);
-	if owned.isValid() { panic("Deleted reference is live"); }
+    let empty: Ref[int32];
+    let owned = Ref[int32]::of(__local, comptime(6 * 7));
+    if !empty.isNull() || !empty.deref().isNone() || owned.deref().unwrap() != 42 {
+        panic("Unexpected reference value");
+    }
+    delete(owned);
+    if owned.isValid() {
+        panic("Deleted reference is live");
+    }
 
-	//? If this is a test class.
-	if test is TestClass {
-		Console::printLine("Yeah bro");
-	}
+    //? If this is a test class.
+    if test is TestClass {
+        Console::printLine("Yeah bro");
+    }
 
-	// Test the pass by reference
-	testPassReference(ref env);
+    // Test the pass by reference
+    testPassReference(ref env);
 
-	let answer = await pending;
-	if answer != 42 || !pending.isReady() || await pending != answer {
-		panic("Task result was lost across a suspension");
-	}
+    let answer = await pending;
+    if answer != 42 || !pending.isReady() || await pending != answer {
+        panic("Task result was lost across a suspension");
+    }
 
-	// This is fair.
-	let str1 = "Hello hellish hell";
-	let tester = str1.removeAll(__local, "ell");
+    // This is fair.
+    let str1 = "Hello hellish hell";
+    let tester = str1.removeAll(__local, "ell");
 
-	// Print this.
-	Console::printLine(tester);
+    // Print this.
+    Console::printLine(tester);
 
-	// Now we fly.
-	test.tp.$1.doYeah();
-	test.tp.$1.fun(380_000);
+    // Now we fly.
+    test.tp.$1.doYeah();
+    test.tp.$1.fun(380_000);
 }
