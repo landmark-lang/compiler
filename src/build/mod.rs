@@ -233,8 +233,15 @@ pub fn build_package(
         "build/release/native"
     });
     fs::create_dir_all(&work).map_err(|e| build_error("NATIVE", e.to_string()))?;
-    crate::runtime::assemble(config, &work, &src, Path::new(&plan.executable), app)
-        .map_err(|e| build_error("NATIVE", e))?;
+    crate::runtime::assemble(
+        config,
+        &work,
+        &src,
+        Path::new(&plan.executable),
+        app,
+        program.modules,
+    )
+    .map_err(|e| build_error("NATIVE", e))?;
     if !app {
         fs::copy(
             path.join(&header),

@@ -85,6 +85,14 @@ fn hash_file(hash: &mut Sha256, path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Decide from resolved native calls, never from text in comments or
+/// string literals. Ordinary packages need neither OpenSSL nor libxml2.
+#[derive(Default, Clone, Copy)]
+pub struct NativeModules {
+    pub digest: bool,
+    pub markup: bool,
+}
+
 /// Build the package object and its matching runtime archive.
 ///
 /// Hash the tool invocation, architecture, source files and headers before
@@ -101,6 +109,7 @@ pub fn assemble(
     source: &Path,
     output: &Path,
     app: bool,
+    modules: NativeModules,
 ) -> Result<(), String> {
     let rt = Path::new(&config.paths.root).join("runtime");
     let obj = dir.join("package.o");
@@ -109,7 +118,33 @@ pub fn assemble(
         collect(&rt.join(sub), &mut files)
             .map_err(|e| format!("Runtime at {}: {e}", rt.display()))?;
     }
+    files.retain(|file| match file.file_name().and_then(|v| v.to_str()) {
+        Some("digest.c") => modules.digest,
+        Some("markup.c") => modules.markup,
+        _ => true,
+    });
     files.sort();
+    let mut xml_include = None;
+    if modules.markup {
+        let dir = if let Some(path) = std::env::var_os("LMK_XML_INCLUDE") {
+            PathBuf::from(path)
+        } else if cfg!(target_os = "macos") {
+            let sdk = Command::new("xcrun")
+                .arg("--show-sdk-path")
+                .output()
+                .map_err(|e| format!("Locating libxml2 headers: {e}"))?;
+            PathBuf::from(String::from_utf8_lossy(&sdk.stdout).trim()).join("usr/include/libxml2")
+        } else {
+            PathBuf::from("/usr/include/libxml2")
+        };
+        if !dir.join("libxml/parser.h").is_file() {
+            return Err(
+                "Markup requires libxml2 headers. Set LMK_XML_INCLUDE to their include directory"
+                    .into(),
+            );
+        }
+        xml_include = Some(dir);
+    }
     let mut hash = Sha256::new();
     let version = Command::new(cc(config).get_program())
         .arg("--version")
@@ -119,6 +154,7 @@ pub fn assemble(
         return Err("Cannot determine native compiler version".into());
     }
     hash.update(version.stdout);
+    hash.update(format!("{xml_include:?}"));
     hash.update(format!(
         "{:?} {}",
         cc(config),
@@ -163,7 +199,11 @@ pub fn assemble(
             .enumerate()
         {
             let path = dir.join(format!("rt_{i}.o"));
-            run(cc(config).arg("-c").arg(file).arg("-o").arg(&path))?;
+            let mut cmd = cc(config);
+            if let Some(dir) = &xml_include {
+                cmd.arg("-I").arg(dir);
+            }
+            run(cmd.arg("-c").arg(file).arg("-o").arg(&path))?;
             objects.push(path);
         }
         if archive.exists() {
@@ -187,6 +227,12 @@ pub fn assemble(
     }
     if cfg!(target_os = "linux") {
         link.args(["-ldl", "-lrt"]);
+    }
+    if modules.digest && !cfg!(target_os = "macos") {
+        link.arg("-lcrypto");
+    }
+    if modules.markup {
+        link.arg("-lxml2");
     }
     run(link.arg("-lm").arg("-o").arg(output))
 }

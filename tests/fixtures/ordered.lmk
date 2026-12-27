@@ -1,0 +1,147 @@
+import "std:test";
+import "std:collection/ordered";
+
+/// Compare every operation against a dense table with zero for absence.
+/// A fixed seed keeps splits, rotations and merges reproducible.
+fn mixedOperations() {
+    let mut m = BTreeMap[int, int]::new(__local);
+    let alias = m;
+    let mut expected = Array[int]::ofSize(__local, 257);
+    let mut n = 0;
+    let mut seed = 41;
+    let mut i = 0;
+    while i < 5000 {
+        seed = (seed * 48271) % 2147483647;
+        let key = seed % 257;
+        let before = expected[key];
+        if seed % 5 < 2 {
+            if m.remove(key).unwrapOr(0) != before {
+                panic("remove");
+            }
+            if before != 0 {
+                n -= 1;
+            }
+            expected[key] = 0;
+        } else {
+            if m.insert(key, i + 1).unwrapOr(0) != before {
+                panic("insert");
+            }
+            if before == 0 {
+                n += 1;
+            }
+            expected[key] = i + 1;
+        }
+        if alias.size() != n {
+            panic("size");
+        }
+        if i % 101 == 0 {
+            lifetime snapshot;
+            let it = alias.keys(snapshot);
+            let mut j = 0;
+            while j < 257 {
+                if m.get(j).unwrapOr(0) != expected[j] {
+                    panic("get");
+                }
+                if expected[j] != 0 && it.next().unwrap() != j {
+                    panic("order");
+                }
+                j += 1;
+            }
+            if it.next().isSome() {
+                panic("extra");
+            }
+        }
+        i += 1;
+    }
+    i = 257;
+    while i > 0 {
+        i -= 1;
+        if m.remove(i).unwrapOr(0) != expected[i] {
+            panic("remove all");
+        }
+    }
+    expect(m.size() == 0 && m.keys(__local).next().isNone(), "empty tree");
+}
+
+fn reuse() {
+    lifetime storage;
+    let mut set = BTreeSet[int]::new(storage);
+    let mut pass = 0;
+    let mut limit = 0;
+    while pass < 3 {
+        let mut i = 0;
+        while i < 256 {
+            set.insert(i * 2);
+            i += 1;
+        }
+        if pass == 0 {
+            limit = storage.objects();
+        }
+        expect(storage.objects() == limit, "node pool grew");
+        expect(
+            !set.insert(42) && set.contains(42) && set.size() == 256,
+            "set duplicate"
+        );
+        expect(
+            set.lowerBound(159).unwrap() == 160 && set.lowerBound(511).isNone(),
+            "lower bound"
+        );
+        let snapshot = set.stream(__local);
+        i = 0;
+        while i < 256 {
+            if !set.remove(i * 2) {
+                panic("set removal");
+            }
+            i += 1;
+        }
+        expect(
+            set.size() == 0 && !set.remove(1) && set.lowerBound(1).isNone(),
+            "root collapse"
+        );
+        i = 0;
+        while i < 256 {
+            if snapshot.next().unwrap() != i * 2 {
+                panic("snapshot");
+            }
+            i += 1;
+        }
+        pass += 1;
+    }
+}
+
+class Descending {
+    public number: int;
+}
+
+impl Ord for Descending {
+    public fn compare(this, other: Self): int {
+        return other.number.compare(this.number);
+    }
+}
+
+fn ordering() {
+    let mut keys = BTreeSet[Descending]::new(__local);
+    keys.insert(Descending { number: 1 });
+    keys.insert(Descending { number: 3 });
+    expect(keys.stream(__local).next().unwrap().number == 3, "custom key");
+    let mut m = BTreeMap[string, int]::new(__local);
+    m.insert("ab", 2);
+    m.insert("a", 1);
+    m.insert("🌊", 3);
+    expect(
+        m.lowerBound("aa").unwrap() == "ab" && m.lowerBound("z").unwrap() == "🌊",
+        "string order"
+    );
+    expect(
+        m.get("a").unwrap() == 1 && m.remove("ab").unwrap() == 2,
+        "string lookup"
+    );
+}
+
+fn main() {
+    let mut tests: TestSuite;
+    tests.run("mixed operations", mixedOperations);
+    tests.run("reuse", reuse);
+    tests.run("ordering", ordering);
+    tests.finish();
+}

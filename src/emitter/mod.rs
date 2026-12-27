@@ -26,6 +26,8 @@ type Res<T> = Result<T, String>;
 pub struct Program {
     pub header: String,
     pub body: String,
+    /// Optional native dependencies reached by the emitted package.
+    pub modules: crate::runtime::NativeModules,
 }
 
 /// A typed expression in the generated translation unit.
@@ -297,6 +299,7 @@ fn lower<'a>(
             Ok(Program {
                 header: String::new(),
                 body: String::new(),
+                modules: Default::default(),
             })
         } else {
             Err(diagnostics.join("\0"))
@@ -348,6 +351,10 @@ fn lower<'a>(
             g.forwards, g.definitions, g.prototypes
         ),
         body: std::mem::take(&mut g.body),
+        modules: crate::runtime::NativeModules {
+            digest: g.seen.contains("lm_crypto_sha256") || g.seen.contains("lm_crypto_hmac256"),
+            markup: g.seen.contains("lm_parse_markup"),
+        },
     };
     // Freeze the artifact before validating unused concrete declarations.
     // Already reached specializations short-circuit through the symbol set.

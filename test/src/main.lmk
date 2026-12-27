@@ -118,14 +118,10 @@ fn main(env: mut Environment) {
     lifetime request;
     let pending = incrementLater(request, 41);
 
-    // Print this one.
+    // Append a Unicode scalar, then interpolate the resulting text.
     let mut str = "   Hello";
     str.append(__local, 0x1F5FA);
-    str.append(__local, "   from Landmark!     ");
-    str = str.trim(__local);
-    Console::print("Str is \"");
-    Console::print(str);
-    Console::printLine("\".");
+    Console::printLine("Str is \"{0}   from Landmark!\".".format(__local, [str.trim(__local)]));
 
     // Next, we test multiple references.
     let mut test: TestClass;

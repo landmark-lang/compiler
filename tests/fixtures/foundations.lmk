@@ -1,0 +1,326 @@
+import "std:test";
+import "std:time";
+import "std:math/util";
+import "std:collection/stream";
+import "std:collection/deque";
+import "std:collection/dictionary";
+import "std:parse/number";
+import "std:parse/json";
+import "std:parse/markup";
+import "std:crypto/digest";
+import "std:crypto/random";
+import "std:encoding/hex";
+
+fn mathCases() {
+    expect(
+        int::min() == -9223372036854775807 - 1 && byte::max() == 255 as byte,
+        "primitive bounds"
+    );
+    expect((int16::min() as int) == -32768 && (-2).abs() == 2, "signed values");
+    expect(
+        float64::min().abs() == float64::max() && float32::one() > float32::zero(),
+        "floating bounds"
+    );
+    expect(squareRoot(0.0) == 0.0 && isNaN(squareRoot(-1.0)), "square root domain");
+    expect(comptime(squareRoot(9.0)) == 3.0, "staged root");
+    let large = parseFloat("1e300").unwrap();
+    let tiny = parseFloat("1e-300").unwrap();
+    expect(
+        isFinite(squareRoot(large)) && absolute(squareRoot(large) / parseFloat("1e150").unwrap() - 1.0) < 0.00000001,
+        "large root"
+    );
+    expect(squareRoot(tiny) > 0.0 && squareRoot(tiny) < tiny * large, "small root");
+    expect(hypot(3.0, 4.0) == 5.0 && absolute(sin(pi())) < 0.00000001, "trig");
+    expect(min(2, 7) == 2 && max(-1, -7) == -1 && clamp(9, 1, 5) == 5, "bounds");
+    expect(isNaN(max(1.0, squareRoot(-1.0))), "NaN");
+}
+
+fn numbers() {
+    expect(parseInt("-9223372036854775808").unwrap() == -9223372036854775807 - 1, "minimum");
+    expect(parseInt("+9223372036854775807").unwrap() == 9223372036854775807, "maximum");
+    expect(
+        parseInt("-9223372036854775809").isNone() && parseInt("9223372036854775808").isNone(),
+        "overflow"
+    );
+    expect(
+        parseInt("ff", 16).unwrap() == 255 && parseInt("101", 2).unwrap() == 5,
+        "radix"
+    );
+    expect(
+        parseInt("1", 1).isNone() && parseInt("2", 2).isNone() && parseInt("+").isNone(),
+        "invalid integer"
+    );
+    expect(
+        parseFloat("-1.25e+2").unwrap() == -125.0 && parseFloat("5e-324").unwrap() > 0.0,
+        "decimal"
+    );
+    expect(
+        parseFloat("1e500").isNone() && parseFloat("1e-500").isNone(),
+        "out of range"
+    );
+    expect(
+        parseFloat(" 3").isNone() && parseFloat("NaN").isNone() && parseFloat("12x").isNone(),
+        "junk"
+    );
+    let x = parseFloat("1.0000000000000002").unwrap();
+    expect(parseFloat(x as string).unwrap() == x, "round trip");
+}
+
+fn slices() {
+    let mut data = [1, 2, 3, 4, 5];
+    let mut window = data.slice(1, 5);
+    window.copyFrom(data.slice(0, 4));
+    expect(data[4] == 4 && data[2] == 2, "overlap right");
+    let mut start = data.slice(0, 4);
+    start.copyFrom(window);
+    expect(data[1] == 2 && data[3] == 4, "overlap left");
+    let mut nested = window.slice(1, 3);
+    nested.fill(0);
+    expect(data[2] == 0 && data[3] == 0 && data[4] == 4, "zero view");
+    let none: Option[int] = None;
+    expect(
+        none.map(fn(n: int): int {
+            panic("unexpected call");
+        }).unwrapOr(3) == 3,
+        "optional map"
+    );
+    let error: Result[int, Error] = Err(Error::new("test", "E"));
+    let mapped = error.map(fn(n: int): int {
+        return n + 1;
+    });
+    expect(mapped.unwrapErr().code() == "E", "failed map");
+}
+
+fn queues() {
+    let mut q: VecDeque[int];
+    expect(q.popFront().isNone(), "empty");
+    q.pushFront(1);
+    q.pushFront(0);
+    q.pushBack(2);
+    q.pushBack(3);
+    q.pushBack(4);
+    expect(q.popFront().unwrap() == 0 && q.popBack().unwrap() == 4, "wrapped growth");
+    let calls = copy(__local, 0);
+    let values = q.stream(__local).filter(fn(n: int): boolean {
+        return n != 2;
+    }).map(fn(n: int): int {
+        calls.set(calls.deref().unwrap() + 1);
+        return 2 * n;
+    });
+    expect(calls.deref().unwrap() == 0, "lazy");
+    expect(values.fold(0, fn(a: int, b: int): int {
+        return a + b;
+    }) == 8, "fold");
+    expect(calls.deref().unwrap() == 2 && values.next().isNone(), "consumed");
+}
+
+// Force a single chain even with a fresh seed. Removing the middle of
+// that chain must preserve both neighbours after repeated resizes.
+class Collision {
+    public id: int;
+}
+
+impl HashKey for Collision {
+    public fn hashBytes(this, ctx: Context): Array[byte] {
+        return Array[byte]::ofSize(ctx, 0);
+    }
+    public fn keyEquals(this, other: Self): boolean {
+        return this.id == other.id;
+    }
+}
+
+fn tables() {
+    let mut m = HashMap[Collision, int]::new(__local);
+    let alias = m;
+    let mut i = 0;
+    while i < 32 {
+        m.insert(Collision { id: i }, i);
+        i += 1;
+    }
+    expect(
+        m.remove(Collision { id: 6 }).unwrap() == 6 && m.get(Collision { id: 6 }).isNone(),
+        "chain removal"
+    );
+    m.insert(Collision { id: 50 }, 56);
+    expect(
+        m.insert(Collision { id: 50 }, 55).unwrap() == 56 && alias.size() == 32,
+        "replacement"
+    );
+    expect(
+        alias.get(Collision { id: 5 }).unwrap() == 5 && m.get(Collision { id: 7 }).unwrap() == 7,
+        "neighbours"
+    );
+    let mut s = HashSet[int]::new(__local);
+    expect(s.insert(-7) && !s.insert(-7) && s.contains(-7), "membership");
+    expect(
+        s.stream(__local).next().unwrap() == -7 && s.remove(-7) && !s.contains(-7),
+        "removal"
+    );
+    let mut words = HashMap[string, int]::new(__local);
+    words.insert("🌊", 42);
+    expect(words.get("🌊").unwrap() == 42, "UTF-8 key");
+}
+
+fn bytesAndDigests() {
+    let abc = "abc".bytes(__local);
+    expect(
+        encodeHex(__local, sha256(__local, abc)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        "SHA-256"
+    );
+    let key = decodeHex(__local, "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b").unwrap();
+    let mac = hmacSha256(__local, key, "Hi There".bytes(__local));
+    expect(
+        encodeHex(__local, mac) == "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+        "RFC 4231"
+    );
+    expect(
+        randomBytes(__local, 32).size() == 32 && randomBytes(__local, 0).size() == 0,
+        "OS bytes"
+    );
+    expect(
+        try(randomBytes(__local, -1)).unwrapErr().code() == "EINVAL",
+        "invalid count"
+    );
+    expect(
+        decodeHex(__local, "0").isNone() && decodeHex(__local, "g0").isNone(),
+        "hex grammar"
+    );
+    expect(
+        string::fromUtf8(__local, decodeHex(__local, "EFBFBD").unwrap()).unwrap() == "�",
+        "valid replacement"
+    );
+    expect(
+        string::fromUtf8(__local, decodeHex(__local, "c080").unwrap()).isNone(),
+        "overlong UTF-8"
+    );
+    expect(
+        string::fromUtf8(__local, decodeHex(__local, "eda080").unwrap()).isNone(),
+        "surrogate UTF-8"
+    );
+}
+
+fn jsonCases() {
+    let trailing = Json::parse(__local, "\"🌊\" x").unwrapErr();
+    expect(trailing.message() == "Trailing data at byte 7", "UTF-8 diagnostic offset");
+    let doc = Json::parse(__local, "{\"k\":1,\"k\":[true,null,1.5e+2,\"a\\uD83C\\uDF0A\",9007199254740993]}").unwrap();
+    let items = doc.get("k").unwrap();
+    expect(
+        doc.size() == 2 && doc.at(0).unwrap().asInt().unwrap() == 1,
+        "member ordering"
+    );
+    expect(
+        items.at(0).unwrap().asBoolean().unwrap() && items.at(1).unwrap().isNull(),
+        "tags"
+    );
+    expect(
+        items.at(2).unwrap().asFloat().unwrap() == 150.0 && items.at(3).unwrap().asString().unwrap() == "a🌊",
+        "scalars"
+    );
+    expect(
+        items.at(4).unwrap().asInt().unwrap() == 9007199254740993 && items.at(5).isNone(),
+        "precision"
+    );
+    let invalid = [
+        "",
+        "1 2",
+        "00",
+        "-.1",
+        "0.",
+        "+1",
+        "1e-",
+        "[1,]",
+        "{a:2}",
+        "{\"x\":1,}",
+        "\"\\uD800\"",
+        "\"\\uDC00\"",
+        "\"\\q\"",
+        "[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]"
+    ];
+    let mut i = 0;
+    while i < invalid.size() {
+        expect(
+            Json::parse(__local, invalid[i]).unwrapErr().code() == "EJSON",
+            "invalid JSON"
+        );
+        i += 1;
+    }
+}
+
+fn markupCases() {
+    let xml = Markup::parseXml(__local, "<x:a xmlns:x=\"urn:test\" id=\"a\">Hi &amp; 🌊</x:a>").unwrap();
+    expect(
+        xml.size() == 4 && xml.at(0).unwrap().namespaceUri == "urn:test",
+        "namespace"
+    );
+    expect(
+        xml.at(1).unwrap().name == "id" && xml.at(2).unwrap().text == "Hi & 🌊",
+        "markup text"
+    );
+    expect(Markup::parseXml(__local, "<a></b>").isErr(), "mismatched tag");
+    expect(
+        Markup::parseXml(__local, "<!DOCTYPE data [<!ENTITY value 'a'>]><data>&value;</data>").isErr(),
+        "DTD"
+    );
+    let html = Markup::parseHtml(__local, "<div>Hello &amp; 🌊</div>").unwrap();
+    let mut i = 0;
+    let mut found = false;
+    while i < html.size() {
+        if html.at(i).unwrap().text == "Hello & 🌊" {
+            found = true;
+        }
+        i += 1;
+    }
+    expect(found, "HTML");
+}
+
+fn host() {
+    expect(unixMilliseconds() > 0, "Unix time");
+    expect(Environment::variable(__local, "LMK_ARENA_STATS").unwrap() == "1", "environment");
+    let key = "LMK_TEST_PROCESS_VARIABLE";
+    Environment::unsetVariable(key);
+    expect(Environment::variable(__local, key).isNone(), "absent");
+    expect(Environment::setVariable(key, ""), "set");
+    expect(Environment::variable(__local, key).unwrap() == "", "empty");
+    let mut large = "🌊=";
+    while large.byteLength() < 512 {
+        large.append(__local, large);
+    }
+    Environment::setVariable(key, large);
+    let snapshot = Environment::variable(__local, key).unwrap();
+    let mut nul = key;
+    nul.append(__local, 0);
+    expect(
+        try(Environment::setVariable(key, nul)).unwrapErr().code() == "EINVAL",
+        "NUL value"
+    );
+    expect(
+        try(Environment::unsetVariable(nul)).unwrapErr().code() == "EINVAL",
+        "NUL key"
+    );
+    expect(try(Environment::setVariable("", "bad")).isErr(), "empty name");
+    expect(try(Environment::setVariable("a=b", "bad")).isErr(), "equals in name");
+    expect(Environment::variable(__local, key).unwrap() == large, "unchanged after error");
+    expect(
+        Environment::unsetVariable(key) && Environment::unsetVariable(key),
+        "unset twice"
+    );
+    expect(snapshot == large && Environment::variable(__local, key).isNone(), "snapshot");
+    expect(
+        try(Environment::variable(__local, "a=b")).unwrapErr().code() == "EINVAL",
+        "invalid name"
+    );
+}
+
+fn main() {
+    let mut tests: TestSuite;
+    tests.run("math", mathCases);
+    tests.run("numbers", numbers);
+    tests.run("slices", slices);
+    tests.run("deque", queues);
+    tests.run("hash tables", tables);
+    tests.run("bytes and digests", bytesAndDigests);
+    tests.run("JSON", jsonCases);
+    tests.run("markup", markupCases);
+    tests.run("host", host);
+    tests.finish();
+}

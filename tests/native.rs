@@ -451,6 +451,70 @@ fn task_continuations() {
     );
 }
 
+/// Compare ordered updates to a dense reference model. Include both
+/// optimization extremes to catch aliasing errors in shared slot arrays.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn ordered_collections() {
+    let p = Project::new("ordered");
+    p.source(include_str!("fixtures/ordered.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "3 tests passed\n");
+    }
+    p.fail(
+        r#"import "std:collection/ordered"; fn main(){let s=BTreeSet[float64]::new(__local);}"#,
+        "violates constraint",
+    );
+}
+
+/// Exercise the public Landmark APIs and both optional system providers.
+/// Rebuild a prelude-only app in the same directory to verify that an
+/// earlier provider selection cannot leak through the native cache.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv, libxml2 and a digest provider"]
+fn standard_library_foundations() {
+    let p = Project::new("foundations");
+    p.source(include_str!("fixtures/foundations.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "9 tests passed\n");
+    }
+    p.source("fn main(){Console::printLine(int::one() as string);}");
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "1\n");
+
+    p.source(
+        r#"import "std:test";
+        fn single(){expect(int::one() == 1,"one");}
+        fn main(){let mut t:TestSuite;t.run("single",single);t.finish();}"#,
+    );
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "1 test passed\n");
+
+    // Recoverable assertions must allow later tests to run and signal
+    // a failing exit status when the suite is finished.
+    p.source(
+        r#"import "std:test";
+        fn failCase(){expect(false,"bad value");}
+        fn nextCase(){Console::printLine("continued");}
+        fn main(){let mut t:TestSuite;t.run("first {0}",failCase);t.run("next",nextCase);t.finish();}"#,
+    );
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    let output = p.run();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success()
+            && stdout.contains("FAIL first {0}\nbad value\n")
+            && stdout.contains("bad value")
+            && stdout.contains("continued")
+            && stderr.contains("Test suite failed")
+            && !stderr.contains("Sanitizer"),
+        "{stdout} {stderr}"
+    );
+}
+
 /// A completer can outlive the producing frame and wake many consumers.
 /// Reject attempts to bypass its type or take over an arbitrary task.
 #[test]
@@ -483,7 +547,8 @@ fn task_completer() {
     let output = p.run();
     let err = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !output.status.success() && err.contains("unfinished Landmark tasks")
+        !output.status.success()
+            && err.contains("unfinished Landmark tasks")
             && !err.contains("Sanitizer"),
         "{err}"
     );

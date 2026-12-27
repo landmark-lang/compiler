@@ -83,6 +83,20 @@ impl Eval<'_> {
         if attr(fun, "intrinsic") == Some("raise") {
             return self.raise(args.into_iter().next().ok_or("Missing error")?);
         }
+        // Preserve squareRoot in staged expressions after switching its
+        // runtime implementation to libm. Model only the pure operation
+        // here and keep the evaluator's finite-number rule.
+        if attr(fun, "native") == Some("sqrt") {
+            if let [value] = args.as_slice() {
+                if let Constant::Float(x) = value.convert_to("float64")? {
+                    let root = x.sqrt();
+                    if !root.is_finite() {
+                        return Err("Non-finite comptime float".into());
+                    }
+                    return Ok(Constant::Float(root));
+                }
+            }
+        }
         if fun.flags & FLAG_EXTERNAL != 0
             || attr(fun, "intrinsic").is_some()
             || attr(fun, "native").is_some()
