@@ -1,3 +1,6 @@
+mod delimiters;
+pub use delimiters::delimiter_pairs;
+
 use crate::config::{Diagnostic, DiagnosticDomain};
 use crate::model::span::SourceSpan;
 use crate::model::token::{Token, TokenKind};

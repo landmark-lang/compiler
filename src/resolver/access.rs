@@ -20,19 +20,26 @@ impl Access {
         }
     }
 
+    /// Share visibility rules with partial editor snapshots which only
+    /// have lexical owners and module identities, not a complete AST.
+    pub fn denied(scope: u32, same_module: bool, same_type: bool) -> Option<&'static str> {
+        if scope & SCOPE_INTERNAL != 0 && !same_module {
+            Some("internal")
+        } else if scope & SCOPE_EXCLUSIVE != 0 && !(same_type && same_module) {
+            Some("exclusive")
+        } else if scope & SCOPE_CLASSIFIED != 0 && !same_type {
+            Some("classified")
+        } else {
+            None
+        }
+    }
+
     /// Namespace and member visibility are independent. In particular,
     /// 'internal public' makes a method public within its own module.
     pub fn check(&self, declaration: &AstNode, owner: &str) -> Result<(), String> {
         let same_module = declaration.context == Some(self.ns);
         let same_type = !owner.is_empty() && self.owner == owner;
-        let scope = declaration.scope;
-        let denied = if scope & SCOPE_INTERNAL != 0 && !same_module {
-            "internal"
-        } else if scope & SCOPE_EXCLUSIVE != 0 && !(same_type && same_module) {
-            "exclusive"
-        } else if scope & SCOPE_CLASSIFIED != 0 && !same_type {
-            "classified"
-        } else {
+        let Some(denied) = Self::denied(declaration.scope, same_module, same_type) else {
             return Ok(());
         };
         let prefix = if owner.is_empty() {

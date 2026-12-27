@@ -921,3 +921,30 @@ fn documented_lifetimes_and_cancellation() {
         assert_eq!(success(p.run()), output);
     }
 }
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn unicode_strings_and_formatting() {
+    let p = Project::new("unicode_strings");
+    p.source(include_str!("fixtures/strings.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "ok\n");
+    }
+    let docs = fs::read_to_string("../std/README.md").unwrap();
+    let sample = docs
+        .split_once("```landmark\n")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    p.source(sample);
+    success(p.build(&["--debug", "--sanitize"]));
+    assert_eq!(success(p.run()), "A🌊 = 65, 127754 (valid: true)\n");
+    p.fail(
+        r#"class Unknown {} fn main(){let x:Unknown; let s="{0}".format(__local,[1,x]);}"#,
+        "Expected string",
+    );
+    p.fail(r#"fn main(){let x=[1,"two"];}"#, "Expected int");
+}

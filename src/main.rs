@@ -1,3 +1,5 @@
+mod fmt;
+
 use landmark_frontend::{
     build::{build_package, build_target_triple},
     config::{
@@ -15,6 +17,7 @@ fn usage() {
         "Usage: lmc <verb> [options]\n\
          \nVerbs:\n\
          \n  build     Build the current Landmark package\
+         \n  fmt       [--check] [--path=<dir>] [targets ...] Format Landmark sources\
          \n  install   Build and install the current package to the runtime bin/\
          \n  help      Print this help message\
          \n  version   Print the compiler version\
@@ -265,6 +268,11 @@ fn main() {
 
     let exit_code = match args[1].as_str() {
         "build" => run_build(false),
+        "fmt" => fmt::run(&args[2..]),
+        "help" if args.get(2).is_some_and(|arg| arg == "fmt") => {
+            fmt::help();
+            0
+        }
         "install" => run_build(true),
         "help" => {
             usage();

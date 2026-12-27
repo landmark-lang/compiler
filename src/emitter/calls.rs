@@ -64,8 +64,23 @@ impl Generator<'_> {
         }
         let mut args = vec![];
         if let Some(c) = call {
-            for id in self.args(c) {
-                args.push(self.expr(s, id, None)?);
+            // #stringify opts the final array literal into explicit element
+            // casts. Resolve the call shape before touching any element. An
+            // overload with a different policy must not change inference.
+            let ids = self.args(c);
+            let stringify = ns.is_none()
+                && ids
+                    .last()
+                    .is_some_and(|&id| self.node(id).kind == AstKind::ListLiteral)
+                && self.stringify_argument(&ty, name, receiver.is_some(), ids.len());
+            for (i, id) in ids.iter().copied().enumerate() {
+                if stringify && i + 1 == ids.len() {
+                    let target = Ty::of("Array", Ty::simple("string"));
+                    let block = self.node(id).as_block().unwrap();
+                    args.push(self.aggregate(s, id, block, Some(&target), true)?);
+                } else {
+                    args.push(self.expr(s, id, None)?);
+                }
             }
         }
         if r.is_static
@@ -119,6 +134,25 @@ impl Generator<'_> {
             .map(|d| self.ty(d, &s.sub))
             .collect::<Res<_>>()?;
         self.invoke(s, owner, receiver, Lookup::Named(name, ns), args, explicit)
+    }
+
+    /// Ordinary arrays retain homogeneous inference. For annotated
+    /// methods, an empty literal also has a well-defined Array[string] type.
+    fn stringify_argument(&self, owner: &Ty, name: &str, instance: bool, arity: usize) -> bool {
+        let mut candidates = self
+            .symbols
+            .candidates(&owner.0, name)
+            .into_iter()
+            .filter(|&id| {
+                let params = &self.node(id).as_function().unwrap().params;
+                self.symbols.applicable(id, owner)
+                    && params.len() == arity + usize::from(instance)
+                    && params.first().is_some_and(|&p| self.node(p).id == "this") == instance
+            });
+        candidates
+            .next()
+            .is_some_and(|id| attr(self.node(id), "stringify").is_some())
+            && candidates.all(|id| attr(self.node(id), "stringify").is_some())
     }
 
     /// Completion uses the same access rules and owner substitutions as a

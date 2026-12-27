@@ -374,63 +374,98 @@ impl Generator<'_> {
                 }
                 Ok(Value::new(t, init + "record_value; })"))
             }
-            AstValue::Block(b) => {
-                let list = n.kind == AstKind::ListLiteral;
-                let mut types = vec![];
-                let mut values = vec![];
-                let mut init = String::new();
-                let mut elem = expected.filter(|t| t.is("Array")).map(|t| t.1[0].clone());
-                for (i, &child) in b.children.iter().enumerate() {
-                    let target = if list {
-                        elem.as_ref()
-                    } else {
-                        expected.and_then(|t| t.1.get(i))
-                    };
-                    let v = self.expr(s, child, target)?;
-                    let v = if let Some(t) = target {
-                        self.convert(v, t, false)?
-                    } else {
-                        v
-                    };
-                    if list {
-                        elem = Some(v.ty.clone());
-                    }
-                    init += &format!("{} element_{id}_{i}={}; ", v.ty.c(), v.transfer());
-                    if list {
-                        init +=
-                            &self.hold(&v.ty, "lm_destination()", &format!("element_{id}_{i}"))?;
-                    }
-                    types.push(v.ty);
-                    values.push(format!("element_{id}_{i}"));
-                }
-                if list {
-                    let t = elem.ok_or("Empty list requires an array type")?;
-                    self.register(&t)?;
-                    let data = if values.is_empty() {
-                        "NULL".into()
-                    } else {
-                        format!("({}[]){{{}}}", t.c(), values.join(", "))
-                    };
-                    Ok(Value::new(
-                        Ty::of("Array", t.clone()),
-                        format!(
-                            "({{ {init} lm_array({data},{},sizeof({})); }})",
-                            values.len(),
-                            t.c()
-                        ),
-                    ))
-                } else {
-                    let t = Ty("tuple".into(), types);
-                    self.register(&t)?;
-                    Ok(Value::new(
-                        t.clone(),
-                        format!("({{ {init} ({}){{{}}}; }})", t.c(), values.join(", ")),
-                    ))
-                }
-            }
+            AstValue::Block(b) => self.aggregate(s, id, b, expected, false),
             _ => Err(format!("Unsupported expression {:?}", n.kind)),
         }
     }
+    /// Explicit casts and opt-in array argument conversions share overload
+    /// selection, including a user-defined Into implementation.
+    fn cast(&mut self, s: &Scope, a: Value, t: &Ty) -> Res<Value> {
+        if a.ty != *t && self.symbols.has_operator(&a.ty, "as", 1) {
+            return self.invoke(
+                s,
+                a.ty.clone(),
+                Some(a),
+                Lookup::Operator("as", Some(t)),
+                vec![],
+                vec![],
+            );
+        }
+        self.convert(a, t, true)
+    }
+
+    /// Build literals in source order. Stringifying calls convert each element
+    /// before choosing its storage, without boxing or relaxing array typing.
+    pub(super) fn aggregate(
+        &mut self,
+        s: &Scope,
+        id: NodeId,
+        b: &LmkBlock,
+        expected: Option<&Ty>,
+        stringify: bool,
+    ) -> Res<Value> {
+        let list = self.node(id).kind == AstKind::ListLiteral;
+        let mut types = vec![];
+        let mut values = vec![];
+        let mut init = String::new();
+        let mut elem = expected.filter(|t| t.is("Array")).map(|t| t.1[0].clone());
+        for (i, &child) in b.children.iter().enumerate() {
+            let target = if list {
+                elem.as_ref()
+            } else {
+                expected.and_then(|t| t.1.get(i))
+            };
+            let v = self.expr(s, child, if stringify { None } else { target })?;
+            let v = if stringify {
+                // An implicit conversion has no call token of its own. Do
+                // not attach its definition to the enclosing method call.
+                let site = self.facts.as_mut().and_then(|facts| facts.site.take());
+                let converted = self.cast(s, v, &Ty::simple("string"));
+                if let Some(facts) = self.facts.as_mut() {
+                    facts.site = site;
+                }
+                converted.map_err(|msg| error(self.node(child), msg))?
+            } else if let Some(t) = target {
+                self.convert(v, t, false)?
+            } else {
+                v
+            };
+            if list {
+                elem = Some(v.ty.clone());
+            }
+            init += &format!("{} element_{id}_{i}={}; ", v.ty.c(), v.transfer());
+            if list {
+                init += &self.hold(&v.ty, "lm_destination()", &format!("element_{id}_{i}"))?;
+            }
+            types.push(v.ty);
+            values.push(format!("element_{id}_{i}"));
+        }
+        if list {
+            let t = elem.ok_or("Empty list requires an array type")?;
+            self.register(&t)?;
+            let data = if values.is_empty() {
+                "NULL".into()
+            } else {
+                format!("({}[]){{{}}}", t.c(), values.join(", "))
+            };
+            Ok(Value::new(
+                Ty::of("Array", t.clone()),
+                format!(
+                    "({{ {init} lm_array({data},{},sizeof({})); }})",
+                    values.len(),
+                    t.c()
+                ),
+            ))
+        } else {
+            let t = Ty("tuple".into(), types);
+            self.register(&t)?;
+            Ok(Value::new(
+                t.clone(),
+                format!("({{ {init} ({}){{{}}}; }})", t.c(), values.join(", ")),
+            ))
+        }
+    }
+
     /// Resolve a type operand or inspect an expression without emitting its effects.
     fn operand_type(&mut self, s: &Scope, id: NodeId) -> Res<Ty> {
         let n = self.node(id);
@@ -564,17 +599,7 @@ impl Generator<'_> {
                     format!("((void)({}), {yes})", a.code),
                 ));
             }
-            if a.ty != t && self.symbols.has_operator(&a.ty, "as", 1) {
-                return self.invoke(
-                    s,
-                    a.ty.clone(),
-                    Some(a),
-                    Lookup::Operator("as", Some(&t)),
-                    vec![],
-                    vec![],
-                );
-            }
-            return self.convert(a, &t, true);
+            return self.cast(s, a, &t);
         }
         let token = op
             .spelling()

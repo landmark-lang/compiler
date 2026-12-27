@@ -1,0 +1,115 @@
+class Label {
+    public value: string;
+}
+
+impl Into[string] for Label {
+    public fn into(this): string {
+        return this.value;
+    }
+}
+
+class Step {
+    public count: Ref[int];
+}
+
+impl Into[string] for Step {
+    public fn into(this): string {
+        let next = this.count.deref().unwrap() + 1;
+        this.count.set(next);
+        return next as string;
+    }
+}
+
+fn main() {
+    let mut text = "Aé€🌊";
+    let points = text.codePoints(__local);
+    if points.size() != 4 || points[0] != 65 || points[1] != 233 || points[2] != 8364 || points[3] != 127754 {
+        panic("Unicode scalars");
+    }
+    if text.codePointAt(3).unwrap() != 127754 || text.codePointAt(-1).isSome() || text.codePointAt(4).isSome() {
+        panic("scalar index");
+    }
+    let mut cursor = text.iter();
+    if cursor.next().unwrap() != 65 || cursor.next().unwrap() != 233 || cursor.next().unwrap() != 8364 || cursor.next().unwrap() != 127754 || cursor.next().isSome() || cursor.previous().unwrap() != 127754 {
+        panic("iterator");
+    }
+    if text.first().unwrap() != 65 || text.last().unwrap() != 127754 || "".first().isSome() || "".last().isSome() {
+        panic("boundaries");
+    }
+    let seen = copy(__local, 0);
+    text.forEach(fn(code: int) {
+        seen.set(seen.deref().unwrap() + 1);
+    });
+    if seen.deref().unwrap() != 4 {
+        panic("stream");
+    }
+    text.forEachByte(fn(value: byte) {
+        seen.set(seen.deref().unwrap() + 1);
+    });
+    if seen.deref().unwrap() != 14 {
+        panic("bytes");
+    }
+    text.correct();
+    if text != "Aé€🌊" || text.length() != 4 {
+        panic("re-encode");
+    }
+    let mut broken = Utf8Cursor::from([226 as byte, 65 as byte, 240 as byte, 159 as byte]);
+    if broken.read() != 65533 || broken.read() != 65 || broken.read() != 65533 || broken.read() != -1 {
+        panic("malformed sequence");
+    }
+    if !text.startsWith("Aé") || !text.endsWith("€🌊") || !text.contains("é€") || text.indexOf("🌊") != 3 || text.indexOf("no") != -1 || text.slice(__local, 1, 3) != "é€" {
+        panic("search");
+    }
+    if "éé".replace(__local, "é", "🙂") != "🙂é" || "éé".replaceAll(__local, "é", "🙂") != "🙂🙂" || text.replaceAll(__local, "", "x") != text {
+        panic("replacement");
+    }
+    if "🌊".join(__local, ["x", "y"]) != "x🌊y" {
+        panic("join");
+    }
+    let fields = "🌊a🌊🌊b🌊".split(__local, "🌊");
+    if fields.size() != 5 || ",".join(__local, fields) != ",a,,b," || "abc".split(__local, "")[0] != "abc" {
+        panic("split");
+    }
+    let step = Step { count: copy(__local, 0) };
+    if "{2}{0}{2}".format(__local, [step, true, step]) != "212" || step.count.deref().unwrap() != 2 {
+        panic("conversions must run once in argument order");
+    }
+    let label = Label { value: "{0}" };
+    let value = "🌊{2} {0} {3} {1} {2} {{x}} {4}".format(__local, [42, true, "hi", label]);
+    if value != "🌊hi 42 {0} true hi {x} {4}" {
+        panic("mixed format");
+    }
+    let args = string::formatArgs(__local, [label, 99, false, "é"]);
+    if "{1} {2} {3} {0}".format(__local, args) != "99 false é {0}" || args.size() != 4 {
+        panic("reusable format arguments");
+    }
+    let numbers = [8, 9];
+    if "{1}/{0}".format(__local, numbers) != "9/8" || "{{}} {0} {9999999999999999999999}".format(__local, []) != "{} {0} {9999999999999999999999}" {
+        panic("format boundaries");
+    }
+    if "{10}{0}".format(__local, ["a", 1, 2, 3, 4, 5, 6, 7, 8, 9, "z"]) != "za" {
+        panic("long format");
+    }
+    let mut invalid = Utf8Cursor::from([
+        192 as byte,
+        128 as byte,
+        237 as byte,
+        160 as byte,
+        128 as byte,
+        244 as byte,
+        144 as byte,
+        128 as byte,
+        128 as byte
+    ]);
+    let mut n = 0;
+    while n < 9 {
+        if invalid.read() != 65533 {
+            panic("overlong, surrogate or out of range");
+        }
+        n += 1;
+    }
+    if invalid.next().isSome() {
+        panic("exhausted");
+    }
+    Console::printLine("ok");
+}

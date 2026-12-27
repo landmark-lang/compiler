@@ -102,6 +102,15 @@ pub struct Token {
     pub span: SourceSpan,
 }
 
+/// Byte offset of a token in its original UTF-8 source.
+pub fn start(t: &Token) -> usize {
+    t.span.start as usize
+}
+/// Exclusive end of a token. Source spans are inclusive except for EOF.
+pub fn end(t: &Token) -> usize {
+    t.span.end as usize + usize::from(t.kind != TokenKind::Eof)
+}
+
 impl Token {
     pub fn eof(span: SourceSpan) -> Self {
         Self {

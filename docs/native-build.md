@@ -4,6 +4,24 @@ The acceptance target is `compiler/test`. A successful run starts through the ru
 
 See [Implementation milestones](implementation-status.md) for current language rules, reflection, cancellation, worker isolation, lockfiles and regression fixtures.
 
+## Format Landmark sources
+
+Run `lmc fmt` from a package or one of its subdirectories to format the package's `src/` tree. Within the standard library, the command finds the root containing `std.lmk`. You can also pass individual files or directories. For example, from the directory containing `compiler/` and `bin/` run
+
+```sh
+bin/lmc fmt --check --path=compiler/test
+bin/lmc fmt compiler/test/src/main.lmk
+bin/lmc fmt --path=compiler/test
+bin/lmc fmt std
+```
+
+The CLI uses the same formatter as VS Code with four spaces per indentation level. It preserves comments, literal spelling and line endings. Formatting operates on UTF-8 source without loading the SDK, resolving imports, or running `comptime`.
+
+- `--check` prints the paths that would change and leaves files untouched. It exits with status 0 when clean and 1 when changes are needed or a file cannot be formatted. Invalid options return 2.
+- `--path=<dir>` selects a directory and also serves as the base for relative targets. With no enclosing package, a directory containing loose sources can be formatted directly. Pass `.` to explicitly select the current tree.
+- Directory scans include `.lmk` and `.landmark` files and skip hidden entries, symlinks, nested packages, `build`, `dist`, `out`, `target`, `vendor` and `node_modules`.
+- The command checks every selected source before writing. Lexical diagnostics and unmatched delimiters stop formatting. Only changed files are replaced, one at a time, with their original permissions.
+
 ## Reproduce the build
 
 Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.

@@ -289,7 +289,7 @@ fn lower<'a>(
     if g.facts.is_some() {
         // Uncalled concrete methods and imported helpers also need editor
         // diagnostics. A generic body is checked at each concrete use.
-        g.check_remaining(&mut diagnostics);
+        g.check_remaining(root, &mut diagnostics);
         if app && main.is_none() && diagnostics.is_empty() {
             diagnostics.push("Application has no main function".into());
         }
@@ -365,7 +365,7 @@ fn lower<'a>(
 impl<'a> Generator<'a> {
     /// Already visited signatures short-circuit in specialize_mode. Skip
     /// symbolic owners and parameters that require a concrete staged value.
-    fn check_remaining(&mut self, diagnostics: &mut Vec<String>) {
+    fn check_remaining(&mut self, root: NodeId, diagnostics: &mut Vec<String>) {
         let mut entries: Vec<_> = self
             .symbols
             .functions
@@ -377,7 +377,7 @@ impl<'a> Generator<'a> {
             let n = self.node(id);
             let f = n.as_function().unwrap();
             if n.context
-                .is_some_and(|ns| self.node(ns).id.starts_with("std::"))
+                .is_some_and(|ns| ns != root && self.node(ns).id.starts_with("std::"))
                 || n.flags & (FLAG_COMPTIME | FLAG_EXTERNAL) != 0
                 || f.generic_template.is_some()
                 || f.params
