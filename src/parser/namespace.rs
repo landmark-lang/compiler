@@ -686,11 +686,7 @@ impl Parser {
     /// remains a complete suite. For annotated cases parse an in-memory
     /// main into the same namespace, preserving all original source spans.
     /// Only identifier tokens from the AST enter the generated harness.
-    pub(crate) fn test_harness(
-        &mut self,
-        arena: &mut AstArena,
-        root: NodeId,
-    ) -> Result<(), String> {
+    pub fn test_harness(&mut self, arena: &mut AstArena, root: NodeId) -> Result<(), String> {
         use crate::ast::{FLAG_COMPTIME, FLAG_EXTERNAL, FLAG_NATIVE, FLAG_UNSAFE};
         use crate::resolver::symbols::attr;
         use std::fmt::Write;

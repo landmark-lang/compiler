@@ -25,7 +25,7 @@ fn usage() {
          \n  clean     Remove build artifacts\
          \n  get       [--dev] [--from=<mirror>] [package-dir ...] Install and lock dependencies\
          \n  remove    <name ...> Remove project dependencies\
-         \n  new       Create a new package\
+         \n  new       [--app | --lib] [directory] Create a package\
          \n\nOptions (for build/install/test):\
          \n  -O0 ... -O3     Optimization level\n  --sanitize      Address and undefined behavior checks\n  --debug         Build in debug mode\
          \n  --release       Build in release mode (default)\
@@ -262,42 +262,95 @@ fn dependencies(args: &[String], remove: bool) -> i32 {
     }
 }
 
+/// Applications remain the default so existing scripts need no prompt.
+fn new_help() {
+    println!(
+        "Usage: lmc new [--app | --lib] [directory]
+  --app             Create an application with src/main.lmk (default)
+  --lib, --library  Create a library with src/lib.lmk
+  --type <kind>     Select app or library explicitly
+The directory defaults to my_project. Its final component is the package name."
+    );
+}
+
+/// Validate every option and the package identity before touching the directory.
 fn run_new_package(args: &[String]) -> i32 {
-    let name = args.first().map(|s| s.as_str()).unwrap_or("my_project");
-    let cwd = env::current_dir().unwrap_or_default();
-    let pkg_dir = cwd.join(name);
-
-    if pkg_dir.exists() {
-        eprintln!("❌ Directory '{}' already exists.", pkg_dir.display());
-        return 1;
-    }
-
-    match std::fs::create_dir_all(pkg_dir.join("src")) {
-        Ok(()) => {}
-        Err(e) => {
-            eprintln!("❌ Failed to create package directory: {}", e);
-            return 1;
+    let mut directory = None;
+    let mut kind = None;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        let value = match arg {
+            "-h" | "--help" => {
+                new_help();
+                return 0;
+            }
+            "--lib" | "--library" => "library",
+            "--app" => "app",
+            "--type" => args.next().unwrap_or_default(),
+            arg if arg.starts_with("--type=") => &arg[7..],
+            arg if !arg.starts_with('-') && directory.is_none() => {
+                directory = Some(arg);
+                continue;
+            }
+            _ => {
+                eprintln!("Unexpected argument '{arg}'. See lmc help new.");
+                return 2;
+            }
+        };
+        let value = match value {
+            "app" => "app",
+            "library" | "lib" => "library",
+            _ => {
+                eprintln!("Expected app or library for --type.");
+                return 2;
+            }
+        };
+        if kind.replace(value).is_some() {
+            eprintln!("Choose one package type with --app or --lib.");
+            return 2;
         }
     }
-
-    let manifest = format!(
-        r#"{{"name":"{name}","type":"app","version":"0.1.0","private":false,"pretty-name":"{name}"}}"#
-    );
-    let main_lmk = r#"fn main(env: mut Environment) {
-    Console::printLine("Hello, Landmark!");
-}
-"#;
-
-    if let Err(e) = std::fs::write(pkg_dir.join("config.json"), &manifest) {
-        eprintln!("❌ Failed to write manifest: {}", e);
+    let kind = kind.unwrap_or("app");
+    let path = Path::new(directory.unwrap_or("my_project"));
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        eprintln!("Expected a package directory name.");
+        return 2;
+    };
+    let package = PackageManifest {
+        name: name.into(),
+        ..Default::default()
+    };
+    if let Err(message) = package.validate() {
+        eprintln!("{message}");
+        return 2;
+    }
+    let (entry, source) = if kind == "library" {
+        ("lib.lmk", "/// Return the sum of two integers.\nexport fn add(left: int, right: int): int {\n    return left + right;\n}\n")
+    } else {
+        (
+            "main.lmk",
+            "fn main(env: mut Environment) {\n    Console::printLine(\"Hello, Landmark!\");\n}\n",
+        )
+    };
+    let manifest = serde_json::json!({
+        "name": name, "type": kind, "version": "0.1.0", "private": false, "prettyName": name
+    });
+    // Reserve the leaf directory exclusively. Two simultaneous invocations
+    // must never overwrite each other's manifest or an existing project.
+    let create = || -> std::io::Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::create_dir(path)?;
+        std::fs::create_dir(path.join("src"))?;
+        std::fs::write(path.join("config.json"), format!("{manifest:#}\n"))?;
+        std::fs::write(path.join("src").join(entry), source)
+    };
+    if let Err(err) = create() {
+        eprintln!("Could not create '{}' ({err}).", path.display());
         return 1;
     }
-    if let Err(e) = std::fs::write(pkg_dir.join("src").join("main.lmk"), main_lmk) {
-        eprintln!("❌ Failed to write main.lmk: {}", e);
-        return 1;
-    }
-
-    eprintln!("✅ Created new package '{}' at {:?}", name, pkg_dir);
+    eprintln!("Created {kind} '{name}' at {}", path.display());
     0
 }
 
@@ -327,6 +380,10 @@ fn main() {
             0
         }
         "install" => run_build(true, false),
+        "help" if args.get(2).is_some_and(|a| a == "new") => {
+            new_help();
+            0
+        }
         "help" => {
             usage();
             0

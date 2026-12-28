@@ -6,7 +6,7 @@ use crate::{
     config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest},
 };
 use std::{env, fs, path::Path};
-pub use testing::run as test_package;
+pub use testing::{is_test_source, run as test_package};
 
 /// Input entry point and output locations for one package and profile.
 #[derive(Debug, Clone)]

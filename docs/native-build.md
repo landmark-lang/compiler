@@ -6,6 +6,12 @@ See [Implementation milestones](implementation-status.md) for current language r
 
 See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe call scopes and native package inputs.
 
+## Creating a package
+
+Run `lmc new hello` or `lmc new --app hello` to create an application with `src/main.lmk`. Run `lmc new --lib math` to create a library with an exported function in `src/lib.lmk`. You can also select the kind with `--type app` or `--type library`. The last directory component supplies the package name. An existing directory is never overwritten.
+
+Run `lmc build --debug` inside the new directory. The application produces `build/debug/hello`. The library produces `build/debug/libmath.a` and `build/debug/math.lmk.h`.
+
 ## Choosing a prelude
 
 The default `"prelude": "hosted"` loads `std/std.lmk`. Set `"prelude": "core"` in a package's `config.json` to load `std/core.lmk` instead. Each dependency chooses its own prelude. This controls implicit imports. Explicit imports can still bring in hosted services.

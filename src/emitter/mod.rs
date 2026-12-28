@@ -251,8 +251,15 @@ fn lower<'a>(
         let n = g.node(id);
         scope.ns = n.context.unwrap();
         scope.vars = g.module_vars(scope.ns);
-        g.local(&mut scope, id, &mut init)
-            .map_err(|msg| error(n, msg))?;
+        if let Err(message) = g.local(&mut scope, id, &mut init) {
+            // The editor can continue with independent declarations. Never
+            // publish a global whose initializer failed to produce a value.
+            let Some(facts) = g.facts.as_mut() else {
+                return Err(error(n, message));
+            };
+            facts.errors.push(error(n, message));
+            continue;
+        }
         if g.globals
             .insert((scope.ns, n.id.clone()), scope.vars[&n.id].clone())
             .is_some()
@@ -330,23 +337,18 @@ fn lower<'a>(
             _ => (),
         }
     }
-    if g.facts.is_some() {
-        // Uncalled concrete methods and imported helpers also need editor
-        // diagnostics. A generic body is checked at each concrete use.
-        g.check_remaining(root, &mut diagnostics);
+    // A recovered graph may contain incomplete types. Keep independent
+    // method diagnostics but do not materialize reflection for invalid bodies.
+    // Clean editor graphs continue through the build's final layout checks.
+    if let Some(facts) = g.facts.as_mut() {
         if app && main.is_none() && diagnostics.is_empty() {
             diagnostics.push("Application has no main function".into());
         }
-        return if diagnostics.is_empty() {
-            Ok(Program {
-                header: String::new(),
-                body: String::new(),
-                modules: Default::default(),
-                bridges: vec![],
-            })
-        } else {
-            Err(diagnostics.join("\0"))
-        };
+        if !diagnostics.is_empty() || !facts.errors.is_empty() {
+            diagnostics.append(&mut facts.errors);
+            g.check_remaining(root, &mut diagnostics);
+            return Err(diagnostics.join("\0"));
+        }
     }
     if !diagnostics.is_empty() {
         for id in check_only {
@@ -428,6 +430,11 @@ fn lower<'a>(
             markup: g.seen.contains("lm_parse_markup"),
         },
     };
+    if g.facts.is_some() {
+        // Check concrete methods and imported helpers after freezing the
+        // reachable graph, so their types cannot change its reflection table.
+        g.check_remaining(root, &mut diagnostics);
+    }
     // Freeze the artifact before validating unused concrete declarations.
     // Already reached specializations short-circuit through the symbol set.
     for id in check_only {

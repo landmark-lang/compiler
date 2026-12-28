@@ -5,6 +5,21 @@ use super::*;
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Classify an existing file or an unsaved editor buffer using the same
+/// package-relative names. Discovery separately excludes symlinks and hidden trees.
+pub fn is_test_source(root: &Path, path: &Path) -> bool {
+    let Ok(relative) = path.strip_prefix(root) else {
+        return false;
+    };
+    let Some(name) = relative.file_name().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    name.ends_with(".lmk")
+        && (relative.starts_with("tests")
+            || (relative.starts_with("src")
+                && (name.ends_with("_test.lmk") || relative == Path::new("src/test.lmk"))))
+}
+
 /// Select suites by filename. Never follow symlinks, nested packages or
 /// hidden directories. A deterministic order keeps failure logs reproducible.
 fn discover(root: &Path) -> Result<Vec<PathBuf>, String> {
@@ -30,12 +45,7 @@ fn discover(root: &Path) -> Result<Vec<PathBuf>, String> {
                 }
                 if kind.is_dir() {
                     pending.push(path);
-                } else if kind.is_file()
-                    && name.ends_with(".lmk")
-                    && (folder == "tests"
-                        || name.ends_with("_test.lmk")
-                        || (dir == top && name == "test.lmk"))
-                {
+                } else if kind.is_file() && is_test_source(root, &path) {
                     files.push(path);
                 }
             }

@@ -1639,3 +1639,58 @@ fn standard_library_milestones() {
         "{err}"
     );
 }
+
+/// Exercise the public command in an isolated directory. No SDK is needed
+/// to scaffold a project, validate its manifest or reject conflicting flags.
+#[test]
+fn new_project_kinds() {
+    let root = Project::new("new_packages");
+    let new = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .current_dir(&root.0)
+            .arg("new")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    for (dir, args, kind, entry) in [
+        ("my_project", vec![], "app", "main"),
+        ("hello", vec!["hello", "--app"], "app", "main"),
+        (
+            "nested/math",
+            vec!["--lib", "nested/math"],
+            "library",
+            "lib",
+        ),
+        (
+            "helpers",
+            vec!["helpers", "--type=library"],
+            "library",
+            "lib",
+        ),
+        ("cli", vec!["--type", "app", "cli"], "app", "main"),
+    ] {
+        success(new(&args));
+        let path = root.0.join(dir);
+        let manifest =
+            landmark_frontend::config::PackageManifest::read_from(path.to_str().unwrap()).unwrap();
+        assert_eq!(manifest.r#type, kind);
+        assert_eq!(manifest.name, path.file_name().unwrap().to_str().unwrap());
+        assert_eq!(manifest.pretty_name, manifest.name);
+        assert!(path.join(format!("src/{entry}.lmk")).is_file());
+        assert_eq!(fs::read_dir(path.join("src")).unwrap().count(), 1);
+    }
+    for args in [
+        vec!["--app", "--lib", "bad"],
+        vec!["--type", "plugin", "bad"],
+        vec!["bad", "extra"],
+        vec!["--unknown"],
+        vec!["std"],
+    ] {
+        assert_eq!(new(&args).status.code(), Some(2));
+    }
+    assert!(!root.0.join("bad").exists());
+    assert!(!new(&["--lib", "hello"]).status.success());
+    assert!(!root.0.join("hello/src/lib.lmk").exists());
+    assert!(success(new(&["--help"])).contains("--lib"));
+}
