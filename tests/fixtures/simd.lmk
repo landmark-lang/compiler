@@ -1,0 +1,121 @@
+import "std:math/simd";
+import "std:math/util";
+import "std:test";
+
+/// Exercise all byte positions at an unaligned offset, with sentinels on both sides.
+fn byteLanes() {
+    let mut data = Array[byte]::ofSize(__local, 18);
+    let mut i = 0;
+    while i < U8x16::lanes() {
+        data[i + 1] = (i * 17) as byte;
+        i += 1;
+    }
+    let a = U8x16::load(data, 1);
+    let b = U8x16::splat(128 as byte);
+    let mask = a.cmpLt(b);
+    expect(mask.any() && !mask.all() && mask.toBitmask() == 255, "byte mask order");
+    expect(a.cmpEq(a).all() && !a.cmpEq(b).any(), "comparison");
+    let high = a & b;
+    expect(
+        (high ^ b).cmpEq(b).toBitmask() == 255 && (high | b).cmpEq(b).all(),
+        "bitwise"
+    );
+    let upper = b.cmpLt(a);
+    expect(
+        (mask | upper).all() && !(mask & upper).any() && (mask ^ upper).all(),
+        "masks"
+    );
+    expect(U8x16::asciiPrefix(data, 1, 17) == 8, "ASCII prefix");
+    let mixed = mask.select(a, b);
+    expect(mixed[7] == 119 as byte && mixed[8] == 128 as byte, "selection");
+    let result = (a + b) * U8x16::splat(3 as byte) - a;
+    result.store(data, 1);
+    expect(data[0] == 0 as byte && data[17] == 0 as byte, "store bounds");
+    i = 0;
+    while i < 16 {
+        expect(data[i + 1] == ((i * 34 + 128) % 256) as byte, "wrapping byte");
+        i += 1;
+    }
+    expect(a.reduceAdd() == 2040 && b.reduceAdd() == 2048, "widen and copy");
+}
+
+/// Check signed order and wraparound without overflowing a scalar Landmark operation.
+fn signedLanes() {
+    let values = [int32::min(), -1 as int32, 0 as int32, int32::max()];
+    let a = I32x4::load(values, 0);
+    let zero: I32x4;
+    let one = I32x4::splat(1 as int32);
+    expect(
+        a.cmpLt(zero).toBitmask() == 3 && a.cmpEq(zero).toBitmask() == 4,
+        "signed mask"
+    );
+    expect((a + one)[3] == int32::min() && (a - one)[0] == int32::max(), "wrap");
+    expect((a * a)[0] == 0 as int32 && (a * a)[3] == 1 as int32, "multiply");
+    expect(((a ^ a) | (one & one)).cmpEq(one).all(), "signed bits");
+    let mut out = Array[int32]::ofSize(__local, 5);
+    a.cmpLt(zero).select(zero, a).store(out, 1);
+    expect(out[1] == 0 as int32 && out[4] == int32::max(), "signed store");
+    expect(I32x4::splat(int32::max()).reduceAdd() == 8589934588, "wide sum");
+}
+
+/// Check both floating formats, including ordered comparisons and NaN selection.
+fn floatingLanes() {
+    let a = F32x4::load([1.0 as float32, 2.0 as float32, 3.0 as float32, 4.0 as float32], 0);
+    let b = F32x4::splat(2.0 as float32);
+    let mut out = Array[float32]::ofSize(__local, 4);
+    let result = a * b + b - a;
+    result.store(out, 0);
+    expect(out[2] == 5.0 as float32 && result.reduceAdd() == 18.0 as float32, "single");
+    expect(
+        a.cmpEq(b).toBitmask() == 2 && a.cmpLt(b).select(a, b)[3] == b[0],
+        "single mask"
+    );
+    let x = F64x2::load([squareRoot(-1.0), 2.5], 0);
+    let y = F64x2::splat(3.0);
+    let mask = x.cmpLt(y);
+    expect(mask.toBitmask() == 2 && x.cmpEq(x).toBitmask() == 2, "NaN comparisons");
+    let z = mask.select(x, y);
+    let mut target = Array[float64]::ofSize(__local, 3);
+    (z * y - y + z).store(target, 1);
+    expect(target[1] == 9.0 && target[2] == 7.0 && z.reduceAdd() == 5.5, "double");
+    expect(isNaN(mask.select(y, x)[0]), "preserve NaN");
+}
+
+/// Move a two-byte sequence across every block alignment, including the end
+/// of an array. Compare the fast scan with the single-scalar decoder.
+fn unicodeRuns() {
+    let mut bytes = Array[byte]::ofSize(__local, 131);
+    let mut i = 0;
+    while i < 130 {
+        bytes[i] = 195 as byte;
+        bytes[i + 1] = 169 as byte;
+        let text = string::fromUtf8(__local, bytes).unwrap();
+        expect(text.isValidUtf8() && text.length() == 130, "mixed ASCII and UTF-8");
+        let mut slow = text.cursor();
+        let mut count = 0;
+        while slow.read() >= 0 {
+            count += 1;
+        }
+        expect(count == text.length() && !slow.hasErrors(), "scalar reference");
+        let view = text.view().unwrap().slice(i, 131).unwrap();
+        expect(view.length() == 130 - i, "bounded view");
+        let partial = text.copyBytes(__local, 0, i + 1);
+        expect(!partial.isValidUtf8() && partial.length() == i + 1, "split sequence");
+        bytes[i + 1] = 0 as byte;
+        expect(string::fromUtf8(__local, bytes).isNone(), "bad continuation");
+        let mut cursor = Utf8Cursor::from(bytes);
+        expect(cursor.countRemaining() == 131 && cursor.hasErrors(), "replacement and NUL");
+        expect(cursor.countRemaining() == 0 && !cursor.validateRemaining(), "sticky error");
+        bytes[i] = 0 as byte;
+        i += 1;
+    }
+}
+
+/// Both builds must pass the same checks. Print the selected implementation.
+fn main() {
+    byteLanes();
+    signedLanes();
+    floatingLanes();
+    unicodeRuns();
+    Console::printLine(simdEnabled() as string);
+}

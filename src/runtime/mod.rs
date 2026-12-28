@@ -35,6 +35,11 @@ pub fn cc(config: &BuildConfig) -> Command {
     ])
     .arg(format!("-O{}", config.level()))
     .arg(format!("-I{}/runtime/include", config.paths.root));
+    // Keep the scalar override in the command fingerprint. Switching backends
+    // in the same output directory must also rebuild the runtime archive.
+    if std::env::var_os("LMK_NO_SIMD").is_some_and(|value| value == "1") {
+        cmd.arg("-DLMK_NO_SIMD=1");
+    }
     if config.debug_mode || config.sanitize {
         cmd.arg("-g");
     }

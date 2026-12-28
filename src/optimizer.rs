@@ -1062,34 +1062,54 @@ pub fn execute(
     }
     Ok(env)
 }
+/// Opaque snapshots share one C representation. The public types restrict
+/// each accessor to the matching payload.
+pub fn host_snapshot(name: &str) -> bool {
+    matches!(
+        name,
+        "EnvironmentEntry"
+            | "CpuInfo"
+            | "NetworkInterface"
+            | "UserInfo"
+            | "GroupInfo"
+            | "LoopMetrics"
+            | "ResourceUsage"
+    )
+}
+
 /// The object and its native handles belong to the runtime. Share this list
 /// between reflection, literal validation and the C ABI mapping.
 pub fn io_object(name: &str) -> bool {
-    matches!(
-        name,
-        "Mutex"
-            | "Condition"
-            | "ProcessOutput"
-            | "ProcessStatus"
-            | "ChildProcess"
-            | "ProcessInput"
-            | "ProcessReader"
-            | "AtomicInt"
-            | "IntChannel"
-            | "TaskGroup"
-            | "CancellationSource"
-            | "CancellationToken"
-            | "TcpListener"
-            | "TcpConnection"
-            | "UdpSocket"
-            | "Datagram"
-            | "PipeListener"
-            | "PipeConnection"
-            | "File"
-            | "FileInfo"
-            | "FileEvent"
-            | "Terminal"
-    )
+    host_snapshot(name)
+        || matches!(
+            name,
+            "Mutex"
+                | "Condition"
+                | "ProcessOutput"
+                | "ProcessStatus"
+                | "ChildProcess"
+                | "ProcessInput"
+                | "ProcessReader"
+                | "AtomicInt"
+                | "IntChannel"
+                | "TaskGroup"
+                | "CancellationSource"
+                | "CancellationToken"
+                | "Timer"
+                | "TcpListener"
+                | "TcpConnection"
+                | "UdpSocket"
+                | "Datagram"
+                | "PipeListener"
+                | "PipeConnection"
+                | "File"
+                | "DynamicLibrary"
+                | "Directory"
+                | "FileSystemInfo"
+                | "FileInfo"
+                | "FileEvent"
+                | "Terminal"
+        )
 }
 
 /// Return a known host ABI width. Aggregate layouts are determined in C.

@@ -21,13 +21,16 @@ impl Project {
     fn source(&self, src: &str) {
         fs::write(self.0.join("src/main.lmk"), src).unwrap();
     }
-    fn build(&self, flags: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_lmc"))
-            .arg("build")
+    /// Allow a test to select a backend without changing process-wide state.
+    fn build_command(&self, flags: &[&str]) -> Command {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_lmc"));
+        cmd.arg("build")
             .arg(format!("--path={}", self.0.display()))
-            .args(flags)
-            .output()
-            .unwrap()
+            .args(flags);
+        cmd
+    }
+    fn build(&self, flags: &[&str]) -> Output {
+        self.build_command(flags).output().unwrap()
     }
     fn run(&self) -> Output {
         self.execute(None)
@@ -101,6 +104,56 @@ fn success(output: Output) -> String {
     );
     String::from_utf8(output.stdout).unwrap()
 }
+/// Rebuild the same package in place to exercise backend cache invalidation.
+/// Both implementations must satisfy the same lane and UTF-8 boundary checks.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn simd_vectors_and_utf8() {
+    let p = Project::new("simd");
+    let flags = ["--debug", "--sanitize", "-O3"];
+    p.source(include_str!("fixtures/simd.lmk"));
+    for scalar in [true, false] {
+        let mut cmd = p.build_command(&flags);
+        cmd.env("LMK_NO_SIMD", if scalar { "1" } else { "0" });
+        success(cmd.output().unwrap());
+        let output = success(p.run());
+        if scalar {
+            assert_eq!(output, "false\n");
+        } else if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) {
+            assert_eq!(output, "true\n");
+        }
+    }
+    for (body, error) in [
+        (
+            "let a = Array[byte]::ofSize(__local, 15); let x = U8x16::load(a, 0);",
+            "SIMD array",
+        ),
+        (
+            "let a = F32x4::splat(1.0 as float32); let x = a[-1];",
+            "SIMD lane",
+        ),
+        ("let a: F64x2; let x = a[2];", "SIMD lane"),
+        (
+            "let a: I32x4; let mut b = Array[int32]::ofSize(__local, 4); a.store(b, int::max());",
+            "SIMD array",
+        ),
+    ] {
+        p.source(&format!(
+            r#"import "std:math/simd"; fn main() {{ {body} }}"#
+        ));
+        success(p.build(&flags));
+        let output = p.run();
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && err.contains(error)
+                && !err.contains("Sanitizer")
+                && !err.contains("runtime error:"),
+            "{err}"
+        );
+    }
+}
+
 #[test]
 #[ignore = "requires the Landmark SDK and libuv"]
 fn references_operators_and_comptime() {
@@ -622,6 +675,36 @@ fn module_identity_and_base_contracts() {
         "must implement",
     );
     p.fail("base Reader[type T]{fn get(this):T;} class C{} impl Reader[int] for C {fn get(this):string{return \"a\";}} fn main(){}","matching signature");
+}
+
+/// Exercise real timers, local sockets, handle passing, file operations,
+/// host snapshots and unsafe boundaries against a private shared library.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv and a Unix host C compiler"]
+fn libuv_services() {
+    let p = Project::new("libuv");
+    for body in [
+        r#"import "std:io/library"; fn main(){let m=DynamicLibrary::open(__local,"x");}"#,
+        r#"import "std:async/loop"; fn main(){let t=EventLoop::poll(__local,0,1);}"#,
+        r#"import "std:async/loop"; fn main(){let n=EventLoop::backendDescriptor();}"#,
+        r#"import "std:io/process"; fn main(){Process::disableStdioInheritance();}"#,
+        r#"fn main(){let f:File; let n=f.descriptor();}"#,
+    ] {
+        p.fail(body, "requires an unsafe");
+    }
+    fs::write(p.0.join("fixture.c"), "int fixture_value = 42;").unwrap();
+    success(
+        Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()))
+            .current_dir(&p.0)
+            .args(["-shared", "-fPIC", "fixture.c", "-o", "fixture.so"])
+            .output()
+            .unwrap(),
+    );
+    p.source(include_str!("fixtures/libuv.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute(Some(b""))), "ok\n");
+    }
 }
 
 #[test]
@@ -1411,6 +1494,12 @@ fn standard_library_examples() {
             .unwrap()
             .0
     };
+    p.source(example("## SIMD vectors"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "12\n");
+    p.source(example("## Timers and the event loop"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "Advanced true, one-shot 1\n");
     p.source(example("### TCP"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.execute(Some(b""))), "x\n");

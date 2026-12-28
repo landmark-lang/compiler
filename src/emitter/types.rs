@@ -14,6 +14,7 @@ impl Ty {
             "Task" => "lm_Task *",
             "Mutex" => "lm_Mutex *",
             "Condition" => "lm_Condition *",
+            "DynamicLibrary" => "lm_Library *",
             "ChildProcess" => "lm_Child *",
             "ProcessStatus" | "ProcessOutput" => "lm_ProcessOutput *",
             "AtomicInt" => "lm_Atomic *",
@@ -22,6 +23,7 @@ impl Ty {
             "CancellationSource" | "CancellationToken" => "lm_Cancellation *",
             // The runtime owns native handles. Landmark copies share identity,
             // descriptor state and close semantics with the original object.
+            name if optimizer::host_snapshot(name) => "lm_Host *",
             name if optimizer::io_object(name) => "lm_IO *",
             "int" | "int64" => "int64_t",
             "uint" | "uint64" => "uint64_t",
