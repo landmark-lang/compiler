@@ -242,6 +242,9 @@ impl Generator<'_> {
     ) -> Res<Value> {
         let name = &self.node(id).id;
         if matches!(name.as_str(), "try" | "catch") {
+            if self.freestanding {
+                return Err("Freestanding has no task error boundary".into());
+            }
             return self.recover(s, id, c, name == "catch");
         }
         let mut types = vec![];
@@ -378,6 +381,26 @@ impl Generator<'_> {
             }
         }
         let n = self.node(id);
+        if n.flags & (FLAG_UNSAFE | FLAG_EXTERNAL) != 0 && !s.allow_unsafe {
+            return Err(format!(
+                "Call to {} requires an unsafe block or unsafe fn",
+                n.id
+            ));
+        }
+        // Only the target header's array and string primitives have a
+        // freestanding ABI. Re-entering main could reuse literal storage.
+        if self.freestanding
+            && (n.id == "main"
+                || n.flags & FLAG_EXTERNAL != 0
+                || self.symbols.bridges.contains_key(&id)
+                || attr(n, "native").is_some_and(|symbol| symbol != "lm_count")
+                || attr(n, "intrinsic").is_some_and(|op| !matches!(op, "get" | "set" | "equal")))
+        {
+            return Err(format!(
+                "Freestanding cannot call {} (hosted service, foreign symbol or entry point)",
+                n.id
+            ));
+        }
         if s.worker
             && !(matches!(
                 attr(n, "native"),
@@ -453,6 +476,17 @@ impl Generator<'_> {
                 out.code = format!("({{ (void)({}); {} (void)0; }})", out.code, s.checkpoint());
             }
             return Ok(out);
+        }
+        if let Some(bridge) = self.symbols.bridges.get(&id) {
+            // The bridge has its own C signature. Never emit a second, unchecked
+            // prototype from Landmark's internal string or array representation.
+            if self.seen.insert(bridge.name.clone()) {
+                self.prototypes += &bridge.prototype;
+            }
+            let (setup, call) =
+                bridge.call(id, runtime_args.iter().map(|v| (&v.ty, v.code.as_str())));
+            let body = s.checked_call(&sig.result, call);
+            return Ok(Value::new(sig.result, format!("({{ {setup}{body} }})")));
         }
         let sig = self.specialize(id, sub, None, &known)?;
         let mut pre = String::new();
@@ -772,6 +806,7 @@ impl Generator<'_> {
             "valid" => format!("lm_valid({r},sizeof(*({r})))"),
             "read" => {
                 let c = result.c();
+                self.semantics().require_copyable(elem()?, "Ref.deref")?;
                 let elem = elem()?.c();
                 if !result.is("Option") || receiver.as_ref().unwrap().ty.1 != result.1 {
                     return Err("Ref[T].deref() must return Option[T]".into());

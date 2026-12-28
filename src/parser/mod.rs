@@ -88,6 +88,9 @@ pub struct Parser {
     pub lib_root: String,
     pub manifest: PackageManifest,
     pub full_graph: bool,
+    /// Native inputs of packages actually imported by this graph. Record each
+    /// package once even when several modules import different entry points.
+    pub(crate) c_packages: Vec<(String, crate::config::CInputs)>,
     versions: HashMap<String, String>,
 
     // Collected namespaces and diagnostics.
@@ -131,6 +134,7 @@ impl Parser {
             lib_root: paths.lib,
             manifest,
             full_graph: false,
+            c_packages: vec![],
             versions: HashMap::new(),
             namespaces: Vec::new(),
             diagnostics: Vec::new(),

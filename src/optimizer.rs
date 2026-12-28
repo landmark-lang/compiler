@@ -866,6 +866,9 @@ impl<'a> Eval<'a> {
                         _ => return Err("Unsupported comptime directive".into()),
                     });
                 }
+                AstValue::Block(_) if n.kind == AstKind::UnsafeBlock => {
+                    return Err("Unsafe blocks are runtime-only in comptime".into());
+                }
                 AstValue::Block(body) if n.kind == AstKind::CompileTime => {
                     if !matches!(self.block(env, body)?, Flow::Next) {
                         return Err("Invalid comptime control flow".into());
@@ -966,7 +969,11 @@ pub fn optimize(a: &mut AstArena, symbols: &Symbols, level: u8) {
         return;
     }
     for i in 0..a.len() {
-        let Some(e) = a.get(i).unwrap().as_expression() else {
+        let node = a.get(i).unwrap();
+        if node.flags & flags::OPAQUE != 0 {
+            continue;
+        }
+        let Some(e) = node.as_expression() else {
             continue;
         };
         let Some(op) = e.operator else {
@@ -1061,6 +1068,12 @@ pub fn io_object(name: &str) -> bool {
     matches!(
         name,
         "Mutex"
+            | "Condition"
+            | "ProcessOutput"
+            | "ProcessStatus"
+            | "ChildProcess"
+            | "ProcessInput"
+            | "ProcessReader"
             | "AtomicInt"
             | "IntChannel"
             | "TaskGroup"

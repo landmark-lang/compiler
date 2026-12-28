@@ -1,0 +1,38 @@
+/// Allocate a native counter. The caller must check for a zero handle.
+#header("counter.h")
+#symbol("counter_create")
+unsafe foreign fn createCounter(): any;
+
+/// Borrow the bytes synchronously and count occurrences of target.
+#header("counter.h")
+unsafe foreign fn counter_add(handle: any, data: Array[byte], target: byte);
+
+/// Store the count in a live, nonempty, writable output reference.
+#header("counter.h")
+unsafe foreign fn counter_read(handle: any, result: Ref[uint64]);
+
+/// Release a live handle. All copies become invalid.
+#header("counter.h")
+unsafe foreign fn counter_destroy(handle: any);
+
+/// Count raw bytes. The native handle stays inside the unsafe block.
+fn occurrences(text: string, target: byte): uint64 {
+    let mut total: uint64;
+    unsafe {
+        let handle = createCounter();
+        let empty: any;
+        if handle == empty {
+            panic("Cannot allocate counter");
+        }
+        defer counter_destroy(handle);
+        counter_add(handle, text.bytes(__local), target);
+        counter_read(handle, ref total);
+    }
+    return total;
+}
+
+/// Print the count of lowercase a bytes in the example input.
+fn main() {
+    let count = occurrences("Landmark", 97);
+    Console::printLine("Count = {0}".format(__local, [count]));
+}

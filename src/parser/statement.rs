@@ -3,6 +3,18 @@ use crate::ast::{AstArena, AstKind, AstValue, DirectiveKind, NodeId};
 use crate::model::token::TokenKind;
 
 impl Parser {
+    /// Nodes are allocated consecutively while a body is parsed. Mark its
+    /// expressions for the arena-wide folder without granting unsafe access
+    /// to callbacks nested in it. Nested ranges already marked are harmless.
+    pub(super) fn mark_opaque(&self, arena: &mut AstArena, start: usize) {
+        for i in start..arena.len() {
+            let node = arena.get_mut(i).unwrap();
+            if node.as_expression().is_some() {
+                node.flags |= crate::ast::flags::OPAQUE;
+            }
+        }
+    }
+
     pub fn parse_statement(
         &mut self,
         arena: &mut AstArena,
@@ -32,6 +44,13 @@ impl Parser {
             return Ok(id);
         }
         match self.next().kind {
+            TokenKind::Unsafe if self.peek(1).kind == TokenKind::LBrace => {
+                self.cursor += 1;
+                let block = self.parse_block(arena, parent, context, TokenKind::Unsafe)?;
+                arena.get_mut(block).unwrap().kind = AstKind::UnsafeBlock;
+                self.mark_opaque(arena, block);
+                Ok(block)
+            }
             TokenKind::Comptime if self.peek(1).kind == TokenKind::LBrace => {
                 self.cursor += 1;
                 let block = self.parse_block(arena, parent, context, TokenKind::Comptime)?;

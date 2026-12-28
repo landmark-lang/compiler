@@ -7,7 +7,8 @@ use super::*;
 
 impl Generator<'_> {
     pub(super) fn hold(&self, ty: &Ty, owner: &str, value: &str) -> Res<String> {
-        if ty.integer()
+        if self.freestanding
+            || ty.integer()
             || ty.float()
             || matches!(
                 ty.0.as_str(),
@@ -59,6 +60,9 @@ impl Generator<'_> {
     /// to the stored values. Resolve __local at the call site, before entry
     /// into the allocating callee. Never manufacture a receiver context.
     pub(super) fn context_literal(&self, s: &Scope, literal: &str) -> Res<Value> {
+        if self.freestanding {
+            return Err("Freestanding has no runtime lifetime or allocator".into());
+        }
         if s.worker {
             return Err("Worker isolation forbids contexts".into());
         }

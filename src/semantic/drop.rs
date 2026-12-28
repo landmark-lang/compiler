@@ -30,6 +30,18 @@ impl Semantics<'_> {
             })
     }
 
+    /// Shared arrays and reference reads copy a value without consuming
+    /// the original. Reject nested owners too, including enum payloads.
+    pub fn require_copyable(&self, t: &Ty, operation: &str) -> Res<()> {
+        if self.needs_drop(t)? {
+            return Err(format!(
+                "{operation} cannot copy Droppable type {}. Transfer an owned Ref[T] instead",
+                t.label()
+            ));
+        }
+        Ok(())
+    }
+
     /// Descend through owned fields, tuples and active enum payloads only.
     /// Layout validation already rules out cycles through by-value fields.
     pub fn needs_drop(&self, t: &Ty) -> Res<bool> {

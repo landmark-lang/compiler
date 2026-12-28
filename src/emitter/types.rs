@@ -13,6 +13,9 @@ impl Ty {
             "Context" => "lmk_Lifetime *",
             "Task" => "lm_Task *",
             "Mutex" => "lm_Mutex *",
+            "Condition" => "lm_Condition *",
+            "ChildProcess" => "lm_Child *",
+            "ProcessStatus" | "ProcessOutput" => "lm_ProcessOutput *",
             "AtomicInt" => "lm_Atomic *",
             "IntChannel" => "lm_Channel *",
             "TaskGroup" => "lm_Group *",
@@ -70,6 +73,29 @@ impl Generator<'_> {
         if t.is("void") || t.is("Never") {
             return Ok(0);
         }
+        // Follow concrete fields and generic arguments below, so a hosted
+        // handle cannot enter a static image inside another record.
+        if self.freestanding
+            && (optimizer::io_object(&t.0)
+                || matches!(
+                    t.0.as_str(),
+                    "Context"
+                        | "Task"
+                        | "Environment"
+                        | "Ref"
+                        | "fn"
+                        | "any"
+                        | "ByteArray"
+                        | "int128"
+                        | "uint128"
+                )
+                || self.semantics().destructor(t).is_some())
+        {
+            return Err(format!(
+                "Freestanding does not support {} or its runtime services",
+                t.label()
+            ));
+        }
         if let Some(&id) = self.codes.get(t) {
             return Ok(id);
         }
@@ -77,6 +103,11 @@ impl Generator<'_> {
             return Err("Unbounded generic type expansion".into());
         }
         let layout = self.semantics().layout(t)?;
+        if t.is("Array") {
+            if let Some(elem) = t.1.first() {
+                self.semantics().require_copyable(elem, "Array")?;
+            }
+        }
         let code = self.symbols.registry.id(t);
         self.codes.insert(t.clone(), code);
         let c = t.c();

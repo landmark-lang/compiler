@@ -52,6 +52,8 @@ pub struct BuildConfig {
     pub debug_mode: bool,
     pub optimization: Option<u8>,
     pub sanitize: bool,
+    /// Select the static Linux ARM64 image and restricted lowering rules.
+    pub freestanding: bool,
     pub warning_level: u8,
     pub paths: CompilerPaths,
 }
@@ -63,6 +65,7 @@ impl BuildConfig {
             debug_mode: false,
             optimization: None,
             sanitize: false,
+            freestanding: false,
             warning_level: WARNING_LEVEL_DEFAULT,
             paths,
         }
@@ -102,6 +105,42 @@ pub struct PackageDependency {
     pub dist: String,
 }
 
+/// Implicit imports for one package. Dependencies keep their own selection.
+#[derive(Debug, Default, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Prelude {
+    /// Full standard library prelude, including the task and I/O APIs.
+    #[default]
+    Hosted,
+    /// Data types, arena operations and traits without hosted services.
+    Core,
+}
+
+impl Prelude {
+    /// SDK entry module shared by parsing and editor completion.
+    pub fn module(self) -> &'static str {
+        match self {
+            Self::Hosted => "std",
+            Self::Core => "core",
+        }
+    }
+}
+
+/// Host C inputs for this package. Paths are relative to the package
+/// directory. Keep these as data rather than accepting shell command lines.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct CInputs {
+    /// Translation units to compile with the package's optimization and sanitizers.
+    pub sources: Vec<String>,
+    /// Additional header search paths for this package and its adapters only.
+    pub include_dirs: Vec<String>,
+    /// Package directories searched for libraries at final link time.
+    pub library_dirs: Vec<String>,
+    /// Library names in linker order, without the platform prefix or suffix.
+    pub libraries: Vec<String>,
+}
+
 /// Mirrors `LmkPackageManifest` from `config.go`.  Deserialized from
 /// `config.json` in the project root.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -116,6 +155,10 @@ pub struct PackageManifest {
     pub description: String,
     pub author: String,
     pub private: bool,
+    /// Optional imports for the host C ABI.
+    pub c: CInputs,
+    /// Defaults to the hosted SDK for existing packages.
+    pub prelude: Prelude,
     pub repo: String,
     pub docs: String,
     pub license: PackageLicense,
@@ -169,6 +212,10 @@ impl PackageManifest {
                 .chain(&self.dev_dependencies)
                 .map(|d| &d.name),
         ) {
+            // The std namespace alone may map trusted runtime intrinsics.
+            if name.eq_ignore_ascii_case("std") {
+                return Err("The std package name is reserved for the SDK".into());
+            }
             if name.is_empty()
                 || !name
                     .bytes()

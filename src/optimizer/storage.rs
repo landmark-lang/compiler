@@ -230,6 +230,8 @@ impl Eval<'_> {
             ("isNull", []) => return Ok(Constant::Bool(slot.is_none())),
             ("isValid", []) => return Ok(Constant::Bool(live)),
             ("deref", []) => {
+                self.semantics()
+                    .require_copyable(&Ty::from_label(ty), "Ref.deref")?;
                 let payload = current;
                 return self.variant(
                     "Option",

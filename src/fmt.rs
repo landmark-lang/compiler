@@ -13,7 +13,7 @@ pub fn help() {
         "Usage: lmc fmt [--check] [--path=<dir>] [file or directory ...]
 
 Format .lmk and .landmark files in place using four spaces.
-Without targets, format the enclosing package's src tree, the standard
+Without targets, format the enclosing package's src and tests trees, the standard
 library, or the current source directory. Use . to select this directory only.
   --check       List files that need formatting and exit with status 1 without writing
   --path=<dir>  Resolve targets from this directory
@@ -101,6 +101,12 @@ fn collect(path: &Path, files: &mut BTreeSet<PathBuf>) -> Result<(), String> {
         ));
     }
     let mut pending = vec![root];
+    if path.join("config.json").is_file() {
+        let tests = path.join("tests");
+        if tests.is_dir() && !tests.is_symlink() && !tests.join("config.json").is_file() {
+            pending.push(tests);
+        }
+    }
     while let Some(dir) = pending.pop() {
         for entry in fs::read_dir(&dir).map_err(|e| failure(&dir, e))? {
             let entry = entry.map_err(|e| failure(&dir, e))?;

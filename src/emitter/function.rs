@@ -16,6 +16,9 @@ impl Scope {
     /// Unwind the lexical path that reached this suspension. The return value
     /// is an ABI placeholder only. Every caller checks the task before using it.
     pub(super) fn checkpoint(&self) -> String {
+        if self.freestanding {
+            return String::new();
+        }
         let mut code = self
             .recover
             .as_ref()
@@ -77,7 +80,7 @@ impl Generator<'_> {
         let name = if let Some(native) = attr(n, "native") {
             native.to_string()
         } else if n.flags & FLAG_EXTERNAL != 0 {
-            n.id.clone()
+            return Err(error(n, "Foreign functions require a checked C bridge"));
         } else if n.flags & FLAG_EXPORTED != 0 {
             format!("lm_export_{}", n.id)
         } else {
@@ -149,7 +152,7 @@ impl Generator<'_> {
         {
             return Ok(sig);
         }
-        if n.flags & FLAG_NATIVE != 0 && n.flags & FLAG_EXTERNAL == 0 {
+        if n.flags & FLAG_NATIVE != 0 {
             return Err(error(n, "Function has no implementation"));
         }
         let mut scope = Scope {
@@ -159,6 +162,7 @@ impl Generator<'_> {
                 self.module_vars(n.context.unwrap())
             },
             worker,
+            allow_unsafe: n.flags & FLAG_UNSAFE != 0,
             ns: n.context.unwrap(),
             result: sig.result.clone(),
             sub,
@@ -180,10 +184,12 @@ impl Generator<'_> {
                         })
                 })
             });
-        scope.trace = !leaf_export;
-        scope.standalone = leaf_export || worker;
+        scope.freestanding = self.freestanding;
+        scope.entry = self.freestanding && n.id == "main" && !sig.receiver;
+        scope.trace = !leaf_export && !self.freestanding;
+        scope.standalone = leaf_export || worker || self.freestanding;
         scope.receiver = sig.receiver;
-        let mut setup = if leaf_export {
+        let mut setup = if leaf_export || self.freestanding {
             String::new()
         } else {
             let file = std::path::Path::new(&n.source)
@@ -251,7 +257,7 @@ impl Generator<'_> {
             args.push(format!("{c} a_{pid}"));
             setup += &format!("(void)a_{pid};\n");
 
-            let code = if !worker && self.symbols.addressed.contains(&p.id) {
+            let code = if !worker && !self.freestanding && self.symbols.addressed.contains(&p.id) {
                 let tag = self.register(t)?;
                 let writable = p.flags & FLAG_MUTABLE != 0;
                 setup += &format!(
@@ -271,20 +277,18 @@ impl Generator<'_> {
         if args.is_empty() {
             args.push("void".into());
         }
-        let storage = if self.level >= 3 && n.flags & (FLAG_EXTERNAL | FLAG_EXPORTED) == 0 {
+        let storage = if self.level >= 3 && n.flags & (FLAG_EXPORTED | FLAG_UNSAFE) == 0 {
             "static inline "
         } else {
             ""
         };
         let decl = format!("{storage}{} {name}({})", sig.result.c(), args.join(", "));
         self.prototypes += &format!("{decl};\n");
-        if n.flags & FLAG_EXTERNAL == 0 {
-            let (body, returns) = self.block(&mut scope, &f.children)?;
-            if !sig.result.is("void") && !returns {
-                return Err(error(n, "Missing return on a reachable path"));
-            }
-            self.body += &format!("{decl} {{\n{setup}{body}}}\n");
+        let (body, returns) = self.block(&mut scope, &f.children)?;
+        if !sig.result.is("void") && !returns {
+            return Err(error(n, "Missing return on a reachable path"));
         }
+        self.body += &format!("{decl} {{\n{setup}{body}}}\n");
         Ok(sig)
     }
 
@@ -297,12 +301,19 @@ impl Generator<'_> {
         expected: Option<&Ty>,
     ) -> Res<Value> {
         let mut options = vec![];
+        let mut unsafe_candidate = false;
         for id in self.symbols.candidates("", name) {
             let n = self.node(id);
-            if s.access().check(n, "").is_err()
-                || n.flags & FLAG_COMPTIME != 0
-                || n.as_function().unwrap().generic_template.is_some()
-            {
+            if s.access().check(n, "").is_err() {
+                continue;
+            }
+            // Permission belongs to a call site. Erasing an unsafe signature
+            // into an ordinary function value would let it escape that scope.
+            if n.flags & (FLAG_UNSAFE | FLAG_EXTERNAL) != 0 {
+                unsafe_candidate = true;
+                continue;
+            }
+            if n.flags & FLAG_COMPTIME != 0 || n.as_function().unwrap().generic_template.is_some() {
                 continue;
             }
             let sig = self.signature(id, &Sub::new())?;
@@ -314,6 +325,11 @@ impl Generator<'_> {
             }
         }
         let [(id, ty)] = options.as_slice() else {
+            if options.is_empty() && unsafe_candidate {
+                return Err(format!(
+                    "Cannot use unsafe function {name} as an ordinary callback"
+                ));
+            }
             return Err(format!("Unknown identifier or ambiguous function {name}"));
         };
         let sig = self.specialize(*id, Sub::new(), None, &BTreeMap::new())?;
@@ -386,6 +402,9 @@ impl Generator<'_> {
         let n = self.node(id);
         let v = n.as_variable().unwrap();
         if n.flags & FLAG_LIFETIME != 0 {
+            if self.freestanding {
+                return Err("Freestanding has no lifetime allocator".into());
+            }
             if s.worker {
                 return Err("Worker isolation forbids lifetime creation".into());
             }
@@ -454,7 +473,8 @@ impl Generator<'_> {
         }
         // Globals need an arena address so even a method called from a
         // short-lived frame sees the static owner through __object.
-        let addressed = !s.worker && (global || self.symbols.addressed.contains(&n.id));
+        let addressed =
+            !s.worker && !self.freestanding && (global || self.symbols.addressed.contains(&n.id));
         if global {
             let (name, star) = if addressed {
                 (format!("cell_{id}"), "*")
@@ -498,7 +518,8 @@ impl Generator<'_> {
         }
         if !mutable {
             v.constant = init.constant;
-            if v.constant.is_none()
+            if !s.allow_unsafe
+                && v.constant.is_none()
                 && (v.ty.integer() || v.ty.float() || v.ty.is("boolean") || v.ty.is("string"))
             {
                 // Infer known immutable expressions independently of -O. Do not
@@ -573,6 +594,15 @@ impl Generator<'_> {
         let mut out = String::new();
         let mut returns = false;
         let n = self.node(id);
+        if n.kind == AstKind::UnsafeBlock {
+            // Reuse the lexical scope machinery for locals, defers, control
+            // flow and staged assignments. Restore permission even on failure.
+            let previous = s.allow_unsafe;
+            s.allow_unsafe = true;
+            let result = self.selected_block(s, n.as_block().unwrap());
+            s.allow_unsafe = previous;
+            return result;
+        }
         if n.kind == AstKind::CompileTime {
             self.compile_block(s, id)?;
             return Ok((out, returns));
@@ -665,6 +695,9 @@ impl Generator<'_> {
                     };
                 }
                 DirectiveKind::Defer => {
+                    if self.freestanding {
+                        return Err(error(n, "Freestanding does not support deferred cleanup"));
+                    }
                     if s.worker {
                         return Err(error(
                             n,
@@ -772,7 +805,7 @@ impl Generator<'_> {
             child.loops += 1;
         }
         let (mut body, ret) = self.block(&mut child, &cond.children)?;
-        if looping {
+        if looping && !self.freestanding {
             // Budget every iteration, including paths ending in continue.
             body.insert_str(
                 0,
@@ -787,7 +820,7 @@ impl Generator<'_> {
         }
         // Validate both runtime paths before eliding one. A constant runtime
         // condition must never change definite-return or mutation checks.
-        let known = self.level >= 2 && matches!(test.as_str(), "true" | "false");
+        let known = !s.allow_unsafe && self.level >= 2 && matches!(test.as_str(), "true" | "false");
         let mut code = format!(
             "{} ({test}) {{\n{body}}}\n",
             if looping { "while" } else { "if" }

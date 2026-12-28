@@ -148,6 +148,14 @@ pub(super) fn validate(
                 if actual.id != req.id || signature(ctx, actual, method_sub.clone())? != shape {
                     continue;
                 }
+                // A generic caller relies on the base's safety contract.
+                // In particular, destruction occurs without an explicit call.
+                if (req.flags ^ actual.flags) & FLAG_UNSAFE != 0 {
+                    return Err(format!(
+                        "Implementation of {}.{} must match its unsafe contract",
+                        concrete.typename, req.id
+                    ));
+                }
                 if found.replace(method).is_some() {
                     return Err(format!(
                         "Duplicate implementation of {}.{}",

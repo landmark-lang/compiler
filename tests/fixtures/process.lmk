@@ -1,0 +1,105 @@
+import "std:io/process";
+import "std:test";
+
+/// Scope each read separately so scratch storage stays independent of total bytes.
+fn drain(pipe: ProcessReader): int {
+    let mut count = 0;
+    let mut done = false;
+    while !done {
+        lifetime chunk;
+        let data = await pipe.read(chunk, 32768);
+        count += data.byteLength();
+        done = data.isEmpty();
+    }
+    return count;
+}
+
+/// Keep only the exit observer after leaving the owning scope.
+fn abandon(ctx: Context): Task[ProcessStatus] {
+    let child = Process::start(ctx, "./child", ["wait"]);
+    return child.wait();
+}
+
+/// A failed launch must raise on the caller before a child is returned.
+fn missingChild(): boolean {
+    let args: Array[string];
+    let child = Process::start(__local, "./missing-child", args);
+    return (await child.wait()).success();
+}
+
+/// Exercise independent pipes, backpressure, repeated waits and cancellation.
+fn streams(input: string) {
+    expect(try(missingChild()).unwrapErr().code() == "ENOENT", "stream launch failure");
+    let large = Process::start(__local, "./child", ["limit"]);
+    large.stdin().close();
+    expect(drain(large.stderr()) == 513 * 16384, "stream beyond cap");
+    expect((await large.wait()).exitCode() == 2, "nonzero status");
+    expect((await large.wait()).signal() == 0, "repeat wait");
+    large.close();
+    large.close();
+
+    let child = Process::start(__local, "./child", ["arg", ""]);
+    let errors = child.stderr();
+    let output = child.stdout();
+    let reading = spawn(__local, fn(): int {
+        return drain(output);
+    });
+    let diagnostics = spawn(__local, fn(): int {
+        return drain(errors);
+    });
+    expect((await child.stdin().write(__local, input)) == input.byteLength(), "write");
+    child.stdin().close();
+    expect((await reading) == 524288 + input.byteLength(), "streamed stdout");
+    expect((await diagnostics) == 524291, "streamed stderr");
+    expect((await child.wait()).exitCode() == 7, "streamed exit");
+
+    let abandoned = abandon(__local);
+    await abandoned.outcome(__local);
+    expect(abandoned.isCancelled(), "owner drop");
+    let waiting = Process::start(__local, "./child", ["wait"]);
+    let task = waiting.wait();
+    let read = waiting.stdout().read(__local, 32);
+    await sleep(__local, 5);
+    task.cancel();
+    await task.outcome(__local);
+    await read.outcome(__local);
+    expect(task.isCancelled() && read.isCompleted(), "cancel and reap");
+}
+
+/// Fill stdin and both output pipes together. Preserve NULs and literal argv.
+fn main() {
+    let mut input = "abc";
+    input.append(__local, 0);
+    while input.byteLength() < 1048576 {
+        input = "{0}{0}".format(__local, [input]);
+    }
+    streams(input);
+    let arg = "a * $; b";
+    let job = Process::run(__local, "./child", [arg, ""], input);
+    let result = await job;
+    expect(!result.success() && result.exitCode() == 7 && result.signal() == 0, "exit");
+    expect(result.stderr().byteLength() == 524288 + arg.byteLength(), "stderr size");
+    expect(result.stderr().startsWith(arg), "literal argument");
+    expect(
+        result.stdout().byteLength() == 1572864 && result.stdout().endsWith(input),
+        "data"
+    );
+    let args: Array[string];
+    let early = await Process::run(__local, "./child", args, input);
+    expect(early.success() && early.stdout() == "", "early exit");
+    let missing = Process::run(__local, "./missing-child", args);
+    expect(try(await missing).unwrapErr().code() == "ENOENT", "missing");
+    let invalid = Process::run(__local, "./child", [input]);
+    expect(try(await invalid).unwrapErr().code() == "EINVAL", "argument");
+    let large = Process::run(__local, "./child", ["limit"]);
+    expect(try(await large).unwrapErr().code() == "ENOBUFS", "output cap");
+    let pending = Process::run(__local, "./child", ["wait"]);
+    pending.cancel();
+    await pending.outcome(__local);
+    expect(pending.isCancelled(), "cancel before startup");
+    let active = Process::run(__local, "./child", ["wait"], input);
+    await sleep(__local, 15);
+    active.cancel();
+    await active.outcome(__local);
+    expect(active.isCancelled(), "cancel while running");
+}

@@ -80,7 +80,11 @@ impl Parser {
     ) -> ParseResult<()> {
         self.parse_optional_function_parameters(arena, id, context)?;
         self.parse_function_return_type(arena, id, context)?;
+        let start = arena.len();
         self.parse_function_tail_body(arena, id, context, line, column)?;
+        if arena.get(id).unwrap().flags & crate::ast::FLAG_UNSAFE != 0 {
+            self.mark_opaque(arena, start);
+        }
 
         Ok(())
     }

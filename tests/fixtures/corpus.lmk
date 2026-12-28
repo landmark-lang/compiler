@@ -1,0 +1,36 @@
+import "std:parse/json";
+import "std:parse/markup";
+import "std:crypto/digest";
+import "std:encoding/hex";
+
+/// Retire all input, parser storage and file operations after each case.
+/// Filenames encode the suite, expected result and unique case number.
+fn check(path: string): boolean {
+    let input = await File::open(__local, path);
+    let mut body = "";
+    let mut chunk = await input.read(__local, 32768);
+    while !chunk.isEmpty() {
+        body.append(__local, chunk);
+        chunk = await input.read(__local, 32768);
+    }
+    await input.close(__local);
+    if path.startsWith("sha-") {
+        return encodeHex(__local, sha256(__local, body.bytes(__local))) == path.copyBytes(__local, 4, 68);
+    }
+    if path.startsWith("json-") {
+        return Json::parse(__local, body).isOkay() == path.startsWith("json-y");
+    }
+    return Markup::parseXml(__local, body).isOkay() == path.startsWith("xml-y");
+}
+
+/// Report all disagreements to the host runner in one pass.
+fn main(env: mut Environment) {
+    let files = env.arguments(__local);
+    let mut i = 1;
+    while i < files.size() {
+        if !check(files[i]) {
+            Console::printLine(files[i]);
+        }
+        i += 1;
+    }
+}

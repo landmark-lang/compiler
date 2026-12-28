@@ -1051,3 +1051,502 @@ fn unicode_strings_and_formatting() {
     );
     p.fail(r#"fn main(){let x=[1,"two"];}"#, "Expected int");
 }
+
+/// Exercise C-owned storage, a synchronous borrowed byte span, a mutable
+/// scalar output and deterministic release across the optimizer levels.
+#[test]
+#[ignore = "requires the Landmark SDK and a host C compiler"]
+fn c_interop() {
+    let p = Project::new("foreign");
+    let config = include_str!("../examples/ffi/config.json").replace("ffi_demo", "probe");
+    fs::write(p.0.join("config.json"), &config).unwrap();
+    for file in ["counter.c", "counter.h"] {
+        fs::copy(
+            format!("examples/ffi/src/{file}"),
+            p.0.join("src").join(file),
+        )
+        .unwrap();
+    }
+    let demo = include_str!("../examples/ffi/src/main.lmk");
+    p.source(demo);
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "Count = 2\n");
+    }
+    // A changed C header must be checked even when package.o is cached.
+    let header = p.0.join("src/counter.h");
+    fs::write(
+        &header,
+        include_str!("../examples/ffi/src/counter.h")
+            .replace("uint64_t *result", "uint32_t *result"),
+    )
+    .unwrap();
+    let output = p.build(&["--debug", "--sanitize", "-O3"]);
+    assert!(!output.status.success());
+    fs::write(&header, include_str!("../examples/ffi/src/counter.h")).unwrap();
+
+    // libc, an aliased symbol, C strings and null scalar pointers.
+    fs::write(
+        p.0.join("src/check.h"),
+        r#"#pragma once
+static inline int32_t check_pointer(int32_t *p) { return p ? *p : -1; }
+"#,
+    )
+    .unwrap();
+    let bindings = r#"
+    #header("string.h") #symbol("strlen") #cSize("return")
+    unsafe foreign fn byteCount(value: string): uint;
+    #header("stdlib.h") #cSize("bytes") unsafe foreign fn malloc(bytes:uint):any;
+    #header("stdlib.h") unsafe foreign fn free(value:any);
+    #header("check.h") unsafe foreign fn check_pointer(value: Ref[int32]): int32;
+    unsafe fn length(value: string): uint { return byteCount(value); }
+    "#;
+    p.source(&format!(
+        r#"{bindings}
+    fn main() {{
+        let empty: Ref[int32];
+        unsafe {{
+            let raw = malloc(32);
+            defer free(raw);
+            let label = "🌊x";
+            if length(label) != 5 || length("") != 0 || check_pointer(empty) != -1 {{panic("FFI");}}
+        }}
+    }}"#
+    ));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    success(p.run());
+
+    for (body, msg) in [
+        ("fn main(){byteCount(\"x\");}", "requires an unsafe"),
+        ("fn main(){length(\"x\");}", "requires an unsafe"),
+        (
+            "fn main(){unsafe {length(\"x\");} length(\"x\");}",
+            "requires an unsafe",
+        ),
+        (
+            "fn main(){unsafe {let f=fn(){length(\"x\");}; f();}}",
+            "requires an unsafe",
+        ),
+        (
+            "fn main(){unsafe {let f=byteCount;}}",
+            "Cannot use unsafe function",
+        ),
+        (
+            "fn main(){let x=comptime(byteCount(\"x\"));}",
+            "Runtime-only",
+        ),
+        ("fn main(){let x=comptime(length(\"x\"));}", "Runtime-only"),
+        (
+            "fn main(){unsafe {let inner=2;} let x=inner;}",
+            "Unknown identifier",
+        ),
+        (
+            "fn main(){unsafe {byteCount(15);}}",
+            "No compatible function",
+        ),
+        (
+            "#header(\"string.h\") unsafe foreign fn strlen(s: string): int32; fn main(){}",
+            "Conflicting C contracts",
+        ),
+    ] {
+        p.fail(&format!("{bindings}{body}"), msg);
+    }
+    for (decl, msg) in [
+        (
+            "class Owner {} impl Droppable for Owner {internal unsafe fn drop(this) {}}",
+            "match its unsafe contract",
+        ),
+        (
+            "unsafe comptime fn hidden():int{return 0;}",
+            "Unsafe functions cannot be comptime",
+        ),
+        ("foreign fn bad();", "require unsafe foreign fn"),
+        ("unsafe foreign fn bad();", "require #header"),
+        ("#header(\"bad.h\") unsafe foreign fn bad(){}", "bodyless"),
+        (
+            "#header(\"bad.h\") unsafe foreign fn bad[type T](x:T);",
+            "non-generic",
+        ),
+        (
+            "#header(\"bad.h\") unsafe foreign fn bad(x:List[int]);",
+            "Unsupported C parameter",
+        ),
+        (
+            "#header(\"bad.h\") unsafe foreign fn bad():Ref[int];",
+            "Unsupported C return",
+        ),
+        (
+            "#header(\"../bad.h\") unsafe foreign fn bad();",
+            "Invalid C header",
+        ),
+        (
+            "#header(\"x.h\") #symbol(\"bad()\") unsafe foreign fn bad();",
+            "Invalid C symbol",
+        ),
+    ] {
+        p.fail(&format!("{decl} fn main(){{}}"), msg);
+    }
+
+    p.fail(
+        r#"#header("string.h") unsafe foreign fn strlen(x:string):int32;
+        fn main(){unsafe{strlen("x");}}"#,
+        "C signature mismatch for strlen",
+    );
+    for (body, diagnostic) in [
+        (
+            "let mut v=\"x\";v.append(__local,0);byteCount(v);",
+            "Embedded NUL",
+        ),
+        (
+            "let p=Ref[int32]::of(__local,5);p.lock();check_pointer(p);",
+            "read-only C reference",
+        ),
+        (
+            "let p=Ref[int32]::of(__local,5);delete(p);check_pointer(p);",
+            "Invalid or read-only",
+        ),
+    ] {
+        p.source(&format!("{bindings} fn main(){{unsafe{{{body}}}}}"));
+        success(p.build(&["--debug", "--sanitize", "-O3"]));
+        let output = p.run();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && stderr.contains(diagnostic)
+                && !stderr.contains("Sanitizer"),
+            "{stderr}"
+        );
+    }
+}
+
+/// Installed C sources are part of the package lock. The importing project
+/// must not need to repeat either the include paths or the linker inputs.
+#[test]
+#[ignore = "requires the Landmark SDK and a host C compiler"]
+fn c_interop_packages() {
+    let p = Project::new("foreign_packages");
+    let dep = p.0.join("meter");
+    let src = dep.join("src");
+    let lib = p.0.join("packages");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        dep.join("config.json"),
+        r#"{"name":"meter","type":"library","version":"1.0.0","versionCode":1,
+        "c":{"sources":["src/scale.c"],"includeDirs":["src"],"libraries":["m"]}}"#,
+    )
+    .unwrap();
+    fs::write(
+        src.join("scale.h"),
+        "#include <stdint.h>\nint32_t scale(int32_t);\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("scale.c"),
+        "#include \"scale.h\"\nint32_t scale(int32_t n){return 2*n;}\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("lib.lmk"),
+        r#"#header("scale.h") unsafe foreign fn scale(n:int32):int32;
+        export fn twice(n:int32):int32 {unsafe { return scale(n); }}"#,
+    )
+    .unwrap();
+    let cmd = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .current_dir(&p.0)
+            .env("LMK_LIB", &lib)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    // The generated adapter and C implementation are also included in a
+    // native library output. Removed sources must leave no archive members.
+    let build = || cmd(&["build", "--debug", &format!("--path={}", dep.display())]);
+    success(build());
+    let members = || {
+        success(
+            Command::new("ar")
+                .arg("t")
+                .arg(dep.join("build/debug/libmeter.a"))
+                .output()
+                .unwrap(),
+        )
+    };
+    assert_eq!(members().matches("foreign_").count(), 2);
+    p.source(r#"import "meter:lib" as m; fn main(){Console::printLine(m::twice(21) as string);}"#);
+    success(cmd(&["get", "meter"]));
+    success(cmd(&["build", "--debug", "--sanitize"]));
+    assert_eq!(success(p.run()), "42\n");
+    fs::write(lib.join("meter/1/src/scale.h"), "// changed\n").unwrap();
+    assert!(!cmd(&["build", "--debug"]).status.success());
+    fs::write(
+        src.join("lib.lmk"),
+        "export fn identity(v:int):int{return v;}",
+    )
+    .unwrap();
+    fs::write(
+        dep.join("config.json"),
+        r#"{"name":"meter","type":"library"}"#,
+    )
+    .unwrap();
+    success(build());
+    assert!(!members().contains("foreign_"));
+}
+
+/// Compile a library against a physically minimal SDK to catch an accidental
+/// dependency on the hosted prelude or on the implementation of the runtime.
+#[test]
+#[ignore = "requires the Landmark SDK and a host C compiler"]
+fn independent_core() {
+    fn copy_tree(source: &std::path::Path, destination: &std::path::Path) {
+        fs::create_dir_all(destination).unwrap();
+        for item in fs::read_dir(source).unwrap() {
+            let item = item.unwrap();
+            let path = destination.join(item.file_name());
+            if item.path().is_dir() {
+                copy_tree(&item.path(), &path);
+            } else {
+                fs::copy(item.path(), path).unwrap();
+            }
+        }
+    }
+    let p = Project::new("core");
+    let sdk = p.0.join("sdk");
+    let full = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    copy_tree(&full.join("runtime/include"), &sdk.join("runtime/include"));
+    let core = fs::read_to_string(full.join("std/core.lmk")).unwrap();
+    for module in core
+        .lines()
+        .filter_map(|line| line.strip_prefix("import \"std:")?.strip_suffix("\";"))
+        .map(|m| format!("{m}.lmk"))
+        .chain(["core.lmk".into(), "abi.version".into()])
+    {
+        let file = sdk.join("std").join(&module);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::copy(full.join("std").join(module), file).unwrap();
+    }
+    fs::write(
+        p.0.join("config.json"),
+        r#"{"name":"probe","type":"library","prelude":"core"}"#,
+    )
+    .unwrap();
+    let source = p.0.join("src/lib.lmk");
+    fs::write(
+        &source,
+        r#"export fn identity(x:int):int{return x;}
+        export fn first(view:Slice[int]):Option[int] {
+            if view.size()==0 {return None;}
+            return Some(view[0]);
+        }"#,
+    )
+    .unwrap();
+    let build = || {
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .current_dir(&p.0)
+            .env("LMK_HOME", &sdk)
+            .args(["build", "--debug"])
+            .output()
+            .unwrap()
+    };
+    success(build());
+    assert!(p.0.join("build/debug/libprobe.a").is_file());
+    assert!(!p.0.join("build/debug/native/liblmk_rt.a").exists());
+    fs::write(&source, "export fn host(){Console::printLine(\"host\");}").unwrap();
+    let result = build();
+    assert!(
+        !result.status.success() && String::from_utf8_lossy(&result.stderr).contains("Console")
+    );
+}
+
+/// Run the layered SDK in a private working directory for file tests.
+/// Verify that both staging and native lowering reject shared copies of owners.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv and local sockets"]
+fn standard_library_layers() {
+    let p = Project::new("layers");
+    p.source(include_str!("fixtures/layers.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute(Some(b""))), "9 tests passed\n");
+        assert!(!p.0.join("buffer-test.tmp").exists());
+    }
+    let guard = "class Guard {} impl Droppable for Guard {fn drop(this){}}";
+    for body in [
+        "let values = [Guard {}];",
+        "let values = Array[Option[Guard]]::ofSize(__local, 1);",
+        "let owner = copy(__local, Guard {}); let duplicate = owner.deref();",
+        "let mut items:List[Guard]; items.add(Guard {});",
+    ] {
+        p.fail(
+            &format!("{guard} fn main(){{{body}}}"),
+            "cannot copy Droppable",
+        );
+    }
+    for body in [
+        "let values = [Guard {}];",
+        "let owner = copy(__local, Guard {}); let duplicate = owner.deref();",
+    ] {
+        p.fail(&format!("{guard} fn stage():int{{{body} return 0;}} fn main(){{let n = comptime(stage());}}"), "cannot copy Droppable");
+    }
+}
+
+/// Build the public I/O examples directly from the SDK guide so the
+/// documented task signatures and explicit contexts stay synchronized.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv and local sockets"]
+fn standard_library_examples() {
+    let p = Project::new("sdk_examples");
+    let guide =
+        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../std/README.md"))
+            .unwrap();
+    let example = |heading: &str| {
+        guide
+            .split_once(heading)
+            .unwrap()
+            .1
+            .split_once("```landmark\n")
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0
+    };
+    p.source(example("### TCP"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.execute(Some(b""))), "x\n");
+    fs::write(p.0.join("input.txt"), "text").unwrap();
+    p.source(&format!(
+        "{}\n{}\n{}",
+        example("### Files"),
+        example("## Failure, cancellation and ownership"),
+        r#"fn main(){Console::printLine(inspect(__local, "input.txt"));}"#
+    ));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.execute(Some(b""))), "text\n");
+}
+
+/// Verify real package discovery and execution without changing production
+/// sources, generated C, or the library archive.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn package_test_discovery() {
+    let p = Project::new("discovery");
+    fs::write(
+        p.0.join("config.json"),
+        r#"{"name":"probe","type":"library"}"#,
+    )
+    .unwrap();
+    fs::write(p.0.join("src/lib.lmk"), "fn twice(n:int):int{return n*2;}").unwrap();
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .current_dir(p.0.join("src"))
+            .arg("test")
+            .args(args)
+            .env(
+                "LMK_HOME",
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
+            )
+            .output()
+            .unwrap()
+    };
+    assert!(!run(&[]).status.success());
+    let tests = p.0.join("tests");
+    fs::create_dir_all(tests.join("other")).unwrap();
+    fs::write(tests.join("other/config.json"), "{}").unwrap();
+    fs::write(tests.join("other/skip.lmk"), "invalid").unwrap();
+    let source = tests.join("numbers.lmk");
+    fs::write(
+        &source,
+        r#"import "std:test";
+        import "self:lib";
+        // #test fn ignored() {}
+        #test fn addition(){expect(twice(21)==42,"answer");}
+        #test fn __lmkSuite(){await sleep(__local,0);}"#,
+    )
+    .unwrap();
+    let manual = p.0.join("src/manual_test.lmk");
+    fs::write(&manual, r#"fn main(){Console::printLine("manual");}"#).unwrap();
+    assert_eq!(
+        success(run(&["--list"])).replace('\\', "/"),
+        "src/manual_test.lmk\ntests/numbers.lmk\n"
+    );
+    assert!(!p.0.join("build").exists());
+    assert_eq!(success(run(&["--sanitize"])), "manual\n2 tests passed\n");
+    assert!(!p.0.join("dist").exists() && !p.0.join("build/step").exists());
+    fs::write(&manual, "#test unsafe fn invalid(){}").unwrap();
+    fs::write(
+        &source,
+        r#"import "std:test";
+        #test fn failed(){expect(false,"broken");}
+        #test fn after(){Console::printLine("continued");}"#,
+    )
+    .unwrap();
+    let output = run(&["--sanitize"]);
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && err.contains("safe top-level") && err.contains("2 failed"),
+        "{err}"
+    );
+    let out = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        out.contains("FAIL failed") && out.contains("continued") && !out.contains("manual"),
+        "{out}"
+    );
+    fs::write(&manual, "#test fn first(){} fn main(){}").unwrap();
+    fs::write(&source, "#test fn input(n:int){}").unwrap();
+    let output = run(&[]);
+    let err = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && err.contains("manual main") && err.contains("safe top-level"),
+        "{err}"
+    );
+}
+
+/// Exercise full pipes and cancellation against a local peer with no shell
+/// or external services. The peer uses POSIX sleep.
+#[cfg(unix)]
+#[test]
+#[ignore = "requires native SDK"]
+fn standard_library_process() {
+    let p = Project::new("process");
+    success(
+        Command::new("cc")
+            .args(["tests/fixtures/process_child.c", "-o"])
+            .arg(p.0.join("child"))
+            .output()
+            .unwrap(),
+    );
+    p.source(include_str!("fixtures/process.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        success(p.execute(Some(b"")));
+    }
+}
+
+/// Check owned resources, path and number boundaries, cancellation and
+/// wakeup ordering with the optimizer both disabled and enabled.
+#[test]
+#[ignore = "requires native SDK"]
+fn standard_library_milestones() {
+    let p = Project::new("milestones");
+    p.source(include_str!("fixtures/milestones.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute(Some(b""))), "7 tests passed\n");
+    }
+    // A root wait has no Task result. A missing sender must still
+    // fail before the runtime tries to retire the pinned entry arena.
+    p.source(
+        r#"import "std:async/channel";
+        fn main(){let q=Channel[int]::new(__local,1); q.receive();}"#,
+    );
+    success(p.build(&["--debug", "--sanitize"]));
+    let stalled = p.run();
+    let err = String::from_utf8_lossy(&stalled.stderr);
+    assert!(
+        !stalled.status.success()
+            && err.contains("unfinished Landmark tasks")
+            && !err.contains("Sanitizer"),
+        "{err}"
+    );
+}

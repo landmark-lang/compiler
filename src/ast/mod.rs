@@ -59,6 +59,8 @@ pub enum AstKind {
     Directive = 37,
     TypeAlias = 38,
     TypeIdentifier = 39,
+    /// Lexical permission for unsafe calls, with ordinary block cleanup.
+    UnsafeBlock = 40,
 }
 
 // ── Operator enum ─────────────────────────────────────────────────────────────
@@ -153,6 +155,8 @@ pub mod flags {
     /// A lexical arena owner introduced by a lifetime declaration.
     pub const LIFETIME: u32 = 1 << 20;
     pub const NATIVE: u32 = 1 << 19;
+    /// Non-propagating optimizer barrier. Never treated as call permission.
+    pub const OPAQUE: u32 = 1 << 18;
 }
 
 // Top-level flag constants (Go-style naming)

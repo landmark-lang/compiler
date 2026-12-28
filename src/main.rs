@@ -1,7 +1,7 @@
 mod fmt;
 
 use landmark_frontend::{
-    build::{build_package, build_target_triple},
+    build::{build_package, build_target_triple, test_package},
     config::{
         BuildConfig, CompilerPaths, PackageManifest, WARNING_LEVEL_DEFAULT, WARNING_LEVEL_NONE,
     },
@@ -16,7 +16,8 @@ fn usage() {
     eprintln!(
         "Usage: lmc <verb> [options]\n\
          \nVerbs:\n\
-         \n  build     Build the current Landmark package\
+         \n  build     Build the current Landmark package [--freestanding=aarch64-linux]\
+         \n  test      [--list] Discover and run package test files (debug by default)\
          \n  fmt       [--check] [--path=<dir>] [targets ...] Format Landmark sources\
          \n  install   Build and install the current package to the runtime bin/\
          \n  help      Print this help message\
@@ -25,11 +26,21 @@ fn usage() {
          \n  get       [--dev] [--from=<mirror>] [package-dir ...] Install and lock dependencies\
          \n  remove    <name ...> Remove project dependencies\
          \n  new       Create a new package\
-         \n\nOptions (for build/install):\
+         \n\nOptions (for build/install/test):\
          \n  -O0 ... -O3     Optimization level\n  --sanitize      Address and undefined behavior checks\n  --debug         Build in debug mode\
          \n  --release       Build in release mode (default)\
          \n  --path=<dir>    Use a custom working directory\
          \n  --warn=<0-3>    Set warning level (0=log, 1=default, 2=problems, 3=none)\n"
+    );
+}
+
+/// Explain discovery separately from the compact verb list.
+fn test_help() {
+    println!(
+        "Usage: lmc test [--path=<dir>] [--list] [--sanitize] [--debug|--release] [-O0 ... -O3]
+Run tests/**/*.lmk, src/test.lmk and src/**/*_test.lmk in sorted order.
+Each file provides either #test functions or fn main(). The default is debug.
+Use --list to print discovered files without compiling or executing them."
     );
 }
 
@@ -90,19 +101,31 @@ fn configure_directories() -> CompilerPaths {
     paths
 }
 
-fn run_build(install: bool) -> i32 {
+/// Test builds share all compiler and instrumentation options, with a
+/// separate output tree and a debug default for source diagnostics.
+fn run_build(install: bool, testing: bool) -> i32 {
     let raw_args: Vec<String> = env::args().skip(2).collect();
     let mut working_directory = env::current_dir()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ".".to_owned());
-    let mut debug_mode = false;
+    let mut debug_mode = testing;
+    let mut list = false;
     let mut warning_level = WARNING_LEVEL_DEFAULT;
     let paths = configure_directories();
     let mut optimization = None;
     let mut sanitize = false;
+    let mut freestanding = false;
 
     for arg in &raw_args {
-        if arg == "--sanitize" {
+        if arg.starts_with("--freestanding") {
+            if testing || install || arg != "--freestanding=aarch64-linux" {
+                eprintln!("Expected lmc build --freestanding=aarch64-linux");
+                return 2;
+            }
+            freestanding = true;
+        } else if testing && arg == "--list" {
+            list = true;
+        } else if arg == "--sanitize" {
             sanitize = true;
         } else if let Some(level) = arg.strip_prefix("-O") {
             optimization = level.parse::<u8>().ok().filter(|v| *v <= 3);
@@ -127,9 +150,20 @@ fn run_build(install: bool) -> i32 {
                     return 2;
                 }
             }
+        } else if testing {
+            eprintln!("Unknown test option '{arg}'");
+            return 2;
         }
     }
 
+    if testing && !raw_args.iter().any(|arg| arg.starts_with("--path=")) {
+        if let Some(root) = Path::new(&working_directory)
+            .ancestors()
+            .find(|p| p.join("config.json").is_file())
+        {
+            working_directory = root.to_string_lossy().into_owned();
+        }
+    }
     let manifest = match PackageManifest::read_from(&working_directory) {
         Ok(m) => m,
         Err(e) => {
@@ -143,10 +177,20 @@ fn run_build(install: bool) -> i32 {
         debug_mode,
         optimization,
         sanitize,
+        freestanding,
         warning_level,
         paths,
     };
 
+    if testing {
+        return match test_package(&config, &manifest, list) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("lmc test: {error}");
+                1
+            }
+        };
+    }
     match build_package(&config, &manifest, install) {
         Ok(()) => 0,
         Err(diagnostics) => {
@@ -267,13 +311,22 @@ fn main() {
     }
 
     let exit_code = match args[1].as_str() {
-        "build" => run_build(false),
+        "build" => run_build(false, false),
+        "test" if args.iter().skip(2).any(|a| a == "--help" || a == "-h") => {
+            test_help();
+            0
+        }
+        "test" => run_build(false, true),
+        "help" if args.get(2).is_some_and(|a| a == "test") => {
+            test_help();
+            0
+        }
         "fmt" => fmt::run(&args[2..]),
         "help" if args.get(2).is_some_and(|arg| arg == "fmt") => {
             fmt::help();
             0
         }
-        "install" => run_build(true),
+        "install" => run_build(true, false),
         "help" => {
             usage();
             0

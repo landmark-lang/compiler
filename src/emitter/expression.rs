@@ -24,6 +24,15 @@ impl Generator<'_> {
             .filter_map(|(name, v)| v.constant.clone().map(|c| (name.clone(), c)))
             .collect();
         let c = optimizer::evaluate(self.a, &self.symbols, s.access(), s.sub.clone(), vars, id)?;
+        // Staged aggregates normally thaw into a fresh arena. A static
+        // image has no allocator and must not accidentally share mutable
+        // storage between two evaluations of a compiler-known array.
+        if self.freestanding && requires_array_storage(&c) {
+            return Err(
+                "Freestanding cannot materialize staged array storage. Use a literal in main"
+                    .into(),
+            );
+        }
         let mut out = self.constant(c);
         if let Some(call) = self.node(id).as_function_call() {
             let candidates = self.symbols.candidates("", &self.node(id).id);
@@ -250,6 +259,9 @@ impl Generator<'_> {
                 format!("(({})({}))", t.c(), v.code)
             }
         } else if explicit && t.is("string") {
+            if self.freestanding {
+                return Err("Freestanding cannot allocate formatted strings".into());
+            }
             let func = if v.ty.float() {
                 "lm_float"
             } else if v.ty.integer() {
@@ -282,6 +294,9 @@ impl Generator<'_> {
     /// for literals and constructors. Callers enforce the final conversion.
     pub(super) fn expr(&mut self, s: &Scope, id: NodeId, expected: Option<&Ty>) -> Res<Value> {
         let n = self.node(id);
+        if self.freestanding && matches!(&n.value, AstValue::Function(_)) {
+            return Err(error(n, "Freestanding cannot allocate closures"));
+        }
         if s.worker {
             let allowed = match &n.value {
                 AstValue::Literal(_) | AstValue::Expression(_) => true,
@@ -319,6 +334,9 @@ impl Generator<'_> {
             }
         }
         let v = v.map_err(|e| error(n, e))?;
+        if self.freestanding {
+            self.register(&v.ty).map_err(|e| error(n, e))?;
+        }
         if s.worker && !v.ty.transferable() && !v.ty.is("void") {
             return Err(error(n, "Worker expression is not transferable"));
         }
@@ -443,6 +461,21 @@ impl Generator<'_> {
         if list {
             let t = elem.ok_or("Empty list requires an array type")?;
             self.register(&t)?;
+            if self.freestanding {
+                // The entry runs once. Each literal outside loops can safely
+                // own a distinct static array, even when its view escapes.
+                if !s.entry || s.loops != 0 {
+                    return Err("Freestanding array literals require main outside a loop".into());
+                }
+                let count = values.len();
+                let c = t.c();
+                let mut code = format!("({{ {init} static {c} backing_{id}[{}]; ", count.max(1));
+                for (index, item) in values.iter().enumerate() {
+                    code += &format!("backing_{id}[{index}]={item}; ");
+                }
+                code += &format!("(lmk_Array){{backing_{id},{count},sizeof({c})}}; }})");
+                return Ok(Value::new(Ty::of("Array", t), code));
+            }
             let data = if values.is_empty() {
                 "NULL".into()
             } else {
@@ -849,5 +882,17 @@ impl Generator<'_> {
             t,
             format!("({{ {c} x={}; {c} y={}; ({c})({expr}); }})", a.code, b.code),
         ))
+    }
+}
+
+/// Detect array backing storage even inside a nested staged record or enum.
+fn requires_array_storage(c: &Constant) -> bool {
+    match c {
+        Constant::Array(..) => true,
+        Constant::Record { fields, .. } => fields.values().any(requires_array_storage),
+        Constant::Tuple(items) | Constant::Variant { fields: items, .. } => {
+            items.iter().any(requires_array_storage)
+        }
+        _ => false,
     }
 }

@@ -1,0 +1,336 @@
+import "std:collection/ordered";
+import "std:async/channel";
+import "std:net/address";
+import "std:io/buffer";
+import "std:parse/number";
+import "std:debug";
+import "std:test";
+import "std:math/util";
+import "std:collection/owned";
+
+/// A pair of points need not be related in either direction.
+class Point {
+    public x: int;
+    public y: int;
+}
+
+impl Comparable for Point {
+    /// Strict component-wise dominance.
+    public fn lesser(this, other: Self): boolean {
+        return this.x < other.x && this.y < other.y;
+    }
+
+    /// Reverse the strict relation.
+    public fn greater(this, other: Self): boolean {
+        return other.lesser(this);
+    }
+
+    /// Both coordinates must match.
+    public fn equals(this, other: Self): boolean {
+        return this.x == other.x && this.y == other.y;
+    }
+}
+
+/// Check total and partial orders including incomparable, unequal points.
+fn ordering() {
+    expect(comptime(partialCompare("b", "a").unwrap()) == 1, "staged strings");
+    expect(comptime(partialCompare(3, 7).unwrap()) == -1, "staged integers");
+    let nan = squareRoot(-1.0);
+    expect(
+        partialCompare(nan, 1.0).isNone() && partialCompare(0.0, nan).isNone(),
+        "unordered"
+    );
+    expect(partialCompare(0.0, -0.0).unwrap() == 0, "signed zero");
+    expect(partialCompare(int::min(), int::max()).unwrap() == -1, "extremes");
+    expect(partialCompare("α", "a").unwrap() == 1, "UTF-8 order");
+    let first = Point { x: 1, y: 0 };
+    let second = Point { x: 0, y: 1 };
+    expect(partialCompare(first, second).isNone(), "incomparable points");
+    let n = 1;
+    expect(n is Eq && !(nan is Eq) && !(nan is Ord), "equality contract");
+}
+
+/// Record each release in a separate slot.
+class Ticket {
+    public log: Array[int];
+    public index: int;
+}
+
+impl Droppable for Ticket {
+    /// Detect leaks and repeated destruction, including during queue growth.
+    fn drop(this) {
+        let mut counts = this.log;
+        counts[this.index] += 1;
+    }
+}
+
+/// Return a box after destroying the queue that used to own it.
+fn drain(log: Array[int]): Ref[Ticket] {
+    let mut queue: OwnedDeque[Ticket];
+    let mut i = 0;
+    while i < log.size() {
+        let ticket = copy(__local, Ticket { log: log, index: i });
+        let alias = ticket;
+        if i % 2 == 0 {
+            queue.pushBack(ticket);
+        } else {
+            queue.pushFront(ticket);
+        }
+        expect(!alias.isValid(), "transfer");
+        i += 1;
+    }
+    let mut moved = queue;
+    let item = moved.popBack().unwrap();
+    delete(moved.popFront().unwrap());
+    return item;
+}
+
+/// Exercise moves, wrap-around, destructor cleanup and early return.
+fn owners() {
+    let counts = Array[int]::ofSize(__local, 24);
+    let last = drain(counts);
+    expect(counts[22] == 0 && last.isValid(), "escaped handle");
+    delete(last);
+    let mut i = 0;
+    while i < counts.size() {
+        expect(counts[i] == 1, "one release per owner");
+        i += 1;
+    }
+}
+
+/// Transfer a view out of a function-local arena.
+fn escapedView(): StringView {
+    let mut input = "x";
+    input.append(__local, "🌊β!");
+    let view = input.view().unwrap().slice(1, 7).unwrap();
+    input.append(__local, "extra");
+    return view;
+}
+
+/// Verify relative bounds, invalid UTF-8, empty intervals and retention.
+fn views() {
+    let view = escapedView();
+    expect(view.byteLength() == 6 && view.length() == 2, "view size");
+    expect(view.slice(4, 6).unwrap().toString(__local) == "β", "subview");
+    expect(view.slice(6, 6).unwrap().length() == 0, "empty");
+    expect(
+        view.slice(1, 1).isNone() && view.slice(0, 5).isNone(),
+        "split character"
+    );
+    expect(
+        view.slice(6, 4).isNone() && view.slice(-1, 0).isNone() && view.slice(0, int::max()).isNone(),
+        "bounds"
+    );
+    let broken = "α".copyBytes(__local, 0, 1);
+    expect(broken.view().isNone(), "truncated UTF-8");
+    let mut cursor = view.cursor();
+    expect(
+        cursor.read() == 127754 && cursor.read() == 946 && cursor.read() == -1,
+        "bounded decoder"
+    );
+}
+
+/// Formatting must leave braces in diagnostics untouched and preserve bad bytes.
+fn diagnostics() {
+    let value: Option[int] = Some(42);
+    expect(value.debug(__local) == "Some(42)", "nested diagnostic");
+    let failed: Result[int, Error] = Err(Error::new("a\nb", "TEST"));
+    expect(failed.debug(__local) == "Err(\"TEST\", \"a\\nb\")", "error diagnostic");
+    let quoted = "a\n\"\\\t🌊{1}".debug(__local);
+    expect(
+        "value {0}".format(__local, [quoted]) == "value \"a\\n\\\"\\\\\\t🌊{1}\"",
+        "escaped"
+    );
+    expect("β".copyBytes(__local, 0, 1).debug(__local) == "\"\\xce\"", "invalid byte");
+    expect(parseUint("18446744073709551615").unwrap() == uint::max(), "uint maximum");
+    expect(parseUint("18446744073709551616").isNone(), "uint overflow");
+    expect(parseUint("+Ff", 16).unwrap() == 255 as uint, "radix");
+    expect(
+        parseUint("-", 10).isNone() && parseUint("-0").isNone() && parseUint("+").isNone(),
+        "sign"
+    );
+    expect(parseUint("2", 2).isNone() && parseUint(" 1").isNone(), "bad digit");
+}
+
+/// A sink that acknowledges at most two bytes per call.
+class ShortSink {
+    public output: Ref[string];
+    public ctx: Context;
+    public limit: int;
+}
+
+impl Writer for ShortSink {
+    /// Record the exact prefix before reporting its byte count.
+    public fn write(this, ctx: Context, data: string): Task[int] {
+        let size = min(this.limit, data.byteLength());
+        let mut text = this.output.deref().unwrap();
+        text.append(this.ctx, data.copyBytes(__local, 0, size));
+        this.output.set(text);
+        let done = TaskCompleter[int]::new(ctx);
+        done.complete(size);
+        return done.task();
+    }
+}
+
+/// Test short writes, zero progress and split UTF-8 over an actual file.
+fn streams() {
+    let input = "a🌊βz";
+    let out = copy(__local, "");
+    let sink = ShortSink { output: out, ctx: __local, limit: 2 };
+    let writer = BufWriter[ShortSink]::new(__local, sink, 5);
+    let alias = writer;
+    writer.write(input);
+    alias.flush();
+    writer.flush();
+    expect(out.deref().unwrap() == input, "short write");
+    let stuck = BufWriter[ShortSink]::new(__local, ShortSink { output: out, ctx: __local, limit: 0 }, 2);
+    expect(try(stuck.write(input)).unwrapErr().code() == "EIO", "zero progress");
+    expect(try(stuck.write("x")).unwrapErr().code() == "EIO", "no replay");
+    let file = await File::create(__local, "buffer-test.tmp");
+    defer await FileSystem::remove(__local, "buffer-test.tmp");
+    let target = BufWriter[File]::new(__local, file, 3);
+    target.write(input);
+    target.flush();
+    await file.close(__local);
+    let source = await File::open(__local, "buffer-test.tmp");
+    defer await source.close(__local);
+    let reader = BufReader[File]::new(__local, source, 3);
+    let other = reader;
+    let mut result = reader.read(__local, 1);
+    let mut part = other.read(__local, 2);
+    while part.byteLength() > 0 {
+        result.append(__local, part);
+        part = reader.read(__local, 2);
+    }
+    expect(result == input, "buffered file");
+}
+
+/// Compare alternate spellings and use the numeric address over loopback.
+fn network() {
+    let loop = IpAddress::parse(__local, "127.0.0.1").unwrap();
+    expect(loop.isLoopback() && !loop.isV6(), "IPv4 loopback");
+    let v6 = IpAddress::parse(__local, "0:0:0:0:0:0:0:1").unwrap();
+    expect(v6.isLoopback() && v6 == IpAddress::parse(__local, "::1").unwrap(), "IPv6");
+    expect(v6.toString(__local) == "::1", "compressed");
+    let mut bytes = loop.toString(__local).bytes(__local);
+    expect(IpAddress::fromBytes(__local, bytes).isNone(), "length");
+    bytes = Array[byte]::ofSize(__local, 4);
+    let address = IpAddress::fromBytes(__local, bytes).unwrap();
+    bytes[0] = 127 as byte;
+    let zero: IpAddress;
+    expect(address == zero && !address.isLoopback(), "private snapshot");
+    let bad = ["localhost", "256.0.0.1", "[::1]", "fe80::1%en0", "::1 ", "1.2.3.4:9000"];
+    let mut i = 0;
+    while i < bad.size() {
+        expect(IpAddress::parse(__local, bad[i]).isNone(), "bad literal");
+        i += 1;
+    }
+    let host = loop.toString(__local);
+    let listener = await TcpListener::listen(__local, host, 0, 2);
+    defer listener.close();
+    let client = await TcpConnection::connect(__local, host, listener.localPort());
+    defer client.close();
+    let peer = await listener.accept(__local);
+    defer peer.close();
+    let sender = BufWriter[TcpConnection]::new(__local, client, 8);
+    let receiver = BufReader[TcpConnection]::new(__local, peer, 4);
+    sender.write("a");
+    sender.flush();
+    expect(receiver.read(__local, 1) == "a", "tcp");
+}
+
+/// Share a typed ring between tasks and drain it after closure.
+fn messages() {
+    let queue = Channel[string]::new(__local, 2);
+    let worker = spawn(
+        __local,
+        fn() {
+            expect(queue.trySend("one") && queue.trySend("two"), "send");
+            expect(!queue.trySend("full"), "back pressure");
+        }
+    );
+    await worker;
+    expect(queue.size() == 2 && queue.tryReceive().unwrap() == "one", "receive");
+    expect(queue.trySend("🌊"), "wrap");
+    queue.close();
+    queue.close();
+    expect(queue.isClosed() && !queue.trySend("closed"), "closed");
+    expect(
+        queue.tryReceive().unwrap() == "two" && queue.tryReceive().unwrap() == "🌊",
+        "drain"
+    );
+    expect(queue.tryReceive().isNone(), "empty");
+    let optional = Channel[Option[int]]::new(__local, 1);
+    let nothing: Option[int] = None;
+    expect(
+        optional.trySend(nothing) && optional.tryReceive().unwrap().isNone(),
+        "optional payload"
+    );
+}
+
+/// A controllable sink for cancellation and concurrent access tests.
+class PausedSink {
+    public entered: Ref[boolean];
+    public pending: Task[int];
+}
+
+impl Writer for PausedSink {
+    /// Leave the operation pending until the test cancels the waiter.
+    public fn write(this, ctx: Context, data: string): Task[int] {
+        this.entered.set(true);
+        return this.pending;
+    }
+}
+
+/// Cancelling a waiting task must release the busy flag without replaying
+/// an in-flight write whose effects are unknown to the caller.
+fn cancellation() {
+    let gate = TaskCompleter[int]::new(__local);
+    let entered = copy(__local, false);
+    let sink = PausedSink { entered: entered, pending: gate.task() };
+    let output = BufWriter[PausedSink]::new(__local, sink, 1);
+    let writer = spawn(__local, fn() {
+        output.write("ab");
+    });
+    while !entered.deref().unwrap() {
+        yieldNow();
+    }
+    expect(try(output.write("c")).unwrapErr().code() == "EBUSY", "overlap");
+    writer.cancel();
+    await writer.outcome(__local);
+    expect(writer.isCancelled(), "cancelled writer");
+    expect(try(output.write("d")).unwrapErr().code() == "EIO", "uncertain progress");
+    gate.cancel();
+}
+
+/// Read-only scalar lookups and borrowed decoding must not create
+/// temporary arenas, including for nodes below the root.
+fn allocations() {
+    let mut tree = BTreeMap[int, int]::new(__local);
+    let mut i = 0;
+    while i < 96 {
+        tree.insert(i, i + 1);
+        i += 1;
+    }
+    let before = Context::createdLifetimes();
+    let value = tree.get(31).unwrap();
+    let key = tree.lowerBound(31).unwrap();
+    let length = "λ🌊".length();
+    let after = Context::createdLifetimes();
+    expect(value == 32 && key == 31 && length == 2 && before == after, "read-only allocations");
+}
+
+/// Run each layer through Landmark's recoverable assertion boundary.
+fn main() {
+    let mut suite: TestSuite;
+    suite.run("ordering", ordering);
+    suite.run("owners", owners);
+    suite.run("views", views);
+    suite.run("diagnostics", diagnostics);
+    suite.run("streams", streams);
+    suite.run("network", network);
+    suite.run("messages", messages);
+    suite.run("cancellation", cancellation);
+    suite.run("allocations", allocations);
+    suite.finish();
+}

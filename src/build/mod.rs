@@ -1,9 +1,12 @@
 //! Package compilation and host linking.
+mod freestanding;
+mod testing;
 use crate::{
     ast::AstArena,
     config::{BuildConfig, Diagnostic, DiagnosticDomain, PackageManifest},
 };
 use std::{env, fs, path::Path};
+pub use testing::run as test_package;
 
 /// Input entry point and output locations for one package and profile.
 #[derive(Debug, Clone)]
@@ -172,6 +175,36 @@ pub fn build_package(
     manifest: &PackageManifest,
     install: bool,
 ) -> Result<(), Vec<Diagnostic>> {
+    if config.freestanding {
+        if install || config.sanitize || manifest.r#type != "app" {
+            return Err(build_error(
+                "TARGET",
+                "Freestanding requires an application build without install or hosted sanitizers",
+            ));
+        }
+        return compile(
+            config,
+            manifest,
+            &freestanding::plan(config, manifest),
+            false,
+        );
+    }
+    compile(
+        config,
+        manifest,
+        &build_plan(config, manifest, install),
+        false,
+    )
+}
+
+/// Compile a selected entry point using the ordinary ABI, dependency
+/// verification and C adapter checks for both tests and production.
+fn compile(
+    config: &BuildConfig,
+    manifest: &PackageManifest,
+    plan: &BuildPlan,
+    testing: bool,
+) -> Result<(), Vec<Diagnostic>> {
     manifest
         .validate()
         .map_err(|e| build_error("MANIFEST", e))?;
@@ -185,7 +218,6 @@ pub fn build_package(
         manifest,
     )
     .map_err(|e| build_error("DEPENDENCY", e))?;
-    let plan = build_plan(config, manifest, install);
     ensure_output_dir(&plan.output_dir)?;
     ensure_output_dir(&plan.dist_dir)?;
     // Both profiles emit into dist. Keep concurrent invocations from
@@ -207,11 +239,20 @@ pub fn build_package(
     );
     // Source hashes alone cannot reconstruct declarations or their dependencies.
     parser.full_graph = true;
+    if testing || config.freestanding {
+        // Keep the target-specific graph out of the regular package checksum tree.
+        parser.use_sources(|path| fs::read_to_string(path).map_err(|e| format!("{path}: {e}")));
+    }
     let app = manifest.r#type == "app";
     let ns = format!("{}::{}", manifest.name, if app { "main" } else { "lib" });
     let root = parser
         .parse_file(&mut arena, &plan.main_file, true, &ns)
         .map_err(|e| vec![e.diagnostic])?;
+    if testing && !parser.diagnostics.iter().any(|d| d.is_error()) {
+        parser
+            .test_harness(&mut arena, root)
+            .map_err(|e| build_error("TEST", e))?;
+    }
     if parser.diagnostics.iter().any(|d| d.is_error()) {
         return Err(parser
             .diagnostics
@@ -219,20 +260,47 @@ pub fn build_package(
             .filter(|d| d.is_error())
             .collect());
     }
-    let program = crate::emitter::emit(&mut arena, &parser.namespaces, root, app, config.level())
-        .map_err(crate::config::diagnostic::lowering_errors)?;
+    let program = if config.freestanding {
+        if !manifest.c.sources.is_empty() || !manifest.c.libraries.is_empty() {
+            return Err(build_error(
+                "TARGET",
+                "Freestanding does not link package C inputs",
+            ));
+        }
+        crate::emitter::emit_freestanding(&mut arena, &parser.namespaces, root, config.level())
+    } else {
+        crate::emitter::emit(&mut arena, &parser.namespaces, root, app, config.level())
+    }
+    .map_err(crate::config::diagnostic::lowering_errors)?;
     let path = Path::new(&plan.dist_dir);
     let src = path.join(format!("{}.lmk.c", manifest.name));
     let header = format!("{}.lmk.h", manifest.name);
     fs::write(path.join(&header), program.header)
         .and_then(|_| fs::write(&src, format!("#include \"{header}\"\n{}", program.body)))
         .map_err(|e| build_error("BUILD-008", e.to_string()))?;
-    let work = Path::new(&config.working_directory).join(if config.debug_mode {
-        "build/debug/native"
+    if config.freestanding {
+        freestanding::link(config, &src, &plan.executable).map_err(|e| build_error("TARGET", e))?;
+        eprintln!("Built static aarch64-linux image -> {}", plan.executable);
+        return Ok(());
+    }
+    let work = if testing {
+        Path::new(&plan.output_dir).join("native")
     } else {
-        "build/release/native"
-    });
+        Path::new(&config.working_directory).join(if config.debug_mode {
+            "build/debug/native"
+        } else {
+            "build/release/native"
+        })
+    };
     fs::create_dir_all(&work).map_err(|e| build_error("NATIVE", e.to_string()))?;
+    let inputs = crate::runtime::ForeignInputs::compile(
+        config,
+        &work,
+        &manifest.c,
+        &parser.c_packages,
+        &program.bridges,
+    )
+    .map_err(|e| build_error("FFI", e))?;
     crate::runtime::assemble(
         config,
         &work,
@@ -240,6 +308,7 @@ pub fn build_package(
         Path::new(&plan.executable),
         app,
         program.modules,
+        inputs,
     )
     .map_err(|e| build_error("NATIVE", e))?;
     if !app {

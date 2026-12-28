@@ -1,0 +1,243 @@
+import "std:async/channel";
+import "std:collection/ordered";
+import "std:collection/dictionary";
+import "std:collection/stream";
+
+/// Measure a batch and print a checksum to keep all work observable.
+fn report(label: string, start: int, before: int, result: int) {
+    let elapsed = monotonicMilliseconds() - start;
+    let arenas = Context::createdLifetimes() - before;
+    Console::printLine("{0} {1} ms, {2} arenas, checksum {3}".format(__local, [label, elapsed, arenas, result]));
+}
+
+/// Visit all 4096 IDs in a permutation, then run identical point queries.
+fn tables() {
+    let mut sorted = BTreeMap[int, int]::new(__local);
+    let mut seeded = HashMap[int, int]::new(__local);
+    let mut i = 0;
+    while i < 4096 {
+        let key = (i * 137) % 4096;
+        sorted.insert(key, i);
+        seeded.insert(key, i);
+        i += 1;
+    }
+    let mut before = Context::createdLifetimes();
+    let mut start = monotonicMilliseconds();
+    let mut sum = 0;
+    i = 0;
+    while i < 16384 {
+        sum += sorted.get(i % 4096).unwrap();
+        i += 1;
+    }
+    report("tree lookup", start, before, sum);
+    let expected = sum;
+    i = 0;
+    sum = 0;
+    before = Context::createdLifetimes();
+    start = monotonicMilliseconds();
+    while i < 16384 {
+        sum += seeded.get(i % 4096).unwrap();
+        i += 1;
+    }
+    report("seeded lookup", start, before, sum);
+    if sum != expected || sum != 33546240 {
+        panic("lookup mismatch");
+    }
+    before = Context::createdLifetimes();
+    start = monotonicMilliseconds();
+    sum = sorted.keys(__local).fold(0, fn(a: int, b: int): int {
+        return a + b;
+    });
+    report("sorted traversal", start, before, sum);
+    if sum != 8386560 {
+        panic("missing keys");
+    }
+}
+
+/// Scan identical multilingual lines using a borrowed and a copied cursor.
+fn decoding() {
+    let mut builder = StringBuilder::create(__local);
+    let mut i = 0;
+    while i < 1024 {
+        builder.add("Lagos 🌊 Ελληνικά 日本語\n");
+        i += 1;
+    }
+    let text = builder.finish(__local);
+    let mut before = Context::createdLifetimes();
+    let mut start = monotonicMilliseconds();
+    let mut count = 0;
+    i = 0;
+    while i < 16 {
+        count += text.length();
+        i += 1;
+    }
+    report("borrowed decode", start, before, count);
+    before = Context::createdLifetimes();
+    start = monotonicMilliseconds();
+    i = 0;
+    let mut copied = 0;
+    while i < 16 {
+        lifetime pass;
+        let mut input = text.cursor(pass);
+        while input.read() >= 0 {
+            copied += 1;
+        }
+        i += 1;
+    }
+    report("copied decode", start, before, copied);
+    if count != copied {
+        panic("decoding mismatch");
+    }
+}
+
+/// After the first fill, repeated integer traffic should reuse the table
+/// slots and channel ring. Measure live payload and reserved capacity
+/// separately from the number of lifetime creations.
+fn churn() {
+    lifetime pool;
+    let mut table = HashMap[int, int]::new(pool);
+    let channel = Channel[int]::new(pool, 32);
+    let mut i = 0;
+    while i < 128 {
+        table.insert(i, i);
+        i += 1;
+    }
+    let bytes = pool.allocatedBytes();
+    let capacity = pool.capacity();
+    let before = Context::createdLifetimes();
+    let start = monotonicMilliseconds();
+    let mut sum = 0;
+    i = 0;
+    while i < 8192 {
+        let value = table.remove(i).unwrap();
+        table.insert(i + 128, value);
+        if !channel.trySend(value) {
+            panic("unexpected full channel");
+        }
+        sum += channel.tryReceive().unwrap();
+        i += 1;
+    }
+    report("table and channel churn", start, before, sum);
+    let growth = pool.allocatedBytes() - bytes;
+    let reserved = pool.capacity() - capacity;
+    Console::printLine("pool growth {0} payload bytes, {1} reserved bytes".format(__local, [growth, reserved]));
+    if growth != 0 || reserved != 0 || sum != 520192 || table.size() != 128 || channel.size() != 0 {
+        panic("churn mismatch");
+    }
+}
+
+/// Exercise the generic hashBytes path with an allocation in each query.
+class BenchmarkKey {
+    public id: int;
+}
+
+impl HashKey for BenchmarkKey {
+    /// Reuse the canonical integer encoding in the requested scratch lifetime.
+    public fn hashBytes(this, ctx: Context): Array[byte] {
+        return this.id.hashBytes(ctx);
+    }
+
+    /// Compare keys independently of their selected bucket.
+    public fn keyEquals(this, other: Self): boolean {
+        return this.id == other.id;
+    }
+}
+
+/// Insert values owned by separate short-lived arenas. The table keeps
+/// their backing storage alive until the pool retires, even after removal.
+fn crossArena() {
+    lifetime pool;
+    let mut table = HashMap[BenchmarkKey, string]::new(pool);
+    let start = monotonicMilliseconds();
+    let before = Context::createdLifetimes();
+    let bytes = Context::reservedBytes();
+    let mut i = 0;
+    while i < 256 {
+        lifetime source;
+        table.insert(BenchmarkKey { id: i }, "value {0}".format(source, [i]));
+        i += 1;
+    }
+    let live = Context::reservedBytes();
+    let mut sum = 0;
+    i = 0;
+    while i < 16384 {
+        sum += table.get(BenchmarkKey { id: i % 256 }).unwrap().byteLength();
+        i += 1;
+    }
+    if Context::reservedBytes() != live || sum != 140416 {
+        panic("custom key scratch or value mismatch");
+    }
+    i = 0;
+    while i < 256 {
+        table.remove(BenchmarkKey { id: i });
+        i += 1;
+    }
+    let retained = Context::reservedBytes() - bytes;
+    report("custom keys and borrowed values", start, before, sum);
+    Console::printLine("cross-arena bytes after fill {0}, after removal {1}".format(__local, [live - bytes, retained]));
+}
+
+/// Every producer must finish despite contention on a single slot.
+fn sendBatch(queue: Channel[int], id: int) {
+    let mut i = 0;
+    while i < 4096 {
+        if !queue.send(id) {
+            panic("channel closed early");
+        }
+        i += 1;
+    }
+}
+
+/// Record contributions at the halfway point to expose starvation.
+fn contention() {
+    lifetime pool;
+    let queue = Channel[int]::new(pool, 1);
+    let bytes = pool.allocatedBytes();
+    let before = Context::createdLifetimes();
+    let start = monotonicMilliseconds();
+    let a = spawn(__local, fn() {
+        sendBatch(queue, 0);
+    });
+    let b = spawn(__local, fn() {
+        sendBatch(queue, 1);
+    });
+    let c = spawn(__local, fn() {
+        sendBatch(queue, 2);
+    });
+    let d = spawn(__local, fn() {
+        sendBatch(queue, 3);
+    });
+    let mut counts = [0, 0, 0, 0];
+    let mut i = 0;
+    let mut sum = 0;
+    while i < 16384 {
+        let who = queue.receive().unwrap();
+        counts[who] += 1;
+        sum += who;
+        i += 1;
+        if i == 8192 {
+            Console::printLine("halfway per producer {0} {1} {2} {3}".format(__local, counts));
+        }
+    }
+    await a;
+    await b;
+    await c;
+    await d;
+    report("contended channel", start, before, sum);
+    if sum != 24576 || pool.allocatedBytes() != bytes {
+        panic("channel traffic mismatch");
+    }
+}
+
+/// Run independently so each workload releases its own scratch arena.
+fn main() {
+    tables();
+    decoding();
+    churn();
+    let before = Context::activeLifetimes();
+    crossArena();
+    if Context::activeLifetimes() != before {
+        panic("cross-arena values outlived their pool");
+    }
+    contention();
+}

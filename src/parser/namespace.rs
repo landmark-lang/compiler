@@ -179,7 +179,8 @@ impl Parser {
             return;
         }
 
-        match self.import_from_stdlib(arena, ns_id, "std:std") {
+        let entry = format!("std:{}", self.manifest.prelude.module());
+        match self.import_from_stdlib(arena, ns_id, &entry) {
             Ok(std_ns) => {
                 if std_ns != NULL_NODE {
                     Self::with_namespace_mut(arena, ns_id, |namespace| {
@@ -374,6 +375,15 @@ impl Parser {
         let attrs = self.attributes()?;
         let (ast_flags, ast_scope) = self.eat_modifiers(Some(AstKind::Namespace))?;
         let tok_kind = self.next().kind;
+        let foreign = ast_flags & flags::EXTERNAL != 0;
+        if (foreign && tok_kind != TokenKind::Function)
+            || (!foreign
+                && attrs
+                    .iter()
+                    .any(|(k, _)| matches!(k.as_str(), "header" | "symbol" | "cSize")))
+        {
+            return Err(self.error("FFI", "C bindings require an unsafe foreign fn declaration"));
+        }
 
         let ast = match tok_kind {
             TokenKind::Let => Some(self.parse_variable_declaration(arena, context, context)?),
@@ -537,6 +547,10 @@ impl Parser {
             return Ok(existing);
         }
 
+        if !self.c_packages.iter().any(|(root, _)| root == &dep_base) {
+            self.c_packages
+                .push((dep_base.clone(), dep_manifest.c.clone()));
+        }
         let dep_source_root = normalize_path(&format!("{}/src", dep_base));
         self.with_saved_state(arena, |p, a| {
             p.manifest = dep_manifest;
@@ -666,6 +680,76 @@ impl Parser {
         self.namespaces.push(ns_id);
         self.source_meta.insert(checksum_path, src);
         Ok(ns_id)
+    }
+
+    /// Inspect only declarations from this test root. A hand-written main
+    /// remains a complete suite. For annotated cases parse an in-memory
+    /// main into the same namespace, preserving all original source spans.
+    /// Only identifier tokens from the AST enter the generated harness.
+    pub(crate) fn test_harness(
+        &mut self,
+        arena: &mut AstArena,
+        root: NodeId,
+    ) -> Result<(), String> {
+        use crate::ast::{FLAG_COMPTIME, FLAG_EXTERNAL, FLAG_NATIVE, FLAG_UNSAFE};
+        use crate::resolver::symbols::attr;
+        use std::fmt::Write;
+        let source = &arena.get(root).unwrap().source;
+        let mut main = false;
+        let mut cases = Vec::new();
+        for id in 0..arena.len() {
+            let n = arena.get(id).unwrap();
+            if &n.source != source {
+                continue;
+            }
+            if n.parent == Some(root) && n.as_function().is_some() && n.id == "main" {
+                main = true;
+            }
+            let Some(label) = attr(n, "test") else {
+                continue;
+            };
+            if !label.is_empty()
+                || n.parent != Some(root)
+                || n.id == "main"
+                || n.flags & (FLAG_UNSAFE | FLAG_COMPTIME | FLAG_EXTERNAL | FLAG_NATIVE) != 0
+                || !n.as_function().is_some_and(|f| {
+                    f.params.is_empty()
+                        && f.generic_template.is_none()
+                        && f.return_type
+                            .as_ref()
+                            .is_some_and(|t| t.typename == "fn" && t.type_data.is_none())
+                })
+            {
+                return Err(format!("{source}:{}:{}: #test requires a safe top-level fn name() with a body and no result", n.line,n.column));
+            }
+            cases.push(n.id.clone());
+        }
+        if cases.is_empty() {
+            return if main {
+                Ok(())
+            } else {
+                Err(format!("{source}: expected #test functions or fn main()"))
+            };
+        }
+        if main {
+            return Err(format!(
+                "{source}: choose either #test functions or a manual main"
+            ));
+        }
+        // Keep every case callable even if a user picked our local name.
+        let mut suite = String::from("__lmkSuite");
+        while cases.contains(&suite) {
+            suite.push('_');
+        }
+        let mut harness =
+            format!("import \"std:test\";\nfn main() {{\nlet mut {suite}: TestSuite;\n");
+        for name in cases {
+            writeln!(harness, "{suite}.run(\"{name}\", {name});").unwrap();
+        }
+        writeln!(harness, "{suite}.finish();\n}}").unwrap();
+        self.lex_file("<test harness>", &harness);
+        self.parse_namespace_body(arena, root);
+        Ok(())
     }
 
     fn lex_file(&mut self, path: &str, content: &str) {

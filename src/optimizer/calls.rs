@@ -83,6 +83,26 @@ impl Eval<'_> {
         if attr(fun, "intrinsic") == Some("raise") {
             return self.raise(args.into_iter().next().ok_or("Missing error")?);
         }
+        // Pure UTF-8 byte observations are also available to staged
+        // comparators. Check the same bounds as lm_byte_at and never
+        // execute a foreign or unsafe implementation during staging.
+        if fun.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) == 0 {
+            if let (Some("lm_byte_length" | "lm_byte_at"), Some(source)) =
+                (attr(fun, "native"), receiver.as_ref())
+            {
+                if let Constant::Str(text) = self.read(source)? {
+                    return match args.as_slice() {
+                        [] => Ok(Constant::Int(text.len() as i64)),
+                        [index] => text
+                            .as_bytes()
+                            .get(index.index()?)
+                            .map(|b| Constant::Integer(*b as u128, "byte".into()))
+                            .ok_or_else(|| "String byte index out of bounds".into()),
+                        _ => Err("Invalid string byte access".into()),
+                    };
+                }
+            }
+        }
         // Preserve squareRoot in staged expressions after switching its
         // runtime implementation to libm. Model only the pure operation
         // here and keep the evaluator's finite-number rule.
@@ -97,7 +117,7 @@ impl Eval<'_> {
                 }
             }
         }
-        if fun.flags & FLAG_EXTERNAL != 0
+        if fun.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) != 0
             || attr(fun, "intrinsic").is_some()
             || attr(fun, "native").is_some()
         {

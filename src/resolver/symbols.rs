@@ -19,6 +19,8 @@ pub fn attr<'a>(n: &'a AstNode, key: &str) -> Option<&'a str> {
 #[derive(Default)]
 pub struct Symbols {
     pub registry: crate::semantic::layout::TypeRegistry,
+    /// Checked user C imports, in declaration order for reproducible output.
+    pub bridges: std::collections::BTreeMap<NodeId, crate::ffi::Bridge>,
     pub types: HashMap<String, NodeId>,
     /// Canonical keys for declarations sharing a source name across modules.
     internal_types: HashMap<String, NodeId>,
@@ -117,9 +119,31 @@ impl Symbols {
         }
         super::contracts::headers(a, &s)?;
         let mut exports = HashSet::new();
+        let mut contracts = HashMap::new();
         for (owner, id, std) in members {
             let n = a.get(id).unwrap();
             let Some(f) = n.as_function() else { continue };
+            if n.flags & FLAG_UNSAFE != 0 && n.flags & FLAG_COMPTIME != 0 {
+                return Err(format!(
+                    "{}:{}:{}: Unsafe functions cannot be comptime",
+                    n.source, n.line, n.column
+                ));
+            }
+            if n.flags & FLAG_EXTERNAL != 0 {
+                let binding =
+                    crate::ffi::Bridge::resolve(crate::semantic::Semantics { a, symbols: &s }, id)
+                        .map_err(|msg| format!("{}:{}:{}: {msg}", n.source, n.line, n.column))?;
+                if contracts
+                    .insert(binding.symbol.clone(), binding.contract.clone())
+                    .is_some_and(|previous| previous != binding.contract)
+                {
+                    return Err(format!(
+                        "{}:{}:{}: Conflicting C contracts for {}",
+                        n.source, n.line, n.column, binding.symbol
+                    ));
+                }
+                s.bridges.insert(id, binding);
+            }
             if f.generic_template.is_some() {
                 let ctx = crate::semantic::Semantics { a, symbols: &s };
                 let sub = if owner.is_empty() {

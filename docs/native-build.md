@@ -4,9 +4,59 @@ The acceptance target is `compiler/test`. A successful run starts through the ru
 
 See [Implementation milestones](implementation-status.md) for current language rules, reflection, cancellation, worker isolation, lockfiles and regression fixtures.
 
+See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe call scopes and native package inputs.
+
+## Choosing a prelude
+
+The default `"prelude": "hosted"` loads `std/std.lmk`. Set `"prelude": "core"` in a package's `config.json` to load `std/core.lmk` instead. Each dependency chooses its own prelude. This controls implicit imports. Explicit imports can still bring in hosted services.
+
+A core library can be built with just the core modules, SDK ABI files, runtime headers and a host C toolchain. Static library creation skips compiling the runtime. The final executable still supplies the runtime for allocation, scheduling, traps and other services. The core prelude does not by itself produce freestanding machine code.
+
+### Freestanding executable profile
+
+Run `lmc build --freestanding=aarch64-linux --debug -O0` in an application package. Install Zig on PATH for its cross compiler and linker. The tested toolchain is Zig 0.16.0. Use `"prelude": "core"` for a package that needs only core declarations. Selecting the target leaves the prelude unchanged. Generated headers and C live under `build/freestanding/aarch64-linux/debug/generated/`. The executable is its sibling named after the package. Omit `--debug` for the release directory.
+
+The target produces a static Linux ARM64 ELF executable. Linux supplies the initial stack, zeroed static storage and an exit system call. The [target header](../src/emitter/freestanding.h) provides checked indexing, literal text, memory helpers and trap handling. The generated `_start` calls the program's zero-argument `fn main()` once. Normal return exits with status 0. An explicit panic, bounds failure or checked arithmetic trap exits with status 101. This image has no hosted startup objects, libc, libuv, arena allocator, scheduler or reflection table. It requires the Linux process ABI.
+
+Use scalar integers up to 64 bits, booleans, plain records, enums, direct functions, loops and inline `Option` and `Result` values. The [example](../tests/fixtures/freestanding.lmk) borrows a slice of a fixed array and returns a record. Array literals must occur in the entry function outside loops. Each literal has its own static storage. A returned slice can still reference that storage. Runtime allocation, materializing staged arrays, tasks, handle types, closures, deferred cleanup, error unwinding, C imports and hosted native services are unavailable. Target diagnostics follow reachable specializations even at `-O0`. The compiler checks unused concrete helpers separately. Foreign calls in hosted builds still require an unsafe Landmark boundary.
+
+This switch is for `build` only. Hosted sanitizers, installation, library builds and `lmc test` use the regular target. The [image verification script](../tests/freestanding.py) builds against a reduced SDK containing the core modules and ABI stamps, checks the ELF headers and unresolved symbols, and runs success, overflow and bounds cases at two optimization levels. It also verifies rejection of unsupported services.
+
+```sh
+export LMK_HOME="$PWD"
+# On Linux ARM64
+python3 compiler/tests/freestanding.py
+# Or on an ARM64 Docker host with this image already installed
+python3 compiler/tests/freestanding.py --docker debian:bookworm-slim
+```
+
+## Run package tests
+
+Run `lmc test` from a package directory or a subdirectory. Pass `--path=<directory>` to select another package. The command discovers `tests/**/*.lmk`, `src/test.lmk` and `src/**/*_test.lmk` in sorted order. Hidden entries, symlinks and nested packages are skipped. Use `--list` to print the selected files without building. Keep shared helpers in ordinary source modules under `src/` and import them through `self:`.
+
+For example, place the following in `tests/arithmetic.lmk`.
+
+```landmark
+import "std:test";
+
+#test
+fn addition() {
+    expect(21 * 2 == 42, "double");
+}
+
+#test
+fn timer() {
+    await sleep(__local, 1);
+}
+```
+
+Each file supplies either safe top-level `#test` functions with no parameters, type parameters or result, or a single manual `fn main()`. The compiler generates a `TestSuite` entry point in memory for annotated functions, preserving source locations. A raised error fails its case and the suite continues. A trap ends that file's process. Other files still run. Missing tests, compilation errors and nonzero exits make the command fail.
+
+Each file runs in its own process with the package root as working directory, including for library packages. Debug is the default. Use `--release`, `--debug`, `-O0` through `-O3` and `--sanitize` as needed. The test build uses a separate `build/test/debug` or `build/test/release` directory and never replaces the normal executable, library or production build checksums.
+
 ## Format Landmark sources
 
-Run `lmc fmt` from a package or one of its subdirectories to format the package's `src/` tree. Within the standard library, the command finds the root containing `std.lmk`. You can also pass individual files or directories. For example, from the directory containing `compiler/` and `bin/` run
+Run `lmc fmt` from a package or one of its subdirectories to format the package's `src/` and `tests/` trees. Within the standard library, the command finds the root containing `std.lmk`. You can also pass individual files or directories. For example, from the directory containing `compiler/` and `bin/` run
 
 ```sh
 bin/lmc fmt --check --path=compiler/test
@@ -24,7 +74,7 @@ The CLI uses the same formatter as VS Code with four spaces per indentation leve
 
 ## Reproduce the build
 
-Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. The verified host is macOS on Apple silicon. The bundled libuv archive is for that target. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
+Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. Verified hosts include macOS on Apple silicon and Debian Linux ARM64. The bundled libuv archive targets macOS ARM64. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
 
 1. Check that `lib/server/1/config.json` describes the installed `server` package at version `0.0.1`, distribution `full`. The manifest in `compiler/test/config.json` selects it. Dependency resolution reads installed manifests and sources locally.
 2. Run the frontend and SDK tests, then install the compiler into the sibling `bin/` directory. The native tests require the SDK and are skipped by plain `cargo test`.
@@ -255,7 +305,7 @@ Use `import "self:left" as l;` and `import "self:right" as r;` when modules decl
 
 ## Verification boundaries
 
-- The tested target is macOS on Apple silicon. Recheck the native matrix and the sanitizer fiber hooks before relying on another host's `ucontext` implementation.
+- The hosted test matrix passed on macOS ARM64 and Debian Linux ARM64. Linux AddressSanitizer warns that support for `makecontext` and `swapcontext` is incomplete. Recheck the fiber hooks on each target. Native Windows execution is unverified.
 - Task stacks are fixed at 256 KiB. Suspended tasks retain their submission arenas. Use the lifetime counters to measure retention. Cross-loop task transfer is unsupported.
 - The compile-time interpreter enforces Landmark rules for the operations above. Host pointers, scheduler operations, foreign calls and compiler references escaping an evaluation remain outside its supported model. The tests exercise a subset of possible language programs.
 - The runtime and generated C are tested together. Clean sanitizer runs cover the exercised paths and cannot prove the absence of undefined behavior for all inputs.

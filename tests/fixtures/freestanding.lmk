@@ -1,0 +1,38 @@
+/// Exercise an ordinary leaf function with a checked caller.
+fn identity(n: int): int {
+    return n;
+}
+
+/// Return an inline wrapper while borrowing the caller's storage.
+fn first(view: Slice[int]): Option[int] {
+    if view.size() == 0 {
+        return None;
+    }
+    return Some(view[0]);
+}
+
+/// Test a plain record returned through an inline Result.
+class Total {
+    public sum: int;
+}
+
+/// Iterate without any task scheduler or arena.
+fn sum(view: Slice[int]): Result[Total, Error] {
+    let mut value = 0;
+    let mut i = 0;
+    while i < view.size() {
+        value += view[i];
+        i += 1;
+    }
+    return Okay(Total { sum: value });
+}
+
+/// Writes through a subview must update the backing array.
+fn main() {
+    let values = [10, 20, 30];
+    let mut view = values.slice(1, 3);
+    view[0] = identity(42);
+    if first(view).unwrap() != 42 || values[1] != 42 || sum(view).unwrap().sum != 72 {
+        panic("Failed");
+    }
+}

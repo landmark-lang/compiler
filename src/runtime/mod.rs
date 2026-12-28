@@ -1,6 +1,8 @@
 //! Build the same static runtime as Meson, using the application's toolchain
 //! and instrumentation. Keep source, object and archive paths separate.
+mod foreign;
 use crate::config::BuildConfig;
+pub use foreign::ForeignInputs;
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -110,11 +112,14 @@ pub fn assemble(
     output: &Path,
     app: bool,
     modules: NativeModules,
+    foreign: ForeignInputs,
 ) -> Result<(), String> {
     let rt = Path::new(&config.paths.root).join("runtime");
     let obj = dir.join("package.o");
     let mut files = vec![];
-    for sub in ["src", "include"] {
+    // A static library only consumes SDK headers. The final application
+    // supplies the runtime, including its platform providers.
+    for sub in ["include"].into_iter().chain(app.then_some("src")) {
         collect(&rt.join(sub), &mut files)
             .map_err(|e| format!("Runtime at {}: {e}", rt.display()))?;
     }
@@ -125,7 +130,7 @@ pub fn assemble(
     });
     files.sort();
     let mut xml_include = None;
-    if modules.markup {
+    if app && modules.markup {
         let dir = if let Some(path) = std::env::var_os("LMK_XML_INCLUDE") {
             PathBuf::from(path)
         } else if cfg!(target_os = "macos") {
@@ -189,6 +194,20 @@ pub fn assemble(
             .arg(&obj))?;
         fs::write(&package_stamp, stamp(&package_key, &obj)?).map_err(|e| e.to_string())?;
     }
+    if !app {
+        // ar replaces named members but never prunes old inputs. Publish a
+        // fresh archive so removing a C source cannot leave a stale symbol.
+        let staged = output.with_extension("a.tmp");
+        if staged.exists() {
+            fs::remove_file(&staged).map_err(|e| e.to_string())?;
+        }
+        run(Command::new("ar")
+            .arg("rcs")
+            .arg(&staged)
+            .arg(obj)
+            .args(foreign.objects))?;
+        return fs::rename(staged, output).map_err(|e| e.to_string());
+    }
     let archive = dir.join("liblmk_rt.a");
     let runtime_stamp = dir.join("runtime.sha256");
     if !reusable(&key, &archive, &runtime_stamp) {
@@ -212,11 +231,11 @@ pub fn assemble(
         run(Command::new("ar").arg("rcs").arg(&archive).args(objects))?;
         fs::write(runtime_stamp, stamp(&key, &archive)?).map_err(|e| e.to_string())?;
     }
-    if !app {
-        return run(Command::new("ar").arg("rcs").arg(output).arg(obj));
-    }
     let mut link = cc(config);
-    link.arg(obj).arg(archive);
+    link.arg(obj)
+        .args(foreign.objects)
+        .arg(archive)
+        .args(foreign.link);
     let uv = rt.join("lib/libuv.a");
     if let Some(path) = std::env::var_os("LMK_LIBUV") {
         link.arg(path);

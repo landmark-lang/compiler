@@ -2,6 +2,7 @@ pub mod ast;
 pub mod build;
 pub mod config;
 pub mod emitter;
+pub mod ffi;
 pub mod formatter;
 pub mod io;
 pub mod lexer;

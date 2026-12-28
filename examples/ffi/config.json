@@ -1,0 +1,9 @@
+{
+  "name": "ffi_demo",
+  "type": "app",
+  "version": "1.0.0",
+  "c": {
+    "sources": ["src/counter.c"],
+    "includeDirs": ["src"]
+  }
+}

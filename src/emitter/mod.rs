@@ -28,6 +28,8 @@ pub struct Program {
     pub body: String,
     /// Optional native dependencies reached by the emitted package.
     pub modules: crate::runtime::NativeModules,
+    /// Reached C declarations, frozen before checking discarded functions.
+    pub bridges: Vec<crate::ffi::Bridge>,
 }
 
 /// A typed expression in the generated translation unit.
@@ -85,8 +87,14 @@ struct Scope {
     recover: Option<String>,
     trace: bool,
     worker: bool,
+    /// This permission is lexical. A new function or closure gets its own flag.
+    allow_unsafe: bool,
     receiver: bool,
     standalone: bool,
+    /// No task or unwind state exists in the static image.
+    freestanding: bool,
+    /// Only the non-recursive entry may introduce fixed literal storage.
+    entry: bool,
     ns: NodeId,
     comptime: HashSet<String>,
     runtime_branch: bool,
@@ -130,6 +138,7 @@ struct Generator<'a> {
     level: u8,
     app: bool,
     global_drops: Vec<String>,
+    freestanding: bool,
 }
 /// Encode source bytes as one C string literal. Fixed-width octal escapes
 /// keep following digits unambiguous and preserve embedded zero bytes.
@@ -170,7 +179,18 @@ pub fn emit(
     app: bool,
     level: u8,
 ) -> Res<Program> {
-    lower(a, namespaces, root, app, level, None)
+    lower(a, namespaces, root, app, level, None, false)
+}
+
+/// Generate only code reachable from the freestanding entry. Unused
+/// declarations still receive ordinary source checks after emission.
+pub(crate) fn emit_freestanding(
+    a: &mut AstArena,
+    namespaces: &[NodeId],
+    root: NodeId,
+    level: u8,
+) -> Res<Program> {
+    lower(a, namespaces, root, true, level, None, true)
 }
 
 /// Check a source graph with the same type selection, ownership rules and
@@ -184,7 +204,7 @@ pub fn check(
     facts: &mut CheckFacts,
 ) -> Res<()> {
     *facts = CheckFacts::default();
-    if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts)) {
+    if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts), false) {
         facts.errors.push(message);
     }
     if facts.errors.is_empty() {
@@ -201,6 +221,7 @@ fn lower<'a>(
     app: bool,
     level: u8,
     facts: Option<&'a mut CheckFacts>,
+    freestanding: bool,
 ) -> Res<Program> {
     let symbols = Symbols::resolve(a, namespaces)?;
     optimizer::optimize(a, &symbols, level);
@@ -219,9 +240,13 @@ fn lower<'a>(
         level,
         app,
         global_drops: vec![],
+        freestanding,
     };
     let mut init = String::new();
-    let mut scope = Scope::default();
+    let mut scope = Scope {
+        freestanding,
+        ..Scope::default()
+    };
     for id in g.symbols.globals.clone() {
         let n = g.node(id);
         scope.ns = n.context.unwrap();
@@ -243,7 +268,18 @@ fn lower<'a>(
     let mut main = None;
     let mut panic = None;
     let mut exit = None;
-    let (roots, check_only) = optimizer::declaration_plan(a, root, app, level);
+    let (mut roots, mut check_only) = optimizer::declaration_plan(a, root, app, level);
+    if freestanding {
+        // Select the same entry graph at every optimization level.
+        roots.retain(|&id| {
+            if g.node(id).id == "main" {
+                true
+            } else {
+                check_only.push(id);
+                false
+            }
+        });
+    }
     // Independent top-level bodies get their own diagnostics. Failed
     // emission never reaches the native toolchain or the artifact cache.
     let mut diagnostics = Vec::new();
@@ -258,6 +294,12 @@ fn lower<'a>(
         };
         match n.id.as_str() {
             "main" if app => {
+                if freestanding && !func.params.is_empty() {
+                    return Err(error(
+                        n,
+                        "Freestanding requires fn main() without an environment",
+                    ));
+                }
                 if main.is_some()
                     || !func.result.is("void")
                     || !(func.params.is_empty() || func.params == [Ty::simple("Environment")])
@@ -300,6 +342,7 @@ fn lower<'a>(
                 header: String::new(),
                 body: String::new(),
                 modules: Default::default(),
+                bridges: vec![],
             })
         } else {
             Err(diagnostics.join("\0"))
@@ -312,6 +355,31 @@ fn lower<'a>(
             }
         }
         return Err(diagnostics.join("\0"));
+    }
+    if freestanding {
+        let main = main.ok_or("Freestanding application has no main function")?;
+        let program = Program {
+            header: format!(
+                "{}\n{}{}{}",
+                include_str!("freestanding.h"),
+                g.forwards,
+                g.definitions,
+                g.prototypes
+            ),
+            body: format!(
+                "{}\n_Noreturn void _start(void) {{ {init}{main} lm_exit(0); }}\n",
+                g.body
+            ),
+            modules: Default::default(),
+            bridges: vec![],
+        };
+        // A hosted helper that is never called need not link into this image.
+        g.freestanding = false;
+        for id in check_only {
+            g.specialize(id, Sub::new(), None, &BTreeMap::new())
+                .map_err(|e| error(g.node(id), e))?;
+        }
+        return Ok(program);
     }
     // Materialize types mentioned only by a nested compile-time query.
     for ty in g.symbols.registry.types() {
@@ -351,8 +419,12 @@ fn lower<'a>(
             g.forwards, g.definitions, g.prototypes
         ),
         body: std::mem::take(&mut g.body),
+        bridges: g.symbols.bridges.values().filter(|b| g.seen.contains(&b.name)).cloned().collect(),
         modules: crate::runtime::NativeModules {
-            digest: g.seen.contains("lm_crypto_sha256") || g.seen.contains("lm_crypto_hmac256"),
+            // Both public digests and the allocation-free bucket helpers
+            // live in the optional native digest translation unit.
+            digest: ["lm_crypto_sha256", "lm_crypto_hmac256", "lm_bucket_int", "lm_bucket_string", "lm_bucket_bytes"]
+                .iter().any(|symbol| g.seen.contains(*symbol)),
             markup: g.seen.contains("lm_parse_markup"),
         },
     };

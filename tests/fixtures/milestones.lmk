@@ -1,0 +1,385 @@
+import "std:async/sync";
+import "std:async/channel";
+import "std:parse/number";
+import "std:io/path";
+import "std:test";
+import "std:collection/owned";
+import "std:collection/dictionary";
+import "std:collection/ordered";
+
+/// Each resource must be released exactly once, including replacements.
+class Resource {
+    public counts: Array[int];
+    public id: int;
+}
+
+impl Droppable for Resource {
+    /// Keep a separate observation for every box.
+    fn drop(this) {
+        let mut log = this.counts;
+        log[this.id] += 1;
+    }
+}
+
+/// Force a full bucket chain, with a failing encoder for negative keys.
+class Key {
+    public id: int;
+}
+
+impl HashKey for Key {
+    /// A constant encoding deliberately makes all keys collide.
+    public fn hashBytes(this, ctx: Context): Array[byte] {
+        if this.id < 0 {
+            raise(Error::new("Bad key", "EKEY"));
+        }
+        return Array[byte]::ofSize(ctx, 0);
+    }
+
+    /// Compare the actual IDs after a collision.
+    public fn keyEquals(this, other: Self): boolean {
+        return this.id == other.id;
+    }
+}
+
+/// Insert into two different ownership policies and move the collections.
+fn exercise(counts: Array[int]): Ref[Resource] {
+    let mut table = OwnedHashMap[Key, Resource]::new(__local);
+    let mut tree = OwnedBTreeMap[int, Resource]::new(__local);
+    let mut i = 0;
+    while i < 96 {
+        let a = copy(__local, Resource { counts: counts, id: i });
+        let b = copy(__local, Resource { counts: counts, id: i + 96 });
+        table.insert(Key { id: i }, a);
+        tree.insert(i, b);
+        expect(!a.isValid() && !b.isValid(), "consumed");
+        i += 1;
+    }
+    let mut hashed = table;
+    let mut ordered = tree;
+    let bad = copy(__local, Resource { counts: counts, id: 192 });
+    expect(
+        try(hashed.insert(Key { id: -1 }, bad)).unwrapErr().code() == "EKEY",
+        "key failure"
+    );
+    expect(counts[192] == 1 && !bad.isValid(), "rollback");
+    let next = copy(__local, Resource { counts: counts, id: 193 });
+    let old = hashed.insert(Key { id: 47 }, next).unwrap();
+    expect(old.isValid() && counts[47] == 0, "replacement");
+    delete(old);
+    let taken = hashed.remove(Key { id: 16 }).unwrap();
+    expect(!hashed.contains(Key { id: 16 }) && hashed.size() == 95, "take");
+    hashed.clear();
+    hashed.clear();
+    expect(hashed.size() == 0, "empty");
+    hashed.insert(Key { id: 3 }, copy(__local, Resource { counts: counts, id: 194 }));
+    expect(hashed.keys(__local).next().unwrap().id == 3, "reuse");
+    delete(ordered.remove(41).unwrap());
+    expect(ordered.lowerBound(41).unwrap() == 42, "lower bound");
+    let previous = ordered.insert(37, copy(__local, Resource { counts: counts, id: 195 })).unwrap();
+    delete(previous);
+    expect(ordered.contains(37) && ordered.size() == 95, "ordered replacement");
+    return taken;
+}
+
+/// A removed box must survive its parent. Both maps must release the rest.
+fn ownedMaps() {
+    let counts = Array[int]::ofSize(__local, 196);
+    let saved = exercise(counts);
+    expect(counts[16] == 0 && saved.isValid(), "escaped");
+    delete(saved);
+    let mut i = 0;
+    while i < counts.size() {
+        expect(counts[i] == 1, "one destructor per value");
+        i += 1;
+    }
+}
+
+/// Exercise both built-in encodings without using a per-read arena.
+fn seededMaps() {
+    lifetime pool;
+    let mut numbers = HashMap[int, int]::new(pool);
+    let mut words = HashMap[string, int]::new(pool);
+    let mut embedded = "a";
+    embedded.append(__local, 0);
+    embedded.append(__local, "🌊");
+    numbers.insert(int::min(), 1);
+    numbers.insert(int::max(), 2);
+    words.insert("", 3);
+    words.insert(embedded, 4);
+    let before = Context::createdLifetimes();
+    let bytes = pool.allocatedBytes();
+    let mut total = 0;
+    let mut i = 0;
+    while i < 128 {
+        total += numbers.get(int::min()).unwrap() + numbers.get(int::max()).unwrap();
+        total += words.get("").unwrap() + words.get(embedded).unwrap();
+        numbers.insert(int::min(), numbers.remove(int::min()).unwrap());
+        i += 1;
+    }
+    let after = Context::createdLifetimes();
+    expect(total == 1280 && !words.get("a").isSome(), "key representation");
+    expect(bytes == pool.allocatedBytes() && before == after, "lookup allocation");
+}
+
+/// Both lexical policies must work on every host.
+fn paths() {
+    let root = Path::posix("/").unwrap();
+    expect(root.isAbsolute() && root.parent(__local).isNone(), "root");
+    let file = root.join(__local, "tmp/🌊.tar.gz//").unwrap();
+    expect(file.fileName(__local).unwrap() == "🌊.tar.gz", "name");
+    expect(file.extension(__local).unwrap() == "gz", "extension");
+    expect(file.parent(__local).unwrap().asString() == "/tmp", "parent");
+    expect(file.join(__local, "/etc").isNone(), "rooted child");
+    expect(Path::parse(".profile").unwrap().extension(__local).isNone(), "dot file");
+    let rooted = Path::windows("\\folder\\file").unwrap();
+    expect(
+        !rooted.isAbsolute() && rooted.fileName(__local).unwrap() == "file",
+        "current drive"
+    );
+    expect(Path::windows("c:\\\\").unwrap().parent(__local).isNone(), "drive root");
+    expect(
+        Path::windows("1:dir").isNone() && Path::windows("//./pipe/name").isNone(),
+        "invalid prefix"
+    );
+    let drive = Path::windows("C:").unwrap();
+    expect(
+        !drive.isAbsolute() && drive.join(__local, "x").unwrap().asString() == "C:x",
+        "drive relative"
+    );
+    let win = Path::windows("C:\\data/dir").unwrap();
+    expect(
+        win.isAbsolute() && win.join(__local, "x").unwrap().asString() == "C:\\data/dir\\x",
+        "drive"
+    );
+    expect(win.join(__local, "X:file").isNone(), "drive child");
+    let unc = Path::windows("\\\\host\\share\\item").unwrap();
+    let share = unc.parent(__local).unwrap();
+    expect(share.isAbsolute() && share.parent(__local).isNone(), "UNC root");
+    expect(
+        Path::windows("//server").isNone() && Path::windows("//?/C:/").isNone(),
+        "invalid UNC"
+    );
+    let mut bad = "dir";
+    bad.append(__local, 0);
+    expect(Path::parse(bad).isNone(), "embedded zero");
+}
+
+/// Exercise grammar boundaries independently of the host locale.
+fn tokens() {
+    expect(parseUint("FFFFFFFFFFFFFFFF", 16).unwrap() == uint::max(), "hex limit");
+    expect(parseUint("10000000000000000", 16).isNone(), "hex overflow");
+    expect(parseInt("-8000000000000000", 16).unwrap() == int::min(), "negative limit");
+    let invalid = ["+", "1_0", "1e", "1e--2", "0x1p1", "inf", "１２", "1.0.0", "5e-9999"];
+    let mut i = 0;
+    while i < invalid.size() {
+        expect(parseFloat(invalid[i]).isNone(), "decimal grammar");
+        i += 1;
+    }
+    let mut bad = "0";
+    bad.append(__local, 0);
+    expect(
+        parseInt(bad).isNone() && parseUint(bad).isNone() && parseFloat(bad).isNone(),
+        "NUL"
+    );
+    expect(
+        parseFloat("0e-9999").unwrap() == 0.0 && parseFloat("+.5").unwrap() == 0.5,
+        "fractions"
+    );
+}
+
+/// A full or empty channel must park without blocking the event loop.
+fn waitingChannels() {
+    let q = Channel[int]::new(__local, 1);
+    let receiver = spawn(__local, fn(): int {
+        return q.receive().unwrap();
+    });
+    yieldNow();
+    expect(!receiver.isCompleted(), "receiver parked");
+    expect(q.send(42) && (await receiver) == 42, "wake reader");
+    q.send(1);
+    let writer = spawn(__local, fn(): boolean {
+        return q.send(2);
+    });
+    yieldNow();
+    expect(!writer.isCompleted() && q.receive().unwrap() == 1, "writer parked");
+    expect(await writer, "wake writer");
+    let stopped = spawn(__local, fn(): boolean {
+        return q.send(3);
+    });
+    yieldNow();
+    q.close();
+    expect(
+        !(await stopped) && q.receive().unwrap() == 2 && q.receive().isNone(),
+        "drain"
+    );
+
+    let other = Channel[string]::new(__local, 1);
+    let cancelled = spawn(__local, fn(): Option[string] {
+        return other.receive();
+    });
+    let survivor = spawn(__local, fn(): Option[string] {
+        return other.receive();
+    });
+    yieldNow();
+    cancelled.cancel();
+    await cancelled.outcome(__local);
+    expect(cancelled.isCancelled(), "cancel reader");
+    other.close();
+    expect((await survivor).isNone(), "close wakes reader");
+    let nested = Channel[Option[int]]::new(__local, 1);
+    let none: Option[int] = None;
+    nested.send(none);
+    expect(nested.receive().unwrap().isNone(), "optional payload");
+}
+
+/// Two shared callbacks can overlap, but a queued writer has priority.
+fn locking() {
+    let changed = Condition::new(__local);
+    let observed = changed.generation();
+    changed.notifyAll();
+    changed.wait(observed);
+    let lock = RwLock::new(__local);
+    let gate = Channel[int]::new(__local, 1);
+    let reader = spawn(
+        __local,
+        fn(): int {
+            return lock.withRead(fn(): int {
+                return gate.receive().unwrap();
+            });
+        }
+    );
+    yieldNow();
+    expect(lock.withRead(fn(): int {
+        return 2;
+    }) == 2, "concurrent readers");
+    let log = copy(__local, 0);
+    let writer = spawn(__local, fn() {
+        lock.withWrite(fn() {
+            log.set(1);
+        });
+    });
+    yieldNow();
+    let second = spawn(
+        __local,
+        fn() {
+            lock.withRead(fn() {
+                expect(log.deref().unwrap() == 1, "writer priority");
+            });
+        }
+    );
+    yieldNow();
+    expect(!writer.isCompleted() && !second.isCompleted(), "waiting");
+    gate.send(3);
+    expect((await reader) == 3, "read callback");
+    await writer;
+    await second;
+    let blocked = spawn(__local, fn() {
+        lock.withRead(fn() {
+            gate.receive();
+        });
+    });
+    yieldNow();
+    let pending = spawn(__local, fn() {
+        lock.withWrite(fn() {
+            log.set(9);
+        });
+    });
+    yieldNow();
+    pending.cancel();
+    await pending.outcome(__local);
+    expect(pending.isCancelled(), "cancel writer");
+    lock.withRead(fn() {
+        expect(log.deref().unwrap() == 1, "writer removed");
+    });
+    blocked.cancel();
+    await blocked.outcome(__local);
+    let failed = try(lock.withWrite(fn(): int {
+        raise(Error::new("failed", "ELOCK"));
+        return 0;
+    }));
+    expect(failed.isErr(), "propagate callback error");
+    expect(lock.withWrite(fn(): int {
+        return 4;
+    }) == 4, "reuse after error");
+}
+
+/// Keep a producer queued behind peers for many scheduler handoffs.
+fn produce(queue: Channel[int], id: int) {
+    let mut i = 0;
+    while i < 512 {
+        expect(queue.send(id), "send");
+        i += 1;
+    }
+}
+
+/// A newly arrived operation may not barge ahead of a parked peer.
+fn contention() {
+    let queue = Channel[int]::new(__local, 1);
+    let a = spawn(__local, fn() {
+        produce(queue, 0);
+    });
+    let b = spawn(__local, fn() {
+        produce(queue, 1);
+    });
+    let c = spawn(__local, fn() {
+        produce(queue, 2);
+    });
+    let d = spawn(__local, fn() {
+        produce(queue, 3);
+    });
+    let mut counts = [0, 0, 0, 0];
+    let mut i = 0;
+    while i < 2048 {
+        let id = queue.receive().unwrap();
+        counts[id] += 1;
+        i += 1;
+        if i == 1024 {
+            expect(
+                counts[0] > 200 && counts[1] > 200 && counts[2] > 200 && counts[3] > 200,
+                "all producers advance"
+            );
+        }
+    }
+    await a;
+    await b;
+    await c;
+    await d;
+    let first = spawn(__local, fn(): int {
+        return queue.receive().unwrap();
+    });
+    let second = spawn(__local, fn(): int {
+        return queue.receive().unwrap();
+    });
+    yieldNow();
+    expect(queue.trySend(10) && queue.tryReceive().isNone(), "reserved receive");
+    queue.send(20);
+    expect((await first) == 10 && (await second) == 20, "receiver order");
+    queue.send(30);
+    let waiting = spawn(__local, fn(): boolean {
+        return queue.send(40);
+    });
+    let cancelled = spawn(__local, fn(): boolean {
+        return queue.send(50);
+    });
+    yieldNow();
+    cancelled.cancel();
+    await cancelled.outcome(__local);
+    expect(queue.tryReceive().unwrap() == 30 && !queue.trySend(60), "reserved send");
+    expect(
+        (await waiting) && queue.receive().unwrap() == 40 && cancelled.isCancelled(),
+        "sender order"
+    );
+}
+
+/// Run the public APIs through the standard assertion boundary.
+fn main() {
+    let mut suite: TestSuite;
+    suite.run("owned maps", ownedMaps);
+    suite.run("seeded maps", seededMaps);
+    suite.run("paths", paths);
+    suite.run("tokens", tokens);
+    suite.run("waitingChannels", waitingChannels);
+    suite.run("locking", locking);
+    suite.run("contention", contention);
+    suite.finish();
+}

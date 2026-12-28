@@ -22,6 +22,7 @@ impl Eval<'_> {
         items: Vec<Constant>,
         elem: Ty,
     ) -> Res<Constant> {
+        self.semantics().require_copyable(&elem, "Array")?;
         self.charge_storage(items.len().max(1))?;
         for v in &items {
             self.keep_value(arena, v);
@@ -124,7 +125,7 @@ impl Eval<'_> {
             self.access.check(node, "")?;
             Access::new(node.context.unwrap_or(NULL_NODE), "")
         };
-        if node.flags & FLAG_EXTERNAL != 0
+        if node.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) != 0
             || attr(node, "native").is_some()
             || attr(node, "intrinsic").is_some()
         {
