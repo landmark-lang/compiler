@@ -282,7 +282,7 @@ impl BuildConfig {
 
 /// Generated code, the native headers and the standard library form a
 /// single SDK. Keep this version separate from the package language level.
-pub const SDK_ABI: u32 = 3;
+pub const SDK_ABI: u32 = 4;
 impl CompilerPaths {
     pub fn check_abi(&self) -> Result<(), String> {
         for (file, prefix) in [

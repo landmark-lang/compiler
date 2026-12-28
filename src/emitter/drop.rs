@@ -76,7 +76,7 @@ impl Generator<'_> {
         };
         let flag = format!("owned_{id}");
         if global {
-            self.body += &format!("static bool {flag};\n");
+            self.body += &format!("static _Thread_local bool {flag};\n");
             *out += &format!("{flag}=true;\n");
         } else {
             *out += &format!("bool {flag}=true;\n");

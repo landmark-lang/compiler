@@ -78,6 +78,12 @@ The CLI uses the same formatter as VS Code with four spaces per indentation leve
 - Directory scans include `.lmk` and `.landmark` files and skip hidden entries, symlinks, nested packages, `build`, `dist`, `out`, `target`, `vendor` and `node_modules`.
 - The command checks every selected source before writing. Lexical diagnostics and unmatched delimiters stop formatting. Only changed files are replaced, one at a time, with their original permissions.
 
+## Optional TLS provider
+
+Applications that reach a native call from `std:net/tls` compile the runtime TLS adapter and link `libssl` and `libcrypto`. Importing the module alone adds no TLS dependency. Install OpenSSL 3 development headers and libraries. On Linux the compiler uses system search paths by default. On macOS it checks the Homebrew `openssl@3` prefix for the host architecture. Set `LMK_OPENSSL` to an absolute installation prefix containing `include/openssl` and `lib` or `lib64` to override discovery. The dynamic loader must also be able to find the libraries when the program runs.
+
+The native TLS regression test uses the `openssl` command to create a temporary self-signed certificate. Run `cargo test --test native -- --ignored tls_streams` from the compiler directory. The test uses loopback sockets and removes its credentials on completion.
+
 ## Reproduce the build
 
 Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. Verified hosts include macOS on Apple silicon and Debian Linux ARM64. The bundled libuv archive targets macOS ARM64. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
@@ -246,7 +252,7 @@ Run `cargo test --locked --test native task_continuations -- --ignored` inside `
 
 ## Allocation contexts
 
-[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 3 and diagnose retained memory.
+[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 4 and diagnose retained memory.
 
 ## Option and the reference ABI
 

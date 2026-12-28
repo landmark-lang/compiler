@@ -61,7 +61,7 @@ Use `tests/fixtures/parity.lmk` to exercise table generation, static generic con
 
 ## 5. Storage and deterministic cleanup
 
-[Lifetime arenas](lifetimes.md) describes the ABI 3 calling convention and ownership rules. The compiler emits typed dependencies between linked arenas on returns, captures and stores. The runtime reference counts whole lifetimes and combines mutually dependent groups.
+[Lifetime arenas](lifetimes.md) describes the ABI 4 calling convention and ownership rules. The compiler emits typed dependencies between linked arenas on returns, captures and stores. The runtime reference counts whole lifetimes and combines mutually dependent groups.
 
 - Use `Context::activeLifetimes()` and `Context::reservedBytes()` to check retention. Set `LMK_ARENA_SIZE=1024` to exercise growth and `LMK_ARENA_STATS=1` for a shutdown report.
 - A declared owner implementing `Droppable` receives one lexical cleanup, interleaved with explicit defers in reverse order. The outer method runs before owned fields, then fields run in reverse declaration order. Only the active variant contributes payload cleanup. Returning a named local or initializing a new owner directly from it transfers the obligation. An explicit drop disarms the implicit one.
@@ -117,7 +117,9 @@ fn example():int {
 6. Use `parallel(__local, work, input)` for a named, single-input calculation on libuv's worker pool. The compiler checks a separate body without globals, captures, callbacks, user-defined calls or scheduler operations. Scalar input and output are copied by value. Only `AtomicInt` and `IntChannel` may be shared as inputs. References, aggregate results and ordinary task handles cannot cross the boundary. Loop checkpoints observe cancellation. The owner publishes completion only after libuv returns the work request.
 7. `AtomicInt` supports load, store, compare-exchange and fetch-add. A bounded `IntChannel` offers `trySend`, `receiveOr`, `tryReceive` and `close`. A closed channel rejects writes and drains queued values. Use `receiveOr` inside a worker where the result must be scalar. Polling in a tight loop can starve the worker pool. Prefer small jobs and explicit joins.
 
-See `tests/fixtures/groups.lmk` and `tests/fixtures/workers.lmk`. The runtime keeps coroutine control blocks on their owner loop. Only the copied worker input, private output and synchronized payloads are accessible from worker threads.
+8. `Thread::start` accepts a named entry with zero or one input. It launches an independent scheduler on a dedicated OS thread and returns a joining task. The emitter checks nested input and output fields before generating the erased callback. Module bindings and drop guards are thread-local. Blocking `IntChannel.send` and `IntChannel.receive` park an individual task until a peer transfers a value, closes the channel or cancels the wait.
+
+See `tests/fixtures/groups.lmk`, `tests/fixtures/threads.lmk` and `tests/fixtures/workers.lmk`. The runtime keeps coroutine control blocks on their owner loop. Only the copied worker input, private output and synchronized payloads are accessible from worker threads.
 
 ## 9. Diagnostics, packages and builds
 

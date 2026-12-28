@@ -1,6 +1,6 @@
 # Lifetime arenas in Landmark
 
-SDK ABI 3 uses reference counting at the lifetime level. A lifetime owns a linked list of non-moving arena blocks. Every allocation in those blocks shares the same storage lifetime. Copying a `Ref[T]` copies one C pointer. No object carries a reference count and no collector scans user data.
+SDK ABI 4 uses reference counting at the lifetime level. A lifetime owns a linked list of non-moving arena blocks. Every allocation in those blocks shares the same storage lifetime. Copying a `Ref[T]` copies one C pointer. No object carries a reference count and no collector scans user data.
 
 ## Choosing a destination
 
@@ -10,7 +10,7 @@ A function that provides dynamically allocated storage takes a `Context` argumen
 | --- | --- | --- |
 | `__local` | The function evaluating the argument | Scratch space for a call or a task awaited in this function |
 | `__object` | The receiver's arena, or the caller's destination for a by-value receiver on its stack | Growing a collection in an instance method |
-| `__static` | The process until global cleanup | Program-wide data |
+| `__static` | The current event loop until global cleanup | Loop-wide data |
 | `lifetime request;` | The declaring block, plus any escaping owners | One iteration, request or transaction |
 
 ```landmark
@@ -37,7 +37,7 @@ The call to `make` allocates in the current iteration's arena. The task handle, 
 
 ## Migrating an existing project
 
-1. Update the runtime, compiler and standard library together. Rebuild generated C and libraries against ABI 3.
+1. Update the runtime, compiler and standard library together. Rebuild generated C and libraries against ABI 4.
 2. Choose the owner at the point where the result will be used. Thread that context through allocating factories. Use `new[T](ctx)`, `copy(ctx, value)`, `Ref[T]::of(ctx, value)`, `move(ctx, p)` and `Array[T]::ofSize(ctx, count)`.
 3. Pass the context first to allocating operations, including `s.trim(ctx)`, `s.append(ctx, text)`, `TypeInfo::of[T](ctx)`, `spawn(ctx, work)`, `parallel(ctx, work, input)`, `task.outcome(ctx)`, `TaskGroup[int]::new(ctx, limit)` and `group.all(ctx)`. The receiver stays before the context in a method declaration.
 4. Select contexts for I/O handles and each asynchronous operation. A server can keep a listener in a long-lived context and allocate each accept, read and write in a request context. Use `await file.close(ctx)` when completion or errors matter. Explicit socket close and cancellation remain available.
@@ -59,6 +59,10 @@ A borrow inside one arena costs no ownership edge. Repeated stores between the s
 - Every resumable task has its own frame chain. A queued producer owns its submission arena. Once started, its scheduler pin lasts through publication. Cancellation releases registrations, and native callbacks retire their own scratch arenas after libuv stops using them. Worker threads receive copied inputs and synchronized handles. All lifetime graph changes run on the owning loop.
 - A raw pointer passed to external C code has no automatic ownership outside the generated call. Native code that keeps it must retain its arena and release that ownership on the loop. Cross-loop transfers are unsupported.
 - Compile-time evaluation uses symbolic arena IDs, typed cells and the same ownership operations. `owns` can inspect a staged reference. Runtime counters and native scheduling are unavailable during evaluation. A compiler address, context or live reference cannot be embedded in a runtime constant.
+
+## Passing work to another loop
+
+Each `Thread::start` entry runs with a private static lifetime and its own initialized globals. The compiler checks the entire layout of its input and result. A copied scalar needs no arena edge. An input containing `IntChannel` or `AtomicInt` keeps the backing arena alive through the parent submission, including while the child drains its own tasks. The child can use the synchronized payload without following changes to the parent's allocation ledger. Results cannot carry arena references back to the parent. Recoverable errors are copied before child shutdown.
 
 ## Checking retention
 

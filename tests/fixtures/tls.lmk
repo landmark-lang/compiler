@@ -1,0 +1,199 @@
+import "std:net/tls";
+import "std:io/buffer";
+import "std:test";
+
+/// Start an ephemeral listener. Every test uses only the local loopback interface.
+fn listener(ctx: Context): TcpListener {
+    return await TcpListener::listen(ctx, "127.0.0.1", 0, 8);
+}
+
+/// Build a provider in a helper to exercise escaping configuration handles.
+fn serverConfig(version: TlsVersion, trust: string): TlsConfig {
+    return TlsConfig::server(
+        __local,
+        TlsOptions {
+            trustFile: trust,
+            certificateFile: "local.pem",
+            keyFile: "local.key",
+            version: version,
+            protocols: ["h2", "http/1.1"]
+        }
+    );
+}
+
+/// Check versions, server ALPN preference, simultaneous writes during a
+/// read, alias exclusion, binary data and authenticated shutdown.
+fn exchange(version: TlsVersion, expected: string, mutual: boolean) {
+    let mut trust = "";
+    let mut key = "";
+    if mutual {
+        trust = "local.pem";
+        key = "local.key";
+    }
+    let server = serverConfig(version, trust);
+    let client = TlsConfig::client(
+        __local,
+        TlsOptions {
+            trustFile: "local.pem",
+            certificateFile: trust,
+            keyFile: key,
+            protocols: ["http/1.1", "h2"]
+        }
+    );
+    let incoming = listener(__local);
+    defer incoming.close();
+    let connecting = client.connect(__local, "127.0.0.1", incoming.localPort(), "localhost");
+    let accepted = await incoming.accept(__local);
+    let peer = await server.accept(__local, accepted);
+    defer peer.close();
+    let stream = await connecting;
+    defer stream.close();
+    expect(
+        peer.version(__local) == expected && stream.version(__local) == expected,
+        "version"
+    );
+    expect(!stream.cipher(__local).isEmpty(), "cipher suite");
+    expect(
+        stream.protocol(__local) == "h2" && peer.protocol(__local) == "h2",
+        "server preference"
+    );
+    let alias = stream;
+    let waiting = alias.read(__local, 42);
+    await sleep(__local, 2);
+    let duplicate = try(await stream.read(__local, 1));
+    expect(duplicate.isErr() && duplicate.unwrapErr().code() == "EBUSY", "parallel read");
+    let mut payload = "a\0🌊";
+    let mut i = 0;
+    while i < 14 {
+        payload = "{0}{0}".format(__local, [payload]);
+        i += 1;
+    }
+    let sending = stream.write(__local, payload);
+    let mut offset = 0;
+    while offset < payload.byteLength() {
+        lifetime part;
+        let data = await peer.read(part, 4093);
+        let end = offset + data.byteLength();
+        expect(end > offset && data == payload.copyBytes(part, offset, end), "fragment");
+        offset = end;
+    }
+    expect(await sending == offset, "write byte count");
+    let sink = BufWriter[TlsConnection]::new(__local, peer, 16);
+    sink.write("ok");
+    sink.flush();
+    expect(await waiting == "ok", "duplex");
+    await stream.shutdown(__local);
+    await stream.shutdown(__local);
+    expect((await peer.read(__local, 16)).isEmpty(), "authenticated EOF");
+    expect((await peer.read(__local, 16)).isEmpty(), "repeat EOF");
+    expect(try(await stream.write(__local, "late")).isErr(), "write after shutdown");
+    await peer.shutdown(__local);
+    expect((await stream.read(__local, 16)).isEmpty(), "peer close alert");
+    alias.close();
+    expect(try(stream.version(__local)).isErr(), "closed alias");
+}
+
+/// Reject certificate mismatches, disjoint protocol sets and incompatible versions.
+/// The peer must also be released when its counterpart fails mid-handshake.
+fn reject(client: TlsConfig, server: TlsConfig, name: string, code: string) {
+    let incoming = listener(__local);
+    defer incoming.close();
+    let trial = client.connect(__local, "127.0.0.1", incoming.localPort(), name);
+    let accepted = await incoming.accept(__local);
+    let handshake = server.accept(__local, accepted);
+    let result = try(await trial);
+    expect(result.isErr(), "invalid TLS connection");
+    if !code.isEmpty() {
+        expect(result.unwrapErr().code() == code, "expected verification failure");
+    }
+    expect(try(await handshake).isErr(), "server release on failed handshake");
+}
+
+/// A transport FIN without close_notify cannot masquerade as a clean EOF.
+fn truncated(client: TlsConfig, server: TlsConfig) {
+    let incoming = listener(__local);
+    defer incoming.close();
+    let pending = client.connect(__local, "127.0.0.1", incoming.localPort());
+    let socket = await incoming.accept(__local);
+    let peer = await server.accept(__local, socket);
+    let stream = await pending;
+    defer stream.close();
+    peer.close();
+    let result = try(await stream.read(__local, 1));
+    expect(
+        result.isErr() && result.unwrapErr().code() == "TLS_TRUNCATED",
+        "missing close alert"
+    );
+}
+
+/// Exercise an explicit upgrade, then interrupt a pending read.
+fn upgrade(client: TlsConfig, server: TlsConfig) {
+    let incoming = listener(__local);
+    defer incoming.close();
+    let pending = TcpConnection::connect(__local, "127.0.0.1", incoming.localPort());
+    let socket = await incoming.accept(__local);
+    let transport = await pending;
+    let connecting = client.upgrade(__local, transport, "localhost");
+    let peer = await server.accept(__local, socket);
+    defer peer.close();
+    let stream = await connecting;
+    defer stream.close();
+    expect(stream.protocol(__local).isEmpty(), "no ALPN");
+    expect(await stream.write(__local, "") == 0, "empty write");
+    let current = stream.read(__local, 8);
+    await sleep(__local, 2);
+    expect(current.cancel(), "cancel");
+    let done = await current.outcome(__local);
+    expect(
+        current.isCancelled() && try(stream.version(__local)).isErr(),
+        "cancelled stream"
+    );
+    expect(try(await stream.write(__local, "")).isErr(), "empty write on closed stream");
+}
+
+/// A client waiting on a silent TCP peer must respect normal task deadlines.
+fn stalled(client: TlsConfig) {
+    let incoming = listener(__local);
+    defer incoming.close();
+    let connecting = client.connect(__local, "localhost", incoming.localPort());
+    let peer = await incoming.accept(__local);
+    defer peer.close();
+    let result = try(await connecting.timeout(__local, 10));
+    expect(result.isErr() && result.unwrapErr().code() == "ETIMEDOUT", "deadline");
+    while !(await peer.read(__local, 4096)).isEmpty() {
+        yieldNow();
+    }
+}
+
+fn main() {
+    let trusted = TlsConfig::client(__local, TlsOptions { trustFile: "local.pem" });
+    let server = TlsConfig::server(__local, "local.pem", "local.key");
+    expect(
+        try(TlsConfig::server(__local, "local.pem", "missing.key")).isErr(),
+        "bad key"
+    );
+    expect(
+        try(TlsConfig::client(__local, TlsOptions { protocols: [""] })).isErr(),
+        "empty protocol"
+    );
+    expect(try(await trusted.connect(__local, ".example", 443)).isErr(), "suffix");
+    expect(
+        try(await trusted.connect(__local, "localhost\0.invalid", 443)).isErr(),
+        "embedded zero"
+    );
+    exchange(TlsVersion::Automatic, "TLSv1.3", false);
+    exchange(TlsVersion::Tls12, "TLSv1.2", false);
+    exchange(TlsVersion::Tls13, "TLSv1.3", true);
+    reject(trusted, server, "wrong.example", "TLS_VERIFY");
+    reject(trusted, server, "127.0.0.2", "TLS_VERIFY");
+    reject(TlsConfig::client(__local), server, "localhost", "TLS_VERIFY");
+    let pinned = TlsConfig::client(__local, TlsOptions { trustFile: "local.pem", version: TlsVersion::Tls13 });
+    reject(pinned, serverConfig(TlsVersion::Tls12, ""), "localhost", "");
+    let mismatch = TlsConfig::client(__local, TlsOptions { trustFile: "local.pem", protocols: ["unmatched"] });
+    reject(mismatch, serverConfig(TlsVersion::Automatic, ""), "localhost", "");
+    reject(trusted, serverConfig(TlsVersion::Tls12, "local.pem"), "localhost", "");
+    truncated(trusted, server);
+    upgrade(trusted, server);
+    stalled(trusted);
+    Console::printLine("ok");
+}

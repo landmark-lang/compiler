@@ -36,9 +36,13 @@ impl Generator<'_> {
             let recv = self.expr(s, head, None)?;
             (recv.ty.clone(), Some(recv))
         };
-        if self.facts.is_some() && ns.is_none() && member.as_function_call().is_none() {
+        if self.facts.is_some() && ns.is_none() && (s.worker || member.as_function_call().is_none())
+        {
             let candidates = self.member_candidates(s, &ty, r.is_static);
             if let Some(facts) = self.facts.as_mut() {
+                if s.worker {
+                    facts.worker_sites.insert(r.value.unwrap());
+                }
                 facts
                     .members
                     .entry(r.value.unwrap())
@@ -378,6 +382,11 @@ impl Generator<'_> {
                     .and_then(|r| r.value)
                     .unwrap_or(site);
                 facts.calls.entry(target).or_default().insert(id);
+                if s.initializing_global
+                    && attr(self.a.get(id).unwrap(), "intrinsic") == Some("thread_start")
+                {
+                    facts.global_thread_starts.insert(target);
+                }
             }
         }
         let n = self.node(id);
@@ -401,20 +410,7 @@ impl Generator<'_> {
                 n.id
             ));
         }
-        if s.worker
-            && !(matches!(
-                attr(n, "native"),
-                Some(
-                    "lm_atomic_load"
-                        | "lm_atomic_store"
-                        | "lm_atomic_compare"
-                        | "lm_atomic_add"
-                        | "lm_channel_send"
-                        | "lm_channel_receive_or"
-                        | "lm_channel_close"
-                )
-            ))
-        {
+        if s.worker && !worker::permitted_method(n) {
             return Err("Worker isolation permits only synchronized handle operations".into());
         }
         let args = args
@@ -472,6 +468,9 @@ impl Generator<'_> {
                 ));
             }
             let mut out = self.intrinsic(op, receiver, args, sig.result.clone())?;
+            if op == "channel_wait_receive" {
+                out.code = format!("({{{}}})", s.checked_call(&sig.result, out.code));
+            }
             if matches!(op, "raise" | "write" | "delete" | "set") {
                 out.code = format!("({{ (void)({}); {} (void)0; }})", out.code, s.checkpoint());
             }
@@ -626,6 +625,7 @@ impl Generator<'_> {
                 | "box"
                 | "move"
                 | "parallel"
+                | "thread_start"
                 | "spawn"
                 | "group_spawn"
                 | "task_then"
@@ -643,7 +643,13 @@ impl Generator<'_> {
         }
         if matches!(
             op,
-            "parallel" | "spawn" | "group_spawn" | "task_then" | "task_catch" | "box"
+            "parallel"
+                | "thread_start"
+                | "spawn"
+                | "group_spawn"
+                | "task_then"
+                | "task_catch"
+                | "box"
         ) {
             for v in &args {
                 pre += &self.hold(&v.ty, "lm_destination()", &v.code)?;
@@ -657,7 +663,8 @@ impl Generator<'_> {
             "task_outcome" | "group_all" => (true, 0),
             "group_spawn" => (true, 1),
             "parallel" => (false, 2),
-            "channel_receive" => (true, 0),
+            "thread_start" if matches!(args.len(), 1 | 2) => (false, args.len()),
+            "channel_receive" | "channel_wait_receive" => (true, 0),
             "get" | "equal" | "write" | "task_then" | "task_catch" => (true, 1),
             "set" => (true, 2),
             _ => return Err(format!("Unknown intrinsic {op}")),
@@ -675,7 +682,8 @@ impl Generator<'_> {
             "raise"=>format!("lm_raise({0}.f_rawMessage,{0}.f_rawStackTrace,{0}.f_rawCode)",args[0].code),
             "spawn" | "group_spawn" => self.spawn_adapter(&args[0], elem()?,(op=="group_spawn").then_some(r))?,
             "parallel" => self.worker_adapter(&args[0],&args[1],elem()?)?,
-            "channel_receive" =>format!("({{ {} received={{0}}; if(lm_channel_receive(&{r},&received.data.v_Some.p0))received.tag=1; received; }})",result.c()),
+            "thread_start" => self.thread_adapter(&args[0], args.get(1), elem()?)?,
+            "channel_receive" | "channel_wait_receive" =>format!("({{ {} received={{0}}; if(lm_{op}(&{r},&received.data.v_Some.p0))received.tag=1; received; }})",result.c()),
             "group_all" => {
                 let element=elem()?.1.first().ok_or("Missing group element type")?;
                 format!("lm_group_all({r},sizeof({}))",element.c())

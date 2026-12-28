@@ -98,6 +98,8 @@ fn hash_file(hash: &mut Sha256, path: &Path) -> Result<(), String> {
 pub struct NativeModules {
     pub digest: bool,
     pub markup: bool,
+    /// An emitted function calls the memory-only OpenSSL adapter.
+    pub tls: bool,
 }
 
 /// Build the package object and its matching runtime archive.
@@ -131,9 +133,39 @@ pub fn assemble(
     files.retain(|file| match file.file_name().and_then(|v| v.to_str()) {
         Some("digest.c") => modules.digest,
         Some("markup.c") => modules.markup,
+        Some("tls.c") => modules.tls,
         _ => true,
     });
     files.sort();
+    // Apple SDKs do not ship OpenSSL. Prefer an explicit installation,
+    // then the standard Homebrew prefixes. Other hosts can use system paths.
+    let openssl = if app && modules.tls {
+        let root = std::env::var_os("LMK_OPENSSL")
+            .map(PathBuf::from)
+            .or_else(|| {
+                if cfg!(target_os = "macos") {
+                    let prefix = if cfg!(target_arch = "aarch64") {
+                        "/opt/homebrew"
+                    } else {
+                        "/usr/local"
+                    };
+                    Some(Path::new(prefix).join("opt/openssl@3"))
+                } else {
+                    None
+                }
+            });
+        if let Some(dir) = &root {
+            if !dir.is_absolute() || !dir.join("include/openssl/ssl.h").is_file() {
+                return Err(
+                    "TLS requires OpenSSL 3. Set LMK_OPENSSL to its absolute installation prefix"
+                        .into(),
+                );
+            }
+        }
+        root
+    } else {
+        None
+    };
     let mut xml_include = None;
     if app && modules.markup {
         let dir = if let Some(path) = std::env::var_os("LMK_XML_INCLUDE") {
@@ -165,6 +197,10 @@ pub fn assemble(
     }
     hash.update(version.stdout);
     hash.update(format!("{xml_include:?}"));
+    if let Some(dir) = &openssl {
+        hash.update(format!("{dir:?}"));
+        hash_file(&mut hash, &dir.join("include/openssl/opensslv.h"))?;
+    }
     hash.update(format!(
         "{:?} {}",
         cc(config),
@@ -224,6 +260,9 @@ pub fn assemble(
         {
             let path = dir.join(format!("rt_{i}.o"));
             let mut cmd = cc(config);
+            if let Some(dir) = &openssl {
+                cmd.arg("-I").arg(dir.join("include"));
+            }
             if let Some(dir) = &xml_include {
                 cmd.arg("-I").arg(dir);
             }
@@ -252,7 +291,17 @@ pub fn assemble(
     if cfg!(target_os = "linux") {
         link.args(["-ldl", "-lrt"]);
     }
-    if modules.digest && !cfg!(target_os = "macos") {
+    if modules.tls {
+        if let Some(dir) = &openssl {
+            let lib = if dir.join("lib64/libssl.so").is_file() {
+                "lib64"
+            } else {
+                "lib"
+            };
+            link.arg("-L").arg(dir.join(lib));
+        }
+        link.args(["-lssl", "-lcrypto"]);
+    } else if modules.digest && !cfg!(target_os = "macos") {
         link.arg("-lcrypto");
     }
     if modules.markup {

@@ -1,0 +1,225 @@
+import "std:async/loop";
+import "std:system";
+import "std:test";
+
+let mut counter = 40;
+
+/// Each loop receives a copy of this record. Only the two channels and
+/// the atomic counter inside it have shared state.
+class Work {
+    public inbox: IntChannel;
+    public ready: IntChannel;
+    public count: AtomicInt;
+}
+
+class Report {
+    public thread: int;
+    public sum: int;
+    public initial: int;
+}
+
+/// Use a local task, an event loop callback and a timer on each OS thread.
+fn consume(input: Work): Report {
+    let identity = Thread::id();
+    let here = spawn(
+        __local,
+        fn(): int {
+            await EventLoop::prepare(__local);
+            await sleep(__local, 1);
+            return Thread::id();
+        }
+    );
+    expect(await here == identity, "task stayed on its loop");
+    counter += 1;
+    input.ready.send(identity);
+    let mut sum = 0;
+    let mut value = input.inbox.receive();
+    while value.isSome() {
+        sum += value.unwrap();
+        input.count.fetchAdd(1);
+        value = input.inbox.receive();
+    }
+    return Report { thread: identity, sum: sum, initial: counter };
+}
+
+/// Fill a three-slot buffer from multiple threads to exercise backpressure.
+fn produce(inbox: IntChannel) {
+    let mut i = 1;
+    while i <= 1000 {
+        expect(inbox.send(i), "send");
+        i += 1;
+    }
+}
+
+/// Both consumers must be active before either producer starts.
+fn distribute() {
+    let input = Work {
+        inbox: IntChannel::new(__local, 3),
+        ready: IntChannel::new(__local, 1),
+        count: AtomicInt::new(__local, 0)
+    };
+    let a = Thread::start(__local, consume, input);
+    let b = Thread::start(__local, consume, input);
+    let first = input.ready.receive().unwrap();
+    let second = input.ready.receive().unwrap();
+    expect(
+        first != second && first != Thread::id() && second != Thread::id(),
+        "OS identities"
+    );
+    let x = Thread::start(__local, produce, input.inbox);
+    let y = Thread::start(__local, produce, input.inbox);
+    await x;
+    await y;
+    input.inbox.close();
+    let left = await a;
+    let right = await b;
+    expect(left.thread != right.thread && left.thread == (await a).thread, "join");
+    expect(left.sum + right.sum == 1001000 && input.count.load() == 2000, "delivery");
+    expect(left.initial == 41 && right.initial == 41 && counter == 40, "isolated globals");
+}
+
+/// Pool workers use non-suspending operations to wake an event loop.
+fn sendFromPool(pipe: IntChannel): boolean {
+    return pipe.trySend(73);
+}
+
+/// Share an integer channel with the libuv pool inside a nested loop.
+fn nested(): int {
+    let pipe = IntChannel::new(__local, 1);
+    let sending = parallel(__local, sendFromPool, pipe);
+    let result = pipe.receive().unwrap();
+    expect(await sending, "pool wake");
+    return result;
+}
+
+/// Closing and cancellation must each detach exactly one pending waiter.
+fn waiters() {
+    let pipe = IntChannel::new(__local, 1);
+    let reading = spawn(__local, fn(): Option[int] {
+        return pipe.receive();
+    });
+    await sleep(__local, 1);
+    expect(reading.cancel(), "cancel reader");
+    await reading.outcome(__local);
+    expect(pipe.send(8) && pipe.size() == 1 && !pipe.trySend(5), "full");
+    let pending = spawn(__local, fn(): boolean {
+        return pipe.send(9);
+    });
+    let waiting = spawn(__local, fn(): boolean {
+        return pipe.send(10);
+    });
+    await sleep(__local, 1);
+    expect(pending.cancel(), "cancel writer");
+    await pending.outcome(__local);
+    pipe.close();
+    pipe.close();
+    expect(!await waiting && pipe.isClosed() && !pipe.send(11), "wake writer");
+    expect(pipe.receive().unwrap() == 8 && pipe.receive().isNone(), "drain");
+}
+
+/// A join waits for nested threads and unobserved tasks.
+fn relay(pipe: IntChannel) {
+    let child = Thread::start(__local, nested);
+    let queued = spawn(__local, fn() {
+        await sleep(__local, 1);
+        pipe.send(await child);
+    });
+}
+
+/// Keep the socket on its own loop and publish only its numeric port.
+fn serve(port: IntChannel) {
+    let listener = await TcpListener::listen(__local, "127.0.0.1", 0, 4);
+    defer listener.close();
+    port.send(listener.localPort());
+    let stream = await listener.accept(__local);
+    defer stream.close();
+    let request = await stream.read(__local, 1);
+    await stream.write(__local, request);
+}
+
+/// Exchange a byte between independent loops over a local TCP connection.
+fn exchange() {
+    let port = IntChannel::new(__local, 1);
+    let server = Thread::start(__local, serve, port);
+    let client = await TcpConnection::connect(__local, "127.0.0.1", port.receive().unwrap());
+    defer client.close();
+    await client.write(__local, "x");
+    expect(await client.read(__local, 1) == "x", "thread TCP");
+    await server;
+}
+
+/// A thread may outlive the helper that created its input.
+fn launch(ctx: Context): Task[int] {
+    let pipe = IntChannel::new(__local, 1);
+    pipe.send(12);
+    return Thread::start(ctx, takeOne, pipe);
+}
+
+/// Consume a channel retained across a parent's function return.
+fn takeOne(pipe: IntChannel): int {
+    await sleep(__local, 2);
+    return pipe.receive().unwrap();
+}
+
+/// The parent can cancel an active channel wait and an independent timer.
+fn blocked(input: Work) {
+    defer input.count.fetchAdd(1);
+    let other = sleep(__local, 60000);
+    input.ready.send(1);
+    input.inbox.receive();
+    input.count.fetchAdd(100);
+}
+
+/// Even a compute loop must service a cancellation request at checkpoints.
+fn spin(ready: IntChannel) {
+    ready.send(1);
+    while !ready.isClosed() {}
+}
+
+/// Transfer error strings after the child arena has been destroyed.
+fn fail() {
+    await sleep(__local, 1);
+    raise(Error::new("child {0}".format(__local, [42]), "CHILD"));
+}
+
+fn main() {
+    distribute();
+    exchange();
+    waiters();
+    let result = IntChannel::new(__local, 1);
+    await Thread::start(__local, relay, result);
+    expect(result.tryReceive().unwrap() == 73, "nested join");
+    expect(await launch(__local) == 12, "borrow");
+    let input = Work {
+        inbox: IntChannel::new(__local, 1),
+        ready: IntChannel::new(__local, 1),
+        count: AtomicInt::new(__local, 0)
+    };
+    let pending = Thread::start(__local, blocked, input);
+    input.ready.receive();
+    expect(pending.cancel(), "stop");
+    await pending.outcome(__local);
+    expect(pending.isCancelled() && input.count.load() == 1, "cleanup before join");
+    let spinning = Thread::start(__local, spin, input.ready);
+    input.ready.receive();
+    let timed = try(await spinning.timeout(__local, 5));
+    expect(
+        timed.isErr() && timed.unwrapErr().code() == "ETIMEDOUT" && spinning.isCancelled(),
+        "deadline"
+    );
+    let failure = try(await Thread::start(__local, fail));
+    expect(
+        failure.isErr() && failure.unwrapErr().code() == "CHILD" && failure.unwrapErr().message() == "child 42",
+        "failure"
+    );
+    let cpus = System::parallelism();
+    let mut workers = cpus - 1;
+    if workers < 4 {
+        workers = 4;
+    }
+    if workers > 64 {
+        workers = 64;
+    }
+    let size = Environment::variable(__local, "UV_THREADPOOL_SIZE").unwrap();
+    Console::printLine("{0}/{1}".format(__local, [size, workers]));
+}

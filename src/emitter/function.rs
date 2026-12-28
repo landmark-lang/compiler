@@ -481,7 +481,14 @@ impl Generator<'_> {
             } else {
                 (format!("v_{id}"), "")
             };
-            self.body += &format!("static {c} {star}{name};\n");
+            // Each hosted loop initializes its own module bindings. A global
+            // must never point at mutable storage owned by a different loop.
+            let local = if self.freestanding {
+                ""
+            } else {
+                "_Thread_local "
+            };
+            self.body += &format!("static {local}{c} {star}{name};\n");
         }
         let decl = if global {
             String::new()

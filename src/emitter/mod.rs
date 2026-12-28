@@ -87,6 +87,9 @@ struct Scope {
     recover: Option<String>,
     trace: bool,
     worker: bool,
+    /// Only the direct expression of a namespace binding is known to
+    /// execute during global initialization. Function bodies get a new scope.
+    initializing_global: bool,
     /// This permission is lexical. A new function or closure gets its own flag.
     allow_unsafe: bool,
     receiver: bool,
@@ -114,6 +117,12 @@ pub struct CheckFacts {
     pub receivers: BTreeMap<NodeId, std::collections::BTreeSet<Ty>>,
     /// Accessible receiver members for incomplete property expressions.
     pub members: BTreeMap<NodeId, BTreeMap<NodeId, String>>,
+    /// Member sites checked in the isolated specialization of a pool job.
+    /// One declaration may also be called normally, with a wider API.
+    pub worker_sites: HashSet<NodeId>,
+    /// Direct launches during global initialization always fail with EBUSY.
+    /// Editors can flag these without executing the initializer.
+    pub global_thread_starts: std::collections::BTreeSet<NodeId>,
     errors: Vec<String>,
     site: Option<NodeId>,
 }
@@ -207,6 +216,13 @@ pub fn check(
     if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts), false) {
         facts.errors.push(message);
     }
+    // A body can be visited first as an ordinary function and later as a
+    // pool worker, or in reverse order. Restrict candidates after both visits.
+    for site in &facts.worker_sites {
+        if let Some(members) = facts.members.get_mut(site) {
+            members.retain(|&id, _| a.get(id).is_some_and(worker::permitted_method));
+        }
+    }
     if facts.errors.is_empty() {
         Ok(())
     } else {
@@ -247,6 +263,7 @@ fn lower<'a>(
         freestanding,
         ..Scope::default()
     };
+    scope.initializing_global = true;
     for id in g.symbols.globals.clone() {
         let n = g.node(id);
         scope.ns = n.context.unwrap();
@@ -267,6 +284,7 @@ fn lower<'a>(
             return Err(error(n, "Duplicate global binding"));
         }
     }
+    scope.initializing_global = false;
     for &id in &g.symbols.checks {
         scope.ns = g.node(id).context.unwrap_or(root);
         scope.vars = g.module_vars(scope.ns);
@@ -399,6 +417,12 @@ fn lower<'a>(
             g.body += "}\n";
             init = "lm_register_global_cleanup(lm_destroy_globals);\n".to_owned() + &init;
         }
+        // Metadata is immutable and shared. Initializers and their drop
+        // guards belong to the loop that owns each global cell.
+        if !init.is_empty() {
+            g.body += &format!("static void lm_initialize_globals(void){{\n{init}}}\n");
+            init = "lm_register_global_init(lm_initialize_globals); lm_init_loop_globals(); if(lm_task_unwinding()) return;\n".into();
+        }
         g.body += "void lmk_main(lmk_Environment *env) {\n(void)env;\n";
         let metadata = g.reflection()?;
         g.body += &metadata;
@@ -428,6 +452,8 @@ fn lower<'a>(
             digest: ["lm_crypto_sha256", "lm_crypto_hmac256", "lm_bucket_int", "lm_bucket_string", "lm_bucket_bytes"]
                 .iter().any(|symbol| g.seen.contains(*symbol)),
             markup: g.seen.contains("lm_parse_markup"),
+            // Library imports alone do not require OpenSSL.
+            tls: g.seen.iter().any(|symbol| symbol.starts_with("lm_tls_")),
         },
     };
     if g.facts.is_some() {

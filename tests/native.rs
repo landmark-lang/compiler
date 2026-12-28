@@ -38,10 +38,21 @@ impl Project {
     /// Lost wakeups and missing loop checkpoints must fail the fixture
     /// instead of blocking every subsequent native test indefinitely.
     fn execute(&self, input: Option<&[u8]>) -> Output {
+        self.execute_configured(input, |_| {})
+    }
+
+    /// Apply a test's environment only to its child process, keeping parallel
+    /// test runners independent of each other's libuv configurations.
+    fn execute_configured(
+        &self,
+        input: Option<&[u8]>,
+        configure: impl FnOnce(&mut Command),
+    ) -> Output {
         use std::io::Write;
         use std::process::Stdio;
         use std::time::{Duration, Instant};
         let mut command = Command::new(self.0.join("build/debug/probe"));
+        configure(&mut command);
         if input.is_some() {
             command.current_dir(&self.0).stdin(Stdio::piped());
         }
@@ -71,7 +82,11 @@ impl Project {
         if output.status.success() {
             let err = String::from_utf8_lossy(&output.stderr);
             assert!(
-                err.contains(" active=0 reserved=0 "),
+                err.contains(" active=0 reserved=0 ")
+                    && err
+                        .lines()
+                        .filter(|line| line.starts_with("Landmark arenas "))
+                        .all(|line| line.contains(" active=0 reserved=0 ")),
                 "Leaked lifetime or missing arena report: {err}"
             );
         }
@@ -677,6 +692,73 @@ fn module_identity_and_base_contracts() {
     p.fail("base Reader[type T]{fn get(this):T;} class C{} impl Reader[int] for C {fn get(this):string{return \"a\";}} fn main(){}","matching signature");
 }
 
+/// Generate a private loopback identity for this run. No keys are checked
+/// into the SDK and the tests do not contact a public certificate authority.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv, OpenSSL 3 and the openssl CLI"]
+fn tls_streams() {
+    let p = Project::new("tls");
+    fs::write(
+        p.0.join("cert.cnf"),
+        "[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n\
+         [dn]\nCN=localhost\n[ext]\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n\
+         basicConstraints=critical,CA:TRUE\n",
+    )
+    .unwrap();
+    success(
+        Command::new("openssl")
+            .current_dir(&p.0)
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "rsa:2048",
+                "-nodes",
+                "-days",
+                "1",
+                "-keyout",
+                "local.key",
+                "-out",
+                "local.pem",
+                "-config",
+                "cert.cnf",
+            ])
+            .output()
+            .unwrap(),
+    );
+    p.source(include_str!("fixtures/tls.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute(Some(b""))), "ok\n");
+    }
+
+    // Check the documented client and server against the same identity.
+    let guide = include_str!("../../std/README.md");
+    let example = guide
+        .split_once("### TLS streams")
+        .unwrap()
+        .1
+        .split_once("```landmark")
+        .unwrap()
+        .1
+        .split_once("```")
+        .unwrap()
+        .0;
+    p.source(example);
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.execute(Some(b""))), "x\n");
+
+    // Importing type definitions alone must not require a provider installation.
+    p.source(r#"import "std:net/tls"; fn main(){Console::printLine("plain");}"#);
+    success(
+        p.build_command(&["--debug", "--sanitize", "-O3"])
+            .env("LMK_OPENSSL", p.0.join("missing"))
+            .output()
+            .unwrap(),
+    );
+    assert_eq!(success(p.run()), "plain\n");
+}
+
 /// Exercise real timers, local sockets, handle passing, file operations,
 /// host snapshots and unsafe boundaries against a private shared library.
 #[test]
@@ -972,6 +1054,52 @@ fn structured_groups() {
     p.source(include_str!("fixtures/groups.lmk"));
     success(p.build(&["--debug", "--sanitize", "-O2"]));
     assert_eq!(success(p.run()), "joined\n");
+}
+
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn dedicated_event_loops() {
+    let p = Project::new("threads");
+    p.source(include_str!("fixtures/threads.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        let default = success(p.execute_configured(None, |cmd| {
+            cmd.env_remove("UV_THREADPOOL_SIZE");
+        }));
+        let (observed, expected) = default.trim().split_once('/').unwrap();
+        assert_eq!(observed, expected);
+        assert!((4..=64).contains(&expected.parse::<u32>().unwrap()));
+        let custom = success(p.execute_configured(None, |cmd| {
+            cmd.env("UV_THREADPOOL_SIZE", "1");
+        }));
+        assert_eq!(custom, format!("1/{expected}\n"));
+    }
+    for (declaration, body, message) in [
+        (
+            "fn read(p: Ref[int]): int { return 1; }",
+            "read, copy(__local, 1)",
+            "cannot transfer",
+        ),
+        (
+            "class Boxed { public data: Array[int]; } fn read(p: Boxed): int {return 1;}",
+            "read, Boxed { data: [1] }",
+            "cannot transfer",
+        ),
+        (
+            "fn give(): IntChannel { return IntChannel::new(__local, 1); }",
+            "give",
+            "cannot transfer",
+        ),
+        ("", "fn(): int { return x; }", "named function"),
+    ] {
+        p.fail(
+            &format!(
+                "{declaration} fn main() {{let x = 1; let t = Thread::start(__local, {body});}}"
+            ),
+            message,
+        );
+    }
+    p.fail("fn read(q: IntChannel):int {return q.receive().unwrap();} fn main(){let t = parallel(__local, read, IntChannel::new(__local,1));}", "Worker isolation");
 }
 
 #[test]
@@ -1500,6 +1628,9 @@ fn standard_library_examples() {
     p.source(example("## Timers and the event loop"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.run()), "Advanced true, one-shot 1\n");
+    p.source(example("### OS threads and shared channels"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "30\n");
     p.source(example("### TCP"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.execute(Some(b""))), "x\n");
