@@ -240,12 +240,10 @@ fn processFile(ctx: Context, path: string): Task[int] {
 
 Cancelling a waiter leaves the read in flight. File close serializes behind pending work. The final native callback releases scratch storage.
 
-
-The generated code should follow this control flow. The helper names below are illustrative.
+Generated loops call `lm_task_poll` before each iteration, including after a `continue`. The trace frame holds the current task across suspension. An ordinary iteration consumes one unit of its budget. Budget expiry and cancellation go through the scheduler, which also checks for cancellation on resumption. The cleanup labels below illustrate the control flow.
 
 ```c
-lmk_task_yield();
-if (lm_task_should_cancel()) goto cleanup_cancelled;
+if (lm_task_poll(frame.task)) goto cleanup_cancelled;
 
 lm_AwaitStatus status = lm_await_into(request, &count, sizeof(count));
 if (status == LM_AWAIT_FAILED) goto cleanup_failed;

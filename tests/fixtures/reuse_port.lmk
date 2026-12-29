@@ -147,9 +147,83 @@ fn policies() {
     }
 }
 
+/// Allow exactly two requests. Send readiness after binding an ephemeral port.
+fn persistentLoop(ready: IntChannel) {
+    defer ready.close();
+    let mut server = HttpServer::new("127.0.0.1", 0 as uint16, 16, reply);
+    ready.send(server.localPort());
+    server.start(4, 2);
+}
+
+/// Send a complete pipeline and collect bytes until the server closes it.
+fn pipeline(port: int, request: string): string {
+    let client = await TcpConnection::connect(__local, "127.0.0.1", port);
+    defer client.close();
+    await client.write(__local, request);
+    let mut output = StringBuilder::create(__local);
+    forever {
+        let chunk = await client.read(__local, 1024).timeout(__local, 2000);
+        if chunk.isEmpty() {
+            break;
+        }
+        output.add(chunk);
+    }
+    return output.finish(__local);
+}
+
+/// The input buffer preserves read-ahead, HEAD has no payload, and the cap
+/// forces a closing response before the third request can reach the handler.
+fn persistentHttp() {
+    let ready = IntChannel::new(__local, 1);
+    let server = Thread::start(__local, persistentLoop, ready);
+    defer server.cancel();
+    let port = ready.receive().unwrap();
+    let get = "GET /é?q=1 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    let head = "HEAD /x HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    let response = pipeline(port, "{0}{1}{0}".format(__local, [head, get]));
+    expect(
+        response.contains("Content-Length: 7\r\nConnection: keep-alive\r\n\r\nHTTP/1.1 200 OK"),
+        "HEAD framing"
+    );
+    expect(
+        response.endsWith("Content-Length: 11\r\nConnection: close\r\n\r\nGET /é?q=1"),
+        "byte length and request cap"
+    );
+    let closing = "GET /first HTTP/1.1\r\nHost: x\r\nConnection: keep-alive, CLOSE\r\n\r\n";
+    let last = pipeline(port, "{0}{1}".format(__local, [closing, get]));
+    expect(last.endsWith("Connection: close\r\n\r\nGET /first"), "explicit close");
+    let old = pipeline(port, "GET /old HTTP/1.0\r\n\r\n");
+    expect(old.endsWith("Connection: close\r\n\r\nGET /old"), "HTTP/1.0 close");
+    let missing = pipeline(port, "GET / HTTP/1.1\r\n\r\n");
+    expect(missing.startsWith("HTTP/1.1 400"), "missing Host");
+    let empty = "GET /empty HTTP/1.1\r\nHOST: example\r\ncontent-length: 0\r\n\r\n";
+    let pair = pipeline(port, "{0}{1}".format(__local, [empty, get]));
+    expect(pair.contains("GET /emptyHTTP/1.1 200 OK"), "zero length permits reuse");
+    let bad = [
+        "Host: twice",
+        "Content-Length: 1",
+        "Content-Length: 0\r\nContent-Length: 0",
+        "Transfer-Encoding: chunked",
+        "Bad Field: 1"
+    ];
+    let mut i = 0;
+    while i < bad.size() {
+        let raw = "GET / HTTP/1.1\r\nHost: x\r\n{0}\r\n\r\n{1}".format(__local, [bad[i], get]);
+        let rejected = pipeline(port, raw);
+        expect(
+            rejected.startsWith("HTTP/1.1 400") && rejected.endsWith("Connection: close\r\n\r\n"),
+            "invalid framing"
+        );
+        i += 1;
+    }
+    server.cancel();
+    await server.outcome(__local);
+}
+
 fn main() {
     policies();
     httpListeners();
+    persistentHttp();
     udpListeners();
     sharedUdp();
     Console::printLine("ok");

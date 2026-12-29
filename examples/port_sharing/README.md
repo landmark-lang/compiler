@@ -13,4 +13,4 @@ HTTP replies include the worker ID and request target. UDP replies contain the w
 
 Every thread builds its own handler and libuv handles. HTTP uses `TcpListenOptions { reusePort: true }` and serves up to 64 clients per worker. Each UDP loop calls `bindShared` and replies with `sendTo`. A bind failure propagates to the parent and cancels the other worker loops.
 
-The HTTP example serves one GET or HEAD request per connection and returns plain text. It does not parse request bodies, implement keep-alive or negotiate HTTP/2.
+The HTTP example serves one GET or HEAD request per connection and returns plain text. To enable HTTP/1.1 keep-alive, replace `server.start()` with `server.start(64, 1000)` in the worker. Each client can then send up to 1,000 requests on the same connection and will see the same worker ID throughout. The server accepts bodyless requests and does not negotiate HTTP/2.

@@ -66,9 +66,30 @@ fn main() {
     if "🌊".join(__local, ["x", "y"]) != "x🌊y" {
         panic("join");
     }
+    // The native join sizes the output by bytes, including embedded zeroes.
+    let mut zero = "";
+    zero.append(__local, 0);
+    lifetime joined;
+    let raw = zero.join(joined, ["x", "", "é"]);
+    if raw.byteLength() != 5 || raw.byteAt(2) != 0 as byte || joined.objects() != 1 {
+        panic("single allocation join");
+    }
+    if !",".join(__local, Array[string]::ofSize(__local, 0)).isEmpty() {
+        panic("empty join");
+    }
     let fields = "🌊a🌊🌊b🌊".split(__local, "🌊");
     if fields.size() != 5 || ",".join(__local, fields) != ",a,,b," || "abc".split(__local, "")[0] != "abc" {
         panic("split");
+    }
+    // Decode malformed literal bytes but leave raw argument bytes intact.
+    let partial = "é".copyBytes(__local, 0, 1);
+    let template = "".join(__local, [partial, "{{{00}}}", zero, "👋"]);
+    let expanded = template.format(__local, [partial]);
+    if expanded != "".join(__local, ["�{", partial, "}", zero, "👋"]) {
+        panic("format literal ranges");
+    }
+    if "{bad} {1} {{0}} {0} {".format(__local, ["ok"]) != "{bad} {1} {0} ok {" {
+        panic("preserve unmatched template text");
     }
     let step = Step { count: copy(__local, 0) };
     if "{2}{0}{2}".format(__local, [step, true, step]) != "212" || step.count.deref().unwrap() != 2 {

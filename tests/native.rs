@@ -491,7 +491,10 @@ fn task_continuations() {
             c.contains("lm_await_into(")
                 && c.contains("lm_spawn(")
                 && c.contains("lm_task_cancel(")
-                && c.contains("lm_task_should_cancel(")
+                // The spin loop checks cancellation and charges its scheduler
+                // budget through the same frame-local poll, even on continue.
+                && c.contains("lm_task_poll(frame.task)")
+                && c.contains("lm_trace_position(&frame,")
         );
         assert!(!c.contains("uv_run("));
     }

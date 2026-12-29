@@ -636,12 +636,14 @@ impl Generator<'_> {
         }
         if s.trace {
             // Keep debugger locations independent of the checkout path.
+            // LM_TRACE installed this frame on entry. Updating it directly
+            // preserves source positions without a task lookup per statement.
             let file = std::path::Path::new(&n.source)
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(&n.source);
             out += &format!(
-                "\n#line {} {}\nlm_trace_at({},{});\n",
+                "\n#line {} {}\nlm_trace_position(&frame,{},{});\n",
                 n.line.max(1),
                 quote(file),
                 n.line,
@@ -814,12 +816,12 @@ impl Generator<'_> {
         let (mut body, ret) = self.block(&mut child, &cond.children)?;
         if looping && !self.freestanding {
             // Budget every iteration, including paths ending in continue.
+            // Exported leaf functions have no trace frame. The runtime
+            // falls back to the current scheduler or worker in that case.
+            let task = if s.trace { "frame.task" } else { "NULL" };
             body.insert_str(
                 0,
-                &format!(
-                    "lmk_task_yield();\nif (lm_task_should_cancel()) {{ {} }}\n",
-                    s.checkpoint()
-                ),
+                &format!("if (lm_task_poll({task})) {{ {} }}\n", s.checkpoint()),
             );
         }
         if n.kind == AstKind::Else {
