@@ -1,0 +1,87 @@
+import "std:net/http1";
+import "std:net/http/request";
+import "std:net/http/response";
+
+/// Include the worker ID and request target in each reply so clients can
+/// observe how the OS distributes new connections across the workers.
+fn respond(request: HttpRequest): HttpResponse {
+    return HttpResponse::text("worker {0} {1}\n".format(__local, [Thread::id(), request.target()]));
+}
+
+/// Reply to the source of each datagram without changing the socket's peer.
+fn datagrams(socket: UdpSocket) {
+    let identity = Thread::id() as string;
+    forever {
+        lifetime packet;
+        let message = await socket.receive(packet, 1024);
+        await socket.sendTo(packet, identity, message.address(), message.port());
+    }
+}
+
+/// Construct both servers on this OS thread. Each worker runs its own
+/// HTTP accept loop and UDP receive loop for the same numeric port.
+fn worker(port: int) {
+    /*
+     * Bind on the worker that will handle each connection. This keeps socket
+     * operations on their owning event loop and avoids passing connections
+     * between threads. Every worker opts into port sharing before binding.
+     * The OS decides which worker accepts a connection. On macOS the runtime
+     * gives these workers separate handles to one kernel accept queue.
+     *
+     * TCP and UDP have independent port spaces. Both services can wait for
+     * I/O on one loop, but starting either inline would prevent the other
+     * from starting. Run them as sibling tasks and stop both if one exits.
+     */
+    let options = TcpListenOptions { reusePort: true };
+    // Request a TCP backlog of 128. The active session limit is set by start below.
+    let http = HttpServer::new("127.0.0.1", port as uint16, 128, options, respond);
+    // Close the listener even if the UDP bind fails before the HTTP task starts.
+    defer http.close();
+    let udp = await UdpSocket::bindShared(__local, "127.0.0.1", port, false);
+    defer udp.close();
+    let services = TaskGroup[Unit]::new(__local, 2);
+    defer services.close();
+    services.spawn(__local, fn() {
+        // The mutable receiver shares the bound listener. start defaults to 64 sessions.
+        let mut server = http;
+        server.start();
+    });
+    services.spawn(__local, fn() {
+        datagrams(udp);
+    });
+    // Neither service normally returns. The first exit cancels and drains its sibling.
+    await services.race(__local);
+}
+
+/// Each monitor starts a named thread entry. If one worker fails, cancel
+/// its peers and let their owning loops close all sockets before exit.
+fn serve(workers: int, port: int) {
+    // Binding port zero independently would let each worker choose a different port.
+    if workers < 1 || port < 1 || port > 65535 {
+        raise(Error::new("Expected a worker count and a fixed port", "EINVAL"));
+    }
+    // Reserve one monitor per worker so every thread can start before any returns.
+    let group = TaskGroup[Unit]::new(__local, workers);
+    defer group.close();
+    let mut i = 0;
+    while i < workers {
+        group.spawn(
+            __local,
+            fn() {
+                // Only the port crosses the thread boundary. The worker binds its own sockets.
+                let job = Thread::start(__local, worker, port);
+                // Forward monitor cancellation to the thread whose completion it awaits.
+                defer job.cancel();
+                await job;
+            }
+        );
+        i += 1;
+    }
+    // Propagate a worker failure to the caller after stopping the other monitors.
+    await group.race(__local);
+}
+
+/// Serve HTTP and UDP on three independent event loops.
+fn main() {
+    serve(3, 18080);
+}

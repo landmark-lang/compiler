@@ -22,9 +22,16 @@ impl Access {
 
     /// Share visibility rules with partial editor snapshots which only
     /// have lexical owners and module identities, not a complete AST.
-    pub fn denied(scope: u32, same_module: bool, same_type: bool) -> Option<&'static str> {
+    pub fn denied(
+        scope: u32,
+        same_module: bool,
+        same_library: bool,
+        same_type: bool,
+    ) -> Option<&'static str> {
         if scope & SCOPE_INTERNAL != 0 && !same_module {
             Some("internal")
+        } else if scope & SCOPE_LIBRARY != 0 && !same_library {
+            Some("__library__")
         } else if scope & SCOPE_EXCLUSIVE != 0 && !(same_type && same_module) {
             Some("exclusive")
         } else if scope & SCOPE_CLASSIFIED != 0 && !same_type {
@@ -36,10 +43,25 @@ impl Access {
 
     /// Namespace and member visibility are independent. In particular,
     /// 'internal public' makes a method public within its own module.
-    pub fn check(&self, declaration: &AstNode, owner: &str) -> Result<(), String> {
+    pub fn check(
+        &self,
+        symbols: &Symbols,
+        declaration: &AstNode,
+        owner: &str,
+    ) -> Result<(), String> {
         let same_module = declaration.context == Some(self.ns);
         let same_type = !owner.is_empty() && self.owner == owner;
-        let Some(denied) = Self::denied(declaration.scope, same_module, same_type) else {
+        // An extension method may be declared separately from a restricted
+        // type. Receiving a value by inference cannot widen its visibility.
+        if !owner.is_empty() {
+            symbols.check_type_access(self.ns, owner, owner)?;
+        }
+        let same_library = declaration.scope & SCOPE_LIBRARY == 0
+            || declaration
+                .context
+                .is_some_and(|module| symbols.same_library(self.ns, module));
+        let Some(denied) = Self::denied(declaration.scope, same_module, same_library, same_type)
+        else {
             return Ok(());
         };
         let prefix = if owner.is_empty() {
@@ -80,7 +102,7 @@ impl Symbols {
                     .find(|n| n.id == name && n.as_variable().is_some())
             })
             .ok_or_else(|| format!("Unknown field {owner}.{name}"))?;
-        access.check(field, owner)?;
+        access.check(self, field, owner)?;
         Ok(field.flags & FLAG_FINAL == 0)
     }
 
@@ -103,7 +125,7 @@ impl Symbols {
                     .find(|n| n.id == name && n.as_enum_variant().is_some())
             })
         {
-            access.check(variant, owner)?;
+            access.check(self, variant, owner)?;
         }
         Ok(())
     }
@@ -123,7 +145,7 @@ impl Symbols {
             .filter_map(|&i| a.get(i))
             .find(|n| n.context == Some(module) && n.id == name)
         {
-            Access::new(ns, "").check(decl, "")?;
+            Access::new(ns, "").check(self, decl, "")?;
         }
         Ok(())
     }

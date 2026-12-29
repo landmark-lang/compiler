@@ -1,5 +1,5 @@
 class Boxed[type T] {
-    public flag: byte;
+    __library__ public flag: byte;
     exclusive final value: T;
 }
 
@@ -16,6 +16,9 @@ enum Answer[type T] {
 
 fn inspect(): int {
     let info = TypeInfo::of[Boxed[int]](__local);
+    if info.fields[0].visibility != "__library__" {
+        panic("library field");
+    }
     if info.fields[1].offset != 8 || info.fields[1].writable || info.fields[1].visibility != "exclusive" {
         panic("field");
     }

@@ -233,8 +233,35 @@ fn sockets() {
     expect(try(client.queuedBytes()).isErr(), "closed");
 }
 
+/// Exercise every family even when the tests run on just one kernel.
+fn operatingSystems() {
+    expect(OperatingSystem::fromName("Linux") == OperatingSystem::Linux, "Linux");
+    expect(OperatingSystem::fromName("Darwin") == OperatingSystem::Darwin, "Darwin");
+    expect(OperatingSystem::fromName("Windows_NT") == OperatingSystem::Windows, "Windows");
+    expect(OperatingSystem::fromName("MINGW32_NT-10.0") == OperatingSystem::Windows, "MinGW");
+    expect(OperatingSystem::fromName("MINGW64_NT-10.0") == OperatingSystem::Windows, "MinGW64");
+    expect(OperatingSystem::fromName("FreeBSD") == OperatingSystem::FreeBSD, "FreeBSD");
+    expect(OperatingSystem::fromName("OpenBSD") == OperatingSystem::OpenBSD, "OpenBSD");
+    expect(OperatingSystem::fromName("NetBSD") == OperatingSystem::NetBSD, "NetBSD");
+    expect(
+        OperatingSystem::fromName("DragonFly") == OperatingSystem::DragonFlyBSD,
+        "DragonFly"
+    );
+    expect(OperatingSystem::fromName("SunOS") == OperatingSystem::SunOS, "SunOS");
+    expect(OperatingSystem::fromName("AIX") == OperatingSystem::AIX, "AIX");
+    expect(OperatingSystem::fromName("Haiku") == OperatingSystem::Haiku, "Haiku");
+    expect(OperatingSystem::fromName("") == OperatingSystem::Unknown, "empty name");
+    expect(OperatingSystem::fromName("LinuxOther") == OperatingSystem::Unknown, "unknown name");
+    expect(OperatingSystem::Darwin != OperatingSystem::Linux, "different systems");
+    expect(OperatingSystem::Windows.name() == "Windows_NT", "canonical name");
+    let os = System::os();
+    expect(os == OperatingSystem::fromName(System::name(__local)), "running system");
+    expect(OperatingSystem::fromName(os.name()) == os, "system name round trip");
+}
+
 /// Host data is copied into Landmark lifetimes before provider buffers are released.
 fn host() {
+    operatingSystems();
     let name = Environment::currentDirectory(__local);
     expect(
         !name.isEmpty() && !Environment::executablePath(__local).isEmpty(),

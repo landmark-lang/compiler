@@ -178,7 +178,7 @@ impl Generator<'_> {
                 let instance = f.params.first().is_some_and(|&p| self.node(p).id == "this");
                 if instance == is_static
                     || !self.symbols.applicable(id, ty)
-                    || access.check(n, key).is_err()
+                    || access.check(&self.symbols, n, key).is_err()
                 {
                     continue;
                 }
@@ -217,7 +217,7 @@ impl Generator<'_> {
                 };
                 for &id in &children.children {
                     let member = self.node(id);
-                    if access.check(member, &ty.0).is_err() {
+                    if access.check(&self.symbols, member, &ty.0).is_err() {
                         continue;
                     }
                     if is_static && member.as_enum_variant().is_some() {

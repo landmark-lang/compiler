@@ -403,7 +403,7 @@ impl<'src> Lexer<'src> {
             "this" => TokenKind::This,
             "Self" => TokenKind::Self_,
             "Base" => TokenKind::Super,
-            "__declared" | "internal" => TokenKind::ScopeNamespace,
+            "__declared" | "internal" | "__library__" => TokenKind::ScopeNamespace,
             "__local" | "__static" | "__object" => TokenKind::LiteralContext,
             "public" | "exclusive" | "classified" => TokenKind::ScopeClass,
             "true" | "false" => TokenKind::LiteralBoolean,

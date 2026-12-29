@@ -1,0 +1,156 @@
+import "std:test";
+import "std:net/http1";
+import "std:net/http/request";
+import "std:net/http/response";
+
+/// Only the selected port and a readiness notification cross the loop boundary.
+class Endpoint {
+    public port: int;
+    public ready: IntChannel;
+}
+
+/// Read the method and target on the worker, including fragmented request lines.
+fn reply(request: HttpRequest): HttpResponse {
+    return HttpResponse::text("{0} {1}".format(__local, [request.verb(), request.target()]));
+}
+
+/// Bind before notifying the parent. Failure closes the readiness channel.
+fn httpLoop(input: Endpoint) {
+    defer input.ready.close();
+    let options = TcpListenOptions { reusePort: true };
+    let mut server = HttpServer::new("127.0.0.1", input.port as uint16, 16, options, reply);
+    input.ready.send(server.localPort());
+    server.start(4);
+}
+
+/// Exercise the server with one request per TCP connection.
+fn fetch(port: int): string {
+    let client = await TcpConnection::connect(__local, "127.0.0.1", port);
+    defer client.close();
+    await client.write(__local, "GET /wo");
+    await client.write(__local, "rker HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    let mut data = StringBuilder::create(__local);
+    forever {
+        let chunk = await client.read(__local, 32).timeout(__local, 2000);
+        if chunk.isEmpty() {
+            break;
+        }
+        data.add(chunk);
+    }
+    return data.finish(__local);
+}
+
+/// Bind on two loops, cancel one pending accept and use the survivor.
+fn httpListeners() {
+    let first = Endpoint { port: 0, ready: IntChannel::new(__local, 1) };
+    let a = Thread::start(__local, httpLoop, first);
+    defer a.cancel();
+    let port = first.ready.receive().unwrap();
+    let second = Endpoint { port: port, ready: IntChannel::new(__local, 1) };
+    let b = Thread::start(__local, httpLoop, second);
+    defer b.cancel();
+    expect(second.ready.receive().unwrap() == port, "shared TCP endpoint");
+    expect(fetch(port).endsWith("\r\n\r\nGET /worker"), "HTTP dispatch");
+    a.cancel();
+    await a.outcome(__local);
+    expect(fetch(port).startsWith("HTTP/1.1 200 OK"), "surviving worker");
+    b.cancel();
+    await b.outcome(__local);
+}
+
+/// A second loop owns its own UDP socket. The parent closes the first
+/// socket before sending, so this test needs no routing fairness assumption.
+fn udpLoop(input: Endpoint) {
+    defer input.ready.close();
+    let socket = await UdpSocket::bind(__local, "127.0.0.1", input.port, false, false, true);
+    defer socket.close();
+    input.ready.send(socket.localPort());
+    let data = await socket.receive(__local, 32).timeout(__local, 3000);
+    await socket.sendTo(__local, data.data(), "127.0.0.1", data.port());
+}
+
+/// Verify both overloads, opt-in behavior and UDP round-trip on a shared port.
+fn udpListeners() {
+    let options = UdpBindOptions { reusePort: true };
+    let original = await UdpSocket::bind(__local, "127.0.0.1", 0, options);
+    let port = original.localPort();
+    let input = Endpoint { port: port, ready: IntChannel::new(__local, 1) };
+    let job = Thread::start(__local, udpLoop, input);
+    defer job.cancel();
+    expect(input.ready.receive().unwrap() == port, "shared UDP endpoint");
+    original.close();
+    let tx = await UdpSocket::bind(__local, "127.0.0.1", 0);
+    defer tx.close();
+    await tx.sendTo(__local, "datagram", "127.0.0.1", port);
+    let echo = await tx.receive(__local, 32).timeout(__local, 2000);
+    expect(echo.data() == "datagram" && echo.port() == port, "shared UDP reply");
+    await job;
+}
+
+/// Shared UDP listeners have no default peer. Even when one loop closes,
+/// the others continue receiving on the original port.
+fn sharedUdp() {
+    let ip = "127.0.0.1";
+    let first = await UdpSocket::bindShared(__local, ip, 0, false);
+    let port = first.localPort();
+    let second = await UdpSocket::bindShared(__local, ip, port, false);
+    defer second.close();
+    let tx = await UdpSocket::bind(__local, ip, 0);
+    defer tx.close();
+    let connect = try(await first.connect(__local, ip, tx.localPort()));
+    expect(
+        connect.isErr() && connect.unwrapErr().code() == "ENOTSUP",
+        "shared peer filter"
+    );
+    first.close();
+    await tx.sendTo(__local, "ping", ip, port);
+    let packet = await second.receive(__local, 16).timeout(__local, 2000);
+    expect(packet.data() == "ping", "remaining UDP worker");
+    await second.sendTo(__local, "pong", packet.address(), packet.port());
+    let reply = await tx.receive(__local, 16).timeout(__local, 2000);
+    expect(reply.data() == "pong" && reply.port() == port, "reply from shared port");
+}
+
+/// Old overloads stay exclusive by default. Neither IPv6-only nor port
+/// sharing should silently convert a failed bind into a different endpoint.
+fn policies() {
+    let ip = "127.0.0.1";
+    let plain = await TcpListener::listen(__local, ip, 0, 8);
+    defer plain.close();
+    let taken = try(await TcpListener::listen(__local, ip, plain.localPort(), 8, false, true));
+    expect(taken.isErr(), "TCP requires opt-in on both listeners");
+    let udp = await UdpSocket::bind(__local, ip, 0);
+    defer udp.close();
+    let busy = try(await UdpSocket::bind(__local, ip, udp.localPort(), UdpBindOptions { reusePort: true }));
+    expect(busy.isErr(), "UDP requires opt-in on both sockets");
+    expect(
+        try(await TcpListener::listen(__local, ip, 0, 1, true, true)).isErr(),
+        "TCP family"
+    );
+    expect(
+        try(await UdpSocket::bind(__local, ip, 0, false, true, true)).isErr(),
+        "UDP family"
+    );
+    let probe = try(await TcpListener::listen(__local, "::1", 0, 8, true));
+    if probe.isOkay() {
+        probe.unwrap().close();
+        let tcp6 = TcpListenOptions { ipv6Only: true, reusePort: true };
+        let a = await TcpListener::listen(__local, "::1", 0, 8, tcp6);
+        defer a.close();
+        let b = await TcpListener::listen(__local, "::1", a.localPort(), 8, true, true);
+        defer b.close();
+        let udp6 = UdpBindOptions { ipv6Only: true, reusePort: true, reuseAddress: true };
+        let c = await UdpSocket::bind(__local, "::1", 0, udp6);
+        defer c.close();
+        let d = await UdpSocket::bind(__local, "::1", c.localPort(), true, true, true);
+        defer d.close();
+    }
+}
+
+fn main() {
+    policies();
+    httpListeners();
+    udpListeners();
+    sharedUdp();
+    Console::printLine("ok");
+}

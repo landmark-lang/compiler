@@ -170,6 +170,7 @@ impl Parser {
         let node = arena.get_mut(ns_id).unwrap();
         node.alias = namespace_id.to_owned();
         node.id = namespace_id.to_owned();
+        node.as_namespace_mut().unwrap().library_root = normalize_path(&self.source_root);
         node.source = self.file.clone();
         ns_id
     }
@@ -481,7 +482,16 @@ impl Parser {
             return Ok(existing);
         }
 
-        self.with_saved_state(arena, |p, a| p.parse_file(a, &fname, false, &namespace_id))
+        // The SDK is its own library, even when first imported from a dependency.
+        // Relative and self: imports in std must also stay in that source tree.
+        self.with_saved_state(arena, |p, a| {
+            p.source_root = p.std_root.clone();
+            p.manifest = crate::config::PackageManifest {
+                name: "std".into(),
+                ..Default::default()
+            };
+            p.parse_file(a, &fname, false, &namespace_id)
+        })
     }
 
     pub fn import_from_self(

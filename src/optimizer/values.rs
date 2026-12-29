@@ -122,7 +122,7 @@ impl Eval<'_> {
         let access = if anonymous {
             self.access.clone()
         } else {
-            self.access.check(node, "")?;
+            self.access.check(self.symbols, node, "")?;
             Access::new(node.context.unwrap_or(NULL_NODE), "")
         };
         if node.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) != 0

@@ -19,6 +19,7 @@ Use this checklist alongside the native build guide. It tracks the compiler and 
 
 Access is lexical. An ordinary function gets its own privileges. A closure retains the surrounding method’s owner. A borrowed object grants the same access as a value of its type.
 
+- `__library__` permits access across modules in one resolved package source tree. The SDK and each installed dependency have separate identities. Member restrictions still apply.
 - `internal` restricts a declaration to its namespace and combines with member visibility. An import alias preserves the restriction.
 - `exclusive` permits access within the owner in the declaring namespace, including its implementation blocks. An extension in another namespace cannot make itself a friend.
 - `classified` permits owner methods, including extensions, to access the member. There is no class inheritance syntax in the current grammar.

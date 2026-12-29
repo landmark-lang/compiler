@@ -304,7 +304,7 @@ impl Generator<'_> {
         let mut unsafe_candidate = false;
         for id in self.symbols.candidates("", name) {
             let n = self.node(id);
-            if s.access().check(n, "").is_err() {
+            if s.access().check(&self.symbols, n, "").is_err() {
                 continue;
             }
             // Permission belongs to a call site. Erasing an unsafe signature

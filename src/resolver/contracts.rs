@@ -162,8 +162,17 @@ pub(super) fn validate(
                         concrete.typename, req.id
                     ));
                 }
+                // A library-wide requirement cannot be implemented by a
+                // namespace-only method or restricted to a different package.
+                let library_contract = (req.scope | decl.scope) & SCOPE_LIBRARY != 0;
+                let same_library = req
+                    .context
+                    .zip(actual.context)
+                    .is_some_and(|(a, b)| symbols.same_library(a, b));
                 if req.scope & (SCOPE_CLASSIFIED | SCOPE_INTERNAL) == 0
-                    && actual.scope & (SCOPE_EXCLUSIVE | SCOPE_CLASSIFIED | SCOPE_INTERNAL) != 0
+                    && (actual.scope & (SCOPE_EXCLUSIVE | SCOPE_CLASSIFIED | SCOPE_INTERNAL) != 0
+                        || actual.scope & SCOPE_LIBRARY != 0
+                            && (!library_contract || !same_library))
                 {
                     return Err(format!(
                         "Implementation of {}.{} reduces visibility",

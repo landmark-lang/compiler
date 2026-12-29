@@ -1825,3 +1825,16 @@ fn new_project_kinds() {
     assert!(!root.0.join("hello/src/lib.lmk").exists());
     assert!(success(new(&["--help"])).contains("--lib"));
 }
+
+/// Separate event loops must be able to share a port without moving sockets.
+#[test]
+#[cfg(unix)]
+#[ignore = "requires the Landmark SDK, libuv and SO_REUSEPORT"]
+fn reuse_port_listeners() {
+    let p = Project::new("reuse_port");
+    p.source(include_str!("fixtures/reuse_port.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "ok\n");
+    }
+}

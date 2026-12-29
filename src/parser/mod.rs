@@ -290,6 +290,12 @@ impl Parser {
             }
         }
 
+        if ast_scope & scope::LIBRARY != 0 && ast_flags & flags::EXPORTED != 0 {
+            return Err(self.error(
+                "PARSE-VISIBILITY",
+                "A __library__ declaration cannot be exported.",
+            ));
+        }
         Ok((ast_flags, ast_scope))
     }
 
@@ -298,17 +304,17 @@ impl Parser {
         tok: &crate::model::token::Token,
         ast_scope: &mut u32,
     ) -> ParseResult<()> {
-        if (*ast_scope & scope::INTERNAL != 0) || (*ast_scope & scope::DECLARED != 0) {
+        if *ast_scope & (scope::INTERNAL | scope::LIBRARY | scope::DECLARED) != 0 {
             return Err(self.error(
                 "PARSE-010",
                 "Duplicate use of a namespace-level access modifier on one symbol.",
             ));
         }
-        if tok.value == "internal" {
-            *ast_scope |= scope::INTERNAL;
-        } else {
-            *ast_scope |= scope::DECLARED;
-        }
+        *ast_scope |= match tok.value.as_str() {
+            "internal" => scope::INTERNAL,
+            "__library__" => scope::LIBRARY,
+            _ => scope::DECLARED,
+        };
         self.cursor += 1;
         Ok(())
     }

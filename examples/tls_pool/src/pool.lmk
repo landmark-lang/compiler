@@ -1,0 +1,133 @@
+import "std:net/address";
+import "std:net/tls";
+import "std:async/sync";
+
+/// No sockets, callbacks, strings or TLS state cross the thread boundary.
+/// The counters are used only by finite runs.
+internal class Boot {
+    public address: IntChannel;
+    public port: int;
+    public backlog: int;
+    public maximum: int;
+    public accepted: AtomicInt;
+    public finished: AtomicInt;
+    public done: IntChannel;
+}
+
+/// Authenticate on the worker loop, then echo one byte. Replace the echo
+/// with a protocol handler that owns the stream until it finishes.
+internal fn serve(tls: TlsConfig, socket: TcpConnection): int {
+    let stream = await tls.accept(__local, socket).timeout(__local, 5000);
+    defer stream.close();
+    let data = await stream.read(__local, 1).timeout(__local, 10000);
+    if !data.isEmpty() {
+        await stream.write(__local, data).timeout(__local, 5000);
+    }
+    await stream.shutdown(__local).timeout(__local, 5000);
+    return data.byteLength();
+}
+
+/// Count failed handshakes as completed sessions too. The parent cancels
+/// outstanding accepts only after the final handler releases its stream.
+internal fn complete(boot: Boot) {
+    if boot.maximum > 0 && boot.finished.fetchAdd(1) == boot.maximum - 1 {
+        boot.done.close();
+    }
+}
+
+/// Bind from the owning event loop. The OS selects a listener and the
+/// accepted connection stays on this thread through TLS shutdown.
+internal fn worker(boot: Boot) {
+    let tls = TlsConfig::server(__local, "local.pem", "local.key");
+    // Numeric IP literals are ASCII. Rebuild the text once in this loop.
+    let mut address = StringBuilder::create(__local);
+    let mut octet = boot.address.receive();
+    while octet.isSome() {
+        address.addCode(octet.unwrap());
+        octet = boot.address.receive();
+    }
+    let options = TcpListenOptions { reusePort: true };
+    let listener = await TcpListener::listen(__local, address.finish(__local), boot.port, boot.backlog, options);
+    defer listener.close();
+    let slots = Semaphore::new(__local, 8);
+    forever {
+        lifetime session;
+        slots.acquire();
+        let socket = await listener.accept(session);
+        if boot.maximum > 0 && boot.accepted.fetchAdd(1) >= boot.maximum {
+            socket.close();
+            // Another loop accepted the last client. Keep serving existing
+            // sessions until the parent receives their completion signal.
+            boot.done.receive();
+            return;
+        }
+        let handler = spawn(
+            session,
+            fn() {
+                defer slots.release();
+                defer complete(boot);
+                let result = try(serve(tls, socket));
+                if result.isErr() {
+                    Console::printLine(result.unwrapErr().code());
+                }
+            }
+        );
+    }
+}
+
+/// Keep the two-worker entry point for callers supplying a numeric IP.
+__library__ fn runPool(address: string, port: int, backlog: int, maximum: int) {
+    runPool(address, port, backlog, maximum, 2);
+}
+
+/// Transfer the address once at startup. Every listener owns its own copy.
+internal fn launch(address: string, input: Boot) {
+    let mut boot = input;
+    boot.address = IntChannel::new(__local, address.byteLength());
+    let mut i = 0;
+    while i < address.byteLength() {
+        boot.address.send(address.byteAt(i) as int);
+        i += 1;
+    }
+    boot.address.close();
+    let job = Thread::start(__local, worker, boot);
+    defer job.cancel();
+    await job;
+}
+
+/// Each monitor owns a thread join. A failed bind or TLS setup stops the
+/// other workers, including those currently blocked in accept.
+__library__ fn runPool(address: string, port: int, backlog: int, maximum: int, workers: int) {
+    if IpAddress::parse(__local, address).isNone() {
+        raise(Error::new("Expected a numeric IP address", "EINVAL"));
+    }
+    if workers < 1 || port < 1 || maximum < 0 {
+        raise(Error::new("Expected workers, a fixed port and a nonnegative limit", "EINVAL"));
+    }
+    let boot = Boot {
+        port: port,
+        backlog: backlog,
+        maximum: maximum,
+        accepted: AtomicInt::new(__local, 0),
+        finished: AtomicInt::new(__local, 0),
+        done: IntChannel::new(__local, 1)
+    };
+    let group = TaskGroup[Unit]::new(__local, workers + 1);
+    defer group.close();
+    let mut i = 0;
+    while i < workers {
+        group.spawn(
+            __local,
+            fn() {
+                launch(address, boot);
+            }
+        );
+        i += 1;
+    }
+    if maximum > 0 {
+        group.spawn(__local, fn() {
+            boot.done.receive();
+        });
+    }
+    await group.race(__local);
+}

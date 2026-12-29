@@ -128,8 +128,10 @@ impl Parser {
         }
 
         self.eat(TokenKind::LBrace, "a left curly brace for a class body")?;
+        // Inference can expose a value without spelling the name of its class.
+        let inherited = arena.get(class_id).unwrap().scope & scope::LIBRARY;
         while self.next().kind != TokenKind::RBrace {
-            let child = self.parse_class_body_item(arena, class_id, context, 0)?;
+            let child = self.parse_class_body_item(arena, class_id, context, inherited)?;
             self.attach_class_child(arena, class_id, child);
         }
         self.eat(TokenKind::RBrace, "a right curly brace for a class body")?;

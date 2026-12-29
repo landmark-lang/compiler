@@ -282,7 +282,7 @@ impl Semantics<'_> {
             }
             cost += usize::from(arg.ty != *target);
         }
-        call.access.check(n, &call.owner.0)?;
+        call.access.check(self.symbols, n, &call.owner.0)?;
         if sig.mutable && call.receiver != Some(true) {
             return Err(format!("{} needs a mutable receiver", n.id));
         }

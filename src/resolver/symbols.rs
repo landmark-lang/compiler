@@ -22,8 +22,10 @@ pub struct Symbols {
     /// Checked user C imports, in declaration order for reproducible output.
     pub bridges: std::collections::BTreeMap<NodeId, crate::ffi::Bridge>,
     pub types: HashMap<String, NodeId>,
-    /// Canonical keys for declarations sharing a source name across modules.
-    internal_types: HashMap<String, NodeId>,
+    /// The first namespace loaded for each resolved source tree represents
+    /// that library. Comparisons are independent of names and import aliases.
+    libraries: HashMap<NodeId, NodeId>,
+    restricted_types: HashMap<String, (NodeId, u32)>,
     scoped: HashMap<(NodeId, String), String>,
     imports: HashMap<NodeId, HashSet<NodeId>>,
     pub functions: HashMap<(String, String), Vec<NodeId>>,
@@ -162,6 +164,9 @@ impl Symbols {
                 super::contracts::signature(ctx, n, sub)
                     .map_err(|msg| format!("{}:{}:{}: {msg}", n.source, n.line, n.column))?;
             }
+            if n.flags & FLAG_EXPORTED != 0 && n.scope & SCOPE_LIBRARY != 0 {
+                return Err(format!("Cannot export __library__ method {}", n.id));
+            }
             if n.flags & FLAG_EXPORTED != 0 && !exports.insert(&n.id) {
                 return Err(format!("Duplicate exported name {}", n.id));
             }
@@ -193,8 +198,13 @@ impl Symbols {
     /// spellings for unambiguous declarations.
     fn index_modules(&mut self, a: &AstArena, namespaces: &[NodeId]) -> Result<(), String> {
         let mut by_name: HashMap<String, Vec<(NodeId, NodeId)>> = HashMap::new();
+        let mut roots = HashMap::new();
         for &ns in namespaces {
             let module = a.get(ns).unwrap().as_namespace().unwrap();
+            if !module.library_root.is_empty() {
+                self.libraries
+                    .insert(ns, *roots.entry(&module.library_root).or_insert(ns));
+            }
             self.imports
                 .insert(ns, module.imports.iter().copied().collect());
             for &id in &module.children.children {
@@ -227,8 +237,9 @@ impl Symbols {
                 } else {
                     format!("ns{ns}_{name}")
                 };
-                if a.get(id).unwrap().scope & SCOPE_INTERNAL != 0 {
-                    self.internal_types.insert(key.clone(), ns);
+                let scope = a.get(id).unwrap().scope & (SCOPE_INTERNAL | SCOPE_LIBRARY);
+                if scope != 0 {
+                    self.restricted_types.insert(key.clone(), (ns, scope));
                 }
                 let index = if a.get(id).unwrap().as_base().is_some() {
                     &mut self.bases
@@ -245,18 +256,41 @@ impl Symbols {
         Ok(())
     }
 
+    /// Missing module identities grant no privileges across namespaces.
+    pub fn same_library(&self, caller: NodeId, source: NodeId) -> bool {
+        caller == source
+            || self
+                .libraries
+                .get(&caller)
+                .is_some_and(|id| Some(id) == self.libraries.get(&source))
+    }
+
     /// Resolve alias-qualified names exactly. For an unqualified collision
     /// prefer a local declaration, then a unique direct import.
     pub fn type_key(&self, ns: NodeId, name: &str) -> Result<String, String> {
         let key = self.lookup_type(ns, name)?;
-        if self
-            .internal_types
-            .get(&key)
-            .is_some_and(|&module| module != ns)
-        {
-            return Err(format!("Cannot access internal type {name}"));
-        }
+        self.check_type_access(ns, &key, name)?;
         Ok(key)
+    }
+
+    /// Also check the resolved owner when an inferred receiver has no type token.
+    pub(super) fn check_type_access(
+        &self,
+        ns: NodeId,
+        key: &str,
+        name: &str,
+    ) -> Result<(), String> {
+        if let Some(&(module, scope)) = self.restricted_types.get(key) {
+            if let Some(denied) = super::access::Access::denied(
+                scope,
+                module == ns,
+                self.same_library(ns, module),
+                false,
+            ) {
+                return Err(format!("Cannot access {denied} type {name}"));
+            }
+        }
+        Ok(())
     }
 
     fn lookup_type(&self, ns: NodeId, name: &str) -> Result<String, String> {

@@ -178,6 +178,8 @@ pub mod scope {
     pub const LOCAL: u32 = 1 << 1;
     pub const DECLARED: u32 = 1 << 2;
     pub const INTERNAL: u32 = 1 << 3;
+    /// Visible to every namespace in the declaring package, including its tests.
+    pub const LIBRARY: u32 = 1 << 6;
     pub const EXCLUSIVE: u32 = 1 << 4;
     pub const CLASSIFIED: u32 = 1 << 5;
     pub const PUBLIC: u32 = 1 << 12;
@@ -187,6 +189,7 @@ pub mod scope {
 pub const SCOPE_LOCAL: u32 = scope::LOCAL;
 pub const SCOPE_DECLARED: u32 = scope::DECLARED;
 pub const SCOPE_INTERNAL: u32 = scope::INTERNAL;
+pub const SCOPE_LIBRARY: u32 = scope::LIBRARY;
 pub const SCOPE_EXCLUSIVE: u32 = scope::EXCLUSIVE;
 pub const SCOPE_CLASSIFIED: u32 = scope::CLASSIFIED;
 pub const SCOPE_PUBLIC: u32 = scope::PUBLIC;
@@ -380,6 +383,8 @@ pub struct LmkDirective {
 
 #[derive(Debug, Clone, Default)]
 pub struct LmkNamespace {
+    /// Resolved source tree, independent of the import spelling and module alias.
+    pub library_root: String,
     pub children: LmkBlock,
     pub imports: Vec<NodeId>,
     pub globals: u32,
@@ -1007,6 +1012,7 @@ fn default_value_for(kind: AstKind) -> AstValue {
 fn default_value_for_declaration(kind: AstKind) -> Option<AstValue> {
     Some(match kind {
         AstKind::Namespace => AstValue::Namespace(Box::new(LmkNamespace {
+            library_root: String::new(),
             children: LmkBlock::new(),
             imports: Vec::new(),
             globals: 0,

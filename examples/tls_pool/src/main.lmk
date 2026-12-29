@@ -1,0 +1,7 @@
+import "self:pool";
+
+/// Serve loopback on two OS threads. Change the fourth argument from zero
+/// to a positive connection limit to drain and exit after a finite run.
+fn main() {
+    runPool("127.0.0.1", 18443, 128, 0, 2);
+}

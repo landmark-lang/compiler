@@ -25,7 +25,10 @@ impl Parser {
 
         while self.next().kind != TokenKind::RBrace {
             let child = match entity_type {
-                TokenKind::Enum => self.parse_enum_body(arena, parent, context, 0)?,
+                TokenKind::Enum => {
+                    let inherited = arena.get(parent).unwrap().scope & crate::ast::SCOPE_LIBRARY;
+                    self.parse_enum_body(arena, parent, context, inherited)?
+                }
                 _ => self.parse_statement_in_function(arena, parent, context)?,
             };
             if let Some(block) = arena.get_mut(id).and_then(|node| node.as_block_mut()) {

@@ -37,12 +37,17 @@ fn visibility(n: Option<&AstNode>) -> Constant {
     } else {
         "public"
     };
-    Str(if scope & SCOPE_INTERNAL == 0 {
-        member.into()
-    } else if member == "public" {
-        "internal".into()
+    let boundary = if scope & SCOPE_INTERNAL != 0 {
+        "internal"
+    } else if scope & SCOPE_LIBRARY != 0 {
+        "__library__"
     } else {
-        format!("internal {member}")
+        return Str(member.into());
+    };
+    Str(if member == "public" {
+        boundary.into()
+    } else {
+        format!("{boundary} {member}")
     })
 }
 impl Ty {
