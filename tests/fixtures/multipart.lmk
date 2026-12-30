@@ -1,0 +1,126 @@
+import "std:crypto/digest";
+import "std:crypto/blake";
+import "std:crypto/chacha";
+import "std:crypto/keccak";
+import "std:encoding/hex";
+import "std:test";
+
+/// Independent fixed outputs for unaligned boundaries, empty updates,
+/// partial final blocks and continuation after a squeeze.
+fn main() {
+    let key = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let salt = decodeHex(__local, "000102030405060708090a0b0c0d0e0f").unwrap();
+    let personal = decodeHex(__local, "101112131415161718191a1b1c1d1e1f").unwrap();
+    let a = decodeHex(__local, "000102030405060708090a0b0c").unwrap();
+    let b = decodeHex(
+        __local,
+        "0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+    ).unwrap();
+    let c = decodeHex(__local, "808182838485868788").unwrap();
+    let empty: Array[byte];
+    let state0 = Sha2::start256(__local);
+    let other0 = state0;
+    state0.update(a);
+    other0.update(b);
+    state0.update(empty);
+    state0.update(c);
+    expect(
+        encodeHex(__local, state0.finish(__local)) == "81d45be06329d63a2d8a8599d445676933bea1678fc586795b4ecbb838d4d158",
+        "Sha2::start256(__local)"
+    );
+    expect(try(other0.update(empty)).isErr(), "inactive alias");
+    let state1 = Sha2::start512(__local);
+    let other1 = state1;
+    state1.update(a);
+    other1.update(b);
+    state1.update(empty);
+    state1.update(c);
+    expect(
+        encodeHex(__local, state1.finish(__local)) == "c8b1d6b4778932bc21eddbbe4e48f7711d7e97ed5354dcf11be98e3110510fb007948c288fd2f7aa71b2e41c86330dbbca2ed472d15b444828c6df4282815879",
+        "Sha2::start512(__local)"
+    );
+    expect(try(other1.update(empty)).isErr(), "inactive alias");
+    let state2 = Hmac::start512256(__local, key);
+    let other2 = state2;
+    state2.update(a);
+    other2.update(b);
+    state2.update(empty);
+    state2.update(c);
+    expect(
+        encodeHex(__local, state2.finish(__local)) == "53832cc381b20873ee25b3d96e86b57c29b4dc129b262e0bc39789c90f3f6162",
+        "Hmac::start512256(__local,key)"
+    );
+    expect(try(other2.update(empty)).isErr(), "inactive alias");
+    let state3 = Hmac::start256(__local, key);
+    let other3 = state3;
+    state3.update(a);
+    other3.update(b);
+    state3.update(empty);
+    state3.update(c);
+    expect(
+        encodeHex(__local, state3.finish(__local)) == "3aa6f250c91ac9a4d48035c02858ca8a63da4b55521c538a00b771a4cf17f144",
+        "Hmac::start256(__local,key)"
+    );
+    expect(try(other3.update(empty)).isErr(), "inactive alias");
+    let state4 = Blake2b::personalized(__local, key, 42, salt, personal);
+    let other4 = state4;
+    state4.update(a);
+    other4.update(b);
+    state4.update(empty);
+    state4.update(c);
+    expect(
+        encodeHex(__local, state4.finish(__local)) == "ed50152c983db047f00cb654192995a07c2d6386e056eddbb84b3feb44af0f830248dba8269dcb0a1b39",
+        "Blake2b::personalized(__local,key,42,salt,personal)"
+    );
+    expect(try(other4.update(empty)).isErr(), "inactive alias");
+    let state5 = Poly1305::start(__local, key);
+    let other5 = state5;
+    state5.update(a);
+    other5.update(b);
+    state5.update(empty);
+    state5.update(c);
+    expect(
+        encodeHex(__local, state5.finish(__local)) == "ed2e1fb7ade79b927bba9082fe46b0a5",
+        "Poly1305::start(__local,key)"
+    );
+    expect(try(other5.update(empty)).isErr(), "inactive alias");
+    let state6 = Keccak::sha256(__local);
+    let other6 = state6;
+    state6.update(a);
+    other6.update(b);
+    state6.update(empty);
+    state6.update(c);
+    expect(
+        encodeHex(__local, state6.finish(__local)) == "ce9d7dc90913ee5d92745019479a5352c6d6279bef18ed07dc0a83ee8084daca",
+        "Keccak::sha256(__local)"
+    );
+    expect(try(other6.update(empty)).isErr(), "inactive alias");
+    let state7 = Keccak::sha512(__local);
+    let other7 = state7;
+    state7.update(a);
+    other7.update(b);
+    state7.update(empty);
+    state7.update(c);
+    expect(
+        encodeHex(__local, state7.finish(__local)) == "3f827e5d7ddbd54ea1dba28cae0154eb5ff8d8d973770865861b7cdf5f091040889d55c0e74b672cead274fac1d4a559fd9185be898ab8969b5e78681527660d",
+        "Keccak::sha512(__local)"
+    );
+    expect(try(other7.update(empty)).isErr(), "inactive alias");
+    let state8 = Keccak::shake256(__local);
+    let other8 = state8;
+    state8.update(a);
+    other8.update(b);
+    state8.update(empty);
+    state8.update(c);
+    expect(
+        encodeHex(__local, state8.squeeze(__local, 135)) == "01d90952c642a5eb2a8fc9d713f843a45d7ac05132dddcb2efc9bebc27e37bcbe42130c36f3540250ab11796980e773683f28d07f0f838606fb9c45e452bd38fb9ed42c8994cbad998a1971cf3d7bc763f40cb04fefe876a20c27ece851d489539e1eaa5ecd62bb20bdad6526819462c6e4efb71a45c5b46dd012647abd1d899a03d1b514fb938",
+        "Keccak::shake256(__local)"
+    );
+    expect(
+        encodeHex(__local, other8.squeeze(__local, 142)) == "28a21bc9368bc24fe63808d6be567248bae61f38ba3f9e676bbe8275ba47c2ff92d770468944b9933c96435488224af296b8b542f9fd3dc0f9f8f23a3e654af44e03876a4dcdd725baddf004ff41da3e5caf8590c3312ebf76e79acdc54fb80d39689119f19bcb78a43b64a63984d77b60dbfff9e42cc1be7e051cef9428c45e476610f91296aec260c660fb61a2",
+        "Keccak::shake256(__local)"
+    );
+    state8.destroy();
+    expect(try(other8.update(empty)).isErr(), "inactive alias");
+    Console::printLine("ok");
+}

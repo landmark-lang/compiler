@@ -1,0 +1,74 @@
+import "std:crypto/sodium";
+import "std:crypto/aes";
+import "std:crypto/keccak";
+import "std:crypto/box";
+import "std:encoding/hex";
+import "std:test";
+
+/// Compare combined and detached wire layouts across empty and nonempty
+/// bodies. Changing a tag or signed byte must fail authentication.
+fn main() {
+    let key = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let message = "abc".bytes(__local);
+    let ad = "prefix".bytes(__local);
+    let aes = Aes256Gcm::fromKey(__local, key);
+    let alias = aes;
+    defer aes.destroy();
+    let nonce = Array[byte]::ofSize(__local, 12);
+    let packet = aes.seal(__local, nonce, message, ad);
+    let parts = Detached::fromAead(__local, packet, 16).unwrap();
+    expect(
+        secureEqual(
+            alias.open(__local, nonce, parts.aeadPacket(__local, 16), ad).unwrap(),
+            message
+        ),
+        "detached"
+    );
+    expect(try(parts.aeadPacket(__local, 32)).isErr(), "incorrect tag size");
+    let mut tag = parts.tag;
+    tag[1] = tag[1] ^ (1 as byte);
+    expect(
+        aes.open(__local, nonce, parts.aeadPacket(__local, 16), ad).isNone(),
+        "modified tag"
+    );
+    alias.destroy();
+    expect(try(aes.open(__local, nonce, packet, ad)).isErr(), "destroyed key");
+    let empty: Array[byte];
+    let boxNonce = Array[byte]::ofSize(__local, 24);
+    let boxKey = decodeHex(__local, "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100").unwrap();
+    let split = Detached::fromBox(__local, secretBox(__local, boxKey, boxNonce, empty)).unwrap();
+    expect(
+        openSecretBox(__local, boxKey, boxNonce, split.boxPacket(__local)).unwrap().size() == 0,
+        "empty box"
+    );
+    let signer = SigningKey::generate(__local);
+    defer signer.destroy();
+    let pk = signer.publicKey(__local);
+    let mut signed = signer.signedMessage(__local, message);
+    expect(
+        secureEqual(SigningKey::openSigned(__local, pk, signed).unwrap(), message),
+        "attached signature"
+    );
+    signed[64] = 0 as byte;
+    expect(SigningKey::openSigned(__local, pk, signed).isNone(), "changed signed message");
+    let h = Keccak::shake256(__local, 6 as byte);
+    defer h.destroy();
+    h.update(message);
+    expect(
+        secureEqual(h.squeeze(__local, 32), sha3_256(__local, message)),
+        "explicit domain"
+    );
+    let state = Array[byte]::ofSize(__local, 200);
+    Keccak::xorBytes(state, 197, message);
+    expect(secureEqual(Keccak::extract(__local, state, 197, 3), message), "raw state");
+    expect(try(Keccak::xorBytes(state, 198, message)).isErr(), "range");
+    Keccak::xorBytes(state, 197, message);
+    expect(
+        encodeHex(
+            __local,
+            Keccak::extract(__local, Keccak::permutation(__local, state, 24), 0, 8)
+        ) == "e7dde140798f25f1",
+        "Keccak-f"
+    );
+    Console::printLine("ok");
+}

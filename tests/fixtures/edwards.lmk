@@ -1,0 +1,66 @@
+import "std:crypto/ed25519";
+import "std:encoding/hex";
+import "std:test";
+
+/// Fixed libsodium group and scalar arithmetic vectors.
+fn main() {
+    let input = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let wide = decodeHex(
+        __local,
+        "c8b1d6b4778932bc21eddbbe4e48f7711d7e97ed5354dcf11be98e3110510fb007948c288fd2f7aa71b2e41c86330dbbca2ed472d15b444828c6df4282815879"
+    ).unwrap();
+    let scalar = Scalar25519::fromBytes(__local, wide);
+    expect(
+        encodeHex(__local, scalar) == "ff50a9b30ad0b3df6cea2287a62acb51e5aec5b880189c6ff4cbdc5548a8820b",
+        "scalar"
+    );
+    expect(
+        encodeHex(__local, Scalar25519::inverse(__local, scalar).unwrap()) == "266c3ae36b2498759146e638938dfd605742a9d188c8903d1c127c6c8f8c380d",
+        "inverse"
+    );
+    expect(
+        encodeHex(__local, Scalar25519::add(__local, scalar, scalar)) == "11ce5c0afb3c556703384e6b6e5bb78eca5d8b71013138dfe897b9ab90500507",
+        "add"
+    );
+    expect(
+        encodeHex(__local, Scalar25519::multiply(__local, scalar, scalar)) == "6a4d156f1f1228b6bc815c23008d082303ea01565c3fb123e30cfd460a32b403",
+        "multiply"
+    );
+    expect(
+        encodeHex(__local, Scalar25519::complement(__local, scalar)) == "ef824ca90f935e7869b2d41b38cf13c31a513a477fe763900b3423aab7577d04",
+        "complement"
+    );
+    expect(
+        encodeHex(__local, Ed25519Point::fromUniform(__local, input).encode(__local)) == "0691eee3cf70a0056df6bfa03120635636581b5c4ea571dfc680f78c7e0b4137",
+        "uniform"
+    );
+    expect(
+        encodeHex(__local, Ed25519Point::fromHash(__local, wide).encode(__local)) == "9236f0409dfd98b93104aa96efa52e65462be8b32214321e9218226e797dd7c4",
+        "hash"
+    );
+    let p = Ed25519Point::generator().timesClamped(__local, input);
+    expect(
+        encodeHex(__local, p.encode(__local)) == "1ac105ea144728da5ebea01e5ee75d70584f1f3cd448b1ec7c2bddda3fbd1f0e",
+        "clamp"
+    );
+    expect(
+        encodeHex(
+            __local,
+            Ed25519Point::decode(p.encode(__local)).unwrap().montgomery(__local).unwrap()
+        ) == "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f",
+        "montgomery"
+    );
+    expect(
+        encodeHex(
+            __local,
+            Ed25519Point::generator().times(__local, scalar).plus(__local, p).minus(__local, p).encode(__local)
+        ) == "784179b0661f4ec338181bdc5bd09cfcef11093b7d1e474457625b41bbadd8f7",
+        "point"
+    );
+    let sample = Scalar25519::random(__local);
+    expect(Scalar25519::canonical(sample), "sample in range");
+    let zero = Array[byte]::ofSize(__local, 32);
+    expect(Scalar25519::inverse(__local, zero).isNone(), "zero has no inverse");
+    expect(Ed25519Point::decode(zero).isNone(), "small order");
+    Console::printLine("ok");
+}

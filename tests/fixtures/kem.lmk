@@ -5,77 +5,87 @@ import "std:test";
 
 /// Fixed libsodium vectors covering both directions and implicit rejection.
 fn main() {
-    let keymlkem768 = MlKem768::fromSeed(
+    let ml = MlKem768::fromSeed(
         __local,
         decodeHex(
             __local,
             "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
         ).unwrap()
     );
-    defer keymlkem768.destroy();
-    let pkmlkem768 = keymlkem768.publicKey(__local);
+    defer ml.destroy();
+    let mlPublic = ml.publicKey(__local);
     expect(
-        encodeHex(__local, sha3_256(__local, pkmlkem768)) == "a24e16d8f8f9383a95b77050f4d9fd2f5733eec1d63ef3c23ebf9918173669a7",
+        encodeHex(__local, sha3_256(__local, mlPublic)) == "a24e16d8f8f9383a95b77050f4d9fd2f5733eec1d63ef3c23ebf9918173669a7",
         "public key"
     );
-    let packetmlkem768 = MlKem768::encapsulateSeeded(
+    let packet = MlKem768::encapsulateSeeded(
         __local,
-        pkmlkem768,
+        mlPublic,
         decodeHex(__local, "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f").unwrap()
     );
     expect(
-        encodeHex(__local, sha3_256(__local, packetmlkem768.ciphertext)) == "b4cfbd24cef67afd3764276c6980e0f88f8e9ca57f59b7f12fe1a9c1e72f4710",
+        encodeHex(__local, sha3_256(__local, packet.ciphertext)) == "b4cfbd24cef67afd3764276c6980e0f88f8e9ca57f59b7f12fe1a9c1e72f4710",
         "ciphertext"
     );
     expect(
-        encodeHex(__local, packetmlkem768.shared) == "9cddd089ffe70e3996e76f7c8d06746df34d07e8657bc0fcf2bb0e1c3084aea1",
+        encodeHex(__local, packet.shared) == "9cddd089ffe70e3996e76f7c8d06746df34d07e8657bc0fcf2bb0e1c3084aea1",
         "shared"
     );
-    let mut ctmlkem768 = packetmlkem768.ciphertext;
+    let mut cipher = packet.ciphertext;
     expect(
-        encodeHex(__local, keymlkem768.decapsulate(__local, ctmlkem768)) == "9cddd089ffe70e3996e76f7c8d06746df34d07e8657bc0fcf2bb0e1c3084aea1",
+        encodeHex(__local, ml.decapsulate(__local, cipher)) == "9cddd089ffe70e3996e76f7c8d06746df34d07e8657bc0fcf2bb0e1c3084aea1",
         "decapsulation"
     );
-    ctmlkem768[0] = ctmlkem768[0] ^ (1 as byte);
+    cipher[0] = cipher[0] ^ (1 as byte);
     expect(
-        encodeHex(__local, keymlkem768.decapsulate(__local, ctmlkem768)) == "dcfc80c6db46ff7028e3a4398651c063ae7a42c107a6dc8cb07141861698ab92",
+        encodeHex(__local, ml.decapsulate(__local, cipher)) == "dcfc80c6db46ff7028e3a4398651c063ae7a42c107a6dc8cb07141861698ab92",
         "implicit rejection"
     );
-    let keyxwing = XWing::fromSeed(
+    let hybrid = XWing::fromSeed(
         __local,
         decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap()
     );
-    defer keyxwing.destroy();
-    let pkxwing = keyxwing.publicKey(__local);
+    defer hybrid.destroy();
+    let hybridPublic = hybrid.publicKey(__local);
     expect(
-        encodeHex(__local, sha3_256(__local, pkxwing)) == "02ed14d55121ca47e2aa279a7fdba9867f7d9bbc3c5ab4f004f94354565c8158",
+        encodeHex(__local, sha3_256(__local, hybridPublic)) == "02ed14d55121ca47e2aa279a7fdba9867f7d9bbc3c5ab4f004f94354565c8158",
         "public key"
     );
-    let packetxwing = XWing::encapsulateSeeded(
+    let hybridPacket = XWing::encapsulateSeeded(
         __local,
-        pkxwing,
+        hybridPublic,
         decodeHex(
             __local,
             "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
         ).unwrap()
     );
     expect(
-        encodeHex(__local, sha3_256(__local, packetxwing.ciphertext)) == "f34564929c1b2700ab2442494a9bc289a0bae115e7f92a3ab26ac00b8592f782",
+        encodeHex(__local, sha3_256(__local, hybridPacket.ciphertext)) == "f34564929c1b2700ab2442494a9bc289a0bae115e7f92a3ab26ac00b8592f782",
         "ciphertext"
     );
     expect(
-        encodeHex(__local, packetxwing.shared) == "f285b028f4de617b6adf9eccbd811327848dd44ac7078c15390b16682576ad8c",
+        encodeHex(__local, hybridPacket.shared) == "f285b028f4de617b6adf9eccbd811327848dd44ac7078c15390b16682576ad8c",
         "shared"
     );
-    let mut ctxwing = packetxwing.ciphertext;
+    let mut hybridCipher = hybridPacket.ciphertext;
     expect(
-        encodeHex(__local, keyxwing.decapsulate(__local, ctxwing)) == "f285b028f4de617b6adf9eccbd811327848dd44ac7078c15390b16682576ad8c",
+        encodeHex(__local, hybrid.decapsulate(__local, hybridCipher)) == "f285b028f4de617b6adf9eccbd811327848dd44ac7078c15390b16682576ad8c",
         "decapsulation"
     );
-    ctxwing[0] = ctxwing[0] ^ (1 as byte);
+    hybridCipher[0] = hybridCipher[0] ^ (1 as byte);
     expect(
-        encodeHex(__local, keyxwing.decapsulate(__local, ctxwing)) == "5bf0e92d477baffc7de886895446eddca31e3973390d39f065a450963e349e7f",
+        encodeHex(__local, hybrid.decapsulate(__local, hybridCipher)) == "5bf0e92d477baffc7de886895446eddca31e3973390d39f065a450963e349e7f",
         "implicit rejection"
     );
+    let mut bad = ml.publicKey(__local);
+    bad[0] = 255 as byte;
+    bad[1] = 255 as byte;
+    expect(try(MlKem768::encapsulate(__local, bad)).isErr(), "noncanonical coefficients");
+    let invalid = Array[byte]::ofSize(__local, 1120);
+    expect(try(hybrid.decapsulate(__local, invalid)).isErr(), "invalid X25519 point");
+    expect(try(ml.decapsulate(__local, invalid)).isErr(), "wrong ciphertext size");
+    let alias = ml;
+    ml.destroy();
+    expect(try(alias.publicKey(__local)).isErr(), "inactive alias");
     Console::printLine("ok");
 }

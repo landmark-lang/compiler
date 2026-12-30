@@ -1,0 +1,25 @@
+import "std:crypto/bytes";
+import "std:encoding/hex";
+import "std:test";
+
+/// Check carries and borrows across the entire width, then exercise the
+/// mandatory full block, embedded marker and invalid padding cases.
+fn main() {
+    let x = decodeHex(__local, "ffff").unwrap();
+    let y = decodeHex(__local, "0100").unwrap();
+    expect(LittleEndian::increment(x) && LittleEndian::isZero(x), "wrap");
+    expect(LittleEndian::subtract(x, y) && LittleEndian::compare(x, y) == 1, "borrow");
+    expect(LittleEndian::add(x, y) && LittleEndian::compare(x, y) == -1, "carry");
+    let data = decodeHex(__local, "80000000").unwrap();
+    let mut padded = pad(__local, data, 4);
+    expect(encodeHex(__local, padded) == "8000000080000000", "full block");
+    expect(
+        encodeHex(__local, unpad(__local, padded, 4).unwrap()) == "80000000",
+        "embedded marker"
+    );
+    padded[7] = 7 as byte;
+    expect(unpad(__local, padded, 4).isNone(), "invalid padding");
+    expect(unpad(__local, x, 4).isNone(), "short block");
+    expect(try(pad(__local, data, 0)).isErr(), "zero width");
+    Console::printLine("ok");
+}

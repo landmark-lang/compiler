@@ -1978,6 +1978,13 @@ fn crypto_interoperability() {
             include_str!("fixtures/crypto_vectors.lmk"),
         ),
         ("boxes", include_str!("fixtures/boxes.lmk")),
+        ("crypto_bytes", include_str!("fixtures/crypto_bytes.lmk")),
+        ("multipart", include_str!("fixtures/multipart.lmk")),
+        ("edwards", include_str!("fixtures/edwards.lmk")),
+        (
+            "crypto_packets",
+            include_str!("fixtures/crypto_packets.lmk"),
+        ),
         ("secretstream", include_str!("fixtures/secretstream.lmk")),
         ("passwords", include_str!("fixtures/passwords.lmk")),
         ("aegis", include_str!("fixtures/aegis.lmk")),
@@ -2004,4 +2011,49 @@ fn slh_dsa_signature() {
     p.source(include_str!("fixtures/slhdsa.lmk"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.execute_with_limit(None, |_| {}, 180)), "ok\n");
+}
+
+/// Exercise complete and partial input blocks for the symmetric primitives.
+/// The debug build evaluates every AES operation with sanitizer checks.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn crypto_block_boundaries() {
+    let p = Project::new("crypto_boundaries");
+    p.source(include_str!("fixtures/crypto_boundaries.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.execute_with_limit(None, |_| {}, 90)), "ok\n");
+    }
+}
+
+/// Compile the documented crypto programs verbatim. They use only the SDK
+/// and the OS entropy source, including the examples with fresh private keys.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn documented_crypto_examples() {
+    let guide = include_str!("../../std/README.md");
+    let p = Project::new("crypto_examples");
+    for (heading, expected) in [
+        ("Authenticated messages", "paid"),
+        (
+            "Hashing a message in parts",
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        ),
+        ("Encapsulating a shared key", "Shared keys match"),
+        ("Signing with a context", "Verified"),
+        ("Public-key boxes", "hello"),
+        ("Ordered encrypted streams", "done"),
+    ] {
+        let section = guide.split_once(&format!("\n### {heading}\n")).unwrap().1;
+        let source = section
+            .split_once("```landmark\n")
+            .unwrap()
+            .1
+            .split_once("```")
+            .unwrap()
+            .0;
+        p.source(source);
+        success(p.build(&["--debug", "--sanitize", "-O3"]));
+        assert_eq!(success(p.run()).trim_end(), expected, "{heading}");
+    }
 }

@@ -1,0 +1,149 @@
+import "std:crypto/digest";
+import "std:crypto/keccak";
+import "std:crypto/blake";
+import "std:crypto/aegis";
+import "std:crypto/aes";
+import "std:crypto/chacha";
+import "std:crypto/box";
+import "std:crypto/sodium";
+import "std:encoding/hex";
+import "std:test";
+
+/// Each expected value is the SHA-256 digest of the concatenated outputs
+/// for the ordered lengths below. Expected digests were computed outside
+/// Landmark using hashlib and libsodium. Cover padding, complete blocks
+/// and trailing bytes at every compression and sponge boundary.
+fn main() {
+    let lengths: Array[int] = [
+        0,
+        1,
+        15,
+        16,
+        17,
+        31,
+        32,
+        33,
+        55,
+        56,
+        63,
+        64,
+        65,
+        111,
+        112,
+        127,
+        128,
+        129,
+        135,
+        136,
+        137,
+        167,
+        168,
+        169
+    ];
+    let sha2 = Sha2::start256(__local);
+    let wide = Sha2::start256(__local);
+    let sha3 = Sha2::start256(__local);
+    let shake = Sha2::start256(__local);
+    let blake = Sha2::start256(__local);
+    let poly = Sha2::start256(__local);
+    let box = Sha2::start256(__local);
+    let aes = Sha2::start256(__local);
+    let aegis = Sha2::start256(__local);
+    let large = Sha2::start256(__local);
+    let cha = Sha2::start256(__local);
+    let mut i = 0;
+    while i < lengths.size() {
+        lifetime step;
+        let mut m = Array[byte]::ofSize(step, lengths[i]);
+        let mut ad = Array[byte]::ofSize(step, lengths[lengths.size() - 1 - i]);
+        let mut key = Array[byte]::ofSize(step, 32);
+        let mut half = Array[byte]::ofSize(step, 16);
+        let mut iv = Array[byte]::ofSize(step, 12);
+        let mut small = Array[byte]::ofSize(step, 16);
+        let mut nonce = Array[byte]::ofSize(step, 24);
+        let mut full = Array[byte]::ofSize(step, 32);
+        let mut j = 0;
+        while j < m.size() {
+            m[j] = ((j * 29 + i * 11) % 256) as byte;
+            j += 1;
+        }
+        j = 0;
+        while j < ad.size() {
+            ad[j] = ((j * 29 + (i + 1) * 11) % 256) as byte;
+            j += 1;
+        }
+        j = 0;
+        while j < 32 {
+            key[j] = ((j * 29 + (i + 2) * 11) % 256) as byte;
+            full[j] = ((j * 29 + (i + 3) * 11) % 256) as byte;
+            if j < 16 {
+                half[j] = key[j];
+                small[j] = full[j];
+            }
+            if j < 12 {
+                iv[j] = full[j];
+            }
+            if j < 24 {
+                nonce[j] = full[j];
+            }
+            j += 1;
+        }
+        sha2.update(sha256(step, m));
+        wide.update(sha512(step, m));
+        sha3.update(sha3_256(step, m));
+        shake.update(shake128(step, m, 170));
+        blake.update(blake2b(step, m, key, 64));
+        poly.update(poly1305(step, key, m));
+        box.update(secretBox(step, key, nonce, m));
+        aes.update(sealAes256Gcm(step, key, iv, m, ad));
+        aegis.update(sealAegis(step, half, small, m, ad));
+        large.update(sealAegis(step, key, full, m, ad));
+        cha.update(sealChaCha(step, key, nonce, m, ad));
+        i += 1;
+    }
+    expect(
+        encodeHex(__local, sha2.finish(__local)) == "56c48a0f1ced763191e90c9a67734eee399667f5f6c0210351c6920a9f851d89",
+        "sha2"
+    );
+    expect(
+        encodeHex(__local, wide.finish(__local)) == "cf27cf91c1453989e8137b265123e4f41c5bb3d9d6a91e5570680984389a1b4d",
+        "wide"
+    );
+    expect(
+        encodeHex(__local, sha3.finish(__local)) == "b43142dac7b4a1bc59b98238b3cb2e11ffde159b64432850bfd2a2be6c027fa9",
+        "sha3"
+    );
+    expect(
+        encodeHex(__local, shake.finish(__local)) == "2958ad37053f00d4935d0266837b7aecab32bcd6aefa170499c996fa77976dd9",
+        "shake"
+    );
+    expect(
+        encodeHex(__local, blake.finish(__local)) == "bb5ac793238a950ec88bbb18beaf7d9438710c309e289eaa1095dc437f09e67a",
+        "blake"
+    );
+    expect(
+        encodeHex(__local, poly.finish(__local)) == "6c7374ed5486dc7e2898aaea52bdaab39acc5f5a3e4c3ea668c9c066444574fe",
+        "poly"
+    );
+    expect(
+        encodeHex(__local, box.finish(__local)) == "6ec900d718fd702827ad586b217041ca15e9cf98cd6f73c699dbfd6dd3064f29",
+        "box"
+    );
+    expect(
+        encodeHex(__local, aes.finish(__local)) == "c7d965436290271d40e7f96f6a1d6a181b4f0765d1d54ab7c3f0e2a82b0ec8c4",
+        "aes"
+    );
+    expect(
+        encodeHex(__local, aegis.finish(__local)) == "bf3c86d6c720e193f13583c70b2af7b99069f50212e32ddb739d241b8d4756ac",
+        "aegis"
+    );
+    expect(
+        encodeHex(__local, large.finish(__local)) == "d9954c46f643c88ad2d668b617a091f72ab529024a28209aec749fd05a47d53c",
+        "large"
+    );
+    expect(
+        encodeHex(__local, cha.finish(__local)) == "6e577730b25db5b5aa142d5909a4753dec79baa212472f2263105d94351320b6",
+        "cha"
+    );
+    Console::printLine("ok");
+}

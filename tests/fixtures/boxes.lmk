@@ -1,4 +1,5 @@
 import "std:crypto/box";
+import "std:crypto/chacha";
 import "std:crypto/sodium";
 import "std:crypto/curve25519";
 import "std:crypto/salsa";
@@ -54,6 +55,35 @@ fn main() {
     expect(
         encodeHex(__local, client.transmit) == "f4eb2aea96e7c6f0bbb2c0dd68accb60b544a6af2d68f4c10d8f2b769b0c12d3",
         "client transmit"
+    );
+    expect(
+        encodeHex(__local, publicBoxX(__local, k, peer, nonce, m)) == "119d26450df39f1e848fb27b462d609dd87440359ecb80cf56a0c6a1b992087bcee4750600154a86e45d557b6e9564127b1147c7d5ff67a9dc2a2aba890952c0fcd98661457439f528784cc706ba84ee8a5483e6958f6795b6cddc651466a2f0324de7b4fbb78515d6635bb5727ba822e03135a42e111a8dabc3fd5157adc9164ef7f915ad38b3c8d2c0126cd9ef9d6f25ad7d2fe5943ce96d",
+        "boxX"
+    );
+    let packetX = sealedBoxX(__local, peer, m);
+    expect(secureEqual(openSealedBoxX(__local, secret, packetX).unwrap(), m), "sealed X");
+    expect(openSealedBox(__local, secret, packetX).isNone(), "wrong variant");
+    expect(
+        encodeHex(__local, boxSecretFromSeed(__local, k)) == "3d94eea49c580aef816935762be049559d6d1440dede12e6a125f1841fff8e6f",
+        "box"
+    );
+    expect(
+        encodeHex(__local, sessionSecretFromSeed(__local, k)) == "cb2f5160fc1f7e05a55ef49d340b48da2e5a78099d53393351cd579dd42503d6",
+        "kx"
+    );
+    let input = decodeHex(__local, "000102030405060708090a0b0c0d0e0f").unwrap();
+    let constant = decodeHex(__local, "101112131415161718191a1b1c1d1e1f").unwrap();
+    expect(
+        encodeHex(__local, salsaCore(__local, k, input, constant, 20)) == "046665b7d0a719ede7bbc21f5561f3e285bae54fdf0eaa6f0cbcf22f52e3fa44f4fd65731a72b6661793b969a717d44baaa3ea9b711f3bb78fd25b2c229a9d5f",
+        "salsa20"
+    );
+    expect(
+        encodeHex(__local, hSalsa20(__local, k, input, constant)) == "f45453a4cbf99358ff799f4e067d7f400cbbf02c4edef43decf45b680e65a857",
+        "hsalsa20"
+    );
+    expect(
+        encodeHex(__local, hChaCha20(__local, k, input, constant)) == "06231884639ae125b0f44af12169925d8c12f889a32be0cf3fd184dc3517caad",
+        "hchacha20"
     );
     Console::printLine("ok");
 }
