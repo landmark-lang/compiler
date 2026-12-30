@@ -1,4 +1,5 @@
 //! Typed lowering into one translation unit and its public declarations.
+mod assembly;
 mod calls;
 mod drop;
 mod enums;
@@ -190,18 +191,19 @@ pub fn emit(
     app: bool,
     level: u8,
 ) -> Res<Program> {
-    lower(a, namespaces, root, app, level, None, false)
+    lower(a, namespaces, root, app, level, None, Default::default())
 }
 
-/// Generate only code reachable from the freestanding entry. Unused
-/// declarations still receive ordinary source checks after emission.
-pub(crate) fn emit_freestanding(
+/// Lower with the same target used for selecting package inputs.
+pub(crate) fn emit_target(
     a: &mut AstArena,
     namespaces: &[NodeId],
     root: NodeId,
+    app: bool,
     level: u8,
+    target: crate::config::Target,
 ) -> Res<Program> {
-    lower(a, namespaces, root, true, level, None, true)
+    lower(a, namespaces, root, app, level, None, target)
 }
 
 /// Check a source graph with the same type selection, ownership rules and
@@ -215,7 +217,7 @@ pub fn check(
     facts: &mut CheckFacts,
 ) -> Res<()> {
     *facts = CheckFacts::default();
-    if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts), false) {
+    if let Err(message) = lower(a, namespaces, root, app, 0, Some(facts), Default::default()) {
         facts.errors.push(message);
     }
     // A body can be visited first as an ordinary function and later as a
@@ -239,9 +241,11 @@ fn lower<'a>(
     app: bool,
     level: u8,
     facts: Option<&'a mut CheckFacts>,
-    freestanding: bool,
+    target: crate::config::Target,
 ) -> Res<Program> {
-    let symbols = Symbols::resolve(a, namespaces)?;
+    let freestanding = target.freestanding;
+    let mut symbols = Symbols::resolve(a, namespaces)?;
+    symbols.target = target;
     optimizer::optimize(a, &symbols, level);
     let mut g = Generator {
         facts,

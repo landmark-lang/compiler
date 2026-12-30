@@ -96,7 +96,13 @@ The expected output is `Count = 2`. A package using an additional prebuilt libra
 }
 ```
 
-Every list is optional. Paths are relative to the package. The compiler passes individual arguments to the toolchain and accepts library names without `-l`, a prefix or an extension. Keep distributed sources, headers and library files under `src` so installation and lock verification include them. Imported packages supply their own C configuration. Include paths are local to a package. Library search paths apply at the final link. Shared libraries must also be discoverable by the host loader at runtime.
+Every list is optional. Relative paths start at the package root. The root project can also supply absolute include and library directories and absolute library files. The compiler passes individual arguments to the toolchain and accepts library names without `-l`, a prefix or an extension. Keep distributed sources, headers and library files under `src` so installation and lock verification include them. Imported packages supply their own C configuration. Include paths are local to a package. Library search paths apply at the final link. Shared libraries must also be discoverable by the host loader at runtime.
+
+For an exact link mode use `{"kind":"static","name":"codec"}` or `{"kind":"dynamic","path":"src/vendor/lib/libcodec.so.2"}` as an item in `c.libraries`. Supply one of `name` and `path`. Exact names search that package's `libraryDirs` before querying the driver for the platform filename. Local shared libraries add an absolute loader path on Unix. A static library build still leaves the final link to its consumer.
+
+The optional top-level `targets` array selects inputs by `os`, `arch` and `freestanding`. The compiler appends matching entries to the unconditional lists in declaration order. [The language guide](../../std/README.md#target-specific-dependencies) gives a complete manifest.
+
+GNU `asm(template : outputs : inputs : clobbers);` statements use the same unsafe permission as C imports. The frontend checks operands and quotes string literals. The backend emits volatile assembly into the current function with no runtime adapter. See the [inline assembly example](../../std/README.md#inline-assembly).
 
 Package sources and adapters rebuild on each build to pick up header edits. Generated Landmark objects and the runtime retain their caches. Static library archives include the package's compiled C objects and adapters. External consumers supply any additional linked libraries and the Landmark runtime when the exported functions use runtime services.
 

@@ -111,13 +111,13 @@ fn seededMaps() {
     let mut total = 0;
     let mut i = 0;
     while i < 128 {
-        total += numbers.get(int::min()).unwrap() + numbers.get(int::max()).unwrap();
-        total += words.get("").unwrap() + words.get(embedded).unwrap();
+        total += numbers.tryGet(int::min()).unwrap() + numbers.tryGet(int::max()).unwrap();
+        total += words.tryGet("").unwrap() + words.tryGet(embedded).unwrap();
         numbers.insert(int::min(), numbers.remove(int::min()).unwrap());
         i += 1;
     }
     let after = Context::createdLifetimes();
-    expect(total == 1280 && !words.get("a").isSome(), "key representation");
+    expect(total == 1280 && !words.tryGet("a").isSome(), "key representation");
     expect(bytes == pool.allocatedBytes() && before == after, "lookup allocation");
 }
 

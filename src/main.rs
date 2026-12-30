@@ -23,8 +23,8 @@ fn usage() {
          \n  help      Print this help message\
          \n  version   Print the compiler version\
          \n  clean     Remove build artifacts\
-         \n  get       [--dev] [--from=<mirror>] [package-dir ...] Install and lock dependencies\
-         \n  remove    <name ...> Remove project dependencies\
+         \n  get       [--dev] [--from=<mirror>] [--freestanding=aarch64-linux] [package-dir ...] Install and lock dependencies\
+         \n  remove    [--freestanding=aarch64-linux] <name ...> Remove project dependencies\
          \n  new       [--app | --lib] [directory] Create a package\
          \n\nOptions (for build/install/test):\
          \n  -O0 ... -O3     Optimization level\n  --sanitize      Address and undefined behavior checks\n  --debug         Build in debug mode\
@@ -164,7 +164,9 @@ fn run_build(install: bool, testing: bool) -> i32 {
             working_directory = root.to_string_lossy().into_owned();
         }
     }
-    let manifest = match PackageManifest::read_from(&working_directory) {
+    let manifest = match landmark_frontend::config::Target::detect(freestanding)
+        .and_then(|target| PackageManifest::read_for(&working_directory, target))
+    {
         Ok(m) => m,
         Err(e) => {
             eprintln!("❌ \x1b[31mError: {}\x1b[0m", e);

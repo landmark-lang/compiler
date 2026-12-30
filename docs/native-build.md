@@ -18,6 +18,12 @@ The default `"prelude": "hosted"` loads `std/std.lmk`. Set `"prelude": "core"` i
 
 A core library can be built with just the core modules, SDK ABI files, runtime headers and a host C toolchain. Static library creation skips compiling the runtime. The final executable still supplies the runtime for allocation, scheduling, traps and other services. The core prelude does not by itself produce freestanding machine code.
 
+### Target selection
+
+Hosted builds query the predefined macros of `CC`. The selected target determines `Target::os()`, `Target::arch()` and `Target::freestanding()`, conditional manifests, provider paths and native cache keys. The editor uses its host target without invoking the toolchain. See [platform dependencies](../../std/README.md#target-specific-dependencies) for the manifest schema and [inline assembly](../../std/README.md#inline-assembly) for architecture-specific code.
+
+`lmc get` locks the active graph. Use `lmc get --freestanding=aarch64-linux` when switching to the freestanding graph. `lmc remove` edits unconditional declarations and those matching the selected target, leaving inactive variants intact. It accepts the same target flag.
+
 ### Freestanding executable profile
 
 Run `lmc build --freestanding=aarch64-linux --debug -O0` in an application package. Install Zig on PATH for its cross compiler and linker. The tested toolchain is Zig 0.16.0. Use `"prelude": "core"` for a package that needs only core declarations. Selecting the target leaves the prelude unchanged. Generated headers and C live under `build/freestanding/aarch64-linux/debug/generated/`. The executable is its sibling named after the package. Omit `--debug` for the release directory.
@@ -80,7 +86,7 @@ The CLI uses the same formatter as VS Code with four spaces per indentation leve
 
 ## Optional TLS provider
 
-Applications that reach a native call from `std:net/tls` compile the runtime TLS adapter and link `libssl` and `libcrypto`. Importing the module alone adds no TLS dependency. Install OpenSSL 3 development headers and libraries. On Linux the compiler uses system search paths by default. On macOS it checks the Homebrew `openssl@3` prefix for the host architecture. Set `LMK_OPENSSL` to an absolute installation prefix containing `include/openssl` and `lib` or `lib64` to override discovery. The dynamic loader must also be able to find the libraries when the program runs.
+Applications that reach a native call from `std:net/tls` compile the runtime TLS adapter and link `libssl` and `libcrypto`. Importing the module alone adds no TLS dependency. Install OpenSSL 3 development headers and libraries. On Linux the compiler uses system search paths by default. On macOS it checks the Homebrew `openssl@3` prefix for the selected architecture. Set `LMK_OPENSSL` to an absolute installation prefix containing `include/openssl` and `lib` or `lib64` to override discovery. The dynamic loader must also be able to find the libraries when the program runs.
 
 The native TLS regression test uses the `openssl` command to create a temporary self-signed certificate. Run `cargo test --test native -- --ignored tls_streams` from the compiler directory. The test uses loopback sockets and removes its credentials on completion.
 

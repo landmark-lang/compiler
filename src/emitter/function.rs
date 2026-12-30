@@ -724,6 +724,9 @@ impl Generator<'_> {
             );
         }
         match &n.value {
+            AstValue::Assembly(assembly) => {
+                out += &self.assembly(s, assembly).map_err(|e| error(n, e))?
+            }
             AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
             AstValue::Directive(d) => match d.kind {
                 DirectiveKind::Return => {

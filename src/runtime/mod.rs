@@ -129,6 +129,9 @@ pub fn assemble(
     modules: NativeModules,
     foreign: ForeignInputs,
 ) -> Result<(), String> {
+    // A CC wrapper may change ABI without changing its --version output.
+    // Use the selected ABI for provider paths and both object cache keys.
+    let target = foreign.target;
     let rt = Path::new(&config.paths.root).join("runtime");
     let obj = dir.join("package.o");
     let mut files = vec![];
@@ -152,8 +155,8 @@ pub fn assemble(
         let root = std::env::var_os("LMK_OPENSSL")
             .map(PathBuf::from)
             .or_else(|| {
-                if cfg!(target_os = "macos") {
-                    let prefix = if cfg!(target_arch = "aarch64") {
+                if target.os == "macos" {
+                    let prefix = if target.arch == "aarch64" {
                         "/opt/homebrew"
                     } else {
                         "/usr/local"
@@ -181,8 +184,8 @@ pub fn assemble(
         let root = std::env::var_os("LMK_NGHTTP2")
             .map(PathBuf::from)
             .or_else(|| {
-                cfg!(target_os = "macos").then(|| {
-                    let prefix = if cfg!(target_arch = "aarch64") {
+                (target.os == "macos").then(|| {
+                    let prefix = if target.arch == "aarch64" {
                         "/opt/homebrew"
                     } else {
                         "/usr/local"
@@ -203,7 +206,7 @@ pub fn assemble(
     if app && modules.markup {
         let dir = if let Some(path) = std::env::var_os("LMK_XML_INCLUDE") {
             PathBuf::from(path)
-        } else if cfg!(target_os = "macos") {
+        } else if target.os == "macos" {
             let sdk = Command::new("xcrun")
                 .arg("--show-sdk-path")
                 .output()
@@ -238,11 +241,7 @@ pub fn assemble(
         hash.update(format!("{dir:?}"));
         hash_file(&mut hash, &dir.join("include/openssl/opensslv.h"))?;
     }
-    hash.update(format!(
-        "{:?} {}",
-        cc(config),
-        crate::build::build_target_triple()
-    ));
+    hash.update(format!("{:?} {target:?}", cc(config)));
     for name in [
         "SDKROOT",
         "CPATH",
@@ -323,12 +322,12 @@ pub fn assemble(
     let uv = rt.join("lib/libuv.a");
     if let Some(path) = std::env::var_os("LMK_LIBUV") {
         link.arg(path);
-    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) && uv.exists() {
+    } else if target.os == "macos" && target.arch == "aarch64" && uv.exists() {
         link.arg(uv);
     } else {
         link.arg("-luv");
     }
-    if cfg!(target_os = "linux") {
+    if target.os == "linux" {
         link.args(["-ldl", "-lrt"]);
     }
     if modules.tls {

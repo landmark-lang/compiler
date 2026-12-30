@@ -1,3 +1,4 @@
+mod assembly;
 pub mod attributes;
 pub mod base;
 pub mod binding_power;

@@ -32,6 +32,8 @@ fn enclosing_function(a: &AstArena, id: NodeId) -> Option<NodeId> {
 /// owner. Operator keys include the receiver in the total parameter count.
 #[derive(Default)]
 pub struct Symbols {
+    /// Constant evaluation and emission share one immutable target per graph.
+    pub(crate) target: crate::config::Target,
     pub registry: crate::semantic::layout::TypeRegistry,
     /// Checked user C imports, in declaration order for reproducible output.
     pub bridges: std::collections::BTreeMap<NodeId, crate::ffi::Bridge>,

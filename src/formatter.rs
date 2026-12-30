@@ -198,6 +198,9 @@ fn layout(src: &str, unit: &str, tokens: &[Token], pairs: &[Option<usize>]) -> O
     let mut last = 0;
     let mut groups = vec![];
     let mut attribute_end = None;
+    // At the top of asm(...) both ':' and '::' divide operand lists.
+    // Static references within a Landmark operand keep their usual spacing.
+    let mut asm_depth = None;
     let mut block_end = false;
     for (i, t) in tokens.iter().enumerate() {
         let k = t.kind;
@@ -230,10 +233,24 @@ fn layout(src: &str, unit: &str, tokens: &[Token], pairs: &[Option<usize>]) -> O
                 Some(i + 1)
             };
         }
+        if k == K::LParen
+            && i > 0
+            && (tokens[i - 1].value == "asm"
+                || (i > 1 && tokens[i - 2].value == "asm" && tokens[i - 1].value == "volatile"))
+        {
+            asm_depth = Some(groups.len() + 1);
+        }
+        if asm_depth.is_some_and(|d| closing && groups.len() < d) {
+            asm_depth = None;
+        }
+        let separator = asm_depth == Some(groups.len())
+            && !(prev == K::StaticReference && k == K::Colon)
+            && (matches!(k, K::Colon | K::StaticReference)
+                || (prev == K::StaticReference && k != K::RParen));
         let empty = prev == K::LBrace && k == K::RBrace && !comment;
         w.write(
             raw,
-            !empty && (space(prev, k, unary) || (comment && !tight_left(k))),
+            !empty && (separator || space(prev, k, unary) || (comment && !tight_left(k))),
         );
         if matches!(k, K::LBrace | K::LParen | K::LBracket) {
             let close = pairs[i]?;
@@ -310,6 +327,20 @@ public fn add(mut this, n: int): int {
 }
 "#
         );
+    }
+
+    #[test]
+    fn assembly_constraints_and_static_calls() {
+        let value = formatted(
+            r#"unsafe fn f(){asm volatile("add %0, %1": [v]"=r"(out):"r"(Type::value()):"cc");asm("":::"memory");}"#,
+        );
+        assert!(
+            value.contains(
+                r#"asm volatile("add %0, %1" : [v] "=r"(out) : "r"(Type::value()) : "cc");"#
+            ),
+            "{value}"
+        );
+        assert!(value.contains(r#"asm("" ::: "memory");"#));
     }
 
     #[test]

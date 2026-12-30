@@ -396,6 +396,11 @@ impl Generator<'_> {
                 n.id
             ));
         }
+        if let Some(c) =
+            attr(n, "intrinsic").and_then(|op| optimizer::target_constant(self.symbols.target, op))
+        {
+            return Ok(self.constant(c));
+        }
         // Only the target header's array and string primitives have a
         // freestanding ABI. Re-entering main could reuse literal storage.
         if self.freestanding

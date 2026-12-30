@@ -2057,3 +2057,229 @@ fn documented_crypto_examples() {
         assert_eq!(success(p.run()).trim_end(), expected, "{heading}");
     }
 }
+
+/// Compile real target instructions and reject invalid Landmark operands
+/// before invoking the assembler. An inactive template must never reach CC.
+#[test]
+#[ignore = "requires the Landmark SDK and a host C compiler"]
+fn target_and_assembly() {
+    let p = Project::new("asm");
+    p.source(
+        r#"
+        comptime fn nativeArm(): boolean {return Target::arch()=="aarch64";}
+        unsafe fn increment(n:int):int {
+            let mut value=n;
+            if comptime(nativeArm()) {
+                asm volatile("add %[v], %[v], %1" : [v] "+r"(value) : "r"(2) : "cc");
+            } else {
+                if comptime(Target::arch()=="x86_64") {
+                    asm("addq %1, %0" : "+r"(value) : "r"(2) : "cc");
+                } else {
+                    value+=2;
+                }
+            }
+            return value;
+        }
+        fn main(){
+            unsafe {
+                asm("");
+                asm("" ::: "memory");
+                if comptime(Target::freestanding()) {asm("invalid_host_instruction");}
+                if increment(40)!=42 {panic("assembly result");}
+            }
+            Console::printLine(Target::os());
+            Console::printLine(Target::arch());
+        }
+    "#,
+    );
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(
+            success(p.run()),
+            format!("{}\n{}\n", std::env::consts::OS, std::env::consts::ARCH)
+        );
+    }
+    for (src, expected) in [
+        (r#"fn main(){asm("nop");}"#, "requires an unsafe"),
+        (
+            r#"fn main(){unsafe {let x=1;asm("" : "=r"(x));}}"#,
+            "writable runtime storage",
+        ),
+        (
+            r#"fn main(){unsafe {asm("" : "=r"(2));}}"#,
+            "writable runtime storage",
+        ),
+        (
+            r#"fn main(){unsafe {asm("" :: "r"("text"));}}"#,
+            "scalar or pointer",
+        ),
+        (
+            r#"fn main(){unsafe {asm("" : "r"(x));}}"#,
+            "output constraints",
+        ),
+        (
+            r#"fn main(){unsafe {asm("" :: [x] "r"(1), [x] "r"(2));}}"#,
+            "unique ASCII",
+        ),
+        (r#"fn main(){comptime {asm("nop");}}"#, "runtime-only"),
+        (
+            r#"fn main(){unsafe {let x="nop";asm(x);}}"#,
+            "template string",
+        ),
+        (
+            r#"fn main(){unsafe {asm("bad\0template");}}"#,
+            "cannot contain NUL",
+        ),
+    ] {
+        p.fail(src, expected);
+    }
+}
+
+/// Provide both libraries under one basename. Only the selected variant
+/// exports each symbol. The loader must find the shared object without a
+/// process-wide library path, even when its directory contains spaces.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[ignore = "requires cc, ar, the Landmark SDK and libuv"]
+fn targeted_libraries() {
+    let p = Project::new("linkage");
+    let dir = p.0.join("native files");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("probe.h"),
+        "#include <stdint.h>\nint32_t fixed(void);\nint32_t shared(void);\n",
+    )
+    .unwrap();
+    for (file, body) in [("fixed", "return 40;"), ("shared", "return 2;")] {
+        fs::write(
+            dir.join(format!("{file}.c")),
+            format!("#include \"probe.h\"\nint32_t {file}(void){{{body}}}\n"),
+        )
+        .unwrap();
+    }
+    let run = |exe: &str, args: &[&str]| {
+        success(
+            Command::new(exe)
+                .current_dir(&dir)
+                .args(args)
+                .output()
+                .unwrap(),
+        );
+    };
+    run("cc", &["-c", "fixed.c", "-o", "fixed.o"]);
+    run("ar", &["rcs", "libanswer.a", "fixed.o"]);
+    let dylib = if cfg!(target_os = "macos") {
+        run(
+            "cc",
+            &[
+                "-dynamiclib",
+                "-Wl,-install_name,@rpath/libanswer.dylib",
+                "shared.c",
+                "-o",
+                "libanswer.dylib",
+            ],
+        );
+        "libanswer.dylib"
+    } else {
+        run(
+            "cc",
+            &[
+                "-shared",
+                "-fPIC",
+                "-Wl,-soname,libanswer.so",
+                "shared.c",
+                "-o",
+                "libanswer.so",
+            ],
+        );
+        "libanswer.so"
+    };
+    let source = r#"
+        #header("probe.h") unsafe foreign fn fixed(): int32;
+        #header("probe.h") unsafe foreign fn shared(): int32;
+        fn main(){unsafe {if fixed()!=40 || shared()!=2 {panic("linkage");}}}
+    "#;
+    p.source(source);
+    let mut config = serde_json::json!({
+        "name":"probe","type":"app",
+        "c":{"includeDirs":["native files"],"libraryDirs":["native files"],"libraries":["m"]},
+        "targets":[
+            {"os":"missing","dependencies":[{"name":"absent","versionCode":1}],"c":{"sources":["missing.c"]}},
+            {"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"freestanding":false,
+            "c":{"libraries":[{"kind":"static","name":"answer"},{"kind":"dynamic","path":dir.join(dylib)}]}}
+        ]
+    });
+    let write =
+        |data: &serde_json::Value| fs::write(p.0.join("config.json"), data.to_string()).unwrap();
+    write(&config);
+    success(
+        Command::new(env!("CARGO_BIN_EXE_lmc"))
+            .arg("get")
+            .current_dir(&p.0)
+            .output()
+            .unwrap(),
+    );
+    for paths in [true, false] {
+        if !paths {
+            config["targets"][1]["c"]["libraries"] = serde_json::json!([
+                {"kind":"static","path":"native files/libanswer.a"},{"kind":"dynamic","name":"answer"}
+            ]);
+        }
+        write(&config);
+        success(p.build(&["--debug", "--sanitize", "-O3"]));
+        success(p.run());
+    }
+    config["targets"][1]["c"]["libraries"][0]["kind"] = serde_json::json!("dynamic");
+    write(&config);
+    p.fail(source, "Expected a Dynamic C library");
+    config["targets"][1]["c"]["libraries"][0] = serde_json::json!({"kind":"static","name":"-flag"});
+    write(&config);
+    p.fail(source, "Invalid C library name");
+    config["targets"][1]["c"]["libraries"][0] =
+        serde_json::json!({"kind":"static","name":"answer","path":"libanswer.a"});
+    write(&config);
+    p.fail(source, "exactly one of name or path");
+
+    // Remove only the archive. A same-named shared library is still present.
+    fs::remove_file(dir.join("libanswer.a")).unwrap();
+    config["targets"][1]["c"]["libraries"][0] =
+        serde_json::json!({"kind":"static","name":"answer"});
+    write(&config);
+    p.fail(source, "Cannot find libanswer.a");
+}
+
+/// Installation, transitive selection, lock verification, and removal must all
+/// agree on the target even when two platforms declare the same package name.
+#[test]
+fn conditional_dependency_commands() {
+    let p = Project::new("target_deps");
+    let lib = p.0.join("packages");
+    let dep = p.0.join("platform");
+    fs::create_dir_all(dep.join("src")).unwrap();
+    fs::write(dep.join("config.json"),r#"{"name":"platform","type":"library","versionCode":2,"version":"1.0.0",
+        "targets":[{"freestanding":false,"dependencies":[{"name":"uninstalled","versionCode":3}]}]}"#).unwrap();
+    let config = p.0.join("config.json");
+    let original = serde_json::json!({"name":"probe","type":"app","targets":[
+        {"freestanding":false,"dependencies":[{"name":"platform","versionCode":1}]},
+        {"os":"linux","arch":"aarch64","freestanding":true,"dependencies":[{"name":"platform","versionCode":2}]}
+    ]});
+    fs::write(&config, original.to_string()).unwrap();
+    let cli = |verb: &str| {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_lmc"))
+                .current_dir(&p.0)
+                .env("LMK_LIB", &lib)
+                .args([verb, "--freestanding=aarch64-linux", "platform"])
+                .output()
+                .unwrap(),
+        );
+    };
+    cli("get");
+    assert_eq!(fs::read_to_string(&config).unwrap(), original.to_string());
+    let lock = fs::read_to_string(p.0.join("lmk.lock")).unwrap();
+    assert!(lock.contains("platform") && !lock.contains("uninstalled"));
+    cli("remove");
+    let result: serde_json::Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();
+    assert_eq!(result["targets"][0], original["targets"][0]);
+    assert_eq!(result["targets"][1]["dependencies"], serde_json::json!([]));
+}

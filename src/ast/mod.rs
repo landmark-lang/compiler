@@ -61,6 +61,8 @@ pub enum AstKind {
     TypeIdentifier = 39,
     /// Lexical permission for unsafe calls, with ordinary block cleanup.
     UnsafeBlock = 40,
+    /// GNU assembly statement with typed Landmark operand expressions.
+    Assembly = 41,
 }
 
 // ── Operator enum ─────────────────────────────────────────────────────────────
@@ -437,10 +439,30 @@ impl LmkNamespace {
     }
 }
 
+/// An optional symbolic name precedes the constraint and the expression.
+#[derive(Debug, Clone)]
+pub struct AssemblyOperand {
+    pub name: Option<String>,
+    pub constraint: String,
+    pub expression: NodeId,
+}
+
+/// Keep basic and extended templates distinct. For example, a literal percent
+/// sign must be doubled in extended assembly even with no explicit operands.
+#[derive(Debug, Clone, Default)]
+pub struct Assembly {
+    pub template: String,
+    pub extended: bool,
+    pub outputs: Vec<AssemblyOperand>,
+    pub inputs: Vec<AssemblyOperand>,
+    pub clobbers: Vec<String>,
+}
+
 // ── AstValue — replaces Go's `any` ───────────────────────────────────────────
 
 #[derive(Debug, Clone)]
 pub enum AstValue {
+    Assembly(Box<Assembly>),
     None,
     Literal(String),
     Namespace(Box<LmkNamespace>),

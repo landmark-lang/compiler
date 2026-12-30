@@ -20,6 +20,16 @@ use std::collections::HashMap;
 use AstOp::*;
 type Res<T> = Result<T, String>;
 
+/// Resolve target intrinsics in both interpreted and emitted expressions.
+pub(crate) fn target_constant(target: crate::config::Target, op: &str) -> Option<Constant> {
+    Some(match op {
+        "target_os" => Constant::Str(target.os.into()),
+        "target_arch" => Constant::Str(target.arch.into()),
+        "target_freestanding" => Constant::Bool(target.freestanding),
+        _ => return None,
+    })
+}
+
 /// Values the interpreter can retain without executing generated C. An enum
 /// keeps its concrete parameters and tag so materialization preserves layout.
 #[derive(Clone, Debug, PartialEq)]
@@ -865,6 +875,9 @@ impl<'a> Eval<'a> {
                         DirectiveKind::Continue => Flow::Continue,
                         _ => return Err("Unsupported comptime directive".into()),
                     });
+                }
+                AstValue::Assembly(_) => {
+                    return Err("Inline assembly is runtime-only in comptime".into())
                 }
                 AstValue::Block(_) if n.kind == AstKind::UnsafeBlock => {
                     return Err("Unsafe blocks are runtime-only in comptime".into());

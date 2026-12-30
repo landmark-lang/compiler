@@ -1,1 +1,2 @@
 // Nothing here.
+import "std:collection/graph";

@@ -21,6 +21,13 @@ impl Parser {
         parent: NodeId,
         context: NodeId,
     ) -> ParseResult<NodeId> {
+        // Only a statement can introduce assembly. Leave method names alone.
+        if self.next().kind == TokenKind::Identifier
+            && self.next().value == "asm"
+            && (self.peek(1).kind == TokenKind::LParen || self.peek(1).value == "volatile")
+        {
+            return self.parse_assembly(arena, parent, context);
+        }
         // A named lifetime is a lexical declaration. Keep "lifetime"
         // contextual so existing identifiers and method names remain legal.
         if self.next().kind == TokenKind::Identifier

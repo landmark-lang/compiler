@@ -260,17 +260,27 @@ fn compile(
             .filter(|d| d.is_error())
             .collect());
     }
-    let program = if config.freestanding {
-        if !manifest.c.sources.is_empty() || !manifest.c.libraries.is_empty() {
-            return Err(build_error(
-                "TARGET",
-                "Freestanding does not link package C inputs",
-            ));
-        }
-        crate::emitter::emit_freestanding(&mut arena, &parser.namespaces, root, config.level())
-    } else {
-        crate::emitter::emit(&mut arena, &parser.namespaces, root, app, config.level())
+    if config.freestanding
+        && (!manifest.c.is_empty() || parser.c_packages.iter().any(|(_, c)| !c.is_empty()))
+    {
+        return Err(build_error(
+            "TARGET",
+            "Freestanding does not link package C inputs",
+        ));
     }
+    let target = if config.freestanding {
+        crate::config::Target::LINUX_ARM64
+    } else {
+        manifest.target
+    };
+    let program = crate::emitter::emit_target(
+        &mut arena,
+        &parser.namespaces,
+        root,
+        app,
+        config.level(),
+        target,
+    )
     .map_err(crate::config::diagnostic::lowering_errors)?;
     let path = Path::new(&plan.dist_dir);
     let src = path.join(format!("{}.lmk.c", manifest.name));
@@ -296,7 +306,7 @@ fn compile(
     let inputs = crate::runtime::ForeignInputs::compile(
         config,
         &work,
-        &manifest.c,
+        manifest,
         &parser.c_packages,
         &program.bridges,
     )

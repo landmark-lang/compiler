@@ -44,7 +44,12 @@ def run(root, image):
         (root / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(sdk / name, root / name)
     (root / "src").mkdir()
-    (root / "config.json").write_text('{"name":"image","type":"app","prelude":"core"}')
+    # Neither hosted libraries nor host-specific dependencies should be selected.
+    (root / "config.json").write_text(
+        '{"name":"image","type":"app","prelude":"core","targets":['
+        '{"freestanding":false,"c":{"libraries":["absent"]}},'
+        '{"os":"macos","dependencies":[{"name":"absent","versionCode":1}]}]}'
+    )
     fixture = (Path(__file__).parent / "fixtures/freestanding.lmk").read_text()
     target = root / "build/freestanding/aarch64-linux/debug/image"
     command = [target]
@@ -59,7 +64,17 @@ def run(root, image):
                                   env=dict(os.environ, LMK_HOME=str(home)),
                                   capture_output=True, text=True, timeout=60)
 
-        for source, expected in [(fixture, 0),
+        # A mismatched target would send an invalid instruction to the assembler.
+        asm = """fn main() {
+            if comptime(Target::os() == "linux" && Target::arch() == "aarch64" && Target::freestanding()) {
+                let mut n = 40;
+                unsafe { asm("add %0, %0, #2" : "+r"(n)); }
+                if n != 42 { panic("assembly result"); }
+            } else {
+                unsafe { asm("invalid_instruction"); }
+            }
+        }"""
+        for source, expected in [(asm, 0), (fixture, 0),
                                  (fixture.replace("view[0] = identity", "view[2] = identity"), 101),
                                  ("fn main(){let mut a=int::max(); a+=1;}", 101)]:
             result = build(source)

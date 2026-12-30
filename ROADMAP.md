@@ -67,7 +67,7 @@ For the current native build pipeline, language contracts and verification steps
 
    ~~The `raise` function takes one parameter and that is any object that implements the `Exception` base. The exception base declared properties that all exceptions must have like an `errorCode`, a `message`, a `name`, and a `report`. The `message` is typically something you would want to forward to the end user and the `report` is typically something you would want to give to the implementor of the API or another developer. Should contain a better overview of what actually went wrong.~~
 
-    ~~There's a second way to handle errors though with the addition of the `try` function. This is a special kind of exception handler that receives any raised exceptions and brings them outward as a value. It returns an enum type named `Result<T, E is(Throwable)>` and functions identically to Rust's equivalent type. Where it can be a `Result::Okay(T)` or `Result::Error(E)`.~~
+    ~~There's a second way to handle errors though with the addition of the `try` function. This is a special kind of exception handler that receives any raised exceptions and brings them outward as a value. It returns an enum type named `Result[T, E ==(Throwable)]` and functions identically to Rust's equivalent type. Where it can be a `Result::Okay(T)` or `Result::Error(E)`.~~
 
      ~~The reason we provide two ways to handle errors or exceptions is because of flexibility. There are certain situations where it would make more sense to use one method over another since they both easily achieve the same result.~~
 
@@ -83,18 +83,18 @@ For the current native build pipeline, language contracts and verification steps
 ## Standard Library
 
 1. ~~Create a stable codebase for the type `class`es that represent primitive types in Landmark.~~
-2. Implement all useful data structures in Landmark.
-   - Sets
-   - Lists
-   - Queues
-   - Stacks
-   - Dequeues
-   - HashSets
-   - HashTrees
-   - HashTables
+2. ~~Implement all useful data structures in Landmark.~~
+   - ~~Sets~~
+   - ~~Lists~~
+   - ~~Queues~~
+   - ~~Stacks~~
+   - ~~Dequeues~~
+   - ~~HashSets~~
+   - ~~HashTrees~~
+   - ~~HashTables~~
    - BucketLists (Basically, lists where each entry is a linked list)
-   - BinaryTrees
-   - Graphs
+   - ~~BinaryTrees~~
+   - ~~Graphs~~
 
    It is not trivial to note that Landmark would also have support for concurrent data structures where each data structure would be optimized to guarantee atomicity of operations using an isolation mechanism. This too would be implemented at the standard library level.
 
@@ -106,14 +106,14 @@ For the current native build pipeline, language contracts and verification steps
    - Hashes third
    - Modern hashes (things like bcrypt)
 6. Add useful utility software
-   - JSON Parser
-   - XML Parser
+   - ~~JSON Parser~~
+   - ~~XML Parser~~
    - BSON Parser
    - A Tokenizer
    - An Regular Expression Parser
-   - HTML Parser
-7. Add mathematics-based libraries:
-   - Add trigonometric, logarithmic, exponential, and other mathematical functions
+   - ~~HTML Parser~~
+7. ~~Add mathematics-based libraries:~~
+   - ~~Add trigonometric, logarithmic, exponential, and other mathematical functions~~
    - Add an abstraction for complex numbers
    - Add some kind of mathematics expression compiler. And, after the compiler is gotten up to some usable level:
      - Add support for solving problems with the template mathematical expressions.
@@ -125,16 +125,15 @@ For the current native build pipeline, language contracts and verification steps
 10. Create a UUID function and add it to the standard library.
 11. Implement the:
     - `Box` native type so that boxed types which just add their own behavior on top of the already existing behavior from the type they are wrapping.
-    - `Ref<type T>` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside it.
-    - `Mutex<type T>` native type so that parallelization at runtime becomes possible. This would also imply that we would need to create a Thread structure of some sort. For
-      that, we'd probably create the `Runnable<type T>` type. Which is basically a thread that as an entry point, consumes one argument that MUST be a `Mutex<type T>`. From the get-go, we coerce thread-safety.
-    - memory-related functions like copying, moving, and stuff like that.
-12. Add the `EventNotifier<type T>`, and `EventListener` classes where the `EventNotifier<type T>` class would work such that it is basically a wrapper type that would notify its listeners when the value assigned to it changes. This is a handy replacement for the `Runnable<type T>` for doing things concurrently. Hopefully, I am smart enough to build primitives that make this not a pain to work with.
-13. A foreign function interface for interoperability with (other) compiled languages that are not C.
-14. Some interfaces that make working with asynchronous models much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on. Probably also concurrent data structures that guarantee thread-safe operations. Or, better even, make all our data structures thread safe.
-15. An optional type. This `Optional<type T>` type would work pretty much exactly like the Rust equivalent type. It would leverage the algebraic enums in Landmark to give the user pretty much the expected behavior.
+    - ~~`Ref[type T]` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside it.~~
+    - ~~`Mutex[type T]` native type so that parallelization at runtime becomes possible. This would also imply that we would need to create a Thread structure of some sort.~~
+    - ~~memory-related functions like copying, moving, and stuff like that.~~
+12. Add the `EventNotifier[type T]`, and `EventListener` classes where the `EventNotifier[type T]` class would work such that it is basically a wrapper type that would notify its listeners when the value assigned to it changes. This is a handy replacement for the `Runnable[type T]` for doing things concurrently. Hopefully, I am smart enough to build primitives that make this not a pain to work with.
+13. ~~A foreign function interface for interoperability with (other) compiled languages that are not C.~~
+14. ~~Some interfaces that make working with asynchronous models much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on. Probably also concurrent data structures that guarantee thread-safe operations. Or, better even, make all our data structures thread safe.~~
+15. ~~An optional type. This `Option[type T]` type would work pretty much exactly like the Rust equivalent type. It would leverage the algebraic enums in Landmark to give the user pretty much the expected behavior.~~
 16. It is worth noting that the `any` type under the hood is a number that is CPU pointer bits wide. The reason is that it can effectively represent any kind of data. Numeric and reference types would be represented using the actual memory space of the `any` type, and object types would be represented using heap references.
-    To facilitate support for this, dealing with `any` specificallt requires the use of two functions: `toAny<type T !=(any)>(T)` and `fromAny(any)`. Under the hood, they do all the type checking to make sure that the type of the variable in fact matches the cast you are doing.
+    To facilitate support for this, dealing with `any` specifically requires the use of two functions: `toAny[type T !=(any)](T)` and `fromAny(any)`. Under the hood, they do all the type checking to make sure that the type of the variable in fact matches the cast you are doing.
     Also, the `toAny` function would copy a "persistent" value of the given variable to the static lifetime for temporary safe keeping IF it is a scalar value. This is to ensure that the value is not lost somewhere in transition. The `fromAny` function then deallocates the memory used by the reference for safekeeping before returning the value using a reference of some sort.
 
 ## Frameworks and Libraries

@@ -58,6 +58,11 @@ impl Eval<'_> {
             }
         }
         let fun = self.node(id);
+        if let Some(c) =
+            attr(fun, "intrinsic").and_then(|op| target_constant(self.symbols.target, op))
+        {
+            return Ok(c);
+        }
         // Each call owns its arrays. A staged mutation must never edit a
         // subsequent descriptor or affect the runtime's type table.
         if attr(fun, "intrinsic") == Some("type_info") {

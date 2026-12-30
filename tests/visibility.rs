@@ -26,11 +26,15 @@ fn check(origin: &str, body: &str) -> Result<(), String> {
 }
 
 fn check_source(origin: &str, source: &str) -> Result<(), String> {
+    // Parallel cases can observe the same timestamp on coarse host clocks.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let serial = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!("lmk_scope_{}_{nonce}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("lmk_scope_{}_{nonce}_{serial}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let dep = dir.join("lib/store/7");
     fs::create_dir_all(dep.join("src")).unwrap();

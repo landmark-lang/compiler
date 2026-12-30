@@ -4,7 +4,7 @@
 //! only the current project, since other projects may share the same slot.
 //! Lock entries cover the manifest and every source, including transitive
 //! imports. Sort paths before hashing so directory enumeration is irrelevant.
-use crate::config::PackageManifest;
+use crate::config::{PackageManifest, Target};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -66,8 +66,8 @@ fn contents(root: &Path) -> Result<(Vec<PathBuf>, String)> {
 
 /// Stage the complete tree alongside the destination, then publish with
 /// one rename. A failed copy cannot be mistaken for an installed library.
-fn install(root: &Path, lib: &Path) -> Result<PackageManifest> {
-    let m = PackageManifest::read_from(&root.to_string_lossy())?;
+fn install(root: &Path, lib: &Path, target: Target) -> Result<PackageManifest> {
+    let m = PackageManifest::read_for(&root.to_string_lossy(), target)?;
     m.validate()?;
     semver::Version::parse(&m.version).map_err(|e| e.to_string())?;
     let (files, hash) = contents(root)?;
@@ -86,6 +86,9 @@ fn install(root: &Path, lib: &Path) -> Result<PackageManifest> {
     let stage = parent.join(format!(".stage-{}", std::process::id()));
     fs::create_dir(&stage).map_err(|e| e.to_string())?;
     let result = (|| -> Result<()> {
+        // A manifest can contain only conditional dependencies. Recreate
+        // the empty source root too so its staged digest can be verified.
+        fs::create_dir(stage.join("src")).map_err(|e| e.to_string())?;
         for file in files {
             let target = stage.join(&file);
             fs::create_dir_all(target.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -113,7 +116,7 @@ fn resolve(m: &PackageManifest, lib: &Path, mirror: Option<&Path>) -> Result<Loc
         for dep in parent.dependencies.iter().chain(&parent.dev_dependencies) {
             let slot = Path::new(&dep.name).join(dep.version_code.to_string());
             if let Some(base) = mirror.filter(|_| !lib.join(&slot).exists()) {
-                install(&base.join(&slot), lib)?;
+                install(&base.join(&slot), lib, parent.target)?;
             }
             let item = parent.resolve(&lib.to_string_lossy(), &dep.name)?;
             if let Some((id, _)) = locked.get(&dep.name) {
@@ -163,18 +166,35 @@ fn write_json(path: &Path, value: &Value) -> Result<()> {
     result.map_err(|e| e.to_string())
 }
 
+/// Update only the selected lists in the original JSON. A different target
+/// may legitimately declare another version of the same dependency.
+fn remove_from(section: &mut Value, name: &str) -> bool {
+    let mut found = false;
+    for key in ["dependencies", "dev", "devDependencies"] {
+        if let Some(deps) = section.get_mut(key).and_then(Value::as_array_mut) {
+            let count = deps.len();
+            deps.retain(|dep| dep["name"] != name);
+            found |= count != deps.len();
+        }
+    }
+    found
+}
+
 /// Preserve unknown manifest fields and the legacy dev key. Resolve the
 /// prospective graph before writing anything into the project directory.
 pub fn command(args: &[String], lib: &Path, remove: bool) -> Result<()> {
     let mut project = PathBuf::from(".");
     let mut mirror = None;
     let mut dev = false;
+    let mut freestanding = false;
     let mut names = vec![];
     for arg in args {
         if let Some(s) = arg.strip_prefix("--path=") {
             project = s.into();
         } else if let Some(s) = arg.strip_prefix("--from=").filter(|_| !remove) {
             mirror = Some(Path::new(s));
+        } else if arg == "--freestanding=aarch64-linux" {
+            freestanding = true;
         } else if arg == "--dev" && !remove {
             dev = true;
         } else if arg.starts_with('-') {
@@ -190,24 +210,44 @@ pub fn command(args: &[String], lib: &Path, remove: bool) -> Result<()> {
     let mut raw: Value = serde_json::from_slice(&fs::read(&config).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let original = raw.clone();
-    PackageManifest::read_from(&project.to_string_lossy())?.validate()?;
+    // Package-only commands work without CC on an ordinary host. Honor a
+    // configured wrapper because it may target a different ABI.
+    let target = if freestanding || std::env::var_os("CC").is_some() {
+        Target::detect(freestanding)?
+    } else {
+        Target::default()
+    };
+    let full = serde_json::from_value::<PackageManifest>(raw.clone()).map_err(|e| e.to_string())?;
+    let active: Vec<_> = full
+        .targets
+        .iter()
+        .enumerate()
+        .filter_map(|(i, rule)| rule.matches(target).then_some(i))
+        .collect();
+    let selected = full.for_target(target)?;
+    selected.validate()?;
     for name in names {
         if remove {
-            let mut found = false;
-            for key in ["dependencies", "dev", "devDependencies"] {
-                if let Some(deps) = raw.get_mut(key).and_then(Value::as_array_mut) {
-                    deps.retain(|d| {
-                        let keep = d["name"] != name.as_str();
-                        found |= !keep;
-                        keep
-                    });
-                }
+            let mut found = remove_from(&mut raw, name);
+            for &i in &active {
+                found |= remove_from(&mut raw["targets"][i], name);
             }
             if !found {
                 return Err(format!("Unknown dependency {name}"));
             }
         } else {
-            let m = install(Path::new(name), lib)?;
+            let m = install(Path::new(name), lib, target)?;
+            // An explicit local install can satisfy an existing conditional
+            // declaration without also adding an unconditional dependency.
+            if let Some(dep) = selected
+                .get_dependency(&m.name)
+                .or_else(|| selected.get_dev_dependency(&m.name))
+            {
+                if dep.version_code != m.version_code {
+                    return Err(format!("{} already has a different version code", m.name));
+                }
+                continue;
+            }
             let key = if !dev {
                 "dependencies"
             } else if raw.get("dev").is_some() {
@@ -232,7 +272,9 @@ pub fn command(args: &[String], lib: &Path, remove: bool) -> Result<()> {
             }
         }
     }
-    let manifest = serde_json::from_value(raw.clone()).map_err(|e| e.to_string())?;
+    let manifest = serde_json::from_value::<PackageManifest>(raw.clone())
+        .map_err(|e| e.to_string())?
+        .for_target(target)?;
     let lock = resolve(&manifest, lib, mirror)?;
     if raw != original {
         write_json(&config, &raw)?;

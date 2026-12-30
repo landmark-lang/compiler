@@ -1,4 +1,6 @@
 pub mod diagnostic;
+mod target;
+pub use target::{Target, TargetInputs};
 
 use serde::{Deserialize, Serialize};
 
@@ -137,8 +139,38 @@ pub struct CInputs {
     pub include_dirs: Vec<String>,
     /// Package directories searched for libraries at final link time.
     pub library_dirs: Vec<String>,
-    /// Library names in linker order, without the platform prefix or suffix.
-    pub libraries: Vec<String>,
+    /// Linker inputs in order. Strings preserve the platform's default -l search.
+    pub libraries: Vec<LinkLibrary>,
+}
+
+impl CInputs {
+    /// The freestanding backend cannot consume any hosted package inputs.
+    pub fn is_empty(&self) -> bool {
+        self.sources.is_empty()
+            && self.include_dirs.is_empty()
+            && self.library_dirs.is_empty()
+            && self.libraries.is_empty()
+    }
+}
+
+/// An exact link mode never falls back to a library of the opposite kind.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "Expected a library name or an object with kind 'static' or 'dynamic' and exactly one of name or path"
+)]
+pub enum LinkLibrary {
+    Name(String),
+    File { kind: LinkKind, path: String },
+    Search { kind: LinkKind, name: String },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkKind {
+    Static,
+    Dynamic,
 }
 
 /// Mirrors `LmkPackageManifest` from `config.go`.  Deserialized from
@@ -157,6 +189,10 @@ pub struct PackageManifest {
     pub private: bool,
     /// Optional imports for the host C ABI.
     pub c: CInputs,
+    /// Conditional package and native inputs, consumed at manifest load time.
+    pub targets: Vec<TargetInputs>,
+    #[serde(skip)]
+    pub target: Target,
     /// Defaults to the hosted SDK for existing packages.
     pub prelude: Prelude,
     pub repo: String,
@@ -181,10 +217,17 @@ impl PackageManifest {
     /// Read a `config.json` from the project root.  Returns a diagnostic on
     /// failure so the caller can decide whether to abort.
     pub fn read_from(project_root: &str) -> Result<Self, String> {
+        Self::read_for(project_root, Target::default())
+    }
+
+    /// Load a root or installed package using the same target as its importer.
+    pub fn read_for(project_root: &str, target: Target) -> Result<Self, String> {
         let path = format!("{}/config.json", project_root);
         let data = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read manifest at '{}': {}", path, e))?;
-        serde_json::from_str(&data).map_err(|e| format!("Malformed manifest at '{}': {}", path, e))
+        serde_json::from_str::<Self>(&data)
+            .map_err(|e| format!("Malformed manifest at '{}': {}", path, e))?
+            .for_target(target)
     }
 }
 
@@ -239,7 +282,7 @@ impl PackageManifest {
             .or_else(|| self.get_dev_dependency(name))
             .ok_or_else(|| format!("Unknown dependency '{name}'"))?;
         let root = format!("{lib}/{name}/{}", d.version_code);
-        let m = Self::read_from(&root)?;
+        let m = Self::read_for(&root, self.target)?;
         m.validate()?;
         if m.name != name || m.version_code != d.version_code {
             return Err(format!("Manifest identity mismatch for {name} at {root}"));
