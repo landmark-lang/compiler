@@ -27,6 +27,7 @@ The output is `UTF-8 bytes = 5`. For ordinary Landmark strings use `byteLength()
 - `#header("name.h")` names the declaring C header. It uses the C compiler's include search, including the package's `c.includeDirs`. Use a path such as `vendor/codec.h` with no absolute prefix or parent components.
 - `#symbol("c_name")` overrides the default C symbol, which is the Landmark function name. The symbol must be a C identifier.
 - `#cSize("bytes, return")` maps the named `uint` parameters and/or return slot to `size_t`. Specify only the slots that actually use that type. A value that cannot fit in `size_t` traps before the call.
+- `#cMutable("output, scratch")` names one or more distinct `Array[byte]` parameters that C may write. The generated call checks the entire nonempty span for writable storage. C must honor its length and avoid unsynchronized aliasing. Mutating the storage is visible through all aliases, even when an array binding itself is immutable.
 
 End each foreign declaration with a semicolon. Give it a concrete, fixed signature. Generic, exported, staged and body-bearing foreign declarations are rejected. Two bindings to the same symbol must agree on the C signature. The compiler checks types and unsafe scopes during semantic analysis. For each emitted binding, the host C compiler checks the exact function pointer type against the header in a separate translation unit. Include the same header in the C implementation to catch disagreement between the header and the definition. A mismatched binary still violates the contract.
 
@@ -66,6 +67,7 @@ Landmark skips speculative folding in unsafe bodies and does not request inlinin
 | `Ref[T]` argument | `T *` | Scalar pointee only. The default reference passes NULL. A nonempty reference must point to live writable storage for one element |
 | `string` argument | `const char *` | A temporary NUL-terminated copy. Embedded NULs trap. Valid only through the call |
 | `Array[byte]` argument | `const uint8_t *, size_t` | Expands to two arguments in this order. Bytes may contain zero. An empty span may have a null data pointer |
+| `Array[byte]` named in `#cMutable` | `uint8_t *, size_t` | The same borrowed pointer and byte count with write access for this call only |
 
 C must never retain, release or resize borrowed Landmark storage. Respect const qualifiers and the supplied byte count. A returned C pointer needs an explicit ownership contract. Use `any` for a provider handle and a small C shim for typed pointers, variadic functions, macros, struct layouts, callbacks and other unsupported signatures. The ABI check cannot verify bounds, resource ownership or what a C function does with its arguments. Building and running packages with native code requires trusting their C sources and libraries.
 

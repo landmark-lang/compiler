@@ -1,0 +1,36 @@
+import "std:crypto/ristretto";
+import "std:encoding/hex";
+import "std:test";
+
+/// RFC 9496 encoding and independent scalar and mapping vectors.
+fn main() {
+    let g = Ristretto255::generator();
+    let seed = decodeHex(
+        __local,
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+    ).unwrap();
+    let scalar = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    expect(
+        encodeHex(__local, g.encode(__local)) == "e2f2ae0a6abc4e71a884a961c500515f58e30b6aa582dd8db6a65945e08d2d76",
+        "base"
+    );
+    expect(
+        encodeHex(__local, g.times(__local, scalar).encode(__local)) == "68856e93d9d32434e75560799b5f612d93b1a9bc12bc843618527da828bfdf78",
+        "multiply"
+    );
+    expect(
+        encodeHex(__local, Ristretto255::fromHash(__local, seed).encode(__local)) == "2e7c4964f91f5f2b074a9bc147ef973c08dbe29683746f979f11358065a2d155",
+        "uniform"
+    );
+    let bytes = decodeHex(__local, "2e7c4964f91f5f2b074a9bc147ef973c08dbe29683746f979f11358065a2d155").unwrap();
+    let point = Ristretto255::decode(bytes).unwrap();
+    expect(
+        encodeHex(__local, point.plus(__local, g).minus(__local, g).encode(__local)) == "2e7c4964f91f5f2b074a9bc147ef973c08dbe29683746f979f11358065a2d155",
+        "sum"
+    );
+    expect(
+        Ristretto255::decode("ffffffffffffffffffffffffffffffff".bytes(__local)).isNone(),
+        "invalid point"
+    );
+    Console::printLine("ok");
+}

@@ -1,0 +1,36 @@
+import "std:crypto/slhdsa";
+import "std:crypto/digest";
+import "std:encoding/hex";
+import "std:test";
+
+/// Deterministic FIPS signatures cross-checked with OpenSSL 3.6.
+fn main() {
+    let seed = decodeHex(
+        __local,
+        "8b3de7d727864bf42eef6499643f8bd760b801616bcbb69932f1d7c72b5eb2b04beffcfad6d8c11374de66cba545b1cd"
+    ).unwrap();
+    let key = SlhDsaSha2128s::fromSeed(__local, seed);
+    defer key.destroy();
+    let pk = key.publicKey(__local);
+    let msg = "Landmark".bytes(__local);
+    let domain = "ctx".bytes(__local);
+    expect(
+        encodeHex(__local, sha256(__local, pk)) == "542643c8f8797b4e8f3ff7b8a68d07cb7b3a4b0f2d1df52bcc7dbe01de4c2929",
+        "public key"
+    );
+    let mut sig = key.signWithRandomness(
+        __local,
+        msg,
+        domain,
+        decodeHex(__local, "4beffcfad6d8c11374de66cba545b1cd").unwrap()
+    );
+    expect(
+        encodeHex(__local, sha256(__local, sig)) == "812e2b9110ceb4c882aeac320fceb6a1af55c1606e5332a8aaa615094e757487",
+        "signature"
+    );
+    expect(SlhDsaSha2128s::verify(pk, msg, domain, sig), "verify");
+    expect(!SlhDsaSha2128s::verify(pk, msg, msg, sig), "context binding");
+    sig[sig.size() - 1] = sig[sig.size() - 1] ^ (1 as byte);
+    expect(!SlhDsaSha2128s::verify(pk, msg, domain, sig), "corrupt");
+    Console::printLine("ok");
+}

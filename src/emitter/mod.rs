@@ -86,6 +86,8 @@ struct Scope {
     in_cleanup: bool,
     recover: Option<String>,
     trace: bool,
+    /// The generated trace frame supplies task identity, even after await.
+    direct_task: bool,
     worker: bool,
     /// Only the direct expression of a namespace binding is known to
     /// execute during global initialization. Function bodies get a new scope.
@@ -447,12 +449,10 @@ fn lower<'a>(
         body: std::mem::take(&mut g.body),
         bridges: g.symbols.bridges.values().filter(|b| g.seen.contains(&b.name)).cloned().collect(),
         modules: crate::runtime::NativeModules {
-            // Both public digests and the allocation-free bucket helpers
-            // live in the optional native digest translation unit.
-            digest: ["lm_crypto_sha256", "lm_crypto_hmac256", "lm_bucket_int", "lm_bucket_string", "lm_bucket_bytes"]
-                .iter().any(|symbol| g.seen.contains(*symbol)),
             markup: g.seen.contains("lm_parse_markup"),
-            // Library imports alone do not require OpenSSL.
+            // Imports alone do not require the optional HTTP/2 or TLS providers.
+            http: g.seen.iter().any(|symbol| symbol.starts_with("lm_http_")),
+            http2: g.seen.iter().any(|symbol| symbol.starts_with("lm_h2_")),
             tls: g.seen.iter().any(|symbol| symbol.starts_with("lm_tls_")),
         },
     };

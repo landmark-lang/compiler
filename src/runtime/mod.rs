@@ -40,6 +40,12 @@ pub fn cc(config: &BuildConfig) -> Command {
     if std::env::var_os("LMK_NO_SIMD").is_some_and(|value| value == "1") {
         cmd.arg("-DLMK_NO_SIMD=1");
     }
+    // Native continuations share the OS thread's signal mask. Integrations
+    // requiring per-task masks can select the system implementation for
+    // both the package and its runtime, including the archive cache key.
+    if std::env::var_os("LMK_USE_UCONTEXT").is_some_and(|value| value == "1") {
+        cmd.arg("-DLMK_USE_UCONTEXT=1");
+    }
     if config.debug_mode || config.sanitize {
         cmd.arg("-g");
     }
@@ -96,10 +102,12 @@ fn hash_file(hash: &mut Sha256, path: &Path) -> Result<(), String> {
 /// string literals. Ordinary packages need neither OpenSSL nor libxml2.
 #[derive(Default, Clone, Copy)]
 pub struct NativeModules {
-    pub digest: bool,
     pub markup: bool,
     /// An emitted function calls the memory-only OpenSSL adapter.
     pub tls: bool,
+    /// Shared message codecs and optional HTTP/2 session provider.
+    pub http: bool,
+    pub http2: bool,
 }
 
 /// Build the package object and its matching runtime archive.
@@ -131,8 +139,9 @@ pub fn assemble(
             .map_err(|e| format!("Runtime at {}: {e}", rt.display()))?;
     }
     files.retain(|file| match file.file_name().and_then(|v| v.to_str()) {
-        Some("digest.c") => modules.digest,
         Some("markup.c") => modules.markup,
+        Some("http.c") => modules.http || modules.http2,
+        Some("http2.c") => modules.http2,
         Some("tls.c") => modules.tls,
         _ => true,
     });
@@ -160,6 +169,30 @@ pub fn assemble(
                     "TLS requires OpenSSL 3. Set LMK_OPENSSL to its absolute installation prefix"
                         .into(),
                 );
+            }
+        }
+        root
+    } else {
+        None
+    };
+    // HTTP/1 programs continue to build without the HTTP/2 provider.
+    // Use the system search path on Unix or a relocatable installation prefix.
+    let nghttp2 = if app && modules.http2 {
+        let root = std::env::var_os("LMK_NGHTTP2")
+            .map(PathBuf::from)
+            .or_else(|| {
+                cfg!(target_os = "macos").then(|| {
+                    let prefix = if cfg!(target_arch = "aarch64") {
+                        "/opt/homebrew"
+                    } else {
+                        "/usr/local"
+                    };
+                    Path::new(prefix).join("opt/libnghttp2")
+                })
+            });
+        if let Some(dir) = &root {
+            if !dir.is_absolute() || !dir.join("include/nghttp2/nghttp2.h").is_file() {
+                return Err("HTTP/2 requires libnghttp2 development files. Set LMK_NGHTTP2 to their absolute installation prefix".into());
             }
         }
         root
@@ -197,6 +230,10 @@ pub fn assemble(
     }
     hash.update(version.stdout);
     hash.update(format!("{xml_include:?}"));
+    if let Some(dir) = &nghttp2 {
+        hash_file(&mut hash, &dir.join("include/nghttp2/nghttp2.h"))?;
+        hash_file(&mut hash, &dir.join("include/nghttp2/nghttp2ver.h"))?;
+    }
     if let Some(dir) = &openssl {
         hash.update(format!("{dir:?}"));
         hash_file(&mut hash, &dir.join("include/openssl/opensslv.h"))?;
@@ -263,6 +300,9 @@ pub fn assemble(
             if let Some(dir) = &openssl {
                 cmd.arg("-I").arg(dir.join("include"));
             }
+            if let Some(dir) = &nghttp2 {
+                cmd.arg("-I").arg(dir.join("include"));
+            }
             if let Some(dir) = &xml_include {
                 cmd.arg("-I").arg(dir);
             }
@@ -301,8 +341,17 @@ pub fn assemble(
             link.arg("-L").arg(dir.join(lib));
         }
         link.args(["-lssl", "-lcrypto"]);
-    } else if modules.digest && !cfg!(target_os = "macos") {
-        link.arg("-lcrypto");
+    }
+    if modules.http2 {
+        if let Some(dir) = &nghttp2 {
+            let lib = if dir.join("lib64/libnghttp2.so").is_file() {
+                "lib64"
+            } else {
+                "lib"
+            };
+            link.arg("-L").arg(dir.join(lib));
+        }
+        link.arg("-lnghttp2");
     }
     if modules.markup {
         link.arg("-lxml2");

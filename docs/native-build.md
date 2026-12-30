@@ -84,6 +84,12 @@ Applications that reach a native call from `std:net/tls` compile the runtime TLS
 
 The native TLS regression test uses the `openssl` command to create a temporary self-signed certificate. Run `cargo test --test native -- --ignored tls_streams` from the compiler directory. The test uses loopback sockets and removes its credentials on completion.
 
+## Optional HTTP/2 provider
+
+Using `HttpServer.startDual` selects the runtime HTTP/2 adapter and links libnghttp2 1.64 or later. Ordinary `start` calls use the HTTP/1 codec alone. Install development headers and the matching library. The default search uses Homebrew's `libnghttp2` prefix on macOS and the system compiler paths elsewhere. Set `LMK_NGHTTP2` to an absolute prefix containing `include/nghttp2` and `lib` or `lib64` to override it.
+
+Run `cargo test --test native -- --ignored http_protocols reuse_port_listeners` to exercise both server modes. The dual-protocol fixture uses Node.js with its built-in HTTP/2 client and a temporary identity generated with the OpenSSL CLI. The HTTP/1 fixture deliberately uses a missing nghttp2 prefix to check that it remains optional.
+
 ## Reproduce the build
 
 Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. Verified hosts include macOS on Apple silicon and Debian Linux ARM64. The bundled libuv archive targets macOS ARM64. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
@@ -252,7 +258,7 @@ Run `cargo test --locked --test native task_continuations -- --ignored` inside `
 
 ## Allocation contexts
 
-[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 4 and diagnose retained memory.
+[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 5 and diagnose retained memory.
 
 ## Option and the reference ABI
 
@@ -308,8 +314,12 @@ Keep a temporary pointer and all of its uses in one evaluated function or block.
 | --- | --- |
 | `-O0` | Preserve runtime expressions and compile C at level zero. |
 | `-O1` | Fold eligible integer and boolean literal expressions. |
-| `-O2` | Also fold finite floating-point results, drop constant runtime branches after checking both arms, and omit unused private declarations from the package artifact. |
+| `-O2` | Also fold finite floating-point results, drop constant runtime branches after checking both arms, omit unused private declarations, inline scalar projections and reuse the trace frame’s task pointer at safe checkpoints. |
 | `-O3` | Also mark eligible internal functions inline and compile C at level three. |
+
+A scalar projection returns an unchanged primitive parameter or a scalar field of the receiver. It needs no allocation, conversion, call or suspension. The compiler retains ordinary frames for unsafe bodies, exports, closures, worker entries and functions that validate a `Context`. Optimized checkpoints read cancellation and propagation flags again after each call. Cleanup and error handling follow the same paths as a debug build.
+
+The hosted runtime uses native stack switching on supported ARM64 and System V x86-64 targets. Foreign code shares the thread's signal mask. For per-task signal masks, build with `LMK_USE_UCONTEXT=1` on a platform providing the system context API. Changing this option invalidates the native build cache. Rebuild all SDK ABI 5 packages and native components together.
 
 ## Modules, generics and base checks
 
@@ -317,7 +327,13 @@ Use `import "self:left" as l;` and `import "self:right" as r;` when modules decl
 
 ## Verification boundaries
 
-- The hosted test matrix passed on macOS ARM64 and Debian Linux ARM64. Linux AddressSanitizer warns that support for `makecontext` and `swapcontext` is incomplete. Recheck the fiber hooks on each target. Native Windows execution is unverified.
+- The hosted test matrix passed on macOS ARM64 and Debian Linux ARM64. The native scheduler uses AddressSanitizer fiber hooks. The optional system fallback can produce a Linux sanitizer warning about incomplete support for `makecontext` and `swapcontext`. Native Windows execution is unverified.
 - Task stacks are fixed at 256 KiB. Suspended tasks retain their submission arenas. Use the lifetime counters to measure retention. Cross-loop task transfer is unsupported.
 - The compile-time interpreter enforces Landmark rules for the operations above. Host pointers, scheduler operations, foreign calls and compiler references escaping an evaluation remain outside its supported model. The tests exercise a subset of possible language programs.
 - The runtime and generated C are tested together. Clean sanitizer runs cover the exercised paths and cannot prove the absence of undefined behavior for all inputs.
+
+## Landmark cryptography
+
+The standard library implements its crypto algorithms in Landmark. Standalone crypto and collection programs require no native digest provider. The compiler emits volatile stores for explicit array erasure to preserve writes through optimization. The OS entropy path continues to use libuv. Applications using TLS separately select the existing TLS adapter.
+
+Run `cargo test --test native -- --ignored crypto_helpers crypto_interoperability sodium_algorithms` for the fixed vectors and authentication checks. The password fixture includes the full 64 MiB work profile at -O3. The fixture also exercises a smaller deterministic matrix at both optimization levels.

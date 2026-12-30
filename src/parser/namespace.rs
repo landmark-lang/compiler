@@ -381,7 +381,7 @@ impl Parser {
             || (!foreign
                 && attrs
                     .iter()
-                    .any(|(k, _)| matches!(k.as_str(), "header" | "symbol" | "cSize")))
+                    .any(|(k, _)| matches!(k.as_str(), "header" | "symbol" | "cSize" | "cMutable")))
         {
             return Err(self.error("FFI", "C bindings require an unsafe foreign fn declaration"));
         }

@@ -1,0 +1,90 @@
+import "std:math/big_integer";
+import "std:math/big_decimal";
+import "std:test";
+
+/// Parse in a short-lived frame so every use checks the returned arena edge.
+fn integer(text: string): BigInteger {
+    return BigInteger::parse(__local, text).unwrap();
+}
+
+/// Construct a decimal without first rounding through a float.
+fn decimal(text: string): BigDecimal {
+    return BigDecimal::parse(__local, text).unwrap();
+}
+
+/// Exercise limb boundaries, sign handling and division with multiple limbs.
+fn integers() {
+    let a = integer("1234567890123456789012345678901234567890");
+    let b = integer("-1234567812345");
+    let c = integer("-1000000063000554535174576837");
+    let r = integer("585034915125");
+    expect(a / b == c && a % b == r, "long division");
+    expect(b * c + r == a && (-a) % b == -r, "signed remainder");
+    expect((a + b) - b == a && a > -b, "carry, borrow and comparison");
+    let nine = integer("999999999999999999");
+    expect((nine * nine) as string == "999999999999999998000000000000000001", "full product");
+    expect(
+        integer("-000").isZero() && integer("+00042").toInt().unwrap() == 42,
+        "normalization"
+    );
+    expect(
+        BigInteger::fromInt(__local, int::min()).toInt().unwrap() == int::min(),
+        "machine minimum"
+    );
+    expect(integer("9223372036854775808").toInt().isNone(), "machine overflow");
+    expect(
+        BigInteger::parse(__local, "1_2").isNone() && BigInteger::parse(__local, "-").isNone(),
+        "invalid digits"
+    );
+    let zero: BigInteger;
+    expect(try(a.divRem(__local, zero)).isErr(), "division by zero");
+    let huge = integer("1").scaleByTen(__local, 2000);
+    expect(
+        huge.digits() == 2001 && (huge - integer("1")).digits() == 2000,
+        "large borrow"
+    );
+}
+
+/// All rounding modes must handle negative values even when truncation gives zero.
+fn decimals() {
+    expect(decimal("0.1") + decimal(".2") == decimal("0.300"), "decimal equality");
+    expect(decimal("1.2300e+2") as string == "123.00", "trailing zeros");
+    expect(decimal("-.5E-3") as string == "-0.0005", "exponent");
+    expect(decimal("1.2e3") as string == "1200", "positive exponent");
+    expect((decimal("3.00") * decimal("1.1")) as string == "3.300", "product scale");
+    expect(decimal("-5.6") % decimal("1.2") == decimal("-0.8"), "decimal remainder");
+    expect(decimal("2") / decimal("4") == decimal(".5"), "operator division");
+    let tie = decimal("-0.5");
+    expect(tie.round(__local, 0, DecimalRounding::HalfEven).isZero(), "even zero");
+    expect(
+        tie.round(__local, 0, DecimalRounding::HalfUp) == decimal("-1"),
+        "negative half up"
+    );
+    expect(
+        tie.round(__local, 0, DecimalRounding::HalfDown).isZero(),
+        "negative half down"
+    );
+    expect(tie.round(__local, 0, DecimalRounding::Floor) == decimal("-1"), "floor");
+    expect(tie.round(__local, 0, DecimalRounding::Ceiling).isZero(), "ceiling");
+    expect(tie.round(__local, 0, DecimalRounding::AwayFromZero) == decimal("-1"), "away");
+    expect(tie.round(__local, 0, DecimalRounding::Truncate).isZero(), "truncate");
+    expect(
+        decimal("9.995").round(__local, 2, DecimalRounding::HalfEven) as string == "10.00",
+        "ties and carry"
+    );
+    expect(try(tie.round(__local, 0, DecimalRounding::Exact)).isErr(), "inexact");
+    expect(
+        try(tie.divideTo(__local, decimal("0"), 2, DecimalRounding::Exact)).isErr(),
+        "zero divisor"
+    );
+    expect(
+        BigDecimal::parse(__local, "1e").isNone() && BigDecimal::parse(__local, ".").isNone(),
+        "invalid decimal"
+    );
+}
+
+fn main() {
+    integers();
+    decimals();
+    Console::printLine("ok");
+}

@@ -1,0 +1,108 @@
+import "std:crypto/random";
+import "std:crypto/aes";
+import "std:crypto/siphash";
+import "std:crypto/kdf";
+import "std:crypto/digest";
+import "std:crypto/chacha";
+import "std:crypto/keccak";
+import "std:crypto/curve25519";
+import "std:encoding/hex";
+import "std:test";
+
+/// Binary inputs deliberately cross block and squeeze boundaries. Fixed
+/// expectations were computed separately with hashlib and libsodium.
+fn main() {
+    let k = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let m = decodeHex(
+        __local,
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788"
+    ).unwrap();
+    let seed = decodeHex(__local, "000102030405060708090a0b0c0d0e0f").unwrap();
+    let domain = decodeHex(__local, "0001020304050607").unwrap();
+    let nonce = decodeHex(__local, "000102030405060708090a0b0c0d0e0f1011121314151617").unwrap();
+    let ietf = decodeHex(__local, "000102030405060708090a0b").unwrap();
+    expect(
+        encodeHex(__local, sha256(__local, m)) == "81d45be06329d63a2d8a8599d445676933bea1678fc586795b4ecbb838d4d158",
+        "sha256"
+    );
+    expect(
+        encodeHex(__local, sha3_256(__local, m)) == "ce9d7dc90913ee5d92745019479a5352c6d6279bef18ed07dc0a83ee8084daca",
+        "sha3_256"
+    );
+    expect(
+        encodeHex(__local, sha3_512(__local, m)) == "3f827e5d7ddbd54ea1dba28cae0154eb5ff8d8d973770865861b7cdf5f091040889d55c0e74b672cead274fac1d4a559fd9185be898ab8969b5e78681527660d",
+        "sha3_512"
+    );
+    expect(
+        encodeHex(__local, shake128(__local, m, 180)) == "047a94427406b3ac81270fe1c3aafe1594f121bdca236dcb2c01cd977b41ee020dc5a08bd0ccd9375b3027ad781aa2799eae47b688af31de34465aaabda4fac1822940a84461cb1fff29b4f030cfb6266f06bf7e50f070abb33dc0e276a7d105b38f60a3781632532b4a2acdc3f65878633660c0e2d81f37bf07fa59936d0101d9b4ae5aadfef40eebb82a3ca3b5d2667d522f2706ecf4a6fab8f24fe4c472fbd31fb532b830c880dee5e5f80d4febef2593040d",
+        "shake128"
+    );
+    expect(
+        encodeHex(__local, shake256(__local, m, 180)) == "01d90952c642a5eb2a8fc9d713f843a45d7ac05132dddcb2efc9bebc27e37bcbe42130c36f3540250ab11796980e773683f28d07f0f838606fb9c45e452bd38fb9ed42c8994cbad998a1971cf3d7bc763f40cb04fefe876a20c27ece851d489539e1eaa5ecd62bb20bdad6526819462c6e4efb71a45c5b46dd012647abd1d899a03d1b514fb93828a21bc9368bc24fe63808d6be567248bae61f38ba3f9e676bbe8275ba47c2ff92d770468944b9933c96435488",
+        "shake256"
+    );
+    expect(
+        encodeHex(__local, sipHash24(__local, seed, m)) == "05a8c0df042cad34",
+        "sipHash24"
+    );
+    expect(
+        encodeHex(__local, sipHashX24(__local, seed, m)) == "860643ab7a7008adef3da583ce2e3c8b",
+        "sipHashX24"
+    );
+    expect(
+        encodeHex(__local, turboShake128(__local, m, 32, 31)) == "bfcd1a4a85ea6aa344a451e7730bea09cf3b8975c6ef05f690142bc61b5401f8",
+        "xof_turboshake128"
+    );
+    expect(
+        encodeHex(__local, turboShake256(__local, m, 32, 31)) == "70b05f59d67aa7148fdab3a1f42466f7c09a13aa3eaea577f781a159f6be4528",
+        "xof_turboshake256"
+    );
+    expect(
+        encodeHex(__local, deriveSubkey(__local, k, 42 as uint, domain, 32)) == "7ef0475c15002e7a9be28538799d8c0410452d0bdd3ccecf4f6faedff42a755b",
+        "BLAKE2b KDF"
+    );
+    expect(
+        encodeHex(__local, hmacSha512(__local, m, k)) == "28141e622c961201cd737989a9a54447bac0600639b3e5de238303465424f1532c8901df8a7fa51d27dd11449784e1489cefde94dba3c198765f33c815c11dec",
+        "HMAC-SHA-512"
+    );
+    expect(
+        encodeHex(__local, hkdfSha512(__local, k, m, domain, 84)) == "528ed09498dbf137459961b8dc5614523d5f87fac184886f88d96e49ddfe82a5965fd22b366380b3529b5b2a499930877a74d81814343ae75482635c462b9c50b79643f855a7fcab0b74a495c8e2aa7fba301f50",
+        "HKDF-SHA-512"
+    );
+    expect(
+        encodeHex(__local, poly1305(__local, k, m)) == "ed2e1fb7ade79b927bba9082fe46b0a5",
+        "Poly1305"
+    );
+    expect(
+        encodeHex(__local, sealChaCha(__local, k, ietf, m, domain)) == "89fa0a032d12a347bf8a35f89410006cd961a0f44561bbaefe8e35de69ddb823cca10ed0c23b97bf1f1b5cf349b9a10c4eb59b47c91d8eac2a81e33cac72a0e93939fe8ea1516aae8c5f07f7543192be8a8f15613b3fa669560eaa5584205ce02dbf0e9093bc4193d93299dccefcd9ef991e244bfd28368f37144ea40542c13921e7413e2db659ebc19b0cdff3a17658aff8d838bab05b4bc9",
+        "ChaCha20-Poly1305"
+    );
+    expect(
+        encodeHex(__local, x25519Public(__local, k)) == "8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f",
+        "X25519"
+    );
+    expect(
+        x25519(__local, k, Array[byte]::ofSize(__local, 32)).isNone(),
+        "invalid peer"
+    );
+    let mut aes = sealAes256Gcm(__local, k, ietf, m, domain);
+    expect(
+        encodeHex(__local, aes) == "4703d418c1e0c41c85489d80bde4766293c79527e46e496b207eff9e01741ead21318cdf8be434bf5c8d55c6a4aa0617de6852be6ee395ed07ae102224decbd1b07d843997946026541de025a3c240a768db9b312236053fa5a4c49724ade7d2ab993b85c024ae7df67554d924184f10ca1610d897b053ed35862db6fe9b10713bd3824530524dd48032f26e7155bef4c55b966fce685c9ed2",
+        "AES-GCM partial block"
+    );
+    expect(
+        encodeHex(__local, openAes256Gcm(__local, k, ietf, aes, domain).unwrap()) == encodeHex(__local, m),
+        "GCM open"
+    );
+    aes[0] = aes[0] ^ (1 as byte);
+    expect(openAes256Gcm(__local, k, ietf, aes, domain).isNone(), "GCM reject");
+    expect(
+        encodeHex(__local, deterministicBytes(__local, k, 48)) == "0d8e6cc68715648926732e7ea73250cfaf2d58422083904c841a8ba33b986111f346ba50723a68ae283524a6bded09f8",
+        "deterministic random"
+    );
+    expect(
+        encodeHex(__local, sealChaCha(__local, k, domain, m, domain)) == "3801899922b93393162d4e1c7087d06999cf87355d93cf4f91e27af35a34d7a2ba7be93fe53d98711690998f885fd6013996d54b7d1e6019cf2a34b3e3dd0ff8ddf896b483eddf5253d30d1b7efb718cd5750db300b68b0dcffcaf2da25b1e7ab3af664f320fd4a26fd852b0e953530629177be52019bfb3de9387bc0bbd3ea88e2ec474e928bffe6da4f8e7999b71922f90212c83742a35d0",
+        "original ChaCha20-Poly1305"
+    );
+    Console::printLine("ok");
+}

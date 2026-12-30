@@ -290,6 +290,14 @@ fn host() {
         expect(snapshot.iterations() > uint::zero(), "iterations");
     }
     expect(EventLoop::activeHandles() >= 0 && EventLoop::now() > uint::zero(), "loop");
+    expect(
+        EventLoop::mappedStackBytes() > 0 && EventLoop::cachedStacks() >= 0,
+        "stack metrics"
+    );
+    expect(EventLoop::runnableTasks() >= 0 && EventLoop::parkedTasks() >= 0, "queue metrics");
+    let elapsed = EventLoop::elapsedTurns();
+    yieldNow();
+    expect(EventLoop::elapsedTurns() >= elapsed, "scheduler turns");
     let types = EventLoop::activeHandleTypes(__local);
     expect(types.size() == EventLoop::activeHandles(), "handle list");
     expect(EventLoop::backendTimeout() >= -1, "poll deadline");

@@ -1,0 +1,145 @@
+import "std:crypto/sodium";
+import "std:crypto/digest";
+import "std:encoding/hex";
+import "std:test";
+
+/// RFC 8032 section 7.1 test 1 uses an empty message.
+fn signatureVector() {
+    let seed = decodeHex(__local, "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60").unwrap();
+    let signer = SigningKey::fromSeed(__local, seed);
+    defer signer.destroy();
+    wipe(seed);
+    let empty: Array[byte];
+    let pk = signer.publicKey(__local);
+    expect(
+        encodeHex(__local, pk) == "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "public key"
+    );
+    let sig = signer.sign(__local, empty);
+    expect(
+        encodeHex(__local, sig) == "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+        "signature"
+    );
+    expect(
+        SigningKey::verify(pk, empty, sig) && !SigningKey::verify(pk, seed, sig),
+        "verification"
+    );
+    expect(!SigningKey::verify(pk, empty, pk), "wrong signature size");
+    signer.destroy();
+    expect(try(signer.sign(__local, empty)).isErr(), "destroyed seed");
+}
+
+/// RFC 8032 section 7.3. Prehashed signatures have a distinct domain.
+fn prehashVector() {
+    let seed = decodeHex(__local, "833fe62409237b9d62ec77587520911e9a759cec1d19755b7da901b96dca3d42").unwrap();
+    let key = SigningKey::fromSeed(__local, seed);
+    defer key.destroy();
+    let hash = sha512(__local, "abc".bytes(__local));
+    let signature = key.signPrehashed(__local, hash);
+    expect(
+        encodeHex(__local, signature) == "98a70222f0b8121aa9d30f813d683f809e462b469c7ff87639499bb94e6dae4131f85042463c2a355a2003d062adf5aaa10b8c61e636062aaad11c2a26083406",
+        "Ed25519ph"
+    );
+    let publicKey = key.publicKey(__local);
+    expect(
+        SigningKey::verifyPrehashed(publicKey, hash, signature) && !SigningKey::verify(publicKey, hash, signature),
+        "signature domain"
+    );
+}
+
+/// Decode the independently generated XChaCha20-Poly1305 packet from
+/// draft-irtf-cfrg-xchacha-03 appendix A.3.1, including the nonce prefix.
+fn packetVector() {
+    let raw = decodeHex(__local, "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f").unwrap();
+    let key = SecretKey::fromBytes(__local, raw);
+    defer key.destroy();
+    wipe(raw);
+    let context = decodeHex(__local, "50515253c0c1c2c3c4c5c6c7").unwrap();
+    let packet = decodeHex(
+        __local,
+        "404142434445464748494a4b4c4d4e4f5051525354555657bd6d179d3e83d43b9576579493c0e939572a1700252bfaccbed2902c21396cbb731c7f1b0b4aa6440bf3a82f4eda7e39ae64c6708c54c216cb96b72e1213b4522f8c9ba40db5d945b11b69b982c1bb9e3f3fac2bc369488f76b2383565d3fff921f9664c97637da9768812f615c68b13b52ec0875924c1c7987947deafd8780acf49"
+    ).unwrap();
+    let data = key.open(__local, packet, context).unwrap();
+    expect(
+        encodeHex(__local, data) == "4c616469657320616e642047656e746c656d656e206f662074686520636c617373206f66202739393a204966204920636f756c64206f6666657220796f75206f6e6c79206f6e652074697020666f7220746865206675747572652c2073756e73637265656e20776f756c642062652069742e",
+        "XChaCha20-Poly1305 packet"
+    );
+}
+
+/// Exercise binary input, full-length authentication and key alias lifetime.
+fn encryption() {
+    let empty: Array[byte];
+    let data = decodeHex(__local, "ff0000010002").unwrap();
+    let ad = "document-v1".bytes(__local);
+    let key = SecretKey::generate(__local);
+    let alias = key;
+    defer key.destroy();
+    let mut packet = key.seal(__local, data, ad);
+    expect(
+        packet.size() == data.size() + 40 && secureEqual(key.open(__local, packet, ad).unwrap(), data),
+        "packet"
+    );
+    expect(
+        key.open(__local, packet, empty).isNone() && key.open(__local, data, ad).isNone(),
+        "wrong context or length"
+    );
+    expect(!secureEqual(packet, key.seal(__local, data, ad)), "independent nonces");
+    let second = SecretKey::generate(__local);
+    defer second.destroy();
+    expect(second.open(__local, packet, ad).isNone(), "wrong key");
+    packet[24] = ((packet[24] as int) ^ 1) as byte;
+    expect(key.open(__local, packet, ad).isNone(), "modified ciphertext");
+    let tag = key.seal(__local, empty, empty);
+    expect(key.open(__local, tag, empty).unwrap().size() == 0, "empty plaintext");
+    key.destroy();
+    expect(try(alias.seal(__local, data, ad)).isErr(), "destroyed alias");
+    expect(try(SecretKey::fromBytes(__local, data)).isErr(), "short key");
+}
+
+/// Compare SHA-512 and keyed and unkeyed BLAKE2b with independent digests.
+fn hashing() {
+    let data = "abc".bytes(__local);
+    let key = "0123456789abcdef".bytes(__local);
+    expect(
+        encodeHex(__local, sha512(__local, data)) == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+        "SHA-512"
+    );
+    expect(
+        encodeHex(__local, blake2b(__local, data)) == "bddd813c634239723171ef3fee98579b94964e3bb1cb3e427262c8c068d52319",
+        "BLAKE2b"
+    );
+    expect(
+        encodeHex(__local, blake2b(__local, data, key, 32)) == "66b4857d42c644c61fca8c0bcea243e0e75088582c7964bbac6b92c02381d9c7",
+        "keyed BLAKE2b"
+    );
+    expect(try(blake2b(__local, data, data, 32)).isErr(), "key size");
+    let tag = hmacSha256(__local, key, data);
+    expect(
+        verifyHmacSha256(key, data, tag) && !verifyHmacSha256(key, key, tag) && !verifyHmacSha256(key, data, data),
+        "authentication"
+    );
+    let derived = Password::derive(__local, data, key, 32, 2);
+    expect(
+        encodeHex(__local, derived) == "0b2b28ebd784628af99320ece0087ac8bbacfef698131a4e78a1b2cf7c2fb5ae",
+        "Argon2id v19"
+    );
+    if Environment::variable(__local, "FULL_PASSWORD_TEST").unwrapOr("1") == "1" {
+        let record = Password::hash(__local, key);
+        expect(
+            Password::verify(record, key) && !Password::verify(record, data),
+            "password"
+        );
+    }
+    expect(!Password::verify("$argon2id$v=19$m=65536,t=2,p=1$", key), "malformed record");
+    wipe(data);
+    expect(encodeHex(__local, data) == "000000", "erasure");
+}
+
+fn main() {
+    signatureVector();
+    prehashVector();
+    packetVector();
+    encryption();
+    hashing();
+    Console::printLine("ok");
+}

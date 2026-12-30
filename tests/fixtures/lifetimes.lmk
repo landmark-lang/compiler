@@ -115,6 +115,9 @@ fn main() {
     let log = copy(__local, 0);
     let baseline = Context::activeLifetimes();
     let bytes = Context::reservedBytes();
+    if Context::peakReservedBytes() < bytes || Context::dependencyCount() < 0 {
+        panic("lifetime counters");
+    }
     let mut i = 0;
     while i < 32 {
         lifetime request;
@@ -123,6 +126,9 @@ fn main() {
             panic("object placement");
         }
         let capacity = request.capacity();
+        if request.groupCapacity() < capacity {
+            panic("lifetime group capacity");
+        }
         let data = Array[int]::ofSize(request, capacity + 1);
         if request.capacity() <= capacity || request.allocatedBytes() <= capacity {
             panic("growth");

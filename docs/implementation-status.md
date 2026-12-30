@@ -62,7 +62,7 @@ Use `tests/fixtures/parity.lmk` to exercise table generation, static generic con
 
 ## 5. Storage and deterministic cleanup
 
-[Lifetime arenas](lifetimes.md) describes the ABI 4 calling convention and ownership rules. The compiler emits typed dependencies between linked arenas on returns, captures and stores. The runtime reference counts whole lifetimes and combines mutually dependent groups.
+[Lifetime arenas](lifetimes.md) describes the ABI 5 calling convention and ownership rules. The compiler emits typed dependencies between linked arenas on returns, captures and stores. The runtime reference counts whole lifetimes and combines mutually dependent groups.
 
 - Use `Context::activeLifetimes()` and `Context::reservedBytes()` to check retention. Set `LMK_ARENA_SIZE=1024` to exercise growth and `LMK_ARENA_STATS=1` for a shutdown report.
 - A declared owner implementing `Droppable` receives one lexical cleanup, interleaved with explicit defers in reverse order. The outer method runs before owned fields, then fields run in reverse declaration order. Only the active variant contributes payload cleanup. Returning a named local or initializing a new owner directly from it transfers the obligation. An explicit drop disarms the implicit one.

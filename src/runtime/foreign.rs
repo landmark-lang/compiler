@@ -85,14 +85,7 @@ impl ForeignInputs {
             // cannot accidentally resolve via another binding's includes.
             let mut remaining = vec![];
             for (source, bridge) in pending {
-                if source.starts_with(root.join("src"))
-                    || (index == 0
-                        && source.starts_with(
-                            Path::new(&config.paths.std)
-                                .canonicalize()
-                                .map_err(|e| e.to_string())?,
-                        ))
-                {
+                if source.starts_with(root.join("src")) {
                     let file = work.join(format!("{}.c", bridge.name));
                     fs::write(&file, &bridge.unit).map_err(|e| e.to_string())?;
                     units.push(file);

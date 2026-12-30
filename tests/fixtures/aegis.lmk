@@ -1,0 +1,40 @@
+import "std:crypto/aegis";
+import "std:crypto/sodium";
+import "std:encoding/hex";
+import "std:test";
+
+/// Known wire values for both AEGIS parameter sets and partial final blocks.
+fn main() {
+    let message = decodeHex(
+        __local,
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a"
+    ).unwrap();
+    let ad = decodeHex(__local, "000102030405060708090a").unwrap();
+    let key128l = decodeHex(__local, "000102030405060708090a0b0c0d0e0f").unwrap();
+    let nonce128l = decodeHex(__local, "0f0e0d0c0b0a09080706050403020100").unwrap();
+    let mut a128l = sealAegis(__local, key128l, nonce128l, message, ad);
+    expect(
+        encodeHex(__local, a128l) == "c98346f9fbb1a54e04578b3dd48540cfb44390c227ba7691096c5c9444c2c926fad16a81689d8fd955d2648f5a4608f60d27226ba3877169b5a1a39943b5061363b3a19081a36a7b153862",
+        "AEGIS-128l"
+    );
+    expect(
+        secureEqual(openAegis(__local, key128l, nonce128l, a128l, ad).unwrap(), message),
+        "valid"
+    );
+    a128l[0] = a128l[0] ^ (1 as byte);
+    expect(openAegis(__local, key128l, nonce128l, a128l, ad).isNone(), "modified");
+    let key256 = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let nonce256 = decodeHex(__local, "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100").unwrap();
+    let mut a256 = sealAegis(__local, key256, nonce256, message, ad);
+    expect(
+        encodeHex(__local, a256) == "3ff3c7bd8505d7fa5c9f9a16653430b92775e6d4e4830dd5bcc9ef95d9a70ee093b029d4f61dea00e55c6a79d0ea679d836d704d2a90a2525ae95dc9455445391f1af4e7522c06ecac24c8",
+        "AEGIS-256"
+    );
+    expect(
+        secureEqual(openAegis(__local, key256, nonce256, a256, ad).unwrap(), message),
+        "valid"
+    );
+    a256[0] = a256[0] ^ (1 as byte);
+    expect(openAegis(__local, key256, nonce256, a256, ad).isNone(), "modified");
+    Console::printLine("ok");
+}

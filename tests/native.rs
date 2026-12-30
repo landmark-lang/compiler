@@ -48,6 +48,16 @@ impl Project {
         input: Option<&[u8]>,
         configure: impl FnOnce(&mut Command),
     ) -> Output {
+        self.execute_with_limit(input, configure, 15)
+    }
+
+    /// Only explicitly resource-intensive test programs get an extended deadline.
+    fn execute_with_limit(
+        &self,
+        input: Option<&[u8]>,
+        configure: impl FnOnce(&mut Command),
+        seconds: u64,
+    ) -> Output {
         use std::io::Write;
         use std::process::Stdio;
         use std::time::{Duration, Instant};
@@ -66,7 +76,7 @@ impl Project {
         if let Some(bytes) = input {
             child.stdin.take().unwrap().write_all(bytes).unwrap();
         }
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + Duration::from_secs(seconds);
         while child.try_wait().unwrap().is_none() {
             if Instant::now() >= deadline {
                 child.kill().unwrap();
@@ -165,6 +175,33 @@ fn simd_vectors_and_utf8() {
                 && !err.contains("Sanitizer")
                 && !err.contains("runtime error:"),
             "{err}"
+        );
+    }
+}
+
+/// Borrowing a parameter or an embedded field must keep that binding alive
+/// across a return and yield. Reusing its spelling in a different function
+/// must not allocate another cell or prevent scalar getter inlining.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn scoped_borrows_and_scalar_projections() {
+    let p = Project::new("projections");
+    p.source(include_str!("fixtures/projections.lmk"));
+    for level in ["-O0", "-O2", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "ok\n");
+        let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
+        let body = |name: &str| c.split_once(name).unwrap().1.split_once("\n}").unwrap().0;
+        assert!(body("_borrow(").contains("lm_cell("));
+        assert!(body("_borrowField(").contains("lm_cell("));
+        assert!(!body("_compute(").contains("lm_cell("));
+        assert!(!body("_scalar(").contains("lm_cell("));
+        for name in ["_getter_", "_scalar("] {
+            assert_eq!(body(name).contains("LM_TRACE("), level == "-O0");
+        }
+        assert_eq!(
+            body("_compute(").contains("lm_unwinding_on("),
+            level != "-O0"
         );
     }
 }
@@ -543,7 +580,7 @@ fn ordered_collections() {
 /// Rebuild a prelude-only app in the same directory to verify that an
 /// earlier provider selection cannot leak through the native cache.
 #[test]
-#[ignore = "requires the Landmark SDK, libuv, libxml2 and a digest provider"]
+#[ignore = "requires the Landmark SDK, libuv and libxml2"]
 fn standard_library_foundations() {
     let p = Project::new("foundations");
     p.source(include_str!("fixtures/foundations.lmk"));
@@ -697,10 +734,7 @@ fn module_identity_and_base_contracts() {
 
 /// Generate a private loopback identity for this run. No keys are checked
 /// into the SDK and the tests do not contact a public certificate authority.
-#[test]
-#[ignore = "requires the Landmark SDK, libuv, OpenSSL 3 and the openssl CLI"]
-fn tls_streams() {
-    let p = Project::new("tls");
+fn loopback_identity(p: &Project) {
     fs::write(
         p.0.join("cert.cnf"),
         "[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=ext\n\
@@ -729,6 +763,34 @@ fn tls_streams() {
             .output()
             .unwrap(),
     );
+}
+
+/// The external peer verifies HTTP/1 framing and HTTP/2 multiplexing on
+/// plaintext and ALPN listeners, then checks both arena shutdown reports.
+#[test]
+#[ignore = "requires the SDK, OpenSSL 3, libnghttp2 >= 1.64 and Node.js"]
+fn http_protocols() {
+    let p = Project::new("http_protocols");
+    loopback_identity(&p);
+    p.source(include_str!("fixtures/http_server.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        let client = Command::new("node")
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/http.cjs"))
+            .arg(p.0.join("build/debug/probe"))
+            .current_dir(&p.0)
+            .output()
+            .unwrap();
+        assert_eq!(success(client), "ok\n");
+    }
+}
+
+/// Verify both TLS versions, peer identities and application protocols.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv, OpenSSL 3 and the openssl CLI"]
+fn tls_streams() {
+    let p = Project::new("tls");
+    loopback_identity(&p);
     p.source(include_str!("fixtures/tls.lmk"));
     for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
@@ -1374,6 +1436,18 @@ static inline int32_t check_pointer(int32_t *p) { return p ? *p : -1; }
             "unsafe comptime fn hidden():int{return 0;}",
             "Unsafe functions cannot be comptime",
         ),
+        (
+            r#"#header("x.h") #cMutable("x") unsafe foreign fn bad(x:int);"#,
+            "#cMutable requires unique Array[byte] parameters",
+        ),
+        (
+            r#"#header("x.h") #cMutable("x,x") unsafe foreign fn bad(x:Array[byte]);"#,
+            "#cMutable requires unique Array[byte] parameters",
+        ),
+        (
+            r#"#header("x.h") #cMutable("missing") unsafe foreign fn bad(x:Array[byte]);"#,
+            "#cMutable requires unique Array[byte] parameters",
+        ),
         ("foreign fn bad();", "require unsafe foreign fn"),
         ("unsafe foreign fn bad();", "require #header"),
         ("#header(\"bad.h\") unsafe foreign fn bad(){}", "bodyless"),
@@ -1837,7 +1911,97 @@ fn reuse_port_listeners() {
     let p = Project::new("reuse_port");
     p.source(include_str!("fixtures/reuse_port.lmk"));
     for level in ["-O0", "-O3"] {
+        // The HTTP/1-only entry must remain independent of libnghttp2.
+        success(
+            p.build_command(&["--debug", "--sanitize", level])
+                .env("LMK_NGHTTP2", p.0.join("missing"))
+                .output()
+                .unwrap(),
+        );
+        assert_eq!(success(p.run()), "ok\n");
+    }
+}
+
+/// Both number types are implemented with ordinary Landmark arrays and traits.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn arbitrary_precision_numbers() {
+    let p = Project::new("big_numbers");
+    p.source(include_str!("fixtures/big_numbers.lmk"));
+    for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
         assert_eq!(success(p.run()), "ok\n");
     }
+}
+
+/// Verify entropy, encoding and key derivation under both optimizer levels.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn crypto_helpers() {
+    let p = Project::new("crypto_helpers");
+    p.source(include_str!("fixtures/crypto.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "ok\n");
+    }
+}
+
+/// Check Landmark implementations against fixed interoperability vectors.
+/// Exercise full-cost password records in the optimized build and the
+/// smaller deterministic Argon2id vector in both builds.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn sodium_algorithms() {
+    let p = Project::new("sodium_algorithms");
+    p.source(include_str!("fixtures/sodium.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        let output = p.execute_with_limit(
+            None,
+            |cmd| {
+                cmd.env("FULL_PASSWORD_TEST", if level == "-O3" { "1" } else { "0" });
+            },
+            180,
+        );
+        assert_eq!(success(output), "ok\n");
+    }
+}
+
+/// Fixed vectors must work in the generated executable without a system
+/// cryptography provider. These projects need only the standard SDK.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn crypto_interoperability() {
+    for (name, source) in [
+        (
+            "crypto_vectors",
+            include_str!("fixtures/crypto_vectors.lmk"),
+        ),
+        ("boxes", include_str!("fixtures/boxes.lmk")),
+        ("secretstream", include_str!("fixtures/secretstream.lmk")),
+        ("passwords", include_str!("fixtures/passwords.lmk")),
+        ("aegis", include_str!("fixtures/aegis.lmk")),
+        ("ipcrypt", include_str!("fixtures/ipcrypt.lmk")),
+        ("ristretto", include_str!("fixtures/ristretto.lmk")),
+        ("kem", include_str!("fixtures/kem.lmk")),
+        ("mldsa", include_str!("fixtures/mldsa.lmk")),
+    ] {
+        let p = Project::new(name);
+        p.source(source);
+        for level in ["-O0", "-O3"] {
+            success(p.build(&["--debug", "--sanitize", level]));
+            assert_eq!(success(p.run()), "ok\n");
+        }
+    }
+}
+
+/// Constructing all seven XMSS layers requires over two million SHA-256
+/// compressions. Run the complete deterministic signature at -O3.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn slh_dsa_signature() {
+    let p = Project::new("slhdsa");
+    p.source(include_str!("fixtures/slhdsa.lmk"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.execute_with_limit(None, |_| {}, 180)), "ok\n");
 }

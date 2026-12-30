@@ -20,6 +20,8 @@ pub struct Bridge {
     pub(crate) unit: String,
     /// Landmark parameter indices narrowed to size_t on smaller hosts.
     sizes: Vec<usize>,
+    /// Arrays explicitly lent to a foreign byte writer for this call only.
+    writable: Vec<usize>,
 }
 
 /// Reject tokens that could escape a header name or introduce C syntax.
@@ -53,9 +55,9 @@ impl Bridge {
                 .any(|&p| ctx.node(p).flags & FLAG_COMPTIME != 0)
             || n.attributes
                 .iter()
-                .any(|(key, _)| !matches!(key.as_str(), "header" | "symbol" | "cSize"))
+                .any(|(key, _)| !matches!(key.as_str(), "header" | "symbol" | "cSize" | "cMutable"))
         {
-            return Err("Expected a non-generic, bodyless unsafe foreign fn with only #header, #symbol and #cSize".into());
+            return Err("Expected a non-generic, bodyless unsafe foreign fn with only #header, #symbol, #cSize and #cMutable".into());
         }
         let header = attr(n, "header").ok_or("C imports require #header(\"name.h\")")?;
         if !header.split('/').all(|part| {
@@ -103,6 +105,25 @@ impl Bridge {
                 }
             }
         }
+        // A mutable local binding and a mutable C pointer are independent
+        // contracts. Never silently discard const on an existing binding.
+        let mut writable = Vec::new();
+        if let Some(names) = attr(n, "cMutable") {
+            for label in names.split(',').map(str::trim) {
+                let index = f
+                    .params
+                    .iter()
+                    .position(|&p| ctx.node(p).id == label)
+                    .filter(|i| {
+                        sig.params[*i] == Ty::of("Array", Ty::simple("byte"))
+                            && !writable.contains(i)
+                    })
+                    .ok_or_else(|| {
+                        format!("#cMutable requires unique Array[byte] parameters: {label}")
+                    })?;
+                writable.push(index);
+            }
+        }
         let mut types = Vec::new();
         for (i, t) in sig.params.iter().enumerate() {
             if sizes.contains(&i) {
@@ -118,7 +139,12 @@ impl Bridge {
             } else if t.is("string") {
                 types.push("const char *".into());
             } else if t == &Ty::of("Array", Ty::simple("byte")) {
-                types.extend(["const uint8_t *".into(), "size_t".into()]);
+                let pointer = if writable.contains(&i) {
+                    "uint8_t *"
+                } else {
+                    "const uint8_t *"
+                };
+                types.extend([pointer.into(), "size_t".into()]);
             } else {
                 return Err(format!("Unsupported C parameter type {}. Use a C shim for aggregate or callback arguments", t.label()));
             }
@@ -160,6 +186,7 @@ _Static_assert(_Generic(&{symbol}, {contract}: 1, default: 0), "C signature mism
         );
         Ok(Self {
             sizes,
+            writable,
             name,
             prototype: format!("{decl};\n"),
             source: n.source.clone(),
@@ -195,7 +222,14 @@ _Static_assert(_Generic(&{symbol}, {contract}: 1, default: 0), "C signature mism
                 );
                 values.push(format!("{v}_z"));
             } else if ty.is("Array") {
-                values.push(format!("(const uint8_t *){v}.data"));
+                if self.writable.contains(&i) {
+                    checks += &format!(
+                        r#"if ({v}.length && ({v}.width != 1 || !lm_writable({v}.data,{v}.length))) lm_fail("Invalid C output buffer"); "#
+                    );
+                    values.push(format!("(uint8_t *){v}.data"));
+                } else {
+                    values.push(format!("(const uint8_t *){v}.data"));
+                }
                 values.push(format!("{v}.length"));
             } else {
                 if ty.is("Ref") {

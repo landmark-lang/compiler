@@ -1,0 +1,81 @@
+import "std:crypto/kdf";
+import "std:crypto/random";
+import "std:encoding/base64";
+import "std:encoding/hex";
+import "std:test";
+
+/// RFC 5869 appendix A.1 exercises both expansion blocks, including truncation.
+fn derivation() {
+    let salt = decodeHex(__local, "000102030405060708090a0b0c").unwrap();
+    let material = decodeHex(__local, "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b").unwrap();
+    let info = decodeHex(__local, "f0f1f2f3f4f5f6f7f8f9").unwrap();
+    let key = hkdfExtract(__local, salt, material);
+    expect(
+        encodeHex(__local, key) == "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+        "extract"
+    );
+    let result = hkdfSha256(__local, salt, material, info, 42);
+    expect(
+        encodeHex(__local, result) == "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+        "expand"
+    );
+    // Appendix A.3 uses empty salt and context.
+    let empty: Array[byte];
+    let unsalted = hkdfSha256(__local, empty, material, empty, 42);
+    expect(
+        encodeHex(__local, unsalted) == "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
+        "empty salt"
+    );
+    expect(hkdfExpand(__local, key, info, 0).size() == 0, "empty output");
+    expect(hkdfExpand(__local, key, info, 8160).size() == 8160, "final counter");
+    expect(try(hkdfExpand(__local, key, info, 8161)).isErr(), "counter limit");
+    expect(try(hkdfExpand(__local, info, info, 32)).isErr(), "short key");
+}
+
+/// Check the two alphabets, residual bits and canonical padding separately.
+fn encoding() {
+    expect(encodeBase64(__local, "foobar".bytes(__local)) == "Zm9vYmFy", "full blocks");
+    expect(encodeBase64(__local, "f".bytes(__local)) == "Zg==", "double padding");
+    expect(
+        encodeHex(__local, decodeBase64(__local, "Zm8=").unwrap()) == "666f",
+        "single padding"
+    );
+    expect(decodeBase64(__local, "").unwrap().size() == 0, "empty");
+    let data = decodeHex(__local, "fbff").unwrap();
+    expect(encodeBase64Url(__local, data) == "-_8", "URL alphabet");
+    expect(
+        encodeHex(__local, decodeBase64Url(__local, "-_8").unwrap()) == "fbff",
+        "URL decode"
+    );
+    expect(
+        decodeBase64(__local, "Zg").isNone() && decodeBase64(__local, "Zh==").isNone(),
+        "padding"
+    );
+    expect(
+        decodeBase64Url(__local, "+/8").isNone() && decodeBase64Url(__local, "-_8=").isNone(),
+        "mixed alphabet"
+    );
+    expect(
+        decodeBase64(__local, "A===").isNone() && decodeBase64Url(__local, "x").isNone(),
+        "short block"
+    );
+}
+
+fn main() {
+    derivation();
+    encoding();
+    expect(randomBelow(1) == 0 && try(randomBelow(0)).isErr(), "lower bound");
+    let mut i = 0;
+    while i < 100 {
+        let sample = randomBelow(257);
+        expect(sample >= 0 && sample < 257, "non-power of two");
+        i += 1;
+    }
+    expect(randomBelow(int::max()) >= 0, "machine bound");
+    expect(
+        decodeBase64Url(__local, randomToken(__local, 32)).unwrap().size() == 32,
+        "token"
+    );
+    expect(try(randomToken(__local, 15)).isErr(), "short token");
+    Console::printLine("ok");
+}

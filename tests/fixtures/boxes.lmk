@@ -1,0 +1,59 @@
+import "std:crypto/box";
+import "std:crypto/sodium";
+import "std:crypto/curve25519";
+import "std:crypto/salsa";
+import "std:encoding/hex";
+import "std:test";
+
+/// Verify detached nonces, prepended tags and both key directions.
+fn main() {
+    let k = decodeHex(__local, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").unwrap();
+    let m = decodeHex(
+        __local,
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788"
+    ).unwrap();
+    let nonce = decodeHex(__local, "000102030405060708090a0b0c0d0e0f1011121314151617").unwrap();
+    let peer = decodeHex(__local, "87968c1c1642bd0600f6ad869b88f92c9623d0dfc44f01deffe21c9add3dca5f").unwrap();
+    let secret = decodeHex(__local, "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100").unwrap();
+    let eight = decodeHex(__local, "0001020304050607").unwrap();
+    expect(
+        encodeHex(__local, secretBox(__local, k, nonce, m)) == "86d0d3bbcb1a729b8cf9c87aebb913745efe3a4cc3cfa417b33585356482449842b454cc983029f80fbb7d8f49dabffea3fad7f66195d32591a4cab2564b856c13705aacc7a2ea7884261d86265ca9ca9cc1bd5a41538faa5cbbcb9a863ec6cda68280a8c64b78afc161c4517e66b9f1e13b66e53be7340f4703bb24f492316753bd50eea657e81ee5bb60fa01b42ac41b488f6fbf1e5538a8",
+        "secretBox"
+    );
+    expect(
+        encodeHex(__local, secretBoxX(__local, k, nonce, m)) == "dc5d560553cf0173ea093bb9ca89c91668faec55cdc70a3e9e07535432aa62988815c29fee679871d3466c709813d800bee32d5cb4f7ab891b6d0ce5e77f86c77b761a96c9e32bdc4723058d0190cb661e47f4a705224f239ddce412836c1d2d21ebb00a1321ad4e5fc2c966d3ba1aabd2419dd06cfc02e244364caa370867cd29716ee9c7704bee2ee9470ccd6c0d33ee85f7cf9395f64c6d",
+        "secretBoxX"
+    );
+    expect(
+        encodeHex(__local, salsa20(__local, k, eight, 0 as uint, m, 8)) == "6f31589951df598d71aee9791f50bb3dc04d7767ca3335b526c2578e4c7fd5c9adb206e2ff4552584f3af3f9d5e96888738bb162ddf2fa31722877f504e3626966e02afdebd78922ec3dea1798ecb0bdc047c36b7bf0e8df496a2b3b41fbbf6bf2a59c157a30cadab26514dd768d32ea35838fc4119e3a1eed622b1f8754eda2644a05e8e330904084",
+        "salsa8"
+    );
+    expect(
+        encodeHex(__local, salsa20(__local, k, eight, 0 as uint, m, 12)) == "06c8df570ef647e0ef77576b49992a7203bdd9055817a24aab6400a6d1c64e015bfe38bae289acf5ff353e69632e8e799cca73fc8edfbab3b02745f0cc6a520cc09a742ffea316fe60faf4eed97c4272a559a6948b450d115002cefabf0cbf7f28cbe535bb406d6195b1172ed8147af3708a8c562232d5cd19f14644b998456457b9422e8f677f0fe8",
+        "salsa12"
+    );
+    expect(
+        encodeHex(__local, salsa20(__local, k, eight, 0 as uint, m, 20)) == "2eac0d5c1c522fc9de7bb9a224e95af83fca56bb6f89cec501fdf60fb2e4d8a3579e275c727cf1521061d2f8d25bb28acde9374e72075fa7ddc80cd9c08a8543e17b691a9d413dcaf6f0748ffbc1afeacb934237474d9a9931146aa4dd8ff1b8dd94c1b6e8d19fc3853b2de952790fe076ad13bc90cd94cdfb1ef9c9fc9293b507c13d6456ba1a83ba",
+        "salsa20"
+    );
+    expect(
+        encodeHex(__local, publicBox(__local, k, peer, nonce, m)) == "5dee619635b48773e5ee45536bc6f255ef999d85aa83d2f9ebccb907d1fbde65b836bf4f0abed82ffbadce32d7b99bb51ae25a891b22aa5386499df7d3f7751e8967ea1e63464e97aafa30908d787629be26e003923bc43cf7112d9d3a3315f052ac4f06705502b81fafc55cbfac5b76cc3a60139ec831d4168d34751ac3fc063e6405b42fe011b73e66e81bcf585c54999b461187122f634d",
+        "box"
+    );
+    let packet = sealedBox(__local, peer, m);
+    expect(secureEqual(openSealedBox(__local, secret, packet).unwrap(), m), "sealed box");
+    expect(openSealedBox(__local, k, packet).isNone(), "unrelated key");
+    let client = SessionKeys::derive(__local, k, peer, false).unwrap();
+    let server = SessionKeys::derive(__local, secret, x25519Public(__local, k), true).unwrap();
+    defer client.destroy();
+    defer server.destroy();
+    expect(
+        secureEqual(server.receive, client.transmit) && secureEqual(server.transmit, client.receive),
+        "session directions"
+    );
+    expect(
+        encodeHex(__local, client.transmit) == "f4eb2aea96e7c6f0bbb2c0dd68accb60b544a6af2d68f4c10d8f2b769b0c12d3",
+        "client transmit"
+    );
+    Console::printLine("ok");
+}

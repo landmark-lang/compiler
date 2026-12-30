@@ -1,0 +1,36 @@
+class Sample {
+    public value: int;
+
+    public fn getter(this): int {
+        return this.value;
+    }
+}
+
+fn borrow(value: int): Ref[int] {
+    return ref value;
+}
+
+fn borrowField(): Ref[int] {
+    let item = Sample { value: 19 };
+    return ref item.value;
+}
+
+fn scalar(value: int): int {
+    return value;
+}
+
+fn compute(value: int): int {
+    let item = Sample { value: value };
+    return scalar(item.getter());
+}
+
+fn main() {
+    let left = borrow(23);
+    let right = borrowField();
+    yieldNow();
+    let sum = left.deref().unwrap() + right.deref().unwrap();
+    if compute(sum) != 42 {
+        panic("wrong value");
+    }
+    Console::printLine("ok");
+}

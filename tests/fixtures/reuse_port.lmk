@@ -199,9 +199,13 @@ fn persistentHttp() {
     let empty = "GET /empty HTTP/1.1\r\nHOST: example\r\ncontent-length: 0\r\n\r\n";
     let pair = pipeline(port, "{0}{1}".format(__local, [empty, get]));
     expect(pair.contains("GET /emptyHTTP/1.1 200 OK"), "zero length permits reuse");
+    // A declared body belongs to its request even when the handler ignores it.
+    let fixed = "POST /data HTTP/1.1\r\nHost: x\r\nContent-Length: 1\r\n\r\nx";
+    let posted = pipeline(port, "{0}{1}".format(__local, [fixed, get]));
+    expect(posted.contains("POST /dataHTTP/1.1 200 OK"), "body consumed before reuse");
     let bad = [
         "Host: twice",
-        "Content-Length: 1",
+        "Content-Length: -1",
         "Content-Length: 0\r\nContent-Length: 0",
         "Transfer-Encoding: chunked",
         "Bad Field: 1"

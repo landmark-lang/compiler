@@ -1,0 +1,147 @@
+import "std:net/http1";
+import "std:net/http/request";
+import "std:net/http/response";
+import "std:net/http/router";
+import "std:net/http/middleware";
+import "std:net/tls";
+
+/// Exercise the same callback for textual and binary protocols.
+fn inspect(request: HttpRequest): HttpResponse {
+    let headers = request.headers(__local);
+    let values = headers.all(__local, "X-TEST");
+    let query = request.query(__local);
+    let out = "{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}".format(
+        __local,
+        [
+            request.version(),
+            request.verb(),
+            request.path(__local),
+            query.get("a").unwrapOr("-"),
+            headers.get("HOST").unwrapOr("-"),
+            ",".join(__local, values),
+            request.trailers(__local).get("x-end").unwrapOr("-"),
+            request.body()
+        ]
+    );
+    return HttpResponse::text(out).withHeader(__local, "Set-Cookie", "a=b").withHeader(__local, "Set-Cookie", "c=d");
+}
+
+/// Preserve arbitrary bytes, including zeroes and non-UTF-8 input.
+fn echo(request: HttpRequest): HttpResponse {
+    return HttpResponse::new(201, "application/octet-stream", request.body());
+}
+
+/// Suspend this stream while another request completes.
+fn slow(request: HttpRequest): HttpResponse {
+    await sleep(__local, 200);
+    return inspect(request);
+}
+
+/// Decode a JSON or form request using application-selected semantics.
+fn decode(request: HttpRequest): HttpResponse {
+    if request.path(__local) == "/form" {
+        return HttpResponse::text(request.form(__local).get("a").unwrapOr("-"));
+    }
+    let doc = request.json(__local);
+    if doc.isErr() {
+        return HttpResponse::empty(400);
+    }
+    return HttpResponse::text(doc.unwrap().get("a").unwrap().asString().unwrap());
+}
+
+/// The encoder must reject an invalid field before exposing any bytes.
+fn invalid(request: HttpRequest): HttpResponse {
+    return HttpResponse::text("invalid").withHeader(__local, "X", "a\r\nInjected: true");
+}
+
+/// The first layer can stop a request or inspect a downstream result.
+fn outer(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpResponse {
+    if request.path(__local) == "/blocked" {
+        return HttpResponse::empty(403);
+    }
+    return next(request).withHeader(__local, "X-Layer", "outer");
+}
+
+/// Exercise request-local suspension while the chain is shared by streams.
+fn inner(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpResponse {
+    await sleep(__local, 0);
+    return next(request).withHeader(__local, "X-Layer", "inner");
+}
+
+/// A custom framework can handle both unknown paths and unregistered verbs.
+fn fallback(request: HttpRequest): HttpResponse {
+    return HttpResponse::text(202, request.target());
+}
+
+/// Bind loopback only and send the OS-selected port to the parent.
+fn listen(ready: IntChannel) {
+    defer ready.close();
+    let mut routes = HttpRouter::new(__local);
+    routes.use(outer);
+    let mut local: HttpPipeline;
+    local.use(__local, inner);
+    routes.add("GET", "/fast", local.wrap(inspect));
+    routes.add("GET", "/slow", slow);
+    routes.add("POST", "/é", inspect);
+    routes.add("POST", "/inspect", inspect);
+    routes.add("PUT", "/echo", echo);
+    routes.add("POST", "/json", decode);
+    routes.add("POST", "/form", decode);
+    routes.add("GET", "/bad", invalid);
+    // Split an existing edge at its middle, at a terminal and inside a
+    // multi-byte sequence. Preserve distinct escaped and literal slashes.
+    routes.add("GET", "/pages/edit", inspect);
+    let mut shared = routes;
+    shared.add("GET", "/pages/escape", inspect);
+    routes.add("GET", "/pages", inspect);
+    routes.add("GET", "/pages/", inspect);
+    routes.add("GET", "/pages%2Fedit", inspect);
+    routes.add("GET", "/pages//edit", inspect);
+    routes.add("GET", "/è", inspect);
+    routes.add("POST", "/pages", inspect);
+    if !try(routes.add("POST", "/pages", invalid)).isErr() || !try(routes.add("GET", "/bad?query", invalid)).isErr() || !try(routes.add("bad verb", "/x", invalid)).isErr() {
+        panic("invalid route accepted");
+    }
+    if Environment::variable(__local, "TEST_TLS").isSome() {
+        // Both listeners must preserve the methods and fallback captured
+        // by handler() even after further trie splits and registrations.
+        routes.add("GET", "/secure", inspect);
+        // A framework can consult a second routing table on a miss.
+        let mut delegated = HttpRouter::new(__local);
+        delegated.add("GET", "/delegated", inspect);
+        delegated.catchAll(fallback);
+        routes.catchAll(fn(request: HttpRequest): HttpResponse {
+            return delegated.dispatch(request);
+        });
+        let tls = TlsOptions {
+            certificateFile: "local.pem",
+            keyFile: "local.key",
+            protocols: ["h2", "http/1.1"]
+        };
+        let mut server = HttpServer::new("127.0.0.1", 0 as uint16, 16, tls, routes.handler());
+        routes.add("GET", "/pages/e", invalid);
+        routes.add("DELETE", "/fast", invalid);
+        routes.add("GET", "/absent", invalid);
+        ready.send(server.localPort());
+        server.startDual(8, 128);
+    } else {
+        let mut server = HttpServer::new("127.0.0.1", 0 as uint16, 16, routes.handler());
+        routes.add("GET", "/pages/e", invalid);
+        routes.add("DELETE", "/fast", invalid);
+        routes.add("GET", "/absent", invalid);
+        ready.send(server.localPort());
+        server.startDual(8, 128);
+    }
+}
+
+/// Keep the server alive until the external client closes stdin, then verify
+/// cancellation and teardown through the runtime's lifetime report.
+fn main() {
+    let ready = IntChannel::new(__local, 1);
+    let worker = Thread::start(__local, listen, ready);
+    defer worker.cancel();
+    await Console::write(__local, "{0}\n".format(__local, [ready.receive().unwrap()]));
+    await Console::read(__local, 1);
+    worker.cancel();
+    await worker.outcome(__local);
+}

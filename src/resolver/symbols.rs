@@ -14,6 +14,20 @@ pub fn attr<'a>(n: &'a AstNode, key: &str) -> Option<&'a str> {
         .find(|(k, _)| k == key)
         .map(|(_, v)| v.as_str())
 }
+/// Locate a binding or expression's lexical function, including lambdas.
+/// Namespace initializers have no function and use static storage.
+fn enclosing_function(a: &AstArena, id: NodeId) -> Option<NodeId> {
+    let mut parent = a.get(id)?.parent;
+    while let Some(p) = parent {
+        let node = a.get(p)?;
+        if node.as_function().is_some() {
+            return Some(p);
+        }
+        parent = node.parent.filter(|&next| next != p);
+    }
+    None
+}
+
 /// Declaration index for a complete package. Free functions use an empty
 /// owner. Operator keys include the receiver in the total parameter count.
 #[derive(Default)]
@@ -36,7 +50,9 @@ pub struct Symbols {
     pub(super) inherited: HashMap<NodeId, String>,
     pub globals: Vec<NodeId>,
     pub checks: Vec<NodeId>,
-    pub addressed: HashSet<String>,
+    /// Declaration identities that need an arena cell for a syntactic borrow.
+    /// A name in another function never forces a local into addressable storage.
+    pub addressed: HashSet<NodeId>,
     pub aliases: HashMap<(NodeId, String), NodeId>,
 }
 impl Symbols {
@@ -180,6 +196,10 @@ impl Symbols {
                 .or_default()
                 .push(id);
         }
+        // Keep shadowed bindings conservative within one function. A
+        // closure snapshots captured fields into an arena of its own, so
+        // borrowing one of those fields does not borrow the original local.
+        let mut borrowed = HashMap::<Option<NodeId>, HashSet<&str>>::new();
         for i in 0..a.len() {
             if let Some(e) = a.get(i).unwrap().as_expression() {
                 if e.operator == Some(AstOp::ObjectReference) {
@@ -187,7 +207,22 @@ impl Symbols {
                     while let Some(p) = head.as_property_reference() {
                         head = a.get(p.head.unwrap()).unwrap();
                     }
-                    s.addressed.insert(head.id.clone());
+                    borrowed
+                        .entry(enclosing_function(a, i))
+                        .or_default()
+                        .insert(&head.id);
+                }
+            }
+        }
+        if !borrowed.is_empty() {
+            for i in 0..a.len() {
+                let binding = a.get(i).unwrap();
+                if binding.as_variable().is_some()
+                    && borrowed
+                        .get(&enclosing_function(a, i))
+                        .is_some_and(|names| names.contains(binding.id.as_str()))
+                {
+                    s.addressed.insert(i);
                 }
             }
         }

@@ -19,15 +19,22 @@ impl Scope {
         if self.freestanding {
             return String::new();
         }
+        // Reuse task identity only. Cancellation, cleanup depth and error
+        // state are mutable across calls and must be tested on every path.
+        let (failure, unwind) = if self.direct_task && !self.allow_unsafe {
+            ("lm_failure_on(frame.task)", "lm_unwinding_on(frame.task)")
+        } else {
+            ("lm_failure_pending()", "lm_task_unwinding()")
+        };
         let mut code = self
             .recover
             .as_ref()
-            .map(|label| format!("if(lm_failure_pending()) goto {label}; "))
+            .map(|label| format!("if({failure}) goto {label}; "))
             .unwrap_or_default();
         if self.in_cleanup {
-            return code + "if (lm_task_unwinding()) goto cleanup_done; ";
+            return code + &format!("if ({unwind}) goto cleanup_done; ");
         }
-        code += "if (lm_task_unwinding()) { ";
+        code += &format!("if ({unwind}) {{ ");
         for (_, cleanup) in self.deferred.iter().rev() {
             code += cleanup;
         }
@@ -100,6 +107,59 @@ impl Generator<'_> {
             mutable,
         })
     }
+    /// A single scalar projection cannot allocate, transfer ownership, trap
+    /// on conversion or suspend. Type-check and emit the body normally, but
+    /// give C a small inline function with no observable task frame. Exclude
+    /// Context arguments since validating a destination is itself observable.
+    fn scalar_projection(&self, f: &LmkFunction, sig: &Signature, sub: &Sub) -> bool {
+        if !(sig.result.integer() || sig.result.float() || sig.result.is("boolean"))
+            || sig.params.iter().any(|t| t.is("Context"))
+        {
+            return false;
+        }
+        let [stmt] = f.children.children.as_slice() else {
+            return false;
+        };
+        let Some(expr) = self
+            .node(*stmt)
+            .as_directive()
+            .filter(|d| d.kind == DirectiveKind::Return)
+            .and_then(|d| d.arg1)
+            .map(|i| self.node(i))
+        else {
+            return false;
+        };
+        if expr.as_identifier().is_some() {
+            return f
+                .params
+                .iter()
+                .skip(sig.receiver as usize)
+                .zip(&sig.params)
+                .any(|(&p, ty)| self.node(p).id == expr.id && ty == &sig.result);
+        }
+        let Some(field) = expr
+            .as_property_reference()
+            .filter(|r| !r.is_static && sig.receiver)
+        else {
+            return false;
+        };
+        let (Some(base), Some(key)) = (field.head, field.value) else {
+            return false;
+        };
+        let key = self.node(key);
+        self.node(base).as_identifier().is_some()
+            && self.node(base).id == "this"
+            && key.as_identifier().is_some()
+            && sub
+                .get("Self")
+                .and_then(|t| self.fields(t).ok())
+                .is_some_and(|fields| {
+                    fields
+                        .iter()
+                        .any(|(name, t)| name == &key.id && t == &sig.result)
+                })
+    }
+
     /// Emit a function for a concrete set of types and compiler-known arguments.
     ///
     /// Reserve its symbol before lowering the body so recursive calls reuse the
@@ -186,10 +246,18 @@ impl Generator<'_> {
             });
         scope.freestanding = self.freestanding;
         scope.entry = self.freestanding && n.id == "main" && !sig.receiver;
-        scope.trace = !leaf_export && !self.freestanding;
-        scope.standalone = leaf_export || worker || self.freestanding;
+        let projection = self.level >= 2
+            && !worker
+            && !self.freestanding
+            && capture.is_none()
+            && known.is_empty()
+            && n.flags & (FLAG_UNSAFE | FLAG_EXPORTED) == 0
+            && self.scalar_projection(f, &sig, &scope.sub);
+        scope.trace = !leaf_export && !projection && !self.freestanding;
+        scope.standalone = !scope.trace || worker;
+        scope.direct_task = self.level >= 2 && scope.trace && !worker && !scope.allow_unsafe;
         scope.receiver = sig.receiver;
-        let mut setup = if leaf_export || self.freestanding {
+        let mut setup = if !scope.trace {
             String::new()
         } else {
             let file = std::path::Path::new(&n.source)
@@ -215,7 +283,11 @@ impl Generator<'_> {
                 .find(|(_, t)| t.is("Context"))
                 .map(|(pid, _)| format!("lm_context(a_{pid})"))
                 .unwrap_or_else(|| "NULL".into());
-            setup += &format!("LM_FRAME({receiver},{target});\n");
+            if scope.direct_task {
+                setup += &format!("LM_FRAME_ON(frame.task,{receiver},{target});\n");
+            } else {
+                setup += &format!("LM_FRAME({receiver},{target});\n");
+            }
             if sig.receiver {
                 // Preserve the owner of by-value receivers when a method
                 // calls another method on itself or on an embedded field.
@@ -257,7 +329,7 @@ impl Generator<'_> {
             args.push(format!("{c} a_{pid}"));
             setup += &format!("(void)a_{pid};\n");
 
-            let code = if !worker && !self.freestanding && self.symbols.addressed.contains(&p.id) {
+            let code = if !worker && !self.freestanding && self.symbols.addressed.contains(&pid) {
                 let tag = self.register(t)?;
                 let writable = p.flags & FLAG_MUTABLE != 0;
                 setup += &format!(
@@ -277,11 +349,12 @@ impl Generator<'_> {
         if args.is_empty() {
             args.push("void".into());
         }
-        let storage = if self.level >= 3 && n.flags & (FLAG_EXPORTED | FLAG_UNSAFE) == 0 {
-            "static inline "
-        } else {
-            ""
-        };
+        let storage =
+            if projection || self.level >= 3 && n.flags & (FLAG_EXPORTED | FLAG_UNSAFE) == 0 {
+                "static inline "
+            } else {
+                ""
+            };
         let decl = format!("{storage}{} {name}({})", sig.result.c(), args.join(", "));
         self.prototypes += &format!("{decl};\n");
         let (body, returns) = self.block(&mut scope, &f.children)?;
@@ -474,7 +547,7 @@ impl Generator<'_> {
         // Globals need an arena address so even a method called from a
         // short-lived frame sees the static owner through __object.
         let addressed =
-            !s.worker && !self.freestanding && (global || self.symbols.addressed.contains(&n.id));
+            !s.worker && !self.freestanding && (global || self.symbols.addressed.contains(&id));
         if global {
             let (name, star) = if addressed {
                 (format!("cell_{id}"), "*")

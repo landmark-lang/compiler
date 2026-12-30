@@ -656,7 +656,8 @@ impl Generator<'_> {
             }
         }
         let (instance, arity) = match op {
-            "raise" | "spawn" | "array" | "box" | "recover" | "delete" | "move" => (false, 1),
+            "volatile_clear" | "raise" | "spawn" | "array" | "box" | "recover" | "delete"
+            | "move" => (false, 1),
             "new" | "task_pending" => (false, 0),
             "task_resolve" | "task_reject" => (false, 2),
             "address" | "empty" | "valid" | "read" | "lock" | "unlock" | "bytes" => (true, 0),
@@ -679,6 +680,15 @@ impl Generator<'_> {
                 .ok_or_else(|| format!("Missing element type for {op}"))
         };
         let code = match op {
+            // Lower erasure to observable stores, even under LTO. No runtime
+            // symbol or platform-specific inline assembly is required.
+            "volatile_clear" => {
+                let ty = &args[0].ty;
+                if !ty.is("Array") || ty.1.len()!=1 || !ty.1[0].integer() || !result.is("void") {
+                    return Err("Expected an integer array for volatile_clear".into());
+                }
+                format!("({{ lmk_Array a={}; volatile unsigned char *p=a.data; for(size_t i=0;i<a.length*a.width;i++)p[i]=0; (void)0; }})",args[0].code)
+            }
             "raise"=>format!("lm_raise({0}.f_rawMessage,{0}.f_rawStackTrace,{0}.f_rawCode)",args[0].code),
             "spawn" | "group_spawn" => self.spawn_adapter(&args[0], elem()?,(op=="group_spawn").then_some(r))?,
             "parallel" => self.worker_adapter(&args[0],&args[1],elem()?)?,
