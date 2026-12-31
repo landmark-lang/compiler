@@ -1,5 +1,5 @@
 import "std:test";
-import "std:net/http1";
+import "std:net/http";
 import "std:net/http/request";
 import "std:net/http/response";
 
