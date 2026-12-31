@@ -16,8 +16,9 @@ pub fn help() {
     println!(
         "Usage: lmc doctor [--home <directory>] [--update | --check] [--no-env | --shell <name>]
 
-Install missing standard library and runtime sources from stable, set up
-bin, lib and util, and compile and link a temporary hosted program.
+Install missing standard library and runtime sources from stable, create
+bin and lib, and compile and link a temporary hosted program.
+After cargo install, the default SDK root is the parent of Cargo's bin directory.
   --home <dir>   Absolute SDK root (default LMK_HOME, LMK_ROOT or executable layout)
   --update       Refresh doctor-managed sources, preserving local work
   --check        Check the current installation offline without changing it
@@ -204,11 +205,7 @@ fn setup(options: &Options, paths: &CompilerPaths) -> Result<()> {
         eprintln!("Toolchain: {error}");
     }
     let home = Path::new(&paths.root);
-    for dir in [
-        home.join("bin"),
-        paths.lib.clone().into(),
-        paths.util.clone().into(),
-    ] {
+    for dir in [home.join("bin"), paths.lib.clone().into()] {
         if options.check {
             if !dir.is_dir() {
                 return Err(format!("Missing directory {}. Run lmc doctor", dir.display()).into());

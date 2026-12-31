@@ -2,8 +2,9 @@
 name = "landmark-frontend"
 version = "0.1.1"
 edition = "2021"
-description = "The compiler for the Landmark programming language. It is also how me manage dependencies, packages, and the entire SDK"
-license = "GNU GPL v3"
+description = "The Landmark compiler, package manager and SDK installer"
+license-file = "LICENSE"
+include = ["/src/**", "/templates/gitignore", "/LICENSE"]
 repository = "https://github.com/landmark-lang/compiler.git"
 
 [[bin]]

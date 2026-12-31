@@ -9,7 +9,8 @@ pub use diagnostic::{Diagnostic, DiagnosticDomain, DiagnosticSeverity};
 // ── Compiler version constants ────────────────────────────────────────────────
 
 pub const VERSION_CODE: u64 = 1;
-pub const VERSION: &str = "0.0.1";
+/// Report the installed crate release independently of language compatibility.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // ── Warning levels (matching Go `config.go`) ─────────────────────────────────
 
@@ -20,29 +21,21 @@ pub const WARNING_LEVEL_NONE: u8 = 3;
 
 // ── Directory layout ─────────────────────────────────────────────────────────
 
-/// Resolved at runtime from the executable path (mirrors `configureDirectories`
-/// in `main.go`).
+/// SDK root, standard library and package cache shared by the CLI and frontend.
 #[derive(Debug, Clone, Default)]
 pub struct CompilerPaths {
     pub root: String,
     pub std: String,
     pub lib: String,
-    pub util: String,
 }
 
 impl CompilerPaths {
-    /// Derive all sub-paths from the root (mirrors `configureDirectories`).
+    /// Derive the default source and cache directories before any overrides.
     pub fn from_root(root: impl Into<String>) -> Self {
         let root = root.into();
         let std = root.clone() + "/std";
         let lib = root.clone() + "/lib";
-        let util = root.clone() + "/util";
-        Self {
-            root,
-            std,
-            lib,
-            util,
-        }
+        Self { root, std, lib }
     }
 }
 

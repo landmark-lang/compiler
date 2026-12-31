@@ -77,9 +77,11 @@ fn developer_trees_and_custom_lib_survive_missing_toolchain() {
         .unwrap();
     assert_eq!(result.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&result.stderr).contains("missing-cc"));
-    for folder in ["SDK/bin", "SDK/util", "packages"] {
+    for folder in ["SDK/bin", "packages"] {
         assert!(home.join(folder).is_dir());
     }
+    assert!(home.join("SDK/.lmc-doctor.lock").is_file());
+    assert!(!home.join("SDK/util").exists());
     assert!(!home.join("SDK/lib").exists());
     assert!(!home.join("SDK/std/.lmc-sdk.json").exists());
     assert_eq!(
@@ -87,6 +89,43 @@ fn developer_trees_and_custom_lib_survive_missing_toolchain() {
         "preserve"
     );
     assert!(!home.join(".profile").exists());
+}
+
+/// Cargo installs the executable at <prefix>/bin/lmc. Locate the SDK from
+/// that path even when Cargo's environment is absent in the next terminal.
+#[test]
+fn cargo_install_layout_needs_only_bin_lib_std_and_runtime() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    unmanaged(home);
+    let root = home.join(".cargo");
+    fs::rename(home.join("SDK"), &root).unwrap();
+    fs::create_dir(root.join("bin")).unwrap();
+    fs::create_dir(root.join("lib")).unwrap();
+    let exe = root
+        .join("bin")
+        .join(format!("lmc{}", std::env::consts::EXE_SUFFIX));
+    fs::copy(env!("CARGO_BIN_EXE_lmc"), &exe).unwrap();
+    let result = Command::new(exe)
+        .args(["doctor", "--check"])
+        .current_dir(home)
+        .env_remove("LMK_HOME")
+        .env_remove("LMK_ROOT")
+        .env_remove("LMK_LIB")
+        .env_remove("CARGO_HOME")
+        .env("CC", home.join("missing-cc"))
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&result.stderr);
+    // The stub SDK must pass directory and ABI checks before the missing
+    // compiler is reported as the final error.
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        errors.lines().last().unwrap().contains("missing-cc"),
+        "{errors}"
+    );
+    assert!(!root.join(".lmc-doctor.lock").exists());
+    assert!(!root.join("util").exists());
 }
 
 /// Switching SDKs after loading a generated profile should not silently

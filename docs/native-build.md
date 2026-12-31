@@ -8,21 +8,27 @@ See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe c
 
 ## Setting up an installed compiler
 
-Place `lmc` in the `bin` directory of a writable installation, then run it directly. No Landmark project is required. On Windows the executable is `lmc.exe`.
+The Cargo package is `landmark-frontend`. Its executable is `lmc` (`lmc.exe` on Windows). For a published release, run these commands from any directory.
 
 ```sh
-./bin/lmc doctor
+cargo install --locked landmark-frontend
+lmc doctor
 ```
+
+To install a local compiler checkout, run `cargo install --locked --path .` in the compiler directory, then run `lmc doctor`. Cargo installs the compiler. Doctor downloads the SDK separately.
+
+By default, `lmc` uses the directory above its own `bin/` as the SDK root. With the usual Cargo layout this is `~/.cargo`. A custom Cargo installation prefix works the same way. If Cargo's bin directory is missing from your command path, run `~/.cargo/bin/lmc doctor` or use the executable's full path under your chosen prefix.
+
+To keep the SDK separate from Cargo, run `lmc doctor --home "$HOME/.landmark"` on Unix and reopen the terminal. Cargo continues to manage the compiler in its original location. For a manual installation, place the executable in a writable installation's `bin/` directory and run `./bin/lmc doctor`.
 
 `--home <absolute-directory>` takes precedence over `LMK_HOME`, followed by the legacy `LMK_ROOT` and the installation containing the compiler. The default package cache follows the selected SDK root. A custom `LMK_LIB` stays in place. With a separate SDK root, keep the compiler itself on your command path.
 
 | Location | Purpose |
 | --- | --- |
-| `bin/` | Compiler and programs installed by `lmc install` |
+| `bin/` | Programs installed by `lmc install` and the compiler when using the default layout |
 | `std/` | Standard library from the stable branch of `landmark-lang/stdlib` |
 | `runtime/` | C sources, headers, license and available bundled libuv archive from the stable branch of `landmark-lang/runtime` |
 | `lib/` | Package cache, overridden by an absolute `LMK_LIB` |
-| `util/` | SDK utilities and the installer lock |
 
 The first install needs Git and network access. Repeating the command reuses installed sources. It checks the SDK ABI, prints the C driver version and effective target, and compiles and links a temporary hosted application without executing it. Set `CC` to one compiler executable or wrapper. Otherwise the driver looks for `cc`, `clang`, then `gcc`. The hosted toolchain also needs `ar`, pthreads and a compatible libuv. A failed check returns a nonzero status. The command does not install system packages.
 

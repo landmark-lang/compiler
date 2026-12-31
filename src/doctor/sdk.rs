@@ -94,8 +94,8 @@ fn validate(paths: &CompilerPaths) -> Result<()> {
     Ok(())
 }
 
-/// Serialize installers on the same filesystem. An offline check never
-/// creates a receipt, staging directory or lock file in the installation.
+/// Keep one lock per SDK root even when several SDKs share a package cache.
+/// Offline checks leave the installation untouched.
 pub(super) fn prepare(
     paths: &CompilerPaths,
     options: &Options,
@@ -115,7 +115,7 @@ pub(super) fn prepare(
         .create(true)
         .truncate(false)
         .write(true)
-        .open(Path::new(&paths.util).join(".lmc-doctor.lock"))?;
+        .open(Path::new(&paths.root).join(".lmc-doctor.lock"))?;
     lock.lock()?;
     install(paths, options.update, &COMPONENTS, test)
 }
