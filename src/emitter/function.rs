@@ -88,7 +88,7 @@ impl Generator<'_> {
             native.to_string()
         } else if n.flags & FLAG_EXTERNAL != 0 {
             return Err(error(n, "Foreign functions require a checked C bridge"));
-        } else if n.flags & FLAG_EXPORTED != 0 {
+        } else if n.flags & FLAG_EXPORTED != 0 && self.symbols.export_scope(n).is_none() {
             format!("lm_export_{}", n.id)
         } else {
             format!(
@@ -380,7 +380,7 @@ impl Generator<'_> {
     ) -> Res<Value> {
         let mut options = vec![];
         let mut unsafe_candidate = false;
-        for id in self.symbols.candidates("", name) {
+        for id in self.symbols.free_functions(self.a, s.ns, name) {
             let n = self.node(id);
             if s.access().check(&self.symbols, n, "").is_err() {
                 continue;

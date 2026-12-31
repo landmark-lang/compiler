@@ -1,0 +1,49 @@
+# Landmark build, test and generated C output
+/build/
+/dist/
+/git/
+
+# Native object files and debug symbols
+*.o
+/*.obj
+*.dSYM/
+*.pdb
+
+# Interrupted lmc fmt and package updates
+*.fmt-[0-9]*.tmp
+/config.tmp-[0-9]*
+/lmk.tmp-[0-9]*
+
+# Local environment overrides and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Local caches, logs and profiling data
+/.cache/
+/logs/
+*.log
+/coverage/
+*.profraw
+*.profdata
+
+# Editor state and backup files
+/.idea/
+/.vs/
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/launch.json
+!/.vscode/settings.json
+!/.vscode/tasks.json
+!/.vscode/*.code-snippets
+*.swp
+*.swo
+*~
+
+# Operating system metadata
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

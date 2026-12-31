@@ -135,6 +135,11 @@ impl Semantics<'_> {
     /// applicable overload. Equal scores always produce an ambiguity error.
     pub fn select(&self, call: Call<'_>) -> Res<BoundCall> {
         let (name, module, ids) = match call.lookup {
+            Lookup::Named(name, None) if call.owner.0.is_empty() => (
+                name,
+                None,
+                self.symbols.free_functions(self.a, call.access.ns, name),
+            ),
             Lookup::Named(name, ns) => (name, ns, self.symbols.candidates(&call.owner.0, name)),
             Lookup::Operator(token, _) => {
                 let key = (call.owner.0.clone(), token.into(), call.args.len() + 1);

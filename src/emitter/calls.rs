@@ -266,8 +266,8 @@ impl Generator<'_> {
             }
         }
         let mut args = vec![];
+        let candidates = self.symbols.free_functions(self.a, s.ns, name);
         for (i, v) in self.args(c).into_iter().enumerate() {
-            let candidates = self.symbols.candidates("", name);
             if candidates.len() == 1
                 && self
                     .node(candidates[0])
@@ -307,7 +307,6 @@ impl Generator<'_> {
                 return self.construct(s, t.clone(), name, args);
             }
         }
-        let candidates = self.symbols.candidates("", name);
         if candidates
             .iter()
             .any(|&i| self.node(i).flags & FLAG_COMPTIME != 0)

@@ -1,6 +1,17 @@
 {
-  "server": [
-    "server@1-0.0.1",
-    "ba438ded8e18fd5ec32a973cbdaf32a58344ac0a74ecdbd4d3917647453a2168"
-  ]
+  "deep_end": {
+    "identity": "deep_end@0.1.0-git-f3f6811ca6df4f03c8fecdecb78797d5e87f0b70330d7a4e9d80b46e65513658-3c5b9fe411450c245f2e086341065e673c8b54c8",
+    "repository": "f3f6811ca6df4f03c8fecdecb78797d5e87f0b70330d7a4e9d80b46e65513658",
+    "request": "0578247877119e065463e77abe595276c9e4c3eac9f7f8fd54e8e958f3aeaa17",
+    "revision": "3c5b9fe411450c245f2e086341065e673c8b54c8",
+    "sha256": "e40118cbb692ec6aee7f8ac6db7b743953fa774f98b64d03684808ad83760a85",
+    "version": "0.1.0"
+  },
+  "server": {
+    "identity": "server@1-0.0.1",
+    "request": "c07bf5ad78756750a5a69a11a218a5d966bbfb22ee126d011d9fde388e8ef9bd",
+    "sha256": "ba438ded8e18fd5ec32a973cbdaf32a58344ac0a74ecdbd4d3917647453a2168",
+    "version": "0.0.1",
+    "versionCode": 1
+  }
 }

@@ -10,6 +10,8 @@ See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe c
 
 Run `lmc new hello` or `lmc new --app hello` to create an application with `src/main.lmk`. Run `lmc new --lib math` to create a library with an exported function in `src/lib.lmk`. You can also select the kind with `--type app` or `--type library`. The last directory component supplies the package name. An existing directory is never overwritten.
 
+Both templates include a `.gitignore` for build output, temporary files, local environment settings, logs and editor state. Git can still track `config.json`, `lmk.lock`, source files and environment templates such as `.env.example`.
+
 Run `lmc build --debug` inside the new directory. The application produces `build/debug/hello`. The library produces `build/debug/libmath.a` and `build/debug/math.lmk.h`.
 
 ## Choosing a prelude

@@ -41,6 +41,10 @@ pub struct Symbols {
     /// The first namespace loaded for each resolved source tree represents
     /// that library. Comparisons are independent of names and import aliases.
     libraries: HashMap<NodeId, NodeId>,
+    /// Only packages present at several revisions need separate free-function
+    /// overload sets. Each importing library sees its own graph edges.
+    parallel_releases: HashSet<NodeId>,
+    dependencies: HashSet<(NodeId, NodeId)>,
     restricted_types: HashMap<String, (NodeId, u32)>,
     scoped: HashMap<(NodeId, String), String>,
     imports: HashMap<NodeId, HashSet<NodeId>>,
@@ -185,7 +189,7 @@ impl Symbols {
             if n.flags & FLAG_EXPORTED != 0 && n.scope & SCOPE_LIBRARY != 0 {
                 return Err(format!("Cannot export __library__ method {}", n.id));
             }
-            if n.flags & FLAG_EXPORTED != 0 && !exports.insert(&n.id) {
+            if n.flags & FLAG_EXPORTED != 0 && !exports.insert((s.export_scope(n), &n.id)) {
                 return Err(format!("Duplicate exported name {}", n.id));
             }
             if !std && (attr(n, "native").is_some() || attr(n, "intrinsic").is_some()) {
@@ -267,6 +271,22 @@ impl Symbols {
                 }
             }
         }
+        let mut releases = HashMap::new();
+        for (&ns, &library) in &self.libraries {
+            let module = a.get(ns).unwrap();
+            if let Some((name, _)) = module.id.split_once('@') {
+                if let Some(previous) = releases.insert(name, library) {
+                    if previous != library {
+                        self.parallel_releases.extend([previous, library]);
+                    }
+                }
+            }
+            for target in &self.imports[&ns] {
+                if let Some(&dependency) = self.libraries.get(target) {
+                    self.dependencies.insert((library, dependency));
+                }
+            }
+        }
         for (name, entries) in by_name {
             for &(ns, id) in &entries {
                 let key = if entries.len() == 1 {
@@ -300,6 +320,30 @@ impl Symbols {
                 .libraries
                 .get(&caller)
                 .is_some_and(|id| Some(id) == self.libraries.get(&source))
+    }
+
+    /// Keep the public ABI name of a standalone export. Two imported
+    /// revisions cannot occupy the same C linker symbol in one program.
+    pub fn export_scope(&self, function: &AstNode) -> Option<NodeId> {
+        let library = *self.libraries.get(&function.context?)?;
+        self.parallel_releases.contains(&library).then_some(library)
+    }
+
+    /// Apply the same package boundary to calls, callbacks and constant
+    /// evaluation. An explicit alias has already chosen a particular module.
+    pub fn free_functions(&self, arena: &AstArena, caller: NodeId, name: &str) -> Vec<NodeId> {
+        let mut ids = self.candidates("", name);
+        if !self.parallel_releases.is_empty() {
+            ids.retain(|&id| {
+                let Some(target) = self.export_scope(arena.get(id).unwrap()) else {
+                    return true;
+                };
+                self.libraries.get(&caller).is_some_and(|&owner| {
+                    owner == target || self.dependencies.contains(&(owner, target))
+                })
+            });
+        }
+        ids
     }
 
     /// Resolve alias-qualified names exactly. For an unqualified collision

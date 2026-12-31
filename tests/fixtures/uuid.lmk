@@ -1,0 +1,269 @@
+import "std:crypto/digest";
+import "std:crypto/random";
+import "std:encoding/hex";
+import "std:util/date";
+import "std:uuid";
+import "std:test";
+
+/// Exercise both sides of SHA-1's padding boundary and splits between blocks.
+fn digests() {
+    let empty: Array[byte];
+    expect(
+        encodeHex(__local, sha1(__local, empty)) == "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+        "empty SHA-1"
+    );
+    expect(
+        encodeHex(__local, sha1(__local, "abc".bytes(__local))) == "a9993e364706816aba3e25717850c26c9cd0d89d",
+        "abc"
+    );
+    let short = Array[byte]::ofSize(__local, 55, 97 as byte);
+    let long = Array[byte]::ofSize(__local, 56, 97 as byte);
+    let block = Array[byte]::ofSize(__local, 64, 97 as byte);
+    expect(
+        encodeHex(__local, sha1(__local, short)) == "c1c8bbdc22796e28c0e15163d20899b65621d65a",
+        "55 bytes"
+    );
+    expect(
+        encodeHex(__local, sha1(__local, long)) == "c2db330f6083854c99d4b5bfb6e8f29f201be699",
+        "56 bytes"
+    );
+    expect(
+        encodeHex(__local, sha1(__local, block)) == "0098ba824b5c16427bd7a1122a5a442a25ec644d",
+        "64 bytes"
+    );
+    let state = Sha1::start(__local);
+    let alias = state;
+    state.update(short);
+    alias.update(empty);
+    alias.update(block);
+    state.update("aaaaaaaaaa".bytes(__local));
+    expect(
+        encodeHex(__local, state.finish(__local)) == "d96debf1bdcbc896e6c134ea76e8141f40d78536",
+        "129 bytes"
+    );
+    expect(
+        try(alias.update(empty)).isErr() && try(alias.finish(__local)).isErr(),
+        "closed digest"
+    );
+    alias.destroy();
+}
+
+/// Interleave scalar draws, streams and bulk fills across two block boundaries.
+fn generators() {
+    let mut key = Array[byte]::ofSize(__local, 32);
+    let reference = deterministicBytes(__local, key, 139);
+    let rng = Random::seeded(__local, key);
+    key[0] = 1 as byte;
+    let stream = rng.bytes(__local, 2);
+    expect(rng.nextByte() == reference[0], "lazy first draw");
+    let alias = rng;
+    let bulk = Array[byte]::ofSize(__local, 62);
+    alias.fill(bulk);
+    let mut i = 0;
+    while i < bulk.size() {
+        expect(bulk[i] == reference[i + 1], "defensive seed copy");
+        i += 1;
+    }
+    expect(
+        stream.next().unwrap() == reference[63] && stream.next().unwrap() == reference[64],
+        "block transition"
+    );
+    expect(stream.next().isNone(), "stream exhausted");
+    let tail = rng.nextBytes(__local, 74);
+    i = 0;
+    while i < tail.size() {
+        expect(tail[i] == reference[i + 65], "bulk crossing");
+        i += 1;
+    }
+    let a = Random::new(__local, -42);
+    let b = Random::new(__local, -42);
+    let signed = decodeHex(__local, "d6ffffffffffffff000000000000000000000000000000000000000000000000").unwrap();
+    expect(
+        Random::new(__local, -42).nextUint() == Random::seeded(__local, signed).nextUint(),
+        "signed seed encoding"
+    );
+    expect(a.bools(__local, 1).next().unwrap() == b.nextBool(), "bool");
+    expect(a.ints(__local, 1).next().unwrap() == b.nextInt(), "int");
+    expect(a.uints(__local, 1).next().unwrap() == b.nextUint(), "uint");
+    expect(a.longs(__local, 1).next().unwrap() == b.nextLong(), "long");
+    expect(
+        a.longs(__local, 1, 301 as int64).next().unwrap() == b.nextLong(301 as int64),
+        "bounded long"
+    );
+    expect(a.floats(__local, 1).next().unwrap() == b.nextFloat(), "float");
+    expect(a.doubles(__local, 1).next().unwrap() == b.nextDouble(), "double");
+    let dice = a.ints(__local, 32, 6).map[int](fn(n: int): int {
+        return n + 1;
+    });
+    let sum = dice.fold[int](
+        0,
+        fn(total: int, value: int): int {
+            expect(value >= 1 && value <= 6, "die");
+            return total + value;
+        }
+    );
+    expect(sum >= 32 && sum <= 192 && dice.next().isNone(), "pipeline");
+    expect(
+        try(a.nextInt(0)).isErr() && try(a.nextLong(-1 as int64)).isErr(),
+        "invalid bound"
+    );
+    expect(a.nextInt(1) == 0 && a.nextInt(int::max()) >= 0, "extreme bounds");
+    expect(
+        try(a.ints(__local, -1, 1)).isErr() && try(a.ints(__local, 1, 0)).isErr(),
+        "invalid stream"
+    );
+    expect(try(Random::seeded(__local, tail)).isErr(), "invalid seed");
+    expect(
+        try(a.nextBytes(__local, -1)).isErr() && try(a.nextBytes(__local, 1048577)).isErr(),
+        "invalid length"
+    );
+    expect(Random::new(__local).nextBytes(__local, 65).size() == 65, "fresh seed");
+    let secure = Random::secure();
+    secure.fill(bulk);
+    expect(secure.nextBytes(__local, 0).size() == 0, "empty draw");
+    let fraction = secure.nextDouble();
+    expect(fraction >= 0.0 && fraction < 1.0, "fraction");
+}
+
+/// RFC 9562 Appendix A.3 and A.4, plus names whose exact UTF-8 representation matters.
+fn names() {
+    let random = Uuid::parse("919108F7-52D1-4320-9BAC-F847DB4148A8");
+    expect(
+        random.isRfcVariant() && random.version() == 4 && random.toHex(__local) == "919108f752d143209bacf847db4148a8",
+        "v4 layout"
+    );
+    let id = Uuid::v5(namespaceDns, "www.example.com");
+    let canonical = "2ed6657d-e927-568b-95e1-2665a8aea6a2";
+    expect(
+        id.toString(__local) == canonical && id.version() == 5 && id.isRfcVariant(),
+        "v5"
+    );
+    expect(id.toHex(__local) == "2ed6657de927568b95e12665a8aea6a2", "compact");
+    expect(
+        "{0}".format(__local, [id]) == canonical && (id as string) == canonical,
+        "format"
+    );
+    expect(
+        Uuid::v5(namespaceDns, "café/🚀").toString(__local) == "ad75f36a-f19c-552f-b17f-eb2bf65b1fc0",
+        "UTF-8"
+    );
+    expect(
+        Uuid::v5(namespaceDns, "a\0b").toString(__local) == "0a63f66b-e02f-5d2d-9fd4-aad819cf5352",
+        "embedded zero"
+    );
+    expect(
+        Uuid::v5(namespaceDns, "").toString(__local) == "4ebd0208-8328-5d69-8c44-ec50939c0967",
+        "empty name"
+    );
+    let other = Uuid::parse(__local, "2ED6657DE927568B95E12665A8AEA6A2");
+    expect(
+        other == id && id.compareTo(other) == 0 && id.hashCode() == other.hashCode(),
+        "equal keys"
+    );
+    expect(other <= id && id >= other, "inclusive ordering");
+    expect(
+        id.timestamp().isNone() && Uuid::tryParse(canonical).unwrap() == id,
+        "parse"
+    );
+    let mut map = HashMap[Uuid, int]::new(__local);
+    map.insert(id, 5);
+    expect(
+        map.tryGet(other).unwrap() == 5 && map.tryGet(namespaceUrl).isNone(),
+        "map lookup"
+    );
+    let mut data = id.bytes(__local);
+    let snapshot = Uuid::from(__local, data);
+    data[0] = 0 as byte;
+    expect(
+        snapshot == id && Uuid::fromBytes(data) != id && id.toString(__local) == canonical,
+        "independent bytes"
+    );
+    expect(
+        encodeHex(__local, snapshot.bytes(__local)) == id.toHex(__local),
+        "byte order"
+    );
+    expect(nilUuid == Uuid::nil() && max == Uuid::max(), "sentinels");
+    expect(
+        nilUuid < id && max > namespaceX500 && namespaceDns < namespaceUrl && namespaceUrl < namespaceOid && namespaceOid < namespaceX500,
+        "unsigned ordering"
+    );
+    expect(!max.isRfcVariant() && !nilUuid.isRfcVariant(), "reserved variants");
+    expect(Uuid::parse("ffffffff-ffff-ffff-ffff-fffffffffffe") < max, "low word");
+}
+
+/// Enforce the two accepted forms, including the exact hyphen positions.
+fn malformed() {
+    expect(Uuid::tryParse("6ba7b81-09dad-11d1-80b4-00c04fd430c8").isNone(), "shifted hyphen");
+    expect(Uuid::tryParse("6ba7b810-9dad-11d1-80b4-00c04fd430cg").isNone(), "invalid digit");
+    expect(Uuid::tryParse("6ba7b8109dad11d180b400c04fd430c8 ").isNone(), "space");
+    expect(Uuid::tryParse("6ba7b8109dad11d180b400c04fd430é").isNone(), "non-ASCII");
+    expect(
+        try(Uuid::parse("")).unwrapErr().code() == "UUID_INVALID_FORMAT",
+        "format error"
+    );
+    expect(
+        try(Uuid::fromBytes(Array[byte]::ofSize(__local, 15))).unwrapErr().code() == "UUID_INVALID_BYTES",
+        "short"
+    );
+    expect(
+        try(Uuid::fromBytes(Array[byte]::ofSize(__local, 17))).isErr(),
+        "long"
+    );
+}
+
+/// RFC 9562 A.5 and A.6 represent the same instant in two layouts.
+fn temporal() {
+    let v6 = Uuid::parse("1ec9414c-232a-6b00-b3c8-9f6bdeced846").timestamp().unwrap();
+    let v7 = Uuid::parse("017f22e2-79b0-7cc3-98c4-dc0c0c07398f").timestamp().unwrap();
+    expect(v6.isUtc() && v6.microsecondsSinceEpoch() == 1645557742000000, "Gregorian epoch");
+    expect(v6 == v7 && v7.millisecondsSinceEpoch() == 1645557742000, "Unix epoch");
+    let epoch = DateTime::fromMillisecondsSinceEpoch(0);
+    expect(DateTime::now().isUtc(), "UTC clock");
+    expect(epoch != v6 && epoch < v7 && v7 >= epoch && v6 <= v7, "instant comparisons");
+    expect(
+        Uuid::parse("00000000-0000-6000-8000-000000000000").timestamp().unwrap().microsecondsSinceEpoch() == -12219292800000000,
+        "before 1970"
+    );
+    let v4 = Uuid::v4();
+    expect(
+        v4.isRfcVariant() && v4.version() == 4 && v4.timestamp().isNone(),
+        "random version"
+    );
+    let mut a = Uuid::v6();
+    let mut b = Uuid::v7();
+    expect(
+        a.version() == 6 && a.isRfcVariant() && ((a.bytes(__local)[10] as int) & 1) == 1,
+        "synthetic node"
+    );
+    expect(b.version() == 7 && b.isRfcVariant(), "v7 layout");
+    let mut i = 0;
+    while i < 5000 {
+        let nextA = Uuid::v6();
+        let nextB = Uuid::v7();
+        expect(nextA > a && nextB > b, "strict ordering");
+        a = nextA;
+        b = nextB;
+        i += 1;
+    }
+}
+
+/// A thread initializes its own namespaces and clock state. Only the words
+/// of each identifier need to pass through the task boundary.
+fn onNewLoop(ns: Uuid): Uuid {
+    expect(ns == namespaceDns && Uuid::v6().isRfcVariant(), "thread globals");
+    let first = Uuid::v7();
+    expect(first < Uuid::v7(), "thread ordering");
+    return Uuid::v5(ns, "www.example.com");
+}
+
+/// Run all cases under the generated program's actual event loop.
+fn main() {
+    digests();
+    generators();
+    names();
+    malformed();
+    temporal();
+    let result = await Thread::start(__local, onNewLoop, namespaceDns);
+    expect(result == Uuid::v5(namespaceDns, "www.example.com"), "cross-thread UUID");
+    Console::printLine("ok");
+}

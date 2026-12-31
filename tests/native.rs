@@ -459,7 +459,7 @@ fn dependency_identity_and_constraints() {
         .resolve(&config.paths.lib, "math")
         .unwrap_err()
         .contains("Unsupported"));
-    m.dependencies[0].version_code = 9;
+    m.dependencies[0].version_code = Some(9);
     assert!(m
         .resolve(&config.paths.lib, "math")
         .unwrap_err()
@@ -1752,9 +1752,21 @@ fn standard_library_examples() {
     p.source(example("## Timers and the event loop"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.run()), "Advanced true, one-shot 1\n");
+    p.source(example("### UTC instants"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "123 microseconds\n");
     p.source(example("### OS threads and shared channels"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.run()), "30\n");
+    p.source(example("### Random streams"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(success(p.run()), "Six dice total 18\n");
+    p.source(example("### UUIDs"));
+    success(p.build(&["--debug", "--sanitize", "-O3"]));
+    assert_eq!(
+        success(p.run()),
+        "Example 2ed6657d-e927-568b-95e1-2665a8aea6a2\n"
+    );
     p.source(example("### TCP"));
     success(p.build(&["--debug", "--sanitize", "-O3"]));
     assert_eq!(success(p.execute(Some(b""))), "x\n");
@@ -1934,6 +1946,13 @@ fn new_project_kinds() {
         assert_eq!(manifest.pretty_name, manifest.name);
         assert!(path.join(format!("src/{entry}.lmk")).is_file());
         assert_eq!(fs::read_dir(path.join("src")).unwrap().count(), 1);
+        let ignore = fs::read_to_string(path.join(".gitignore")).unwrap();
+        for rule in ["/build/", "/dist/", ".env", "!.env.example"] {
+            assert!(
+                ignore.lines().any(|line| line == rule),
+                "{dir} lacks {rule}"
+            );
+        }
     }
     for args in [
         vec!["--app", "--lib", "bad"],
@@ -1945,7 +1964,10 @@ fn new_project_kinds() {
         assert_eq!(new(&args).status.code(), Some(2));
     }
     assert!(!root.0.join("bad").exists());
+    let existing = root.0.join("hello/.gitignore");
+    fs::write(&existing, "custom-rule\n").unwrap();
     assert!(!new(&["--lib", "hello"]).status.success());
+    assert_eq!(fs::read_to_string(existing).unwrap(), "custom-rule\n");
     assert!(!root.0.join("hello/src/lib.lmk").exists());
     assert!(success(new(&["--help"])).contains("--lib"));
 }
@@ -1987,6 +2009,19 @@ fn arbitrary_precision_numbers() {
 fn crypto_helpers() {
     let p = Project::new("crypto_helpers");
     p.source(include_str!("fixtures/crypto.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "ok\n");
+    }
+}
+
+/// Exercise the UUID value type, UTC decoding, lazy random streams and
+/// SHA-1 vectors with both the checked and optimized generated programs.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn uuid_and_random_streams() {
+    let p = Project::new("uuid");
+    p.source(include_str!("fixtures/uuid.lmk"));
     for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
         assert_eq!(success(p.run()), "ok\n");

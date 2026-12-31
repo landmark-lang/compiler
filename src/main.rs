@@ -23,7 +23,10 @@ fn usage() {
          \n  help      Print this help message\
          \n  version   Print the compiler version\
          \n  clean     Remove build artifacts\
-         \n  get       [--dev] [--from=<mirror>] [--freestanding=aarch64-linux] [package-dir ...] Install and lock dependencies\
+         \n  add       Add Git, registry or local path dependencies (see lmc help add)\
+         \n  get       Restore dependencies, import local packages and verify lmk.lock\
+         \n  update    Refresh all or named dependencies within their constraints\
+         \n  publish   Tag the committed release locally, optionally --push\
          \n  remove    [--freestanding=aarch64-linux] <name ...> Remove project dependencies\
          \n  new       [--app | --lib] [directory] Create a package\
          \n\nOptions (for build/install/test):\
@@ -253,9 +256,9 @@ fn run_clean() -> i32 {
     0
 }
 
-fn dependencies(args: &[String], remove: bool) -> i32 {
+fn dependencies(verb: &str, args: &[String]) -> i32 {
     let paths = configure_directories();
-    match landmark_frontend::packages::command(args, Path::new(&paths.lib), remove) {
+    match landmark_frontend::packages::run(verb, args, Path::new(&paths.lib)) {
         Ok(()) => 0,
         Err(e) => {
             eprintln!("Dependency error: {e}");
@@ -275,7 +278,9 @@ The directory defaults to my_project. Its final component is the package name."
     );
 }
 
-/// Validate every option and the package identity before touching the directory.
+/// Validate options and the package identity before creating the directory.
+/// Both package kinds embed the same ignore rules so the installed compiler
+/// can scaffold a project without a separate templates directory or Git.
 fn run_new_package(args: &[String]) -> i32 {
     let mut directory = None;
     let mut kind = None;
@@ -346,6 +351,10 @@ fn run_new_package(args: &[String]) -> i32 {
         std::fs::create_dir(path)?;
         std::fs::create_dir(path.join("src"))?;
         std::fs::write(path.join("config.json"), format!("{manifest:#}\n"))?;
+        std::fs::write(
+            path.join(".gitignore"),
+            include_str!("../templates/gitignore"),
+        )?;
         std::fs::write(path.join("src").join(entry), source)
     };
     if let Err(err) = create() {
@@ -386,6 +395,14 @@ fn main() {
             new_help();
             0
         }
+        "help"
+            if args.get(2).is_some_and(|a| {
+                matches!(a.as_str(), "get" | "add" | "update" | "remove" | "publish")
+            }) =>
+        {
+            landmark_frontend::packages::help();
+            0
+        }
         "help" => {
             usage();
             0
@@ -395,8 +412,7 @@ fn main() {
             0
         }
         "clean" => run_clean(),
-        "get" => dependencies(&args[2..], false),
-        "remove" => dependencies(&args[2..], true),
+        verb @ ("get" | "add" | "update" | "remove" | "publish") => dependencies(verb, &args[2..]),
         "new" => run_new_package(&args[2..]),
         unknown => {
             eprintln!("❌ Unknown verb '{}'.", unknown);

@@ -35,7 +35,7 @@ impl Generator<'_> {
         }
         let mut out = self.constant(c);
         if let Some(call) = self.node(id).as_function_call() {
-            let candidates = self.symbols.candidates("", &self.node(id).id);
+            let candidates = self.symbols.free_functions(self.a, s.ns, &self.node(id).id);
             if let [func] = candidates.as_slice() {
                 let f = self.node(*func).as_function().unwrap();
                 if f.generic_template.is_none() {

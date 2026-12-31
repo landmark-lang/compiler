@@ -1,36 +1,40 @@
 {
-	"name": "nemesys_test",
-	"prettyName": "Test Landmark App",
-	"version": "0.0.1",
-	"versionCode": 1,
-	"description": "The official app that would be and was used to test Landmark.",
-	"author": "https://github.com/the-infinite",
-	"private": true,
-	"repo": "https://github.com/the-infinite/testing-lmk",
-	"type": "app",
-	"docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",
-	"license": {
-		"type": "MIT",
-		"file": "LICENSE.md"
-	},
-	"lmk": {
-		"min": 1,
-		"max": 10
-	},
-	"dist": [
-		{
-			"name": "full",
-			"exclude": []
-		}
-	],
-	"dev": [
-	],
-	"dependencies": [
-		{
-			"name": "server",
-			"versionCode": 1,
-			"version": "0.0.1",
-			"dist": "full"
-		}
-	]
+  "author": "https://github.com/the-infinite",
+  "dependencies": [
+    {
+      "dist": "full",
+      "name": "server",
+      "version": "0.0.1",
+      "versionCode": 1
+    },
+    {
+      "git": "https://github.com/landmark-lang/deep-end",
+      "name": "deep_end",
+      "version": "0.1.0"
+    }
+  ],
+  "description": "The official app that would be and was used to test Landmark.",
+  "dev": [],
+  "dist": [
+    {
+      "exclude": [],
+      "name": "full"
+    }
+  ],
+  "docs": "https://lmk.nemesys.com.ng/docs/gettingStarted/#testing-lmk",
+  "license": {
+    "file": "LICENSE.md",
+    "type": "MIT"
+  },
+  "lmk": {
+    "max": 10,
+    "min": 1
+  },
+  "name": "nemesys_test",
+  "prettyName": "Test Landmark App",
+  "private": true,
+  "repo": "https://github.com/the-infinite/testing-lmk",
+  "type": "app",
+  "version": "0.0.1",
+  "versionCode": 1
 }

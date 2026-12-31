@@ -504,7 +504,10 @@ impl Parser {
         let fname = normalize_path(&format!("{}/{}.lmk", self.source_root, relative));
         let namespace_id = canonical_namespace_id(&name.replacen(
             "self:",
-            &format!("{}:", self.versions.get(&self.manifest.name).unwrap_or(&self.manifest.name)),
+            &format!(
+                "{}:",
+                self.manifest.resolution.namespace(&self.manifest.name)
+            ),
             1,
         ));
 
@@ -538,7 +541,9 @@ impl Parser {
             .versions
             .insert(dep_name.to_owned(), resolved.identity.clone())
         {
-            if previous != resolved.identity {
+            // A graph lock binds each edge independently. Older, unlocked
+            // projects retain the one-version-per-name rule.
+            if previous != resolved.identity && !self.manifest.resolution.versioned_edges() {
                 return Err(self.error(
                     "DEP",
                     format!(
@@ -625,9 +630,7 @@ impl Parser {
             .trim_start_matches('/');
         canonical_namespace_id(&format!(
             "{}:{}",
-            self.versions
-                .get(&self.manifest.name)
-                .unwrap_or(&self.manifest.name),
+            self.manifest.resolution.namespace(&self.manifest.name),
             relative.trim_end_matches(".lmk")
         ))
     }
@@ -1022,8 +1025,9 @@ mod tests {
             dependencies: vec![PackageDependency {
                 name: "mathkit".into(),
                 version: "1.0.0".into(),
-                version_code: 7,
+                version_code: Some(7),
                 dist: "default".into(),
+                ..Default::default()
             }],
             ..PackageManifest::default()
         };
@@ -1101,8 +1105,9 @@ mod tests {
                 dependencies: vec![PackageDependency {
                     name: "mathkit".into(),
                     version: "1.0.0".into(),
-                    version_code: 7,
+                    version_code: Some(7),
                     dist: "default".into(),
+                    ..Default::default()
                 }],
                 ..PackageManifest::default()
             },

@@ -103,8 +103,22 @@ pub struct PackageDistribution {
 pub struct PackageDependency {
     pub name: String,
     pub version: String,
-    pub version_code: u64,
+    /// A legacy storage slot. Omission enables SemVer selection. Zero is a real slot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_code: Option<u64>,
     pub dist: String,
+    /// Git selectors are mutually exclusive. With no selector, use release tags.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub git: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub branch: String,
+    #[serde(alias = "revision", skip_serializing_if = "String::is_empty")]
+    pub rev: String,
+    /// Development checkout relative to the declaring manifest.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub path: String,
 }
 
 /// Implicit imports for one package. Dependencies keep their own selection.
@@ -183,7 +197,9 @@ pub struct PackageManifest {
     pub version: String,
     /// `"app"` | `"library"` | `"plugin"`
     pub r#type: String,
-    pub version_code: u64,
+    /// A legacy storage slot. Omission enables SemVer selection. Zero is a real slot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version_code: Option<u64>,
     pub description: String,
     pub author: String,
     pub private: bool,
@@ -193,6 +209,9 @@ pub struct PackageManifest {
     pub targets: Vec<TargetInputs>,
     #[serde(skip)]
     pub target: Target,
+    /// The root project's lock follows imports across package boundaries.
+    #[serde(skip)]
+    pub resolution: crate::packages::Resolution,
     /// Defaults to the hosted SDK for existing packages.
     pub prelude: Prelude,
     pub repo: String,
@@ -222,6 +241,14 @@ impl PackageManifest {
 
     /// Load a root or installed package using the same target as its importer.
     pub fn read_for(project_root: &str, target: Target) -> Result<Self, String> {
+        let mut manifest = Self::read_source(project_root, target)?;
+        manifest.resolution = crate::packages::Resolution::load(project_root.as_ref())?;
+        Ok(manifest)
+    }
+
+    /// Imports share the consumer's lock. A publisher's own lock applies
+    /// only when that package itself is the root of a build.
+    pub(crate) fn read_source(project_root: &str, target: Target) -> Result<Self, String> {
         let path = format!("{}/config.json", project_root);
         let data = std::fs::read_to_string(&path)
             .map_err(|e| format!("Cannot read manifest at '{}': {}", path, e))?;
@@ -272,7 +299,8 @@ impl PackageManifest {
         }
         Ok(())
     }
-    /// Select an installed package by version code and verify the manifest.
+    /// Read an already selected dependency. This path is shared by the
+    /// editor and compiler and never contacts a package host.
     /// A complete version denotes an exact match. Other version strings use
     /// SemVer requirements. Include both code and version in import identity.
     pub fn resolve(&self, lib: &str, name: &str) -> Result<ResolvedDependency, String> {
@@ -281,22 +309,21 @@ impl PackageManifest {
             .get_dependency(name)
             .or_else(|| self.get_dev_dependency(name))
             .ok_or_else(|| format!("Unknown dependency '{name}'"))?;
-        let root = format!("{lib}/{name}/{}", d.version_code);
-        let m = Self::read_for(&root, self.target)?;
+        crate::packages::lookup(self, lib.as_ref(), d)
+    }
+
+    /// Verify the manifest at a selected slot before exposing its source.
+    pub(crate) fn check_dependency(&self, d: &PackageDependency) -> Result<(), String> {
+        let m = self;
+        let name = &d.name;
         m.validate()?;
-        if m.name != name || m.version_code != d.version_code {
-            return Err(format!("Manifest identity mismatch for {name} at {root}"));
+        if m.name != *name || d.version_code.is_some() && m.version_code != d.version_code {
+            return Err(format!("Manifest identity mismatch for {name}"));
         }
         if !d.version.is_empty() {
             let v = semver::Version::parse(&m.version)
                 .map_err(|e| format!("Invalid installed version for {name}: {e}"))?;
-            let matches = match semver::Version::parse(&d.version) {
-                Ok(exact) => v == exact,
-                Err(_) => semver::VersionReq::parse(&d.version)
-                    .map_err(|e| format!("Unsupported version constraint for {name}: {e}"))?
-                    .matches(&v),
-            };
-            if !matches {
+            if !crate::packages::accepts(&d.version, &v)? {
                 return Err(format!("{name} requires {}, found {v}", d.version));
             }
         }
@@ -306,13 +333,7 @@ impl PackageManifest {
         {
             return Err(format!("Missing distribution {} for {name}", d.dist));
         }
-        let identity = format!("{}@{}-{}", name, m.version_code, m.version);
-        Ok(ResolvedDependency {
-            declaration: d.clone(),
-            manifest: m,
-            root,
-            identity,
-        })
+        Ok(())
     }
 }
 impl BuildConfig {
