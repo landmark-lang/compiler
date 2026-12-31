@@ -36,7 +36,7 @@ fn tables() {
     before = Context::createdLifetimes();
     start = monotonicMilliseconds();
     while i < 16384 {
-        sum += seeded.get(i % 4096).unwrap();
+        sum += seeded.tryGet(i % 4096).unwrap();
         i += 1;
     }
     report("seeded lookup", start, before, sum);
@@ -161,7 +161,7 @@ fn crossArena() {
     let mut sum = 0;
     i = 0;
     while i < 16384 {
-        sum += table.get(BenchmarkKey { id: i % 256 }).unwrap().byteLength();
+        sum += table.tryGet(BenchmarkKey { id: i % 256 }).unwrap().byteLength();
         i += 1;
     }
     if Context::reservedBytes() != live || sum != 140416 {

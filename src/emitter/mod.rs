@@ -130,6 +130,9 @@ pub struct CheckFacts {
     site: Option<NodeId>,
 }
 
+/// Bound compiler work for recursively expanding comptime arguments.
+const SPECIALIZATION_LIMIT: usize = 1000;
+
 /// State shared by all specializations in a package.
 ///
 /// Collect forwards, layouts, prototypes and bodies separately. Discovering
@@ -313,7 +316,7 @@ fn lower<'a>(
     }
     // Independent top-level bodies get their own diagnostics. Failed
     // emission never reaches the native toolchain or the artifact cache.
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = g.semantics().declared_matches(root);
     for id in roots {
         let n = g.node(id);
         let func = match g.specialize(id, Sub::new(), None, &BTreeMap::new()) {
@@ -401,11 +404,12 @@ fn lower<'a>(
         };
         // A hosted helper that is never called need not link into this image.
         g.freestanding = false;
-        for id in check_only {
-            g.specialize(id, Sub::new(), None, &BTreeMap::new())
-                .map_err(|e| error(g.node(id), e))?;
-        }
-        return Ok(program);
+        g.check_remaining(root, &mut diagnostics);
+        return if diagnostics.is_empty() {
+            Ok(program)
+        } else {
+            Err(diagnostics.join("\0"))
+        };
     }
     // Materialize types mentioned only by a nested compile-time query.
     for ty in g.symbols.registry.types() {
@@ -460,18 +464,9 @@ fn lower<'a>(
             tls: g.seen.iter().any(|symbol| symbol.starts_with("lm_tls_")),
         },
     };
-    if g.facts.is_some() {
-        // Check concrete methods and imported helpers after freezing the
-        // reachable graph, so their types cannot change its reflection table.
-        g.check_remaining(root, &mut diagnostics);
-    }
-    // Freeze the artifact before validating unused concrete declarations.
-    // Already reached specializations short-circuit through the symbol set.
-    for id in check_only {
-        if let Err(msg) = g.specialize(id, Sub::new(), None, &BTreeMap::new()) {
-            diagnostics.push(error(g.node(id), msg));
-        }
-    }
+    // Check unused concrete methods in the CLI and editor alike, after
+    // freezing the program so the checks cannot affect emitted metadata.
+    g.check_remaining(root, &mut diagnostics);
     if diagnostics.is_empty() {
         Ok(program)
     } else {

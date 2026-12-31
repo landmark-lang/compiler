@@ -41,6 +41,7 @@ impl Eval<'_> {
             access: &self.access,
             owner,
             receiver: mutable,
+            known_receiver: receiver.is_some(),
             lookup,
             args: &arguments,
             explicit,
@@ -92,6 +93,17 @@ impl Eval<'_> {
         // comparators. Check the same bounds as lm_byte_at and never
         // execute a foreign or unsafe implementation during staging.
         if fun.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) == 0 {
+            // Staged strings represent UTF-8 text. A byte range that splits
+            // a scalar is legal at runtime but cannot become a text constant.
+            if attr(fun, "native") == Some("lm_text_range") {
+                if let [Constant::Context(_), Constant::Str(text), start, end] = args.as_slice() {
+                    let slice = text
+                        .get(start.index()?..end.index()?)
+                        .ok_or("Invalid UTF-8 string range at compile time")?;
+                    self.charge_storage(slice.len())?;
+                    return Ok(Constant::Str(slice.to_owned()));
+                }
+            }
             if let (Some("lm_byte_length" | "lm_byte_at"), Some(source)) =
                 (attr(fun, "native"), receiver.as_ref())
             {

@@ -3,6 +3,7 @@
 pub mod calls;
 mod drop;
 pub mod layout;
+mod patterns;
 mod reflection;
 use crate::{ast::*, resolver::symbols::Symbols};
 use std::collections::{BTreeMap, HashSet};

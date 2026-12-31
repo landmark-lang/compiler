@@ -1,2 +1,28 @@
-// Nothing here.
 import "std:collection/graph";
+import "std:async/event";
+
+final class IntEvent {
+	exclusive value: int;
+	exclusive timestamp: int;
+
+	public fn new(value: int): Self {
+		return Self {
+			value: value,
+			timestamp: unixMilliseconds(),
+		};
+	}
+}
+
+impl Event[int] for IntEvent {
+	public fn data(this): int {
+		return this.value;
+	}
+
+	public fn name(this): string {
+		return "one";
+	}
+
+	public fn timestamp(this): int {
+		return this.timestamp;
+	}
+}

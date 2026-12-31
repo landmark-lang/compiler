@@ -39,10 +39,13 @@ pub struct Argument<'a> {
 
 /// A call site has a lexical caller, a possible static owner and an optional
 /// receiver. Some(false) represents a value that cannot be mutated.
+#[derive(Clone, Copy)]
 pub struct Call<'a> {
     pub access: &'a Access,
     pub owner: &'a Ty,
     pub receiver: Option<bool>,
+    /// A receiver may be immutable without having a compiler-known value.
+    pub known_receiver: bool,
     pub lookup: Lookup<'a>,
     pub args: &'a [Argument<'a>],
     pub explicit: &'a [Ty],
@@ -100,6 +103,9 @@ impl Semantics<'_> {
                 }
                 receiver = true;
                 mutable = p.flags & FLAG_MUTABLE != 0;
+                if mutable && p.flags & FLAG_COMPTIME != 0 {
+                    return Err("A comptime receiver cannot be mutable".into());
+                }
             } else {
                 let d = p
                     .as_variable()
@@ -123,6 +129,8 @@ impl Semantics<'_> {
     }
 
     /// Prefer exact arguments, then a concrete method, then a local module.
+    /// Otherwise equivalent overloads can offer a staged receiver and a
+    /// runtime fallback. Never evaluate a receiver to make a candidate fit.
     /// Keep a diagnostic from failed candidates without rejecting a different
     /// applicable overload. Equal scores always produce an ambiguity error.
     pub fn select(&self, call: Call<'_>) -> Res<BoundCall> {
@@ -158,12 +166,18 @@ impl Semantics<'_> {
             if !call.explicit.is_empty() && call.explicit.len() != parameters(n).len() {
                 continue;
             }
+            let staged = receiver && self.node(f.params[0]).flags & FLAG_COMPTIME != 0;
+            if staged && !call.known_receiver {
+                reason.get_or_insert_with(|| "this must be known at compile time".into());
+                continue;
+            }
             match self.candidate(id, &call) {
                 Ok(Some((cost, bound))) => matches.push((
                     (
                         cost,
                         f.generic_template.is_some(),
                         n.context != Some(call.access.ns),
+                        !staged,
                     ),
                     bound,
                 )),

@@ -48,7 +48,11 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<NodeId> {
         let token = self.next().clone();
-        if !token.is_identifier() {
+        // Self is a type, never an ordinary variable. Permit it as the
+        // owner of a static call or an enum pattern.
+        if !token.is_identifier()
+            && !(token.kind == TokenKind::Self_ && self.peek(1).kind == TokenKind::StaticReference)
+        {
             return Err(self.error(
                 "PARSE-EXPR-002",
                 format!("Expected an identifier, got '{}'.", token.value),
@@ -179,14 +183,16 @@ impl Parser {
             "a left curly brace '{' to start a match body",
         )?;
 
+        // Even an empty match has a subject and must undergo coverage checks.
+        let m = arena.get_mut(id).unwrap().as_match_body_mut().unwrap();
+        m.is_expression = true;
+        m.conditional = Some(conditional);
         while self.next().kind != TokenKind::RBrace {
             let pattern = self.parse_expression(arena, id, context)?;
             self.eat(TokenKind::Arrow, "the '=>' token in a match arm")?;
             let body = self.parse_match_arm_body(arena, id, context)?;
 
             if let Some(match_body) = arena.get_mut(id).and_then(|node| node.as_match_body_mut()) {
-                match_body.is_expression = true;
-                match_body.conditional = Some(conditional);
                 match_body.entries.push((pattern, body));
             }
 

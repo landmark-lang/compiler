@@ -110,6 +110,7 @@ impl Eval<'_> {
             .type_operand
             .as_ref()
             .map_or(head.id.as_str(), |d| d.typename.as_str());
+        let name = self.sub.get(name).map_or(name, |t| t.0.as_str());
         let consumes = name == "Ref" && member.id == "of"
             || self
                 .symbols
@@ -279,6 +280,7 @@ impl Eval<'_> {
             access: &self.access,
             owner,
             receiver: receiver.then_some(true),
+            known_receiver: receiver,
             lookup: Lookup::Named(&n.id, None),
             args: &args,
             explicit: &self.explicit(n)?,

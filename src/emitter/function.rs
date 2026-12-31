@@ -190,13 +190,17 @@ impl Generator<'_> {
         let mut sig = self.signature(id, &sub).map_err(|e| error(n, e))?;
         if !known.is_empty() {
             let next = self.specializations.len();
-            if next > 1000 {
-                return Err(error(n, "Specialization quota exceeded"));
-            }
-            let key = self
-                .specializations
-                .entry((id, format!("{known:?}")))
-                .or_insert(next);
+            // A cache hit never spends another specialization, including
+            // when a previous call has used the last available entry.
+            let key = match self.specializations.entry((id, format!("{known:?}"))) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    if next >= SPECIALIZATION_LIMIT {
+                        return Err(error(n, "Specialization quota exceeded"));
+                    }
+                    *entry.insert(next)
+                }
+            };
             sig.name += &format!("_ct_{key}");
         }
         if worker {
@@ -314,6 +318,7 @@ impl Generator<'_> {
             args.push(format!("{} *self", t.c()));
             let mut this = Value::new(t, "(*self)").place(sig.mutable);
             this.storage = Some("lm_object()".into());
+            this.constant = known.get(&f.params[0]).cloned();
             scope.vars.insert("this".into(), this);
         }
         for (&pid, t) in f.params.iter().skip(sig.receiver as usize).zip(&sig.params) {

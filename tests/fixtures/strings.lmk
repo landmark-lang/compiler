@@ -20,7 +20,50 @@ impl Into[string] for Step {
     }
 }
 
+/// Keep a runtime receiver for comparing both paths with identical inputs.
+fn dynamicFormat(template: string, args: Array[string]): string {
+    return template.format(__local, args);
+}
+
+/// Known templates can share a plan. Their arguments and destination
+/// lifetimes must remain independent on every invocation.
+fn checkFormatPlans() {
+    let template = "🌊{{{01}}} {0}/{0}";
+    let partial = "é".copyBytes(__local, 0, 1);
+    let mut zero = "";
+    zero.append(__local, 0);
+    lifetime result;
+    let text = template.format(result, [partial, zero]);
+    if text != "".join(__local, ["🌊{", zero, "} ", partial, "/", partial]) || result.objects() != 1 {
+        panic("binary arguments or formatting destination");
+    }
+    if template.format(__local, ["a", "b"]) != "🌊{b} a/a" {
+        panic("stale format arguments");
+    }
+    // When {1} is missing, its closing brace can escape the following one.
+    let tricky = "{1}} {0} {9223372036854775807} {000}";
+    let one = ["ok"];
+    let two = ["ok", "x"];
+    if tricky.format(__local, one) != "{1} ok {9223372036854775807} ok" || tricky.format(__local, two) != dynamicFormat(tricky, two) {
+        panic("argument bound changed brace handling");
+    }
+    let step = Step { count: copy(__local, 0) };
+    if "{1}{1}".format(__local, [step, step, step]) != "22" || step.count.deref().unwrap() != 3 {
+        panic("unused argument conversion");
+    }
+    let mut dynamic = "{0}";
+    dynamic.append(__local, " {1}");
+    if dynamic.format(__local, two) != "ok x" || "".format(__local, []) != "" {
+        panic("mutable or empty template");
+    }
+    let long = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789{{{0}}}";
+    if long.format(__local, one) != dynamicFormat(long, one) {
+        panic("long template fallback");
+    }
+}
+
 fn main() {
+    checkFormatPlans();
     let mut text = "Aé€🌊";
     let points = text.codePoints(__local);
     if points.size() != 4 || points[0] != 65 || points[1] != 233 || points[2] != 8364 || points[3] != 127754 {

@@ -1,0 +1,55 @@
+import "std:compression";
+import "std:encoding/hex";
+import "std:parse/number";
+
+/// Decode a single input in the requested framing, preserving errors as values.
+fn decode(ctx: Context, mode: string, data: Array[byte], limit: int): Result[Array[byte], Error] {
+    if mode == "zstd" {
+        return Zstd::decompress(ctx, data, limit);
+    }
+    if mode == "zlib" {
+        return Zlib::decompress(ctx, data, limit);
+    }
+    if mode == "gzip" {
+        return Gzip::decompress(ctx, data, limit);
+    }
+    return Deflate::decompress(ctx, data, limit);
+}
+
+/// Isolate each test in a fresh arena and emit one hex string or error code.
+fn runCodec(mode: string, path: string, limit: int) {
+    let file = await File::open(__local, path);
+    let mut body = "";
+    let mut chunk = await file.read(__local, 32768);
+    while !chunk.isEmpty() {
+        body.append(__local, chunk);
+        chunk = await file.read(__local, 32768);
+    }
+    await file.close(__local);
+    let data = body.bytes(__local);
+    if mode == "zstd-encode" {
+        Console::printLine(encodeHex(__local, Zstd::compress(__local, data)));
+        return;
+    }
+    if mode == "encode" {
+        Console::printLine(encodeHex(__local, Deflate::compress(__local, data)));
+        Console::printLine(encodeHex(__local, Zlib::compress(__local, data)));
+        Console::printLine(encodeHex(__local, Gzip::compress(__local, data)));
+        return;
+    }
+    let result = decode(__local, mode, data, limit);
+    Console::printLine(match result {
+        Okay(bytes) => encodeHex(__local, bytes),
+        Err(problem) => problem.code(),
+    });
+}
+
+/// Each argument triple gives the framing, input file and maximum output size.
+fn main(env: mut Environment) {
+    let args = env.arguments(__local);
+    let mut i = 1;
+    while i < args.size() {
+        runCodec(args[i], args[i + 1], parseInt(args[i + 2]).unwrap());
+        i += 3;
+    }
+}

@@ -50,61 +50,50 @@ impl Generator<'_> {
         let x = self.expr(s, m.conditional.ok_or("Empty match")?, None)?;
         let variants = self.variants(&x.ty)?;
         let mut arms = String::new();
-        let mut seen = HashSet::new();
+        let plan = self.semantics().match_plan(&s.access(), &x.ty.0, m)?;
         let mut result = expected.cloned();
-        for (pattern, body) in &m.entries {
+        for arm in plan {
             let mut local = s.clone();
-            let p = self.node(*pattern);
-            let p = if let Some(r) = p.as_property_reference() {
-                self.node(r.value.unwrap())
-            } else {
-                p
-            };
-            let (tag, (_, params)) = variants
-                .iter()
-                .enumerate()
-                .find(|(_, v)| v.0 == p.id)
-                .ok_or_else(|| error(p, "Unknown pattern"))?;
-            self.symbols
-                .variant_access(self.a, &s.access(), &x.ty.0, &p.id)?;
-            if !seen.insert(tag) {
-                return Err(error(p, "Duplicate pattern"));
+            for tag in &arm.tags {
+                arms += &format!("case {tag}: ");
             }
-            let bindings = p
-                .as_function_call()
-                .map(|c| self.args(c))
-                .unwrap_or_default();
-            if params.len() != bindings.len() {
-                return Err(error(p, "Incorrect pattern arity"));
-            }
-            for (i, (param, var)) in params.iter().zip(bindings).enumerate() {
-                let name = &self.node(var).id;
+            let (variant, params) = &variants[arm.tags[0]];
+            // Snapshot the subject once. The fallback binds that complete
+            // value without touching an unknown union member.
+            let mut bind = |id: NodeId, ty: &Ty, code: String| {
+                let name = &self.node(id).id;
                 if name != "_" {
-                    local.vars.insert(
-                        name.clone(),
-                        Value::new(param.clone(), format!("subject_{id}.data.v_{}.p{i}", p.id))
-                            .place(false),
-                    );
+                    if let Some(facts) = self.facts.as_mut() {
+                        facts.types.entry(id).or_default().insert(ty.clone());
+                    }
+                    local.comptime.remove(name);
+                    local
+                        .vars
+                        .insert(name.clone(), Value::new(ty.clone(), code).place(false));
                 }
-            }
-            let [v] = body.children.as_slice() else {
-                return Err(error(p, "Expected a match expression arm"));
             };
-            let val = self.expr(&local, *v, result.as_ref())?;
+            if let Some(binding) = arm.whole {
+                bind(binding, &x.ty, format!("subject_{id}"));
+            }
+            for (i, (param, binding)) in params.iter().zip(arm.bindings).enumerate() {
+                bind(
+                    binding,
+                    param,
+                    format!("subject_{id}.data.v_{variant}.p{i}"),
+                );
+            }
+            let val = self.expr(&local, arm.expression, result.as_ref())?;
             if val.ty.is("Never") {
-                arms += &format!("case {tag}: {};\n", val.code);
+                arms += &format!("{};\n", val.code);
             } else {
                 let target = result.get_or_insert(val.ty.clone());
                 let value = self.convert(val, target, false)?;
                 if target.is("void") {
-                    arms += &format!("case {tag}: {}; break;\n", value.code);
+                    arms += &format!("{}; break;\n", value.code);
                 } else {
-                    arms += &format!("case {tag}: match_{id}={}; break;\n", value.code);
+                    arms += &format!("match_{id}={}; break;\n", value.code);
                 }
             }
-        }
-        if seen.len() != variants.len() {
-            return Err("Non-exhaustive match".into());
         }
         // A match used for effects (such as reporting a cancelled task)
         // has no C result slot. Still evaluate exactly one selected arm.

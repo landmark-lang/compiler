@@ -6,6 +6,16 @@ class Counter {
     public fn echo[type T](this, x: T): T {
         return x;
     }
+
+    /// A known receiver can supply a constant while the argument stays dynamic.
+    public fn scaled(comptime this, n: int): int {
+        return comptime(this.value * 2) * n;
+    }
+
+    /// The ordinary overload observes updates to the runtime counter.
+    public fn scaled(this, n: int): int {
+        return this.value * 2 * n;
+    }
 }
 
 class Holder[type T] {
@@ -98,6 +108,13 @@ fn main() {
         panic("nested constant");
     }
     let c = Counter { value: 1 };
+    comptime let firstCounter = Counter { value: 2 };
+    comptime let secondCounter = Counter { value: 3 };
+    let mut live = c;
+    live.bump(3);
+    if firstCounter.scaled(value) != 48 || secondCounter.scaled(value) != 72 || live.scaled(value) != 96 {
+        panic("receiver specialization");
+    }
     let opt: Wrapped[int] = Some(c.echo[int](value));
     let selected = first(tuple(opt.unwrap(), "ok"));
     let p = Ref[int]::of(__local, 1);

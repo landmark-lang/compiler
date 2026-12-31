@@ -675,6 +675,7 @@ fn staged_storage_and_specialization() {
         let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
         assert_eq!(c.contains("_unusedDeclaration"), level == "-O0");
         assert_eq!(c.contains("unreachable branch"), level == "-O0");
+        assert!(c.contains("_scaled_7_Counter_ct_") && c.contains("_scaled_7_Counter("));
     }
     for (src,msg) in [
         ("fn main(){let p=comptime(Ref[int]::of(__local, 3));}", "cannot escape"),
@@ -685,6 +686,8 @@ fn staged_storage_and_specialization() {
         ("comptime {let mut n:uint128=340282366920938463463374607431768211455; n+=1;} fn main(){}", "overflow"),
         ("fn repeat[type T](x:T,y:T):T{return x;} fn main(){let a=repeat(1,true);}","Conflicting types"),
         ("type One[type T]=Option[T]; fn main(){let x:One;}","expects 1 type"),
+        ("class A {public fn read(comptime this):int{return 0;}} fn main(){let a:A;let n=a.read();}", "this must be known at compile time"),
+        ("class A {public fn edit(comptime mut this){}} fn main(){comptime let a=A{};a.edit();}", "comptime receiver cannot be mutable"),
     ]{p.fail(src,msg);}
 }
 
@@ -1309,6 +1312,19 @@ fn unicode_strings_and_formatting() {
     for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
         assert_eq!(success(p.run()), "ok\n");
+        // A fast result alone would not catch accidentally routing all
+        // literal templates back through the dynamic parser. Inspect the
+        // generated definitions before any native optimizer runs.
+        let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
+        let plans = c
+            .split("lm_stack_probe(); LM_TRACE(")
+            .filter(|body| body.starts_with("\"renderFormat\","))
+            .filter(|body| body.contains("lm_join_text("))
+            .collect::<Vec<_>>();
+        assert!(plans.len() >= 2, "missing specialized format bodies");
+        assert!(plans.iter().all(|body| !body.contains("_formatStep_")));
+        assert!(!c.contains("_formatPlan_"), "planner escaped into runtime");
+        assert!(c.contains("_formatStep_"), "missing runtime fallback");
     }
     let docs = fs::read_to_string("../std/README.md").unwrap();
     let sample = docs
@@ -1326,6 +1342,37 @@ fn unicode_strings_and_formatting() {
         "Expected string",
     );
     p.fail(r#"fn main(){let x=[1,"two"];}"#, "Expected int");
+    p.fail(
+        r#"fn main(){let s=comptime("é".copyBytes(__local,0,1));}"#,
+        "Invalid UTF-8 string range",
+    );
+}
+
+/// A large catalog of known templates must leave space for ordinary
+/// comptime calls. Keep each native stack frame small under sanitizers.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn formatting_specialization_budget() {
+    let p = Project::new("format_budget");
+    let mut source = String::from("fn twice(comptime n:int):int{return n*2;}\n");
+    let mut main = String::from("fn main(){\n");
+    for group in 0..55 {
+        source.push_str(&format!("fn group{group}(){{\n"));
+        for i in group * 10..group * 10 + 10 {
+            source.push_str(&format!(
+                "if \"key{i}={{0}}\".format(__local,[7])!=\"key{i}=7\"{{panic(\"key{i}\");}}\n"
+            ));
+        }
+        source.push_str("}\n");
+        main.push_str(&format!("group{group}();\n"));
+    }
+    main.push_str("Console::printLine(twice(21) as string);}");
+    p.source(&(source + &main));
+    success(p.build(&["--debug", "--sanitize", "-O0"]));
+    assert_eq!(success(p.run()), "42\n");
+    let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
+    let plans = c.matches("LM_TRACE(\"renderFormat\",").count();
+    assert!((1..550).contains(&plans), "expected bounded specialization");
 }
 
 /// Exercise C-owned storage, a synchronous borrowed byte span, a mutable
@@ -2282,4 +2329,106 @@ fn conditional_dependency_commands() {
     let result: serde_json::Value = serde_json::from_slice(&fs::read(config).unwrap()).unwrap();
     assert_eq!(result["targets"][0], original["targets"][0]);
     assert_eq!(result["targets"][1]["dependencies"], serde_json::json!([]));
+}
+
+/// A fallback binds the complete enum, evaluates the subject once, and never
+/// hides a misspelled constructor. Exercise the interpreter and C backend.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn self_and_match_coverage() {
+    let p = Project::new("patterns");
+    p.source(
+        r#"
+    class Holder[type T] {
+        public data:T;
+        public fn of(x:T):Self {return Self {data:x};}
+        public fn again(this):Self {return Self::of(this.data);}
+    }
+    enum State {
+        Ready(int), Waiting, Done,
+        fn code(this):int {return match this {Self::Ready(n)=>n, _=>10,};}
+        fn initial():Self {return Self::Waiting;}
+    }
+    let mut calls = 0;
+    fn nextState():State {calls+=1;return State::initial();}
+    fn main(){
+        let a=match nextState() {Ready(n)=>n, other=>other.code(),};
+        let b=comptime(match State::Done {Ready(n)=>n, rest=>rest.code(),});
+        let opt=Option[int]::Some(42);
+        let c=match opt {None=>0, some=>some.unwrap(),};
+        let d=Holder[int]::of(c).again().data;
+        let staged=comptime(Holder[int]::of(42).again().data);
+        if staged!=42 || calls!=1 || a!=10 || b!=10 || d!=42 {panic("bad match");}
+    }
+    "#,
+    );
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        success(p.run());
+    }
+    for (arms, error) in [
+        ("Some(x)=>x,", "Missing variants: None"),
+        ("Smoe(x)=>x, _=>0,", "Unknown pattern"),
+        ("Some(1)=>1, _=>0,", "payload name"),
+        ("Some(x)=>x, Some(y)=>y, _=>0,", "Duplicate pattern"),
+        ("_=>0, None=>1,", "Unreachable match arm"),
+        ("rest=>0, Some(y)=>y,", "Unreachable match arm"),
+        ("None=>0,Some(x)=>x,_=>1,", "Unreachable catch-all"),
+        ("Other::None=>1, _=>2,", "different enum"),
+    ] {
+        for stage in ["", "comptime"] {
+            p.fail(&format!("enum Other{{None}} fn main(){{let y={stage}(match Option[int]::None {{{arms}}});}}"),error);
+        }
+    }
+    p.fail(
+        "fn unused[type T](x:Option[T]):int {return match x {None=>1,};} fn main(){}",
+        "Missing variants: Some",
+    );
+    p.fail("enum Mode[type T] {Off, On(T), fn check(this):int{return match this {Off=>0,};}} fn main(){}", "Missing variants: On");
+    p.fail("class Unused { public fn get(this, x:Option[int]):int {return match x {None=>1,};}} fn main(){}", "Missing variants: Some");
+    p.fail(
+        "fn main(){let x:Option[int]=None;let y=match x {other=>other.isSome(),};other.isNone();}",
+        "Unknown identifier",
+    );
+}
+
+/// Compile the shared binary fixture at both optimization levels, then
+/// run an independent format oracle against its byte streams.
+fn check_compression_oracle(name: &str, script: &str) {
+    let p = Project::new(name);
+    p.source(include_str!("fixtures/compression.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(
+            success(
+                Command::new("python3")
+                    .arg("-B")
+                    .arg(
+                        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                            .join("tests")
+                            .join(script)
+                    )
+                    .arg(p.0.join("build/debug/probe"))
+                    .current_dir(&p.0)
+                    .output()
+                    .unwrap()
+            ),
+            "ok\n"
+        );
+    }
+}
+
+/// Independent DEFLATE, zlib and gzip checks, including malformed streams.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv and Python 3"]
+fn compression_interop() {
+    check_compression_oracle("compression", "compression.py");
+}
+
+/// Exercise both directions of the Zstandard wire format without linking
+/// the command-line reference codec into any Landmark program.
+#[test]
+#[ignore = "requires the Landmark SDK, libuv, Python 3 and the zstd CLI"]
+fn zstd_interop() {
+    check_compression_oracle("zstd", "zstd.py");
 }

@@ -626,13 +626,6 @@ impl<'a> Eval<'a> {
             })
             .collect()
     }
-    fn enum_info(&self, owner: &str) -> Res<&'a LmkEnum> {
-        self.symbols
-            .types
-            .get(owner)
-            .and_then(|&i| self.node(i).as_enum())
-            .ok_or_else(|| "Runtime-only call in comptime".into())
-    }
     /// Validate constructor payloads before storing a compile-time enum value.
     fn variant(
         &self,
@@ -673,61 +666,30 @@ impl<'a> Eval<'a> {
     /// Check coverage and arity for every pattern, then evaluate the selected
     /// arm with its payload names bound in an isolated scope.
     fn match_value(&mut self, env: &mut Env, m: &LmkMatchBody) -> Res<Constant> {
-        let Constant::Variant {
-            owner,
-            name,
-            fields,
-            ..
-        } = self.expression(env, m.conditional.ok_or("Missing match value")?)?
-        else {
+        let subject = self.expression(env, m.conditional.ok_or("Missing match value")?)?;
+        let Constant::Variant { ref owner, tag, .. } = subject else {
             return Err("Expected a compile-time enum".into());
         };
-        let mut missing = self
-            .enum_info(&owner)?
-            .children
-            .children
-            .iter()
-            .filter_map(|&i| {
-                let n = self.node(i);
-                n.as_enum_variant().map(|v| (&n.id, v.parameters.len()))
-            })
-            .collect::<HashMap<_, _>>();
-        let mut selected = None;
-        for &(id, ref arm) in &m.entries {
-            let p = self.node(id);
-            let p = if let Some(r) = p.as_property_reference() {
-                self.node(r.value.ok_or("Missing pattern")?)
-            } else {
-                p
-            };
-            self.symbols
-                .variant_access(self.a, &self.access, &owner, &p.id)?;
-            let arity = missing
-                .remove(&p.id)
-                .ok_or("Unknown or repeated match pattern")?;
-            let bindings = self.arguments(p)?;
-            if arity != bindings.len() {
-                return Err("Incorrect pattern arity".into());
-            }
-            if p.id == name {
-                let [body] = arm.children.as_slice() else {
-                    return Err("Expected a match expression arm".into());
-                };
-                selected = Some((bindings, *body));
-            }
-        }
-        if !missing.is_empty() {
-            return Err("Non-exhaustive match".into());
-        }
-        let (bindings, body) = selected.ok_or("Missing match arm")?;
+        let plan = self.semantics().match_plan(&self.access, owner, m)?;
+        let arm = plan
+            .into_iter()
+            .find(|a| a.tags.contains(&tag))
+            .ok_or("Missing match arm")?;
         let mut local = env.clone();
-        for (binding, value) in bindings.into_iter().zip(fields) {
-            let key = &self.node(binding).id;
-            if key != "_" {
-                local.insert(key.clone(), (value, false, String::new()));
+        if let Some(binding) = arm.whole {
+            local.insert(
+                self.node(binding).id.clone(),
+                (subject, false, String::new()),
+            );
+        } else if let Constant::Variant { fields, .. } = subject {
+            for (binding, value) in arm.bindings.into_iter().zip(fields) {
+                let key = &self.node(binding).id;
+                if key != "_" {
+                    local.insert(key.clone(), (value, false, String::new()));
+                }
             }
         }
-        self.expression(&mut local, body)
+        self.expression(&mut local, arm.expression)
     }
     fn call(&mut self, env: &mut Env, n: &AstNode, receiver: Option<Constant>) -> Res<Constant> {
         if receiver.is_none() && matches!(n.id.as_str(), "try" | "catch") {

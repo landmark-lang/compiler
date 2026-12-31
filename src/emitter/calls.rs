@@ -51,6 +51,14 @@ impl Generator<'_> {
             }
         }
         if let Some(facts) = self.facts.as_mut() {
+            // A static owner bypasses expr(), so explicitly record each
+            // concrete Self instantiation at the keyword's own location.
+            if r.is_static && h.id == "Self" {
+                facts.types.entry(head).or_default().insert(ty.clone());
+                if let Some(&declaration) = self.symbols.types.get(&ty.0) {
+                    facts.calls.entry(head).or_default().insert(declaration);
+                }
+            }
             facts
                 .receivers
                 .entry(r.value.unwrap())
@@ -365,14 +373,38 @@ impl Generator<'_> {
                 known: v.constant.as_ref(),
             })
             .collect::<Vec<_>>();
-        let BoundCall { id, sub, sig } = self.semantics().select(Call {
-            access: &s.access(),
+        let access = s.access();
+        let call = Call {
+            access: &access,
             owner: &owner,
             receiver: receiver.as_ref().map(|v| v.writable),
+            known_receiver: receiver.as_ref().is_some_and(|v| v.constant.is_some()),
             lookup,
             args: &arguments,
             explicit: &explicit,
-        })?;
+        };
+        let mut bound = self.semantics().select(call)?;
+        // Staging #stringify on a known string is optional. Leave room for
+        // required comptime calls in packages with hundreds of templates.
+        // Rebind the already evaluated arguments, never their expressions.
+        if call.known_receiver
+            && owner.is("string")
+            && self.specializations.len() >= SPECIALIZATION_LIMIT / 2
+            && attr(self.node(bound.id), "stringify").is_some()
+        {
+            if let Ok(fallback) = self.semantics().select(Call {
+                known_receiver: false,
+                ..call
+            }) {
+                if fallback.sig.params == bound.sig.params
+                    && fallback.sig.result == bound.sig.result
+                    && attr(self.node(fallback.id), "stringify").is_some()
+                {
+                    bound = fallback;
+                }
+            }
+        }
+        let BoundCall { id, sub, sig } = bound;
         if let Some(facts) = self.facts.as_mut() {
             if let Some(site) = facts.site {
                 let target = self
@@ -424,6 +456,17 @@ impl Generator<'_> {
             .map(|(v, t)| self.convert(v, t, false))
             .collect::<Res<Vec<_>>>()?;
         let mut known = BTreeMap::new();
+        // Keep the ordinary receiver ABI and its evaluation order. Only
+        // the specialization key and the body's staging environment change.
+        if let Some(value) = &receiver {
+            let pid = n.as_function().unwrap().params[0];
+            if self.node(pid).flags & FLAG_COMPTIME != 0 {
+                known.insert(
+                    pid,
+                    value.constant.clone().ok_or("Missing comptime receiver")?,
+                );
+            }
+        }
         let mut runtime_args = vec![];
         for (&pid, v) in n
             .as_function()

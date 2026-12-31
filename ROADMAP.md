@@ -75,10 +75,10 @@ For the current native build pipeline, language contracts and verification steps
 
 ## Linter
 
-1. Parse Markdown style documentation comments
-2. Generate ASTs for Landmark Doc comments.
-3. Generate Markdown files using the ASTs.
-4. Interpret the flow of ASTs in the language server to have a better understanding of the language's nuances.
+1. ~~Parse Markdown style documentation comments~~
+2. ~~Generate ASTs for Landmark Doc comments.~~
+3. ~~Generate Markdown files using the ASTs.~~
+4. ~~Interpret the flow of ASTs in the language server to have a better understanding of the language's nuances.~~
 
 ## Standard Library
 
@@ -99,18 +99,17 @@ For the current native build pipeline, language contracts and verification steps
    It is not trivial to note that Landmark would also have support for concurrent data structures where each data structure would be optimized to guarantee atomicity of operations using an isolation mechanism. This too would be implemented at the standard library level.
 
 3. Add support for regular expressions (basically just direct connection to the native runtime)
-4. Implement the File, Network, and Console I/O interfaces in Landmark.
-5. Add cryptography code to the standard library.
-   - Checksums first
-   - Encryption second
-   - Hashes third
+4. ~~Implement the File, Network, and Console I/O interfaces in Landmark.~~
+5. ~~Add cryptography code to the standard library.~~
+   - ~~Checksums first~~
+   - ~~Encryption second~~
+   - ~~Hashes third~~
    - Modern hashes (things like bcrypt)
 6. Add useful utility software
    - ~~JSON Parser~~
    - ~~XML Parser~~
    - BSON Parser
    - A Tokenizer
-   - An Regular Expression Parser
    - ~~HTML Parser~~
 7. ~~Add mathematics-based libraries:~~
    - ~~Add trigonometric, logarithmic, exponential, and other mathematical functions~~
@@ -128,7 +127,7 @@ For the current native build pipeline, language contracts and verification steps
     - ~~`Ref[type T]` native type to add a more native feel to programming. Note that this is a box type and interacting with it would feel identical to interacting with the value inside it.~~
     - ~~`Mutex[type T]` native type so that parallelization at runtime becomes possible. This would also imply that we would need to create a Thread structure of some sort.~~
     - ~~memory-related functions like copying, moving, and stuff like that.~~
-12. Add the `EventNotifier[type T]`, and `EventListener` classes where the `EventNotifier[type T]` class would work such that it is basically a wrapper type that would notify its listeners when the value assigned to it changes. This is a handy replacement for the `Runnable[type T]` for doing things concurrently. Hopefully, I am smart enough to build primitives that make this not a pain to work with.
+12. ~~Add event-driven programming primitives to makes streaming events and consuming events a native part of Landmark~~
 13. ~~A foreign function interface for interoperability with (other) compiled languages that are not C.~~
 14. ~~Some interfaces that make working with asynchronous models much easier. Kind of like Runnable Pools, Runnable Groups, Runnable Queues, and so on. Probably also concurrent data structures that guarantee thread-safe operations. Or, better even, make all our data structures thread safe.~~
 15. ~~An optional type. This `Option[type T]` type would work pretty much exactly like the Rust equivalent type. It would leverage the algebraic enums in Landmark to give the user pretty much the expected behavior.~~
