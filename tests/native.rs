@@ -459,6 +459,8 @@ fn dependency_identity_and_constraints() {
         .resolve(&config.paths.lib, "math")
         .unwrap_err()
         .contains("Unsupported"));
+    // The missing-slot check needs a valid constraint to reach the cache.
+    m.dependencies[0].version = "^1.0".into();
     m.dependencies[0].version_code = Some(9);
     assert!(m
         .resolve(&config.paths.lib, "math")

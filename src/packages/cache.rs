@@ -37,6 +37,24 @@ pub(super) fn contents(root: &Path) -> Result<(Vec<PathBuf>, String)> {
     let mut files = vec![];
     paths(root, Path::new("config.json"), &mut files)?;
     paths(root, Path::new("src"), &mut files)?;
+    digest_files(root, files)
+}
+
+/// Hash an installed SDK component except for its own receipt. Reject links
+/// and special files just as the package cache does before replacing a tree.
+pub fn snapshot_digest(root: &Path, receipt: &str) -> Result<String> {
+    let mut files = vec![];
+    for item in fs::read_dir(root).map_err(|e| e.to_string())? {
+        let name = item.map_err(|e| e.to_string())?.file_name();
+        if name != receipt {
+            paths(root, Path::new(&name), &mut files)?;
+        }
+    }
+    digest_files(root, files).map(|(_, digest)| digest)
+}
+
+/// Stable, length-delimited hash of relative names and their file contents.
+fn digest_files(root: &Path, mut files: Vec<PathBuf>) -> Result<(Vec<PathBuf>, String)> {
     files.sort();
     let mut hash = Sha256::new();
     // Stream large native assets and use portable package-relative names.

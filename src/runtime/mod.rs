@@ -26,7 +26,7 @@ pub fn run(cmd: &mut Command) -> Result<(), String> {
 
 /// Construct the shared compiler command for package and runtime sources.
 pub fn cc(config: &BuildConfig) -> Command {
-    let mut cmd = Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()));
+    let mut cmd = Command::new(crate::config::c_compiler());
     cmd.args([
         "-std=gnu17",
         "-pthread",

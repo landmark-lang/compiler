@@ -1,6 +1,6 @@
 pub mod diagnostic;
 mod target;
-pub use target::{Target, TargetInputs};
+pub use target::{c_compiler, Target, TargetInputs};
 
 use serde::{Deserialize, Serialize};
 

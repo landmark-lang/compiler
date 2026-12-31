@@ -1,6 +1,6 @@
 //! Git is a transport, not a build step. Fetch into a temporary bare
-//! repository and materialize only ordinary blobs under config.json and
-//! src/. No checkout, filters, Git hooks or submodule commands are needed.
+//! repository and materialize only ordinary blobs in the requested tree.
+//! No checkout, filters, Git hooks or submodule commands are needed.
 use super::*;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
@@ -206,23 +206,19 @@ fn select(d: &Dependency, refs: &str) -> Result<(String, Option<Version>)> {
     Err("No Git release satisfies the requested version".into())
 }
 
+/// Dependency archives contain only the manifest and source directory.
+fn materialize(repo: &Path, commit: &str, root: &Path) -> Result<()> {
+    fs::create_dir_all(root.join("src")).map_err(|e| e.to_string())?;
+    export_files(repo, commit, root, &["config.json", "src"])
+}
+
 /// Use the object database directly so a repository cannot inject symbolic
 /// links, special files, platform path aliases or checkout-time commands.
-fn materialize(repo: &Path, commit: &str, root: &Path) -> Result<()> {
-    let tree = output(
-        repo,
-        None,
-        &[
-            "ls-tree",
-            "-rz",
-            "--full-tree",
-            commit,
-            "--",
-            "config.json",
-            "src",
-        ],
-    )?;
-    fs::create_dir_all(root.join("src")).map_err(|e| e.to_string())?;
+/// An empty selection copies the complete tree into the fresh destination.
+fn export_files(repo: &Path, commit: &str, root: &Path, selection: &[&str]) -> Result<()> {
+    let mut args = vec!["ls-tree", "-rz", "--full-tree", commit, "--"];
+    args.extend_from_slice(selection);
+    let tree = output(repo, None, &args)?;
     let mut blobs = command(repo, None)
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
@@ -246,7 +242,13 @@ fn materialize(repo: &Path, commit: &str, root: &Path) -> Result<()> {
                 .next()
                 .filter(|s| oid(s))
                 .ok_or("Invalid Git object")?;
-            if !(path == "config.json" || path.starts_with("src/"))
+            if (!selection.is_empty()
+                && !selection.iter().any(|name| {
+                    path == *name
+                        || path
+                            .strip_prefix(name)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                }))
                 || path.contains(['\\', ':'])
                 || path.chars().any(char::is_control)
                 || path.split('/').any(|p| {
@@ -287,6 +289,71 @@ fn materialize(repo: &Path, commit: &str, root: &Path) -> Result<()> {
         return Err("Could not read Git objects".into());
     }
     Ok(())
+}
+
+/// Fetch the SDK's stable branch into a disposable object store. Skip the
+/// download when the installed revision matches the advertised commit.
+/// The destination receives only source files, never the remote settings.
+pub fn fetch_stable_snapshot(
+    repository: &str,
+    root: &Path,
+    selection: &[&str],
+    current: Option<&str>,
+) -> Result<Option<String>> {
+    let url = address(repository)?;
+    let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let branch = "refs/heads/stable";
+    if let Some(current) = current {
+        let head = output(
+            tmp.path(),
+            Some(&url),
+            &["ls-remote", "--quiet", "landmark", branch],
+        )?;
+        if String::from_utf8_lossy(&head).trim().split_once('\t') == Some((current, branch)) {
+            return Ok(None);
+        }
+    }
+    let revision = fetch(tmp.path(), &url, branch)?;
+    export_files(&tmp.path().join("objects.git"), &revision, root, selection)?;
+    Ok(Some(revision))
+}
+
+/// Fetch one advertised branch or pinned commit and resolve its commit ID.
+fn fetch(dir: &Path, url: &str, reference: &str) -> Result<String> {
+    let algo = if reference.len() == 64 {
+        "--object-format=sha256"
+    } else {
+        "--object-format=sha1"
+    };
+    output(
+        dir,
+        None,
+        &["init", "--quiet", "--bare", algo, "objects.git"],
+    )?;
+    let repo = dir.join("objects.git");
+    output(
+        &repo,
+        Some(url),
+        &[
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--depth=1",
+            "landmark",
+            reference,
+        ],
+    )?;
+    let got = output(
+        &repo,
+        None,
+        &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+    )?;
+    let revision = String::from_utf8_lossy(&got).trim().to_owned();
+    if !oid(&revision) {
+        return Err("Invalid Git commit ID".into());
+    }
+    Ok(revision)
 }
 
 /// Empty names are permitted only for a direct CLI addition. The package
@@ -336,35 +403,7 @@ pub(super) fn acquire(
         select(d, &String::from_utf8_lossy(&refs))?
     };
     let repo = dir.join("objects.git");
-    let algo = if rev.len() == 64 {
-        "--object-format=sha256"
-    } else {
-        "--object-format=sha1"
-    };
-    output(
-        dir,
-        None,
-        &["init", "--quiet", "--bare", algo, "objects.git"],
-    )?;
-    output(
-        &repo,
-        Some(&url),
-        &[
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--no-recurse-submodules",
-            "--depth=1",
-            "landmark",
-            &rev,
-        ],
-    )?;
-    let got = output(
-        &repo,
-        None,
-        &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
-    )?;
-    if String::from_utf8_lossy(&got).trim() != rev {
+    if fetch(dir, &url, &rev)? != rev {
         return Err("Git did not return the requested commit".into());
     }
     let tree = dir.join("package");

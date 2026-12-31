@@ -6,6 +6,44 @@ See [Implementation milestones](implementation-status.md) for current language r
 
 See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe call scopes and native package inputs.
 
+## Setting up an installed compiler
+
+Place `lmc` in the `bin` directory of a writable installation, then run it directly. No Landmark project is required. On Windows the executable is `lmc.exe`.
+
+```sh
+./bin/lmc doctor
+```
+
+`--home <absolute-directory>` takes precedence over `LMK_HOME`, followed by the legacy `LMK_ROOT` and the installation containing the compiler. The default package cache follows the selected SDK root. A custom `LMK_LIB` stays in place. With a separate SDK root, keep the compiler itself on your command path.
+
+| Location | Purpose |
+| --- | --- |
+| `bin/` | Compiler and programs installed by `lmc install` |
+| `std/` | Standard library from the stable branch of `landmark-lang/stdlib` |
+| `runtime/` | C sources, headers, license and available bundled libuv archive from the stable branch of `landmark-lang/runtime` |
+| `lib/` | Package cache, overridden by an absolute `LMK_LIB` |
+| `util/` | SDK utilities and the installer lock |
+
+The first install needs Git and network access. Repeating the command reuses installed sources. It checks the SDK ABI, prints the C driver version and effective target, and compiles and links a temporary hosted application without executing it. Set `CC` to one compiler executable or wrapper. Otherwise the driver looks for `cc`, `clang`, then `gcc`. The hosted toolchain also needs `ar`, pthreads and a compatible libuv. A failed check returns a nonzero status. The command does not install system packages.
+
+| Command | Effect |
+| --- | --- |
+| `lmc doctor --check` | Run offline diagnostics using temporary build files. Leave the SDK and profiles unchanged. |
+| `lmc doctor --update` | Check the two stable branches and stage changed components. Test the replacement SDK before switching directories. |
+| `lmc doctor --no-env` | Set up the SDK without editing user settings. Can be combined with `--update`. |
+| `lmc doctor --home "/opt/landmark" --shell zsh` | Select a writable SDK directory and a shell explicitly. |
+
+Each installed component has a `.lmc-sdk.json` receipt with its source commit and SHA-256 content digest. An update refuses to replace modified files. Existing source checkouts, symlinks and other nonempty directories without a receipt remain externally managed. Use a separate empty SDK root to keep a development checkout and a managed installation side by side. Project dependencies and their `lmk.lock` files remain independent of SDK updates.
+
+Setup sets `LMK_HOME`, `LMK_LIB` and adds the SDK's `bin` directory to the current user's search path. Restart the terminal and editor to inherit the settings. On Windows, setup uses PowerShell to set user environment variables. On Unix, the default shell comes from `SHELL`. The command maintains a single marked block in the selected startup files.
+
+| Shell | Startup files |
+| --- | --- |
+| zsh | `.zshrc` under `ZDOTDIR` or the home directory |
+| Bash | `.bashrc` and the first existing login profile among `.bash_profile`, `.bash_login` and `.profile`, defaulting to `.profile` |
+| sh | `.profile` |
+| fish | `fish/conf.d/landmark.fish` under `XDG_CONFIG_HOME` or `~/.config` |
+
 ## Creating a package
 
 Run `lmc new hello` or `lmc new --app hello` to create an application with `src/main.lmk`. Run `lmc new --lib math` to create a library with an exported function in `src/lib.lmk`. You can also select the kind with `--type app` or `--type library`. The last directory component supplies the package name. An existing directory is never overwritten.

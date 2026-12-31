@@ -2,6 +2,36 @@
 //! Only CLI commands probe CC. Reading an editor workspace never runs build tools.
 use super::{CInputs, PackageDependency, PackageManifest};
 use serde::{Deserialize, Serialize};
+use std::{env, ffi::OsString};
+
+/// Select the same driver for target discovery, SDK checks and native builds.
+/// Explicit CC values (including wrapper paths with spaces) are authoritative.
+/// Some systems install Clang or GCC without providing a `cc` alias.
+pub fn c_compiler() -> OsString {
+    if let Some(cc) = env::var_os("CC") {
+        return cc;
+    }
+    let path = env::var_os("PATH").unwrap_or_default();
+    for name in ["cc", "clang", "gcc"] {
+        let file = format!("{name}{}", env::consts::EXE_SUFFIX);
+        if env::split_paths(&path).any(|dir| {
+            let Ok(meta) = dir.join(&file).metadata() else {
+                return false;
+            };
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o111 == 0 {
+                    return false;
+                }
+            }
+            meta.is_file()
+        }) {
+            return name.into();
+        }
+    }
+    "cc".into()
+}
 
 /// Canonical spellings used by both Landmark and config.json.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,11 +65,10 @@ impl Target {
         if freestanding {
             return Ok(Self::LINUX_ARM64);
         }
-        let output =
-            std::process::Command::new(std::env::var_os("CC").unwrap_or_else(|| "cc".into()))
-                .args(["-std=gnu17", "-dM", "-E", "-x", "c", "-"])
-                .output()
-                .map_err(|e| format!("Cannot query C compiler target: {e}"))?;
+        let output = std::process::Command::new(c_compiler())
+            .args(["-std=gnu17", "-dM", "-E", "-x", "c", "-"])
+            .output()
+            .map_err(|e| format!("Cannot query C compiler target: {e}"))?;
         if !output.status.success() {
             return Err(format!(
                 "Cannot query C compiler target: {}",

@@ -1,3 +1,4 @@
+mod doctor;
 mod fmt;
 
 use landmark_frontend::{
@@ -20,6 +21,7 @@ fn usage() {
          \n  test      [--list] Discover and run package test files (debug by default)\
          \n  fmt       [--check] [--path=<dir>] [targets ...] Format Landmark sources\
          \n  install   Build and install the current package to the runtime bin/\
+         \n  doctor    Set up the SDK, check the native toolchain or update SDK sources\
          \n  help      Print this help message\
          \n  version   Print the compiler version\
          \n  clean     Remove build artifacts\
@@ -56,20 +58,24 @@ fn print_version() {
     eprintln!("Target: {}", build_target_triple());
 }
 
+/// Recognize Cargo's default profiles on both Unix and Windows.
+fn cargo_output(dir: &Path) -> bool {
+    dir.ends_with("target/debug") || dir.ends_with("target/release")
+}
+
 /// Derive the compiler installation root from the executable path.
 ///
-/// Supports the Go-style installed layout (`<root>/bin/lmc`) and the Cargo
-/// development layout (`<root>/target/{debug,release}/lmc`).
+/// Match directory components rather than parts of a longer path. A bare
+/// executable outside bin/ uses its own directory, never its grandparent.
 fn compiler_root_from_executable(exe: &Path) -> Option<PathBuf> {
-    let normalized = exe.to_string_lossy().replace('\\', "/");
-
-    for marker in ["/bin/lmc", "/target/debug/lmc", "/target/release/lmc"] {
-        if let Some(idx) = normalized.rfind(marker) {
-            return Some(PathBuf::from(&normalized[..idx]));
-        }
+    let dir = exe.parent()?;
+    if dir.ends_with("bin") {
+        return dir.parent().map(Path::to_owned);
     }
-
-    exe.parent().and_then(|p| p.parent()).map(Path::to_path_buf)
+    if cargo_output(dir) {
+        return dir.parent()?.parent().map(Path::to_owned);
+    }
+    Some(dir.to_owned())
 }
 
 /// Derive compiler paths from the running executable.
@@ -92,7 +98,13 @@ fn configure_directories() -> CompilerPaths {
         .filter(|p| p.is_absolute())
         .or_else(|| env::var_os("LMK_ROOT").map(PathBuf::from))
         .unwrap_or_else(|| {
-            if !root.join("std/std.lmk").exists() && root.join("../std/std.lmk").exists() {
+            // Only a Cargo development binary should borrow a sibling SDK.
+            // A fresh bin/lmc may be installed right below another SDK.
+            if exe_path.parent().is_some_and(cargo_output)
+                && !root.join("std/std.lmk").exists()
+                && (root.join("../std/std.lmk").exists()
+                    || root.join("../runtime/include/lmk/abi.h").is_file())
+            {
                 return root.parent().unwrap().to_owned();
             }
             root
@@ -226,6 +238,12 @@ mod tests {
         ))
         .expect("should derive cargo root");
         assert_eq!(root.to_string_lossy(), "/home/user/projects/compiler");
+    }
+
+    #[test]
+    fn bare_binary_does_not_select_a_parent_installation() {
+        let exe = Path::new("/opt/bin/lmc-tools/sdk/lmc");
+        assert_eq!(compiler_root_from_executable(exe).as_deref(), exe.parent());
     }
 }
 
@@ -391,6 +409,11 @@ fn main() {
             0
         }
         "install" => run_build(true, false),
+        "doctor" => doctor::run(&args[2..]),
+        "help" if args.get(2).is_some_and(|a| a == "doctor") => {
+            doctor::help();
+            0
+        }
         "help" if args.get(2).is_some_and(|a| a == "new") => {
             new_help();
             0

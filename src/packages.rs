@@ -4,7 +4,9 @@
 mod cache;
 mod cli;
 mod git;
+pub use cache::snapshot_digest;
 pub use cli::{command, help, run};
+pub use git::fetch_stable_snapshot;
 
 use crate::config::{PackageDependency as Dependency, PackageManifest, ResolvedDependency, Target};
 use semver::{Version, VersionReq};
