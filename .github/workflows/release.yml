@@ -1,0 +1,188 @@
+name: Build and release Landmark compiler
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Create the version tag and GitHub release from stable (unchecked builds only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Resolve compiler version and source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
+      commit: ${{ steps.source.outputs.commit }}
+      publish: ${{ steps.source.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: source
+        name: Validate the release against Cargo.toml
+        env:
+          PUBLISH: ${{ (github.event_name == 'push' && github.ref_type == 'tag') || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --locked --offline --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "landmark-frontend") | .version')
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a numeric major.minor.patch version in Cargo.toml."
+            exit 1
+          fi
+          tag="v$version"
+          # Resolve annotated tags to the commit that the native jobs must build.
+          commit=$(git rev-parse HEAD)
+          if [[ "$PUBLISH" == true ]]; then
+            if [[ "$GITHUB_REF" != "refs/tags/$tag" && "$GITHUB_REF" != refs/heads/stable ]]; then
+              echo "::error::Publish from stable or the matching tag $tag."
+              exit 1
+            fi
+            echo "Release $tag from $commit after all six builds pass." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Build only. Select **Create the version tag and GitHub release** on stable to publish $tag." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build lmc for ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - platform: linux-arm64
+            runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+          - platform: darwin-x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - platform: darwin-arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+          - platform: win32-x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - platform: win32-arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: stable-${{ matrix.target }}
+      TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.platform }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+      - name: Build the native compiler
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo build --locked --release --bin lmc --target "$TARGET"
+      # Put the executable under bin/ so doctor resolves the extraction directory
+      # as the SDK root. No runtime or standard library is required to build lmc.
+      - name: Check the compiler and package it with its license
+        run: |
+          set -euo pipefail
+          exe=lmc
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=lmc.exe; fi
+          mkdir -p stage/bin dist
+          cp "target/$TARGET/release/$exe" "stage/bin/$exe"
+          cp LICENSE stage/
+          cd stage
+          banner=$("./bin/$exe" version 2>&1)
+          echo "$banner"
+          [[ "$banner" == *" $TAG ("* ]] || { echo "::error::Expected compiler $TAG"; exit 1; }
+          archive="../dist/lmc-$TAG-$PLATFORM"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -c "$archive.zip" bin LICENSE
+          else
+            chmod 755 bin/lmc
+            chmod 644 LICENSE
+            COPYFILE_DISABLE=1 tar -czf "$archive.tar.gz" bin/lmc LICENSE
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lmc-${{ matrix.platform }}
+          path: dist/lmc-*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  release:
+    name: Publish compiler ${{ needs.prepare.outputs.tag }}
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: compiler-release-${{ needs.prepare.outputs.tag }}
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: lmc-*
+          path: dist
+          merge-multiple: true
+      - name: Require a complete release and generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for platform in {linux,darwin,win32}-{x64,arm64}; do
+            ext=tar.gz
+            if [[ "$platform" == win32-* ]]; then ext=zip; fi
+            file="lmc-$TAG-$platform.$ext"
+            [[ -s "$file" ]] || { echo "::error::Missing $file"; exit 1; }
+          done
+          files=(lmc-*)
+          if [[ ${#files[@]} != 6 ]]; then
+            echo "::error::Expected exactly six compiler archives."
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the tag and release on the exact build commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # The tags API returns commit SHAs for lightweight and annotated tags.
+          # Never attach new binaries to a tag for a different source tree.
+          existing=$(gh api --paginate "repos/$GH_REPO/tags?per_page=100" |
+            jq -r --arg tag "$TAG" '.[] | select(.name == $tag) | .commit.sha')
+          if [[ -n "$existing" && "$existing" != "$COMMIT" ]]; then
+            echo "::error::$TAG already points to a different commit. Bump the Cargo version."
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. No assets were replaced."
+            exit 1
+          fi
+          gh release create "$TAG" dist/lmc-* dist/SHA256SUMS \
+            --target "$COMMIT" --title "Landmark compiler $TAG" --generate-notes \
+            --notes 'Extract the archive for your platform into a writable directory. Run `bin/lmc doctor` (Windows `bin\lmc.exe doctor`) to install the standard library and runtime.'

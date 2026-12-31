@@ -8,6 +8,8 @@ See [Calling C from Landmark](c-interop.md) for header-checked imports, unsafe c
 
 ## Setting up an installed compiler
 
+For a prebuilt compiler, download the archive for your platform from [GitHub Releases](https://github.com/landmark-lang/compiler/releases). Compare its SHA-256 digest with the matching line in `SHA256SUMS` and extract it into a writable directory. Run `./bin/lmc doctor` from that directory, or `.\bin\lmc.exe doctor` on Windows.
+
 The Cargo package is `landmark-frontend`. Its executable is `lmc` (`lmc.exe` on Windows). For a published release, run these commands from any directory.
 
 ```sh
@@ -49,6 +51,12 @@ Setup sets `LMK_HOME`, `LMK_LIB` and adds the SDK's `bin` directory to the curre
 | Bash | `.bashrc` and the first existing login profile among `.bash_profile`, `.bash_login` and `.profile`, defaulting to `.profile` |
 | sh | `.profile` |
 | fish | `fish/conf.d/landmark.fish` under `XDG_CONFIG_HOME` or `~/.config` |
+
+## Creating a compiler release
+
+In GitHub Actions, open **Build and release Landmark compiler** and select **Run workflow** on `stable`. Leave the checkbox clear for a build with downloadable artifacts. Select **Create the version tag and GitHub release** to publish after all six builds succeed. The workflow reads the version from `Cargo.toml` and creates the tag on the commit it built. For example, version `0.1.1` produces `v0.1.1`. Pushing a matching version tag also starts a release.
+
+Each native job builds `lmc` with the committed Cargo lockfile and runs `lmc version`. The release contains x64 and ARM64 archives for Linux with glibc, macOS and Windows, plus `SHA256SUMS`. Each archive contains the compiler in `bin/` and its license. The workflow leaves existing releases and tags on other commits untouched. Publishing the Rust crate is a separate operation.
 
 ## Creating a package
 
