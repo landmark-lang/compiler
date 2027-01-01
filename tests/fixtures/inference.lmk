@@ -1,0 +1,88 @@
+type Mapper[type T] = fn(T) => T;
+fn combo[type T](f: fn(T, T) => T): T {
+    let t: T;
+    return f(t, t);
+}
+
+fn twice(f: Mapper[int]): int {
+    return f(f(1));
+}
+
+fn none[type T](): Option[T] {
+    return None;
+}
+
+fn useOpt(o: Option[string]): boolean {
+    return o.isNone();
+}
+
+fn size(a: Array[int]): int {
+    return a.size();
+}
+
+fn transform[type T, type U](f: fn(T) => U, value: T): U {
+    return f(value);
+}
+
+fn identity[type T](x: T): T {
+    return x;
+}
+
+fn chain[type A, type B, type C](x: A, first: fn(A) => B, second: fn(B) => C): C {
+    return second(first(x));
+}
+
+fn choose(x: int, op: fn(int) => int): int {
+    return op(x);
+}
+
+fn choose(x: float64, op: fn(float64) => float64): float64 {
+    return op(x);
+}
+
+fn main() {
+    if choose(2, fn(n) => n + 1) != 3 {
+        panic("overload");
+    }
+    let same = comptime(transform(identity, 5));
+    if same != 5 {
+        panic("generic callback");
+    }
+
+    let a = combo(fn(x: int, y) => x + y);
+    let b = twice(fn(x) => x + 2);
+    let c = useOpt(none());
+    let d = size([]);
+    let h: fn(fn(int) => int) => int = fn(f) => f(10);
+    let e = h(fn(n) => n + 1);
+    if a != 0 || b != 5 || !c || d != 0 || e != 11 {
+        panic("bad");
+    }
+    let ct = comptime(transform(fn(a) => a * 3, 7));
+    if ct != 21 {
+        panic("staging");
+    }
+    let add = fn(x, y) => x + y;
+    let num = add(2, 3);
+    let op: fn(int) => int = identity;
+    let text = chain(42, fn(x) => x as string, fn(s) => s.byteLength());
+    let changed = transform(identity, "xyz");
+    let mapped = transform(fn(x) => x.byteLength(), "test");
+    if num != 5 || text != 2 || op(1) != 1 || mapped != 4 || changed != "xyz" {
+        panic("bad");
+    }
+    let f: fn(int) => int = fn(x) => x + 1;
+    let g = fn(y: int) {
+        let a = y * 2;
+        return a;
+    };
+    let n = transform(fn(x) => x + 3, 5);
+    let z: Option[int] = none();
+    if z.isSome() {
+        panic("expected result substitution");
+    }
+    let o: Option[int] = Some(4);
+    let q = o.map(fn(v) => v + n).map(fn(v) => v as string);
+    Console::printLine(q.unwrap());
+    Console::printLine(g(f(2)) as string);
+}

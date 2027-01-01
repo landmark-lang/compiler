@@ -441,7 +441,7 @@ impl<'a> Eval<'a> {
                 _ => return Err("Invalid context literal or missing receiver".into()),
             },
             AstValue::Literal(_) => literal(n)?,
-            AstValue::Function(_) => self.callback(env, id, true)?,
+            AstValue::Function(_) => self.callback(env, id, true, None)?,
             AstValue::Identifier(_)
                 if n.id == "None" && self.return_type.is("Option") && !env.contains_key("None") =>
             {
@@ -456,7 +456,7 @@ impl<'a> Eval<'a> {
                 if let Some((current, _, _)) = env.get(&n.id) {
                     self.read(current)?
                 } else if let [func] = self.symbols.candidates("", &n.id).as_slice() {
-                    self.callback(env, *func, false)?
+                    self.callback(env, *func, false, None)?
                 } else {
                     return Err(format!("{} is not known at compile time", n.id));
                 }
@@ -703,20 +703,30 @@ impl<'a> Eval<'a> {
         } else {
             env.get(&n.id).map(|v| self.read(&v.0)).transpose()?
         };
-        let args = self
-            .arguments(n)?
-            .into_iter()
-            .enumerate()
-            .map(|(i, id)| {
-                // copy is the free-function spelling of Ref::of. Both
-                // transfer a named Droppable payload into the box.
-                if receiver.is_none() && callback.is_none() && n.id == "copy" && i == 1 {
-                    self.take(env, id)
-                } else {
-                    self.expression(env, id)
-                }
-            })
-            .collect::<Res<Vec<_>>>()?;
+        let ids = self.arguments(n)?;
+        let hints = if let Some(Constant::Callable(_, ty)) = &callback {
+            ty.1.clone()
+        } else if ids.iter().any(|&i| self.callback_site(env, i)) {
+            let owner = receiver
+                .as_ref()
+                .map(|r| self.read(r).map(|v| v.ty()))
+                .transpose()?
+                .unwrap_or_default();
+            self.callback_hints(env, n, &ids, &owner, receiver.is_some(), None)?
+        } else {
+            vec![]
+        };
+        let mut args = Vec::with_capacity(ids.len());
+        for (i, id) in ids.into_iter().enumerate() {
+            let value = if self.callback_site(env, id) {
+                self.contextual_callback(env, id, hints.get(i))?
+            } else if receiver.is_none() && callback.is_none() && n.id == "copy" && i == 1 {
+                self.take(env, id)?
+            } else {
+                self.expression(env, id)?
+            };
+            args.push(value);
+        }
         if let Some(value) = callback {
             return self.apply_callback(value, args);
         }
@@ -807,7 +817,11 @@ impl<'a> Eval<'a> {
                         .map(|d| self.semantics().ty(d, &self.sub))
                         .transpose()?;
                     let value = if let Some(expr) = v.initial_value {
-                        self.take(env, expr)?
+                        if self.callback_site(env, expr) {
+                            self.contextual_callback(env, expr, declared.as_ref())?
+                        } else {
+                            self.take(env, expr)?
+                        }
                     } else {
                         self.zero(declared.as_ref().ok_or("Missing variable type")?)?
                     };

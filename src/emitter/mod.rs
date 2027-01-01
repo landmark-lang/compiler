@@ -82,6 +82,10 @@ struct Scope {
     vars: BTreeMap<String, Value>,
     sub: Sub,
     result: Ty,
+    /// Only callbacks may use an expression body with a void result.
+    callback: bool,
+    /// All lexical branches contribute to one anonymous function's return type.
+    inferred_return: Option<std::rc::Rc<std::cell::OnceCell<Ty>>>,
     loops: usize,
     deferred: Vec<(usize, String)>,
     in_cleanup: bool,
@@ -148,6 +152,7 @@ struct Generator<'a> {
     prototypes: String,
     body: String,
     seen: HashSet<String>,
+    callback_results: HashMap<String, Ty>,
     globals: BTreeMap<(NodeId, String), Value>,
     specializations: HashMap<(NodeId, String), usize>,
     level: u8,
@@ -260,6 +265,7 @@ fn lower<'a>(
         prototypes: String::new(),
         body: String::new(),
         seen: HashSet::new(),
+        callback_results: HashMap::new(),
         globals: BTreeMap::new(),
         specializations: HashMap::new(),
         level,
@@ -277,7 +283,7 @@ fn lower<'a>(
         let n = g.node(id);
         scope.ns = n.context.unwrap();
         scope.vars = g.module_vars(scope.ns);
-        if let Err(message) = g.local(&mut scope, id, &mut init) {
+        if let Err(message) = g.local(&mut scope, id, &mut init, &[]) {
             // The editor can continue with independent declarations. Never
             // publish a global whose initializer failed to produce a value.
             let Some(facts) = g.facts.as_mut() else {

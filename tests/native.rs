@@ -2493,3 +2493,48 @@ fn compression_interop() {
 fn zstd_interop() {
     check_compression_oracle("zstd", "zstd.py");
 }
+
+/// Callback shapes must survive both native optimization and interpretation.
+/// Test valid programs and the diagnostic boundary for genuinely unknown slots.
+#[test]
+#[ignore = "requires the Landmark SDK and libuv"]
+fn contextual_callback_inference() {
+    let p = Project::new("inference");
+    p.source(include_str!("fixtures/inference.lmk"));
+    for level in ["-O0", "-O3"] {
+        success(p.build(&["--debug", "--sanitize", level]));
+        assert_eq!(success(p.run()), "12\n6\n");
+    }
+    for (source, message) in [
+        (
+            "fn main(){let unknown=fn(x)=>x;}",
+            "Cannot infer type of callback parameter",
+        ),
+        (
+            "fn main(){let bad:fn(int)=>int=fn(x)=>true;}",
+            "Expected int",
+        ),
+        (
+            "fn main(){let bad:fn(int)=>int=fn(x,y)=>x;}",
+            "callback parameters",
+        ),
+        (
+            "fn main(){let f=fn(b:boolean){if b{return 1;} return true;};}",
+            "Conflicting callback returns",
+        ),
+        (
+            "fn main(){let f=fn(b:boolean){if b{return 1;}};}",
+            "Missing return",
+        ),
+        (
+            "fn main(){let f:fn(int)=>int=fn(x){x=3;return x;};}",
+            "mutable location",
+        ),
+        (
+            "fn same[type T](x:T,y:T):T{return x;} fn main(){let a=same(1,false);}",
+            "Conflicting types",
+        ),
+    ] {
+        p.fail(source, message);
+    }
+}

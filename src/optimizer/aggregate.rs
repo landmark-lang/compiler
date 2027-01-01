@@ -122,11 +122,31 @@ impl Eval<'_> {
                         self.node(i).as_enum_variant().is_some() && self.node(i).id == member.id
                     })
                 });
-        let args = self
-            .arguments(member)?
+        let ids = self.arguments(member)?;
+        let hints = if ids.iter().any(|&i| self.callback_site(env, i)) {
+            let module = self
+                .symbols
+                .aliases
+                .get(&(self.access.ns, head.id.clone()))
+                .copied();
+            let owner = if module.is_some() {
+                Ty::default()
+            } else if let Some(d) = &head.type_operand {
+                self.semantics().ty(d, &self.sub)?
+            } else {
+                Ty::simple(name)
+            };
+            self.callback_hints(env, member, &ids, &owner, false, module)?
+        } else {
+            vec![]
+        };
+        let args = ids
             .into_iter()
-            .map(|i| {
-                if consumes {
+            .enumerate()
+            .map(|(index, i)| {
+                if self.callback_site(env, i) {
+                    self.contextual_callback(env, i, hints.get(index))
+                } else if consumes {
                     self.take(env, i)
                 } else {
                     self.expression(env, i)

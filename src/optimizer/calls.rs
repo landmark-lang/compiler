@@ -15,6 +15,44 @@ impl Eval<'_> {
             .collect()
     }
 
+    /// Collect contextual signatures before evaluating arguments. Type-only
+    /// inspection preserves the source order of effects and capture snapshots.
+    pub(super) fn callback_hints(
+        &self,
+        env: &Env,
+        n: &AstNode,
+        ids: &[NodeId],
+        owner: &Ty,
+        instance: bool,
+        module: Option<NodeId>,
+    ) -> Res<Vec<Ty>> {
+        let args = ids
+            .iter()
+            .map(|&id| Argument {
+                ty: if self.node(id).as_function().is_some() {
+                    self.semantics()
+                        .callback_shape(id, &self.sub)
+                        .unwrap_or_default()
+                } else {
+                    self.operand_type(env, id).unwrap_or_default()
+                },
+                known: None,
+            })
+            .collect::<Vec<_>>();
+        Ok(self.semantics().argument_hints(
+            Call {
+                access: &self.access,
+                owner,
+                receiver: instance.then_some(true),
+                known_receiver: instance,
+                lookup: Lookup::Named(&n.id, module),
+                args: &args,
+                explicit: &self.explicit(n)?,
+            },
+            None,
+        ))
+    }
+
     pub(super) fn invoke(
         &mut self,
         owner: &Ty,

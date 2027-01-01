@@ -89,19 +89,25 @@ impl Parser {
         context: NodeId,
     ) -> ParseResult<()> {
         let param_token = self.eat(TokenKind::Identifier, "a function parameter name")?;
-        self.eat(TokenKind::Colon, "a colon before a function parameter type")?;
+        // Only value functions may defer a parameter to the expected callback type.
+        let annotated = self.next().kind == TokenKind::Colon;
+        if annotated {
+            self.cursor += 1;
+        }
 
         let mut flags = crate::ast::FLAG_FINAL;
-        if self.next().kind == TokenKind::Mutable {
+        if annotated && self.next().kind == TokenKind::Mutable {
             self.cursor += 1;
             flags |= crate::ast::FLAG_MUTABLE;
         }
-        if self.next().kind == TokenKind::Reference {
+        if annotated && self.next().kind == TokenKind::Reference {
             self.cursor += 1;
             flags |= crate::ast::FLAG_REFERENCE;
         }
 
-        let data_type = self.parse_data_type(arena, id, context)?;
+        let data_type = annotated
+            .then(|| self.parse_data_type(arena, id, context))
+            .transpose()?;
         let param_id = arena.init_ast(
             AstKind::VariableDeclaration,
             self.file.clone(),
@@ -115,7 +121,7 @@ impl Parser {
             param.flags = flags;
             param.scope = crate::ast::SCOPE_LOCAL;
             if let Some(variable) = param.as_variable_mut() {
-                variable.data_type = Some(data_type);
+                variable.data_type = data_type;
             }
         }
         if let Some(function) = arena.get_mut(id).and_then(|node| node.as_function_mut()) {
@@ -175,7 +181,8 @@ impl Parser {
             }
             TokenKind::Arrow => {
                 self.cursor += 1;
-                let value = self.parse_statement(arena, id, context)?;
+                // The enclosing binding or call owns the terminator.
+                let value = self.parse_expression(arena, id, context)?;
                 let return_node = arena.init_ast(
                     AstKind::Directive,
                     self.file.clone(),

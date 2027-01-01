@@ -38,7 +38,11 @@ impl Scope {
         for (_, cleanup) in self.deferred.iter().rev() {
             code += cleanup;
         }
-        if self.result.0.is_empty() || self.result.c() == "void" {
+        if self.inferred_return.is_some() {
+            // A call can fail before the first return establishes the C ABI.
+            // Jump to a typed epilogue emitted once that type is known.
+            code += "goto lm_callback_unwind; } ";
+        } else if self.result.0.is_empty() || self.result.c() == "void" {
             code += "return; } ";
         } else {
             code += &format!("return ({}){{0}}; }} ", self.result.c());
@@ -207,6 +211,9 @@ impl Generator<'_> {
             sig.name = format!("lm_isolated_{id}");
         }
         let name = &sig.name;
+        if let Some(result) = self.callback_results.get(name) {
+            sig.result = result.clone();
+        }
         if name.len() > 4096 {
             return Err(error(n, "Unbounded generic function expansion"));
         }
@@ -229,6 +236,11 @@ impl Generator<'_> {
             allow_unsafe: n.flags & FLAG_UNSAFE != 0,
             ns: n.context.unwrap(),
             result: sig.result.clone(),
+            callback: capture.is_some(),
+            inferred_return: (capture.is_some()
+                && sig.result.is("void")
+                && !sub.contains_key(&format!("$return{id}")))
+            .then(Default::default),
             sub,
             ..Scope::default()
         };
@@ -323,6 +335,9 @@ impl Generator<'_> {
         }
         for (&pid, t) in f.params.iter().skip(sig.receiver as usize).zip(&sig.params) {
             let p = self.node(pid);
+            if let Some(facts) = self.facts.as_mut() {
+                facts.types.entry(pid).or_default().insert(t.clone());
+            }
             self.register(t)?;
             if let Some(c) = known.get(&pid) {
                 let v = self.convert(self.constant(c.clone()), t, false)?;
@@ -350,6 +365,22 @@ impl Generator<'_> {
                 Value::new(t.clone(), code).place(p.flags & FLAG_MUTABLE != 0),
             );
         }
+        // Lower exactly once. The return sites establish an unannotated
+        // callback's ABI before its prototype and capture adapter are emitted.
+        let (mut body, returns) = self.block(&mut scope, &f.children)?;
+        if let Some(slot) = scope.inferred_return {
+            sig.result = slot.get().cloned().unwrap_or_else(|| Ty::simple("void"));
+            self.callback_results
+                .insert(name.clone(), sig.result.clone());
+            if body.contains("goto lm_callback_unwind;") {
+                body += "\nlm_callback_unwind: ";
+                if sig.result.c() == "void" {
+                    body += "return;\n";
+                } else {
+                    body += &format!("return ({}){{0}};\n", sig.result.c());
+                }
+            }
+        }
         self.register(&sig.result)?;
         if args.is_empty() {
             args.push("void".into());
@@ -362,7 +393,6 @@ impl Generator<'_> {
             };
         let decl = format!("{storage}{} {name}({})", sig.result.c(), args.join(", "));
         self.prototypes += &format!("{decl};\n");
-        let (body, returns) = self.block(&mut scope, &f.children)?;
         if !sig.result.is("void") && !returns {
             return Err(error(n, "Missing return on a reachable path"));
         }
@@ -391,18 +421,29 @@ impl Generator<'_> {
                 unsafe_candidate = true;
                 continue;
             }
-            if n.flags & FLAG_COMPTIME != 0 || n.as_function().unwrap().generic_template.is_some() {
+            if n.flags & FLAG_COMPTIME != 0 {
                 continue;
             }
-            let sig = self.signature(id, &Sub::new())?;
+            let sub = if n.as_function().unwrap().generic_template.is_some() {
+                let Some(target) = expected.filter(|t| t.is("fn")) else {
+                    continue;
+                };
+                let Ok(sub) = self.semantics().named_callback(id, &s.access(), target) else {
+                    continue;
+                };
+                sub
+            } else {
+                Sub::new()
+            };
+            let sig = self.signature(id, &sub)?;
             let mut params = sig.params;
             params.push(sig.result);
             let ty = Ty("fn".into(), params);
-            if expected.is_none_or(|e| *e == ty) {
-                options.push((id, ty));
+            if expected.is_none_or(|e| e.accepts_shape(&ty)) {
+                options.push((id, ty, sub));
             }
         }
-        let [(id, ty)] = options.as_slice() else {
+        let [(id, ty, sub)] = options.as_slice() else {
             if options.is_empty() && unsafe_candidate {
                 return Err(format!(
                     "Cannot use unsafe function {name} as an ordinary callback"
@@ -410,9 +451,14 @@ impl Generator<'_> {
             }
             return Err(format!("Unknown identifier or ambiguous function {name}"));
         };
-        let sig = self.specialize(*id, Sub::new(), None, &BTreeMap::new())?;
+        let sig = self.specialize(*id, sub.clone(), None, &BTreeMap::new())?;
         self.register(ty)?;
-        let wrapper = format!("lm_adapter_{id}");
+        // Dedicated thread entry points refer to a non-generic adapter by ID.
+        let wrapper = if sub.is_empty() {
+            format!("lm_adapter_{id}")
+        } else {
+            format!("lm_adapter_{id}_{}", ty.key())
+        };
         if self.seen.insert(wrapper.clone()) {
             let mut args = String::new();
             let mut values = vec![];
@@ -439,17 +485,21 @@ impl Generator<'_> {
             );
         }
         let mut value = Value::new(ty.clone(), format!("({}){{NULL,{wrapper}}}", ty.c()));
-        value.named = Some(*id);
+        // Worker adapters require a concrete, independently checkable declaration.
+        if sub.is_empty() {
+            value.named = Some(*id);
+        }
         Ok(value)
     }
 
     /// Allocate a capture record and snapshot visible bindings. The record
     /// must outlive the creating C stack frame because the callback can escape.
-    pub(super) fn closure(&mut self, s: &Scope, id: NodeId) -> Res<Value> {
+    pub(super) fn closure(&mut self, s: &Scope, id: NodeId, expected: Option<&Ty>) -> Res<Value> {
         let names = self.semantics().capture_names(id);
         let mut outer = s.clone();
         outer.vars.retain(|key, _| names.contains(key.as_str()));
-        let sig = self.specialize(id, s.sub.clone(), Some(&outer), &BTreeMap::new())?;
+        let sub = self.semantics().callback_sub(id, &s.sub, expected)?;
+        let sig = self.specialize(id, sub, Some(&outer), &BTreeMap::new())?;
         let mut args = sig.params;
         args.push(sig.result);
         let ty = Ty("fn".into(), args);
@@ -471,12 +521,92 @@ impl Generator<'_> {
         value.inline_capture = true;
         Ok(value)
     }
+    /// A local callback without a declared signature may use its first
+    /// direct invocation in this block. Inspect syntax only, never run or
+    /// lower a future argument. Stop at shadowing and nested lexical scopes.
+    fn local_callback_shape(&self, s: &Scope, name: &str, later: &[NodeId]) -> Option<Ty> {
+        let mut known = s
+            .vars
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.ty.clone()))
+            .collect::<HashMap<_, _>>();
+        for &stmt in later {
+            let n = self.node(stmt);
+            let mut work = vec![stmt];
+            while let Some(id) = work.pop() {
+                let node = self.node(id);
+                if let Some(call) = node.as_function_call() {
+                    let args = self.args(call);
+                    if node.id == name {
+                        let mut inputs = args
+                            .into_iter()
+                            .map(|arg| self.simple_type(s, &known, arg).unwrap_or_default())
+                            .collect::<Vec<_>>();
+                        inputs.push(Ty::default());
+                        return Some(Ty("fn".into(), inputs));
+                    }
+                    work.extend(args.into_iter().rev());
+                } else if let Some(v) = node.as_variable() {
+                    work.extend(v.initial_value);
+                } else if let Some(d) = node.as_directive() {
+                    if d.kind == DirectiveKind::Return {
+                        work.extend(d.arg1);
+                    }
+                } else if let Some(e) = node.as_expression() {
+                    work.extend(e.right);
+                    work.extend(e.left);
+                } else if let Some(r) = node.as_property_reference() {
+                    if let Some(call) = r.value.and_then(|m| self.node(m).as_function_call()) {
+                        work.extend(self.args(call).into_iter().rev());
+                    }
+                    work.extend(r.head);
+                }
+            }
+            if let Some(v) = n.as_variable() {
+                if n.id == name {
+                    break;
+                }
+                let ty = v
+                    .data_type
+                    .as_ref()
+                    .and_then(|d| self.ty(d, &s.sub).ok())
+                    .or_else(|| {
+                        v.initial_value
+                            .and_then(|id| self.simple_type(s, &known, id))
+                    });
+                known.insert(&n.id, ty.unwrap_or_default());
+            }
+        }
+        None
+    }
+
+    /// Restrict forward evidence to values with independently known types.
+    fn simple_type(&self, s: &Scope, known: &HashMap<&str, Ty>, id: NodeId) -> Option<Ty> {
+        let n = self.node(id);
+        if n.as_identifier().is_some() {
+            return known.get(n.id.as_str()).cloned();
+        }
+        if n.kind == AstKind::ContextLiteral {
+            return Some(Ty::simple("Context"));
+        }
+        if let Some(o) = n.as_object_literal() {
+            return self.ty(o.data_type.as_ref()?, &s.sub).ok();
+        }
+        optimizer::literal(n).ok().map(|v| v.ty())
+    }
+
     /// Resolve the initializer in the old scope, then install the new binding.
     ///
     /// Compiler storage has no C declaration. Bindings used by `ref` need
     /// address-stable cells. Global declarations and their initialization
     /// statements are emitted separately to preserve dependency order.
-    pub(super) fn local(&mut self, s: &mut Scope, id: NodeId, out: &mut String) -> Res<()> {
+    pub(super) fn local(
+        &mut self,
+        s: &mut Scope,
+        id: NodeId,
+        out: &mut String,
+        later: &[NodeId],
+    ) -> Res<()> {
         let n = self.node(id);
         let v = n.as_variable().unwrap();
         if n.flags & FLAG_LIFETIME != 0 {
@@ -503,7 +633,17 @@ impl Generator<'_> {
             let value = if n.flags & FLAG_COMPTIME != 0 {
                 self.evaluate(s, expr)?
             } else {
-                self.expr(s, expr, expected.as_ref())?
+                let inferred = if expected.is_none()
+                    && self.node(expr).as_function().is_some_and(|f| {
+                        f.params
+                            .iter()
+                            .any(|&p| self.node(p).as_variable().unwrap().data_type.is_none())
+                    }) {
+                    self.local_callback_shape(s, &n.id, later)
+                } else {
+                    None
+                };
+                self.expr(s, expr, expected.as_ref().or(inferred.as_ref()))?
             };
             if let Some(t) = &expected {
                 self.convert(value, t, false)?
@@ -643,12 +783,12 @@ impl Generator<'_> {
         let mut out = String::new();
         let start = s.deferred.len();
         let mut returns = false;
-        for &id in &block.children {
+        for (index, &id) in block.children.iter().enumerate() {
             let n = self.node(id);
             if returns {
                 break;
             }
-            match self.statement(s, id) {
+            match self.statement(s, id, &block.children[index + 1..]) {
                 Ok((code, ret)) => {
                     out += &code;
                     returns = ret;
@@ -675,7 +815,7 @@ impl Generator<'_> {
     }
     /// Check one statement and return its code and control-flow effect.
     /// The caller owns the enclosing block's deferred cleanup boundary.
-    fn statement(&mut self, s: &mut Scope, id: NodeId) -> Res<(String, bool)> {
+    fn statement(&mut self, s: &mut Scope, id: NodeId, later: &[NodeId]) -> Res<(String, bool)> {
         let mut out = String::new();
         let mut returns = false;
         let n = self.node(id);
@@ -732,40 +872,68 @@ impl Generator<'_> {
             AstValue::Assembly(assembly) => {
                 out += &self.assembly(s, assembly).map_err(|e| error(n, e))?
             }
-            AstValue::Variable(_) => self.local(s, id, &mut out).map_err(|e| error(n, e))?,
+            AstValue::Variable(_) => self
+                .local(s, id, &mut out, later)
+                .map_err(|e| error(n, e))?,
             AstValue::Directive(d) => match d.kind {
                 DirectiveKind::Return => {
-                    if let Some(v) = d.arg1 {
-                        if s.result.is("void") {
-                            return Err(error(n, "Void function cannot return a value"));
-                        }
-                        let x = self.expr(s, v, Some(&s.result))?;
-                        let x = self.convert(x, &s.result, false).map_err(|e| error(n, e))?;
+                    if !s.callback && s.result.is("void") && d.arg1.is_some() {
+                        return Err(error(n, "Void function cannot return a value"));
+                    }
+                    let hint = match &s.inferred_return {
+                        Some(slot) => slot.get(),
+                        None => Some(&s.result),
+                    };
+                    let value = d.arg1.map(|v| self.expr(s, v, hint)).transpose()?;
+                    if let Some(x) = &value {
                         if x.ty.is("Never") {
-                            // Never has no materialized value or destructor.
                             out += &format!(
                                 "(void)({}); lm_fail(\"Never function returned\");\n",
                                 x.code
                             );
-                            returns = true;
-                            return Ok((out, returns));
+                            return Ok((out, true));
+                        }
+                    }
+                    let result = if let Some(slot) = &s.inferred_return {
+                        let ty = value
+                            .as_ref()
+                            .map_or_else(|| Ty::simple("void"), |x| x.ty.clone());
+                        let chosen = slot.get_or_init(|| ty.clone());
+                        if *chosen != ty {
+                            return Err(error(
+                                n,
+                                format!(
+                                    "Conflicting callback returns: {} and {}",
+                                    chosen.label(),
+                                    ty.label()
+                                ),
+                            ));
+                        }
+                        chosen
+                    } else {
+                        &s.result
+                    };
+                    if let Some(x) = value {
+                        if result.is("void") {
+                            if !x.ty.is("void") {
+                                return Err(error(n, "Void function cannot return a value"));
+                            }
+                            out += &format!("(void)({});\n", x.code);
                         } else {
-                            out += &format!("{} result_{id} = {};\n", s.result.c(), x.transfer());
+                            let x = self.convert(x, result, false).map_err(|e| error(n, e))?;
+                            out += &format!("{} result_{id} = {};\n", result.c(), x.transfer());
                             if !s.standalone {
-                                out += &self.hold(
-                                    &s.result,
-                                    "lm_caller()",
-                                    &format!("result_{id}"),
-                                )?;
+                                out +=
+                                    &self.hold(result, "lm_caller()", &format!("result_{id}"))?;
                             }
                         }
-                    } else if !s.result.is("void") {
+                    } else if !result.is("void") {
                         return Err(error(n, "Missing return value"));
                     }
                     for (_, code) in s.deferred.iter().rev() {
                         out += code;
                     }
-                    out += &if s.result.is("void") {
+                    out += &if result.is("void") {
                         "return;\n".into()
                     } else {
                         format!("return result_{id};\n")

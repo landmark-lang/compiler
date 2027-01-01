@@ -110,12 +110,124 @@ impl Eval<'_> {
         Ok(())
     }
 
+    /// Determine the scalar or declared operator result without reading
+    /// any placeholder parameter value from the interpreter environment.
+    fn callback_type(&self, env: &Env, id: NodeId) -> Res<Ty> {
+        use crate::semantic::calls::{Argument, Call};
+        let Some(e) = self.node(id).as_expression() else {
+            return self.operand_type(env, id);
+        };
+        let op = e.operator.ok_or("Missing callback operator")?;
+        let right = e.right.ok_or("Missing operand")?;
+        if op == Typecast {
+            return self.operand_type(env, right);
+        }
+        if op == InstanceOf {
+            return Ok(Ty::simple("boolean"));
+        }
+        let rhs = self.callback_type(env, right)?;
+        let lhs = e.left.map(|i| self.callback_type(env, i)).transpose()?;
+        let owner = lhs.as_ref().unwrap_or(&rhs);
+        if let Some(token) = op.spelling().filter(|t| {
+            self.symbols
+                .has_operator(owner, t, 1 + usize::from(lhs.is_some()))
+        }) {
+            let args = [Argument {
+                ty: rhs.clone(),
+                known: None,
+            }];
+            return self
+                .semantics()
+                .select(Call {
+                    access: &self.access,
+                    owner,
+                    receiver: Some(false),
+                    known_receiver: false,
+                    lookup: Lookup::Operator(token, None),
+                    args: if lhs.is_some() { &args } else { &[] },
+                    explicit: &[],
+                })
+                .map(|call| call.sig.result);
+        }
+        match op {
+            Equals | NotEquals | Lesser | Greater | LesserOrEqual | GreaterOrEqual
+            | ConditionalAnd | ConditionalOr | Not => Ok(Ty::simple("boolean")),
+            _ if rhs.float() => Ok(rhs),
+            _ if owner.integer() || owner.float() => Ok(owner.clone()),
+            _ => Err("Cannot infer comptime callback result. Add a return type".into()),
+        }
+    }
+
+    /// Resolve named callbacks in the current module without mistaking a
+    /// shadowing local variable for a function declaration.
+    pub(super) fn callback_site(&self, env: &Env, id: NodeId) -> bool {
+        let n = self.node(id);
+        n.as_function().is_some()
+            || (n.as_identifier().is_some()
+                && !env.contains_key(&n.id)
+                && !self
+                    .symbols
+                    .free_functions(self.a, self.access.ns, &n.id)
+                    .is_empty())
+    }
+
+    /// Select a single compatible named callback or construct a literal.
+    /// No candidates are executed to decide which signature fits.
+    pub(super) fn contextual_callback(
+        &mut self,
+        env: &mut Env,
+        id: NodeId,
+        hint: Option<&Ty>,
+    ) -> Res<Constant> {
+        let n = self.node(id);
+        if n.as_function().is_some() {
+            return self.callback(env, id, true, hint);
+        }
+        let Some(target) = hint.filter(|t| t.is("fn")) else {
+            return self.expression(env, id);
+        };
+        let ctx = self.semantics();
+        let mut candidates = self
+            .symbols
+            .free_functions(self.a, self.access.ns, &n.id)
+            .into_iter()
+            .filter(|&func| {
+                let node = self.node(func);
+                if self.access.check(self.symbols, node, "").is_err()
+                    || node.flags & (FLAG_EXTERNAL | FLAG_UNSAFE) != 0
+                {
+                    return false;
+                }
+                let Ok(sub) = ctx.named_callback(func, &self.access, target) else {
+                    return false;
+                };
+                let Ok(sig) = ctx.signature(func, &sub) else {
+                    return false;
+                };
+                let mut shape = sig.params;
+                shape.push(sig.result);
+                target.accepts_shape(&Ty("fn".into(), shape))
+            });
+        let Some(func) = candidates.next().filter(|_| candidates.next().is_none()) else {
+            return Err(format!("Unknown identifier or ambiguous function {}", n.id));
+        };
+        self.callback(env, func, false, Some(target))
+    }
+
     /// A closure snapshots captured bindings at creation. Mutable captures
     /// use private cells shared by calls through copies of the same callback.
-    pub(super) fn callback(&mut self, env: &Env, id: NodeId, anonymous: bool) -> Res<Constant> {
+    pub(super) fn callback(
+        &mut self,
+        env: &Env,
+        id: NodeId,
+        anonymous: bool,
+        expected: Option<&Ty>,
+    ) -> Res<Constant> {
         let node = self.node(id);
         let sub = if anonymous {
-            self.sub.clone()
+            self.semantics().callback_sub(id, &self.sub, expected)?
+        } else if let Some(target) = expected.filter(|t| t.is("fn")) {
+            self.semantics().named_callback(id, &self.access, target)?
         } else {
             Sub::new()
         };
@@ -131,7 +243,45 @@ impl Eval<'_> {
         {
             return Err("Runtime-only call in comptime".into());
         }
-        let sig = self.semantics().signature(id, &sub)?;
+        let mut sig = self.semantics().signature(id, &sub)?;
+        if anonymous && sig.result.is("void") && !sub.contains_key(&format!("$return{id}")) {
+            // Infer straight-line results from types only. Never run a body to
+            // discover its signature (it can mutate captures or raise errors).
+            let f = node.as_function().unwrap();
+            if let Some(index) = f.children.children.iter().position(|&stmt| {
+                self.node(stmt)
+                    .as_directive()
+                    .is_some_and(|d| d.kind == DirectiveKind::Return && d.arg1.is_some())
+            }) {
+                let mut types = env.clone();
+                for (&pid, t) in f.params.iter().zip(&sig.params) {
+                    types.insert(
+                        self.node(pid).id.clone(),
+                        (Constant::Unit, false, t.label()),
+                    );
+                }
+                for &stmt in &f.children.children[..=index] {
+                    let n = self.node(stmt);
+                    if let Some(v) = n.as_variable() {
+                        let ty = if let Some(d) = &v.data_type {
+                            self.semantics().ty(d, &sub)?
+                        } else {
+                            self.callback_type(
+                                &types,
+                                v.initial_value.ok_or("Missing initializer")?,
+                            )?
+                        };
+                        types.insert(n.id.clone(), (Constant::Unit, false, ty.label()));
+                    }
+                    if let Some(d) = n.as_directive().filter(|d| d.kind == DirectiveKind::Return) {
+                        if let Some(value) = d.arg1 {
+                            sig.result = self.callback_type(&types, value)?;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         let mut args = sig.params;
         args.push(sig.result);
         let mut captured = Env::new();

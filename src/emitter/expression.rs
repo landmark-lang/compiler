@@ -361,7 +361,7 @@ impl Generator<'_> {
             }
             AstValue::FunctionCall(c) => self.call(s, id, c, expected),
             AstValue::PropertyReference(r) => self.member(s, r, expected),
-            AstValue::Function(_) => self.closure(s, id),
+            AstValue::Function(_) => self.closure(s, id, expected),
             AstValue::Expression(e) => self.operator(s, e),
             AstValue::MatchBody(m) => self.match_expr(s, id, m, expected),
             AstValue::ObjectLiteral(obj) => {

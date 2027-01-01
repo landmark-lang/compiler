@@ -74,6 +74,19 @@ impl Generator<'_> {
                 .cloned()
                 .ok_or_else(|| format!("Unknown module value {name}"));
         }
+        let explicit: Vec<Ty> = call
+            .and_then(|c| c.generic_template.as_ref())
+            .into_iter()
+            .flat_map(|g| &g.list)
+            .map(|d| self.ty(d, &s.sub))
+            .collect::<Res<_>>()?;
+        let field = if receiver.is_some() {
+            self.fields(&ty)?
+                .into_iter()
+                .find(|(field, _)| field == name)
+        } else {
+            None
+        };
         let mut args = vec![];
         if let Some(c) = call {
             // #stringify opts the final array literal into explicit element
@@ -85,15 +98,23 @@ impl Generator<'_> {
                     .last()
                     .is_some_and(|&id| self.node(id).kind == AstKind::ListLiteral)
                 && self.stringify_argument(&ty, name, receiver.is_some(), ids.len());
-            for (i, id) in ids.iter().copied().enumerate() {
-                if stringify && i + 1 == ids.len() {
-                    let target = Ty::of("Array", Ty::simple("string"));
-                    let block = self.node(id).as_block().unwrap();
-                    args.push(self.aggregate(s, id, block, Some(&target), true)?);
-                } else {
-                    args.push(self.expr(s, id, None)?);
-                }
-            }
+            let access = s.access();
+            args = self.lower_arguments(
+                s,
+                &ids,
+                Call {
+                    access: &access,
+                    owner: &ty,
+                    receiver: receiver.as_ref().map(|r| r.writable),
+                    known_receiver: receiver.as_ref().is_some_and(|r| r.constant.is_some()),
+                    lookup: Lookup::Named(name, ns),
+                    args: &[],
+                    explicit: &explicit,
+                },
+                expected,
+                stringify,
+                field.as_ref().map(|(_, t)| t),
+            )?;
         }
         if r.is_static
             && self.is_enum(&ty)
@@ -109,11 +130,7 @@ impl Generator<'_> {
             return self.construct(s, ty, name, args);
         }
         if let Some(recv) = &receiver {
-            if let Some((_, t)) = self
-                .fields(&ty)?
-                .into_iter()
-                .find(|(field, _)| field == name)
-            {
+            if let Some((_, t)) = field {
                 let mut field = Value::new(t, format!("({}).f_{name}", recv.code));
                 let assignable = self
                     .symbols
@@ -139,13 +156,15 @@ impl Generator<'_> {
                 owner = Ty::of("Ref", val.ty.clone());
             }
         }
-        let explicit = call
-            .and_then(|c| c.generic_template.as_ref())
-            .into_iter()
-            .flat_map(|g| &g.list)
-            .map(|d| self.ty(d, &s.sub))
-            .collect::<Res<_>>()?;
-        self.invoke(s, owner, receiver, Lookup::Named(name, ns), args, explicit)
+        self.invoke_expected(
+            s,
+            owner,
+            receiver,
+            Lookup::Named(name, ns),
+            args,
+            explicit,
+            expected,
+        )
     }
 
     /// Ordinary arrays retain homogeneous inference. For annotated
@@ -265,25 +284,42 @@ impl Generator<'_> {
                 types.push(self.ty(d, &s.sub)?);
             }
         }
-        let mut args = vec![];
         let candidates = self.symbols.free_functions(self.a, s.ns, name);
-        for (i, v) in self.args(c).into_iter().enumerate() {
-            if candidates.len() == 1
-                && self
-                    .node(candidates[0])
-                    .as_function()
-                    .unwrap()
-                    .params
-                    .get(i)
-                    .is_some_and(|&p| self.node(p).flags & FLAG_COMPTIME != 0)
-            {
-                args.push(self.evaluate(s, v)?);
-            } else {
-                args.push(self.expr(s, v, None)?);
+        let ids = self.args(c);
+        let callee = if name.is_empty() {
+            let target = c.tagged.ok_or("Missing callee")?;
+            if self.node(target).as_function().is_some() {
+                let args = ids
+                    .iter()
+                    .map(|&v| self.expr(s, v, None))
+                    .collect::<Res<Vec<_>>>()?;
+                let mut types = args.iter().map(|v| v.ty.clone()).collect::<Vec<_>>();
+                types.push(expected.cloned().unwrap_or_default());
+                let callee = self.expr(s, target, Some(&Ty("fn".into(), types)))?;
+                return self.call_value(s, callee, args);
             }
-        }
-        if name.is_empty() {
-            let callee = self.expr(s, c.tagged.ok_or("Missing callee")?, None)?;
+            Some(self.expr(s, target, None)?)
+        } else {
+            None
+        };
+        let access = s.access();
+        let args = self.lower_arguments(
+            s,
+            &ids,
+            Call {
+                access: &access,
+                owner: &Ty::default(),
+                receiver: None,
+                known_receiver: false,
+                lookup: Lookup::Named(name, None),
+                args: &[],
+                explicit: &types,
+            },
+            expected,
+            false,
+            callee.as_ref().or_else(|| s.vars.get(name)).map(|v| &v.ty),
+        )?;
+        if let Some(callee) = callee {
             return self.call_value(s, callee, args);
         }
         if let Some(var) = s.vars.get(name) {
@@ -313,15 +349,128 @@ impl Generator<'_> {
         {
             return self.evaluate(s, id);
         }
-        self.invoke(
+        self.invoke_expected(
             s,
             Ty::default(),
             None,
             Lookup::Named(name, None),
             args,
             types,
+            expected,
         )
     }
+    /// Gather evidence from ordinary arguments before typing callbacks, even
+    /// when the callback comes first. Only code construction is deferred.
+    /// The resulting values keep their source slots for runtime sequencing.
+    fn lower_arguments(
+        &mut self,
+        s: &Scope,
+        ids: &[NodeId],
+        call: Call<'_>,
+        expected: Option<&Ty>,
+        stringify: bool,
+        callee: Option<&Ty>,
+    ) -> Res<Vec<Value>> {
+        let candidates = match call.lookup {
+            Lookup::Named(name, None) if call.owner.0.is_empty() => {
+                self.symbols.free_functions(self.a, s.ns, name)
+            }
+            _ => vec![],
+        };
+        let mut values = vec![None; ids.len()];
+        let mut pending = vec![];
+        let mut shapes = vec![Ty::default(); ids.len()];
+        for (i, &id) in ids.iter().enumerate() {
+            let node = self.node(id);
+            let staged = candidates.len() == 1
+                && self
+                    .node(candidates[0])
+                    .as_function()
+                    .unwrap()
+                    .params
+                    .get(i)
+                    .is_some_and(|&p| self.node(p).flags & FLAG_COMPTIME != 0);
+            let value = if staged {
+                self.evaluate(s, id)?
+            } else if stringify && i + 1 == ids.len() {
+                let target = Ty::of("Array", Ty::simple("string"));
+                self.aggregate(s, id, node.as_block().unwrap(), Some(&target), true)?
+            } else if node.as_function().is_some()
+                || (node
+                    .as_function_call()
+                    .is_some_and(|c| c.arguments.is_empty() && c.generic_template.is_none())
+                    && self
+                        .symbols
+                        .free_functions(self.a, s.ns, &node.id)
+                        .iter()
+                        .any(|&id| {
+                            self.node(id)
+                                .as_function()
+                                .unwrap()
+                                .generic_template
+                                .is_some()
+                        }))
+                || (node.kind == AstKind::ListLiteral
+                    && node.as_block().unwrap().children.is_empty())
+                || (node.as_identifier().is_some() && !s.vars.contains_key(&node.id))
+            {
+                if node.as_function().is_some() {
+                    shapes[i] = self.semantics().callback_shape(id, &s.sub)?;
+                }
+                pending.push(i);
+                continue;
+            } else {
+                self.expr(s, id, None)?
+            };
+            values[i] = Some(value);
+        }
+        while !pending.is_empty() {
+            let hints = if let Some(ty) = callee.filter(|ty| ty.is("fn")) {
+                ty.1.clone()
+            } else {
+                let args = values
+                    .iter()
+                    .zip(&shapes)
+                    .map(|(value, shape)| Argument {
+                        ty: value
+                            .as_ref()
+                            .map(|v| v.ty.clone())
+                            .unwrap_or_else(|| shape.clone()),
+                        known: value.as_ref().and_then(|v| v.constant.as_ref()),
+                    })
+                    .collect::<Vec<_>>();
+                self.semantics().argument_hints(
+                    Call {
+                        args: &args,
+                        ..call
+                    },
+                    expected,
+                )
+            };
+            // A producer callback can supply the missing input type of a
+            // consumer callback. Prefer one whose parameters are all known.
+            let index = pending
+                .iter()
+                .position(|&i| {
+                    let Some(f) = self.node(ids[i]).as_function() else {
+                        return hints.get(i).is_some_and(Ty::concrete);
+                    };
+                    f.params.iter().enumerate().all(|(j, &pid)| {
+                        self.node(pid).as_variable().unwrap().data_type.is_some()
+                            || hints
+                                .get(i)
+                                .and_then(|t| t.1.get(j))
+                                .is_some_and(Ty::concrete)
+                    })
+                })
+                .unwrap_or(0);
+            let i = pending.remove(index);
+            let hint = hints.get(i).filter(|t| t.concrete() || t.is("fn"));
+            values[i] = Some(self.expr(s, ids[i], hint)?);
+        }
+        Ok(values.into_iter().map(Option::unwrap).collect())
+    }
+
     /// Evaluate the callback once, check that it has an entry point, then
     /// pass its environment and arguments using the exact function signature.
     pub(super) fn call_value(&mut self, s: &Scope, callee: Value, args: Vec<Value>) -> Res<Value> {
@@ -365,6 +514,22 @@ impl Generator<'_> {
         args: Vec<Value>,
         explicit: Vec<Ty>,
     ) -> Res<Value> {
+        self.invoke_expected(s, owner, receiver, lookup, args, explicit, None)
+    }
+
+    /// A binding, return or callback may supply the only evidence for a
+    /// generic variable appearing solely in the result.
+    #[allow(clippy::too_many_arguments)]
+    fn invoke_expected(
+        &mut self,
+        s: &Scope,
+        owner: Ty,
+        receiver: Option<Value>,
+        lookup: Lookup<'_>,
+        args: Vec<Value>,
+        explicit: Vec<Ty>,
+        expected: Option<&Ty>,
+    ) -> Res<Value> {
         let arguments = args
             .iter()
             .map(|v| Argument {
@@ -382,7 +547,7 @@ impl Generator<'_> {
             args: &arguments,
             explicit: &explicit,
         };
-        let mut bound = self.semantics().select(call)?;
+        let mut bound = self.semantics().select_expected(call, expected)?;
         // Staging #stringify on a known string is optional. Leave room for
         // required comptime calls in packages with hundreds of templates.
         // Rebind the already evaluated arguments, never their expressions.
