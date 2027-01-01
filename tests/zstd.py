@@ -3,7 +3,7 @@ import random
 import struct
 import subprocess
 
-from compression import INVALID, LIMIT, run
+from compression_oracle import INVALID, LIMIT, run
 
 MAGIC = bytes.fromhex("28b52ffd")
 STREAM = MAGIC + b"\x00\x00"  # 1 KiB window, no content size

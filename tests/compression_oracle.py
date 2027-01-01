@@ -1,4 +1,7 @@
-"""Independent DEFLATE, zlib and gzip checks. Only this test uses Python codecs."""
+"""Independent DEFLATE, zlib and gzip checks shared with the Zstandard test.
+
+Keep this module distinct from Python's compression package, which gzip imports.
+"""
 import gzip
 from pathlib import Path
 import random
@@ -7,7 +10,6 @@ import subprocess
 import sys
 import zlib
 
-EXE = str(Path(sys.argv[1]).resolve())
 MODES = ("raw", "zlib", "gzip")
 LIMIT = "COMPRESSION_LIMIT"
 INVALID = "COMPRESSION_DATA"
@@ -15,7 +17,7 @@ INVALID = "COMPRESSION_DATA"
 
 def run(cases):
     """Keep binary inputs out of argv, including NUL bytes and large blocks."""
-    argv = [EXE]
+    argv = [str(Path(sys.argv[1]).resolve())]
     for i, (mode, data, limit) in enumerate(cases):
         path = Path(f"vector-{i}")
         path.write_bytes(data)

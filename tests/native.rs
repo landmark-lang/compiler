@@ -2483,7 +2483,7 @@ fn check_compression_oracle(name: &str, script: &str) {
 #[test]
 #[ignore = "requires the Landmark SDK, libuv and Python 3"]
 fn compression_interop() {
-    check_compression_oracle("compression", "compression.py");
+    check_compression_oracle("compression", "compression_oracle.py");
 }
 
 /// Exercise both directions of the Zstandard wire format without linking
