@@ -17,6 +17,8 @@ impl Ty {
             "DynamicLibrary" => "lm_Library *",
             "ChildProcess" => "lm_Child *",
             "ProcessStatus" | "ProcessOutput" => "lm_ProcessOutput *",
+            "SharedRef" => "lm_Shared *",
+            "AtomicRef" => "lm_AtomicRef *",
             "AtomicInt" => "lm_Atomic *",
             "IntChannel" => "lm_Channel *",
             "TaskGroup" => "lm_Group *",
@@ -105,6 +107,9 @@ impl Generator<'_> {
             return Err("Unbounded generic type expansion".into());
         }
         let layout = self.semantics().layout(t)?;
+        if t.is("SharedRef") || t.is("AtomicRef") {
+            self.shared_payload(t)?;
+        }
         if t.is("Array") {
             if let Some(elem) = t.1.first() {
                 self.semantics().require_copyable(elem, "Array")?;

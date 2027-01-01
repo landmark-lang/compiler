@@ -833,6 +833,8 @@ impl Generator<'_> {
         if matches!(
             op,
             "array"
+                | "shared_new"
+                | "shared_copy"
                 | "new"
                 | "box"
                 | "move"
@@ -870,6 +872,8 @@ impl Generator<'_> {
         let (instance, arity) = match op {
             "volatile_clear" | "raise" | "spawn" | "array" | "box" | "recover" | "delete"
             | "move" => (false, 1),
+            "shared_new" => (false, 1),
+            "shared_read" | "shared_copy" | "atomic_ref_read" => (true, 0),
             "new" | "task_pending" => (false, 0),
             "task_resolve" | "task_reject" => (false, 2),
             "address" | "empty" | "valid" | "read" | "lock" | "unlock" | "bytes" => (true, 0),
@@ -892,6 +896,46 @@ impl Generator<'_> {
                 .ok_or_else(|| format!("Missing element type for {op}"))
         };
         let code = match op {
+            // Snapshot descriptors are never copied into foreign ledgers.
+            // Only the checked bytes enter the shared region.
+            "shared_new" => {
+                let v = &args[0];
+                if !result.is("SharedRef") || elem()? != &v.ty {
+                    return Err("Expected SharedRef[T] for the supplied value".into());
+                }
+                let data = &v.code;
+                if v.ty.is("string") {
+                    format!("lm_shared_new({data}.data,{data}.length,1)")
+                } else if v.ty.is("Array") {
+                    let c = v.ty.1[0].c();
+                    format!("lm_shared_new({data}.data,{data}.length,sizeof({c}))")
+                } else {
+                    format!("lm_shared_new(&{data},1,sizeof({data}))")
+                }
+            }
+            "shared_read" | "shared_copy" | "atomic_ref_read" => {
+                let owner = &receiver.as_ref().unwrap().ty;
+                let atomic = op == "atomic_ref_read";
+                let kind = if atomic { "AtomicRef" } else { "SharedRef" };
+                if !owner.is(kind) || owner.1.first() != Some(&result) {
+                    return Err(format!("{kind} read must return its payload type"));
+                }
+                if atomic && (result.is("string") || result.is("Array")) {
+                    return Err("Use load(ctx).deref(ctx) to read shared text or arrays".into());
+                }
+                if op == "shared_read" && (result.is("string") || result.is("Array")) {
+                    return Err("Use deref(ctx) to copy shared text or array storage into the current loop".into());
+                }
+                if result.is("string") {
+                    format!("lm_shared_text({r})")
+                } else if result.is("Array") {
+                    format!("lm_shared_array({r},sizeof({}))", result.1[0].c())
+                } else {
+                    let c = result.c();
+                    let read = if atomic { "lm_atomic_ref_read" } else { "lm_shared_read" };
+                    format!("({{ {c} snapshot; {read}({r},&snapshot,sizeof(snapshot)); snapshot; }})")
+                }
+            }
             // Lower erasure to observable stores, even under LTO. No runtime
             // symbol or platform-specific inline assembly is required.
             "volatile_clear" => {

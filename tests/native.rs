@@ -2538,3 +2538,32 @@ fn contextual_callback_inference() {
         p.fail(source, message);
     }
 }
+
+/// Only descriptors with an explicit deep-copy adapter may enter a shared region.
+/// Validate nested fields even if the value never reaches Thread::start.
+#[test]
+#[ignore = "requires the Landmark SDK"]
+fn shared_snapshot_boundaries() {
+    let p = Project::new("shared-boundaries");
+    for value in [
+        "SharedRef[Ref[int]]::new(__local, copy(__local, 1))",
+        "SharedRef[Bad]::new(__local, Bad { link: copy(__local, 1) })",
+        "SharedRef[Array[string]]::new(__local, [\"a\"])",
+        "SharedRef[AtomicInt]::new(__local, AtomicInt::new(__local, 1))",
+        "SharedRef[tuple(int, string)]::new(__local, tuple(2, \"test\"))",
+    ] {
+        p.fail(
+            &format!("class Bad {{ public link: Ref[int]; }} fn main() {{ let bad = {value}; }}"),
+            "pointer-free",
+        );
+    }
+    p.fail(
+        "fn main(){let s = SharedRef[string]::new(__local, \"x\"); let value = s.deref();}",
+        "deref(ctx)",
+    );
+    p.fail(
+        "fn make(): SharedRef[int] {return SharedRef[int]::new(__local, 1);}
+         fn main(){let work = Thread::start(__local, make);}",
+        "cannot transfer SharedRef[int] as output",
+    );
+}

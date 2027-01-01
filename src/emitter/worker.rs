@@ -8,6 +8,9 @@ use super::*;
 /// operations touch only synchronized storage and cannot park a coroutine.
 pub(super) fn permitted_method(n: &AstNode) -> bool {
     matches!(
+        attr(n, "intrinsic"),
+        Some("shared_read" | "atomic_ref_read")
+    ) || matches!(
         attr(n, "native"),
         Some(
             "lm_atomic_load"
@@ -28,7 +31,11 @@ impl Ty {
         self.integer() || self.float() || self.is("boolean") || self.is("Unit")
     }
     pub(super) fn transferable(&self) -> bool {
-        self.worker_scalar() || self.is("AtomicInt") || self.is("IntChannel")
+        self.worker_scalar()
+            || self.is("AtomicInt")
+            || self.is("IntChannel")
+            || self.is("SharedRef")
+            || self.is("AtomicRef")
     }
 }
 
@@ -72,6 +79,26 @@ impl Generator<'_> {
 }
 
 impl Generator<'_> {
+    /// A published snapshot can outlive the thread that created it. Reuse
+    /// the stricter thread *result* rules, including for each array element.
+    /// Only the outermost string/array descriptor has a deep-copy adapter.
+    pub(super) fn shared_payload(&self, handle: &Ty) -> Res<()> {
+        let [payload] = handle.1.as_slice() else {
+            return Err("Expected one shared payload type".into());
+        };
+        if payload.is("string") {
+            return Ok(());
+        }
+        let flat = if payload.is("Array") {
+            payload.1.first().ok_or("Missing shared array element")?
+        } else {
+            payload
+        };
+        self.thread_payload(flat, false).map_err(|_| format!(
+            "{} requires pointer-free, copyable data, a string or an array of pointer-free values", handle.label()
+        ))
+    }
+
     /// Check the entire by-value layout before copying bytes between loops.
     /// Input handles borrow their parent arena through the joining task.
     /// The child arena is gone by join, so outputs cannot carry handles.

@@ -1079,6 +1079,8 @@ pub fn io_object(name: &str) -> bool {
                 | "ChildProcess"
                 | "ProcessInput"
                 | "ProcessReader"
+                | "SharedRef"
+                | "AtomicRef"
                 | "AtomicInt"
                 | "IntChannel"
                 | "TaskGroup"
