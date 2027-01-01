@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   frontend:
+    # Keep the default suite runnable from the compiler checkout alone.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,12 +22,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # HTTP/2 fixtures require nghttp2 >= 1.64, newer than Ubuntu 24.04 supplies.
+        os: [ubuntu-26.04, macos-latest]
     runs-on: ${{ matrix.os }}
     env:
       CC: clang
       LMK_ARENA_SIZE: "1024"
-      LMK_ROOT: ${{ github.workspace }}
+      LMK_HOME: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,13 +42,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: landmark-lang/stdlib
-          ref: dev
+          ref: stable
           path: std
           token: ${{ secrets.LANDMARK_SDK_READ || github.token }}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libuv1-dev meson ninja-build
-      - if: runner.os == 'macOS'
-        run: brew install meson ninja libuv
+      - name: Install native test dependencies on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libuv1-dev libssl-dev openssl libnghttp2-dev libxml2-dev zstd meson ninja-build
+      - name: Install native test dependencies on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install meson ninja libuv openssl@3 libnghttp2 zstd
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
       - name: Check runtime with sanitizers
         run: |
           meson setup native runtime -Db_sanitize=address,undefined -Db_lundef=false

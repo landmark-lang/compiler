@@ -1,10 +1,35 @@
-//! Run with the SDK checkout (compiler, runtime, std and lib siblings):
+//! Run with LMK_HOME set or with compiler, runtime, std and lib as siblings.
 //! cargo test --test native -- --ignored
 use std::{
     fs,
     path::PathBuf,
     process::{Command, Output},
 };
+
+/// Use the same installation as the compiler under test. An SDK checkout
+/// defaults to the compiler's parent when neither variable is set.
+fn sdk_root() -> PathBuf {
+    ["LMK_HOME", "LMK_ROOT"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from)
+        .find(|root| root.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
+}
+
+/// Cargo compiles ignored tests in a standalone frontend checkout. Only
+/// load the SDK guide when a test actually runs its documented programs.
+fn standard_library_guide() -> String {
+    let path = sdk_root().join("std/README.md");
+    fs::read_to_string(&path)
+        .unwrap_or_else(|error| {
+            panic!(
+                "Cannot read {} ({error}). Set LMK_HOME to an SDK containing std/README.md",
+                path.display()
+            )
+        })
+        .replace("\r\n", "\n")
+}
 
 struct Project(PathBuf);
 impl Project {
@@ -257,7 +282,11 @@ fn references_operators_and_comptime() {
 #[ignore = "requires the Landmark SDK and libuv"]
 fn test_package() {
     let p = Project::new("app");
-    fs::copy("test/config.json", p.0.join("config.json")).unwrap();
+    // Build the isolated app against the same verified dependency graph
+    // that lmc get prepared for the example project.
+    for file in ["config.json", "lmk.lock"] {
+        fs::copy(format!("test/{file}"), p.0.join(file)).unwrap();
+    }
     fs::create_dir_all(p.0.join("src/helpers")).unwrap();
     for file in ["main.lmk", "demo.lmk", "helpers/text.lmk"] {
         fs::copy(format!("test/src/{file}"), p.0.join("src").join(file)).unwrap();
@@ -390,7 +419,7 @@ fn library_exports_and_tool_errors() {
     assert!(out.join("libprobe.a").exists());
     let header = fs::read_to_string(out.join("probe.lmk.h")).unwrap();
     assert!(header.contains("int32_t * lm_export_read(int32_t *"));
-    let include = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../runtime/include");
+    let include = sdk_root().join("runtime/include");
     fs::write(
         p.0.join("client.c"),
         r#"#include "probe.lmk.h"
@@ -803,7 +832,7 @@ fn tls_streams() {
     }
 
     // Check the documented client and server against the same identity.
-    let guide = include_str!("../../std/README.md");
+    let guide = standard_library_guide();
     let example = guide
         .split_once("### TLS streams")
         .unwrap()
@@ -1328,7 +1357,7 @@ fn unicode_strings_and_formatting() {
         assert!(!c.contains("_formatPlan_"), "planner escaped into runtime");
         assert!(c.contains("_formatStep_"), "missing runtime fallback");
     }
-    let docs = fs::read_to_string("../std/README.md").unwrap();
+    let docs = standard_library_guide();
     let sample = docs
         .split_once("```landmark\n")
         .unwrap()
@@ -1649,7 +1678,7 @@ fn independent_core() {
     }
     let p = Project::new("core");
     let sdk = p.0.join("sdk");
-    let full = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let full = sdk_root();
     copy_tree(&full.join("runtime/include"), &sdk.join("runtime/include"));
     let core = fs::read_to_string(full.join("std/core.lmk")).unwrap();
     for module in core
@@ -1733,9 +1762,7 @@ fn standard_library_layers() {
 #[ignore = "requires the Landmark SDK, libuv and local sockets"]
 fn standard_library_examples() {
     let p = Project::new("sdk_examples");
-    let guide =
-        fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../std/README.md"))
-            .unwrap();
+    let guide = standard_library_guide();
     let example = |heading: &str| {
         guide
             .split_once(heading)
@@ -1800,10 +1827,7 @@ fn package_test_discovery() {
             .current_dir(p.0.join("src"))
             .arg("test")
             .args(args)
-            .env(
-                "LMK_HOME",
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."),
-            )
+            .env("LMK_HOME", sdk_root())
             .output()
             .unwrap()
     };
@@ -2115,7 +2139,7 @@ fn crypto_block_boundaries() {
 #[test]
 #[ignore = "requires the Landmark SDK and libuv"]
 fn documented_crypto_examples() {
-    let guide = include_str!("../../std/README.md");
+    let guide = standard_library_guide();
     let p = Project::new("crypto_examples");
     for (heading, expected) in [
         ("Authenticated messages", "paid"),

@@ -56,18 +56,16 @@ fn check_source(origin: &str, source: &str) -> Result<(), String> {
             return item.read() + item.extra() + k.value + n;
         }"#
     .to_owned();
-    let sdk = dir.join("std");
     parser.use_sources(
         move |path| match Path::new(path).file_name().unwrap().to_str().unwrap() {
             "main.lmk" => Ok(main.clone()),
             "vault.lmk" => Ok(PRIVATE.into()),
             "api.lmk" => Ok(api.clone()),
-            _ => fs::read_to_string(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../std")
-                    .join(Path::new(path).strip_prefix(&sdk).unwrap()),
-            )
-            .map_err(|e| e.to_string()),
+            // The fixture needs only int. Keep its reserved namespace and
+            // the real prelude import path without loading an external SDK.
+            "std.lmk" => Ok(r#"import "std:lmk/core";"#.into()),
+            "core.lmk" => Ok("final class int;".into()),
+            _ => Err(format!("Unexpected visibility fixture import {path}")),
         },
     );
     let mut a = AstArena::new();

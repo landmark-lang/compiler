@@ -152,9 +152,11 @@ Run `cargo test --test native -- --ignored http_protocols reuse_port_listeners` 
 
 ## Reproduce the build
 
+For the frontend alone, run `cargo test --locked --workspace` from the compiler checkout. This suite works without a Landmark SDK. The native documentation tests read `std/README.md` from the selected SDK when they run. For example, set `LMK_HOME` to the installation directory and run `cargo test --locked --test native -- --ignored standard_library_examples` to compile and run the examples.
+
 Start in the directory containing `compiler/`, `std/`, `runtime/`, `lib/` and `bin/`. Use a Rust toolchain with Cargo, a GNU C17 compiler with Clang-compatible extensions, `ar`, pthreads and libuv. Use Meson and Ninja for the independent runtime check. Verified hosts include macOS on Apple silicon and Debian Linux ARM64. The bundled libuv archive targets macOS ARM64. Elsewhere provide a compatible libuv via `LMK_LIBUV` or the system linker search path. `CC` selects the compiler executable. Set `LMK_HOME` to the absolute installation directory so the compiler and editor use the same SDK. The CLI also accepts `LMK_ROOT` as a legacy fallback.
 
-1. Check that `lib/server/1/config.json` describes the installed `server` package at version `0.0.1`, distribution `full`. The manifest in `compiler/test/config.json` selects it. Dependency resolution reads installed manifests and sources locally.
+1. Restore the example dependencies before running the full suite. With an empty package cache, CI runs `cargo build --locked` and `target/debug/lmc get --path=test tests/fixtures/server` from `compiler/`. This installs the local `server` fixture, fetches the Git dependency and writes `test/lmk.lock`. The native example test copies the manifest and lockfile together so each build verifies the same dependencies.
 2. Run the frontend and SDK tests, then install the compiler into the sibling `bin/` directory. The native tests require the SDK and are skipped by plain `cargo test`.
 
 ```sh
