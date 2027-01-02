@@ -380,10 +380,10 @@ Keep a temporary pointer and all of its uses in one evaluated function or block.
 | --- | --- |
 | `-O0` | Preserve runtime expressions and compile C at level zero. |
 | `-O1` | Fold eligible integer and boolean literal expressions. |
-| `-O2` | Also fold finite floating-point results, drop constant runtime branches after checking both arms, omit unused private declarations, inline scalar projections and reuse the trace frame’s task pointer at safe checkpoints. |
+| `-O2` | Also fold finite floating-point results, drop constant runtime branches after checking both arms, omit unused private declarations, inline scalar identities and direct field getters and reuse the trace frame’s task pointer at safe checkpoints. |
 | `-O3` | Also mark eligible internal functions inline and compile C at level three. |
 
-A scalar projection returns an unchanged primitive parameter or a scalar field of the receiver. It needs no allocation, conversion, call or suspension. The compiler retains ordinary frames for unsafe bodies, exports, closures, worker entries and functions that validate a `Context`. Optimized checkpoints read cancellation and propagation flags again after each call. Cleanup and error handling follow the same paths as a debug build.
+At `-O2` and above, an immutable parameterless getter that returns exactly one receiver field can read the field directly at the call site. The result must have the field's exact type and be numeric, boolean, a string or an array. The expression produces a value, so callers cannot assign through a getter. String and array descriptors borrow existing storage. Returning, storing or capturing them still applies the normal lifetime barriers at the escape site. Temporary receivers keep their cleanup. Scalar identity functions can also omit their frames. The compiler retains ordinary frames for unsafe bodies, exports, closures, worker entries and functions that validate a `Context`. Optimized checkpoints read cancellation and propagation flags again after each call. Cleanup and error handling follow the same paths as a debug build.
 
 The hosted runtime uses native stack switching on supported ARM64 and System V x86-64 targets. Foreign code shares the thread's signal mask. For per-task signal masks, build with `LMK_USE_UCONTEXT=1` on a platform providing the system context API. Changing this option invalidates the native build cache. Rebuild all SDK ABI 7 packages and native components together.
 

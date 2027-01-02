@@ -221,8 +221,18 @@ fn scoped_borrows_and_scalar_projections() {
         assert!(body("_borrowField(").contains("lm_cell("));
         assert!(!body("_compute(").contains("lm_cell("));
         assert!(!body("_scalar(").contains("lm_cell("));
-        for name in ["_getter_", "_scalar("] {
+        for name in ["_getter_", "_scalar(", "_title_", "_items_"] {
             assert_eq!(body(name).contains("LM_TRACE("), level == "-O0");
+        }
+        assert!(body("_formatted_").contains("LM_TRACE("));
+        for (caller, getter, field) in [
+            ("_projectedTitle(", "_title_", ".f_label"),
+            ("_projectedItems(", "_items_", ".f_data"),
+        ] {
+            let code = body(caller);
+            assert_eq!(code.contains(getter), level == "-O0");
+            assert_eq!(code.contains(&format!("){field};")), level != "-O0");
+            assert!(code.contains("lm_return_hold("));
         }
         assert_eq!(
             body("_compute(").contains("lm_unwinding_on("),
@@ -809,6 +819,13 @@ fn http_protocols() {
     p.source(include_str!("fixtures/http_server.lmk"));
     for level in ["-O0", "-O3"] {
         success(p.build(&["--debug", "--sanitize", level]));
+        // The ABI descriptors are read only at the completed-message
+        // handoff, independent of how many layers inspect the request.
+        let c = fs::read_to_string(p.0.join("dist/probe.lmk.c")).unwrap();
+        for getter in ["lm_http_method(", "lm_http_target(", "lm_http_body("] {
+            assert_eq!(c.matches(getter).count(), 1, "{getter}");
+        }
+        assert_eq!(c.matches("lm_http_component(").count(), 1);
         let client = Command::new("node")
             .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/http.cjs"))
             .arg(p.0.join("build/debug/probe"))

@@ -111,57 +111,79 @@ impl Generator<'_> {
             mutable,
         })
     }
-    /// A single scalar projection cannot allocate, transfer ownership, trap
-    /// on conversion or suspend. Type-check and emit the body normally, but
-    /// give C a small inline function with no observable task frame. Exclude
-    /// Context arguments since validating a destination is itself observable.
-    fn scalar_projection(&self, f: &LmkFunction, sig: &Signature, sub: &Sub) -> bool {
+    /// Recognize a single return without interpreting any user expressions.
+    /// Only an exact field read can borrow the receiver's existing storage.
+    fn returned_expression(&self, f: &LmkFunction) -> Option<NodeId> {
+        let [stmt] = f.children.children.as_slice() else {
+            return None;
+        };
+        self.node(*stmt)
+            .as_directive()
+            .filter(|d| d.kind == DirectiveKind::Return)?
+            .arg1
+    }
+
+    /// A field getter produces a value, never a writable place. Restrict
+    /// descriptor projections to immutable, parameterless methods. Returning
+    /// a field cannot create storage in the omitted frame. A later escape
+    /// (return, store or capture) still uses the caller's normal barriers.
+    pub(super) fn getter_field(
+        &self,
+        f: &LmkFunction,
+        sig: &Signature,
+        owner: &Ty,
+    ) -> Option<String> {
+        if !sig.receiver
+            || sig.mutable
+            || f.params.len() != 1
+            || !(sig.result.integer()
+                || sig.result.float()
+                || matches!(sig.result.0.as_str(), "boolean" | "string" | "Array"))
+        {
+            return None;
+        }
+        let field = self
+            .node(self.returned_expression(f)?)
+            .as_property_reference()?;
+        let base = self.node(field.head?);
+        let key = self.node(field.value?);
+        if field.is_static
+            || base.as_identifier().is_none()
+            || base.id != "this"
+            || key.as_identifier().is_none()
+        {
+            return None;
+        }
+        self.fields(owner)
+            .ok()?
+            .into_iter()
+            .find(|(name, ty)| name == &key.id && ty == &sig.result)
+            .map(|(name, _)| name)
+    }
+
+    /// Scalar identity functions have no storage to retain. Keep validating
+    /// explicit context parameters even when the result is a scalar.
+    fn simple_projection(&self, f: &LmkFunction, sig: &Signature, sub: &Sub) -> bool {
+        if sub
+            .get("Self")
+            .is_some_and(|owner| self.getter_field(f, sig, owner).is_some())
+        {
+            return true;
+        }
         if !(sig.result.integer() || sig.result.float() || sig.result.is("boolean"))
             || sig.params.iter().any(|t| t.is("Context"))
         {
             return false;
         }
-        let [stmt] = f.children.children.as_slice() else {
+        let Some(expr) = self.returned_expression(f).map(|id| self.node(id)) else {
             return false;
         };
-        let Some(expr) = self
-            .node(*stmt)
-            .as_directive()
-            .filter(|d| d.kind == DirectiveKind::Return)
-            .and_then(|d| d.arg1)
-            .map(|i| self.node(i))
-        else {
-            return false;
-        };
-        if expr.as_identifier().is_some() {
-            return f
-                .params
+        expr.as_identifier().is_some()
+            && f.params
                 .iter()
                 .skip(sig.receiver as usize)
                 .zip(&sig.params)
-                .any(|(&p, ty)| self.node(p).id == expr.id && ty == &sig.result);
-        }
-        let Some(field) = expr
-            .as_property_reference()
-            .filter(|r| !r.is_static && sig.receiver)
-        else {
-            return false;
-        };
-        let (Some(base), Some(key)) = (field.head, field.value) else {
-            return false;
-        };
-        let key = self.node(key);
-        self.node(base).as_identifier().is_some()
-            && self.node(base).id == "this"
-            && key.as_identifier().is_some()
-            && sub
-                .get("Self")
-                .and_then(|t| self.fields(t).ok())
-                .is_some_and(|fields| {
-                    fields
-                        .iter()
-                        .any(|(name, t)| name == &key.id && t == &sig.result)
-                })
+                .any(|(&p, ty)| self.node(p).id == expr.id && ty == &sig.result)
     }
 
     /// Emit a function for a concrete set of types and compiler-known arguments.
@@ -268,7 +290,7 @@ impl Generator<'_> {
             && capture.is_none()
             && known.is_empty()
             && n.flags & (FLAG_UNSAFE | FLAG_EXPORTED) == 0
-            && self.scalar_projection(f, &sig, &scope.sub);
+            && self.simple_projection(f, &sig, &scope.sub);
         scope.trace = !leaf_export && !projection && !self.freestanding;
         scope.standalone = !scope.trace || worker;
         scope.direct_task = self.level >= 2 && scope.trace && !worker && !scope.allow_unsafe;

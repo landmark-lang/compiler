@@ -24,7 +24,47 @@ fn compute(value: int): int {
     return scalar(item.getter());
 }
 
+/// Optimized projections must preserve ordinary value semantics for both
+/// string descriptors and generic array fields, including escaping results.
+class Payload[type T] {
+    public label: string;
+    public data: Array[T];
+
+    public fn title(this): string {
+        return this.label;
+    }
+
+    public fn items(this): Array[T] {
+        return this.data;
+    }
+
+    /// A conversion or allocating expression must retain its own frame.
+    public fn formatted(this): string {
+        return "[{0}]".format(__local, [this.label]);
+    }
+}
+
+fn projectedTitle(): string {
+    let item = Payload[int] { label: "x{0}".format(__local, [42]), data: [1, 2] };
+    return item.title();
+}
+
+fn projectedItems(): Array[int] {
+    let item = Payload[int] { label: "value", data: [19, 23] };
+    return item.items();
+}
+
 fn main() {
+    let item = Payload[int] { label: "value", data: [0] };
+    if item.formatted() != "[value]" {
+        panic("wrong formatted label");
+    }
+    let label = projectedTitle();
+    let numbers = projectedItems();
+    yieldNow();
+    if label != "x42" || numbers[0] + numbers[1] != 42 {
+        panic("dangling projected value");
+    }
     let left = borrow(23);
     let right = borrowField();
     yieldNow();

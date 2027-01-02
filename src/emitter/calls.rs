@@ -701,6 +701,23 @@ impl Generator<'_> {
             return Ok(Value::new(sig.result, format!("({{ {setup}{body} }})")));
         }
         let sig = self.specialize(id, sub, None, &known)?;
+        // Specialize first so access checks, body diagnostics and editor
+        // facts are identical at every level. A named receiver is evaluated
+        // once. Keep temporary cleanup and unsafe/native calls untouched.
+        if self.level >= 2
+            && !self.freestanding
+            && !s.allow_unsafe
+            && !s.worker
+            && known.is_empty()
+            && n.flags & (FLAG_UNSAFE | FLAG_EXPORTED | FLAG_NATIVE | FLAG_EXTERNAL) == 0
+            && attr(n, "native").is_none()
+        {
+            if let Some(recv) = receiver.as_ref().filter(|v| v.place) {
+                if let Some(field) = self.getter_field(n.as_function().unwrap(), &sig, &owner) {
+                    return Ok(Value::new(sig.result, format!("({}).f_{field}", recv.code)));
+                }
+            }
+        }
         let mut pre = String::new();
         let mut values = vec![];
         // Mutating native string calls replace their backing buffer. Track

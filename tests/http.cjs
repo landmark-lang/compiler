@@ -43,6 +43,15 @@ async function http1(port, secure) {
     assert.match(response, /set-cookie: a=b\r\nset-cookie: c=d/);
     assert(response.includes("HTTP/1.1|POST|/é|+ &|localhost|one,two|ok|a\0bcHTTP/1.1 200 OK"));
     assert(response.endsWith("HTTP/1.1|GET|/fast|-|localhost||-|"));
+    const cached = await exchange(["POST /cache?x=%2B HTTP/1.1\r\n" + end + "Content-Length: 5\r\n\r\na=A+B"]);
+    assert(cached.endsWith("localhost|+|A B"), cached);
+    assert((await exchange([second.replace("/fast", "/malformed?x=%")])).startsWith("HTTP/1.1 400"));
+    // A literal trailing question mark starts an empty query. Later
+    // question marks belong to the value, even in absolute-form targets.
+    for (const [target, value] of [["/fast?", "-"], ["/fast?a=x?y", "x?y"]]) {
+        const split = await exchange([second.replace("/fast", target)]);
+        assert(split.endsWith(`HTTP/1.1|GET|/fast|${value}|localhost||-|`), split);
+    }
     const absolute = await exchange([second.replace("/fast", "http://example.test/fast?a=1")]);
     assert(absolute.endsWith("HTTP/1.1|GET|/fast|1|example.test||-|"));
     const put = "PUT /echo HTTP/1.1\r\n" + end;
@@ -74,6 +83,13 @@ async function http1(port, secure) {
     const options = await exchange([second.replace("GET", "OPTIONS")]);
     assert(options.includes("204 No Content") && options.includes("allow: GET, HEAD, OPTIONS"));
     assert(!options.includes("Content-Length"));
+    assert(options.includes("x-final: first\r\nx-final: OPTIONS") && !options.includes("x-layer: inner"));
+    // Only POST on this path uses the rejection pipeline. Both protocol
+    // writers must frame the replacement body returned by the first hook.
+    const denied = await exchange(["POST /pages/edit HTTP/1.1\r\n" + end + "Content-Length: 0\r\n\r\n"]);
+    assert(denied.startsWith("HTTP/1.1 403") && denied.endsWith("\r\n\r\ndenied"), denied);
+    assert.match(denied, /content-length: 6\r\n/i);
+    assert(denied.includes("x-final: POST"));
     for (const path of ["/pages", "/pages/edit", "/pages/escape", "/pages/", "/pages%2Fedit", "/pages//edit", "/è"]) {
         const out = await exchange([second.replace("/fast", path + "?a=check")]);
         assert(out.includes("HTTP/1.1|GET|" + path + "|check|"), out);
@@ -86,8 +102,10 @@ async function http1(port, secure) {
     assert(multi.includes("allow: GET, POST, HEAD, OPTIONS"));
     const blocked = await exchange([second.replace("/fast", "/blocked")]);
     assert(blocked.startsWith("HTTP/1.1 403") && !blocked.includes("x-layer"));
+    assert(blocked.includes("x-final: first\r\nx-final: GET"));
     const chained = await exchange([second]);
-    assert(chained.includes("x-layer: inner\r\nx-layer: outer"));
+    assert(chained.includes("x-layer: inner\r\nx-layer: outer\r\nx-final: first\r\nx-final: GET"));
+    assert.equal(chained.match(/x-final:/g).length, 2);
     assert((await exchange([second.replace("GET", "DELETE")])).startsWith(secure ? "HTTP/1.1 202" : "HTTP/1.1 405"));
     assert((await exchange([second.replace("/fast", "/absent")])).startsWith(secure ? "HTTP/1.1 202" : "HTTP/1.1 404"));
 }
@@ -115,13 +133,23 @@ async function multiplex(port, secure) {
             const [headers, body] = await request(path);
             assert.equal(headers[":status"], 200);
             assert.equal(headers.connection, undefined);
+            assert.equal(headers["x-final"], "first, GET");
+            assert.equal(headers["x-layer"], path === "/fast" ? "inner, outer" : "outer");
             assert.deepEqual(headers["set-cookie"], ["a=b", "c=d"]);
             assert.equal(body.toString(), `HTTP/2|GET|${path}|-|localhost||-|`);
             order.push(path);
         }));
         assert.deepEqual(order, ["/fast", "/slow"]);
+        const [, cached] = await request("/cache?x=%2B", "POST", "a=A+B");
+        assert.equal(cached.toString(), "localhost|+|A B");
+        assert.equal((await request("/malformed?x=%"))[0][":status"], 400);
         const [miss, result] = await request("/other?x=1");
         assert.equal(miss[":status"], secure ? 202 : 404);
+        assert.equal(miss["x-final"], "first, GET");
+        const [denied, message] = await request("/pages/edit", "POST");
+        assert.equal(denied[":status"], 403);
+        assert.equal(denied["x-final"], "POST");
+        assert.equal(message.toString(), "denied");
         if (secure) {
             assert.equal(result.toString(), "/other?x=1");
             const [delegated, payload] = await request("/delegated?a=value");
@@ -136,6 +164,8 @@ async function multiplex(port, secure) {
         assert.equal(headers[":status"], 201);
         assert.deepEqual(body, data);
         const [head, empty] = await request("/fast", "HEAD");
+        assert.equal(head["x-layer"], "inner, outer");
+        assert.equal(head["x-final"], "first, HEAD");
         assert(Number(head["content-length"]) > 0 && !empty.length);
         assert.equal((await request("/bad"))[0][":status"], 500);
         // Wait for the interim response before sending DATA, then append

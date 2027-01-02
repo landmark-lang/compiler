@@ -54,10 +54,60 @@ fn invalid(request: HttpRequest): HttpResponse {
     return HttpResponse::text("invalid").withHeader(__local, "X", "a\r\nInjected: true");
 }
 
+/// Initialize every derived view in a frame that ends before the handler.
+fn prime(request: HttpRequest) {
+    request.headers(__local);
+    request.trailers(__local);
+    request.query(__local);
+    request.form(__local);
+}
+
+/// All views must survive the middleware scope, a request copy and suspension.
+/// Repeating lookups with a fresh destination must not rebuild the indexes.
+fn cached(request: HttpRequest): HttpResponse {
+    let alias = request;
+    yieldNow();
+    lifetime scratch;
+    let before = scratch.objects();
+    let path = alias.path(scratch);
+    let headers = alias.headers(scratch);
+    let trailers = alias.trailers(scratch);
+    let query = alias.query(scratch);
+    let form = alias.form(scratch);
+    if scratch.objects() != before || path != "/cache" || trailers.size() != 0 {
+        return HttpResponse::empty(500);
+    }
+    let independent = headers.snapshot(__local);
+    return HttpResponse::text("{0}|{1}|{2}".format(
+        __local,
+        [
+            independent.get("HOST").unwrap(),
+            query.get("x").unwrap(),
+            form.get("a").unwrap()
+        ]
+    ));
+}
+
+/// Bad input must still fail on a retry, never masquerade as an empty index.
+fn malformed(request: HttpRequest): HttpResponse {
+    if try(request.query(__local)).isErr() && try(request.query(__local)).isErr() {
+        return HttpResponse::empty(400);
+    }
+    return HttpResponse::empty(500);
+}
+
 /// The first layer can stop a request or inspect a downstream result.
 fn outer(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpResponse {
+    // Exercise query-first access before even the router has split the
+    // target. The UTF-8 prefix must not change the query's byte offset.
+    if request.target() == "/é?a=%2B+%26" && request.query(__local).get("a").unwrap() != "+ &" {
+        return HttpResponse::empty(500);
+    }
     if request.path(__local) == "/blocked" {
         return HttpResponse::empty(403);
+    }
+    if request.path(__local) == "/cache" {
+        prime(request);
     }
     return next(request).withHeader(__local, "X-Layer", "outer");
 }
@@ -66,6 +116,24 @@ fn outer(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpRespo
 fn inner(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpResponse {
     await sleep(__local, 0);
     return next(request).withHeader(__local, "X-Layer", "inner");
+}
+
+/// Route-local rejection bypasses the endpoint but still reaches both finalizers.
+fn reject(request: HttpRequest, next: fn(HttpRequest) => HttpResponse): HttpResponse {
+    return HttpResponse::empty(401);
+}
+
+/// Replace a short-circuit response before either protocol computes its length.
+fn finish(request: HttpRequest, response: HttpResponse): HttpResponse {
+    if response.status() == 401 {
+        return HttpResponse::text(403, "denied");
+    }
+    return response.withHeader(__local, "X-Final", "first");
+}
+
+/// The second finalizer observes the first finalizer's replacement.
+fn stamp(request: HttpRequest, response: HttpResponse): HttpResponse {
+    return response.withHeader(__local, "X-Final", request.verb());
 }
 
 /// A custom framework can handle both unknown paths and unregistered verbs.
@@ -77,11 +145,17 @@ fn fallback(request: HttpRequest): HttpResponse {
 fn listen(ready: IntChannel) {
     defer ready.close();
     let mut routes = HttpRouter::new(__local);
-    routes.use(outer);
+    routes.after(finish);
+    routes.before(outer);
+    routes.after(stamp);
     let mut local: HttpPipeline;
     local.use(__local, inner);
-    routes.add("GET", "/fast", local.wrap(inspect));
+    routes.add("GET", "/fast", local, inspect);
+    local.use(__local, reject);
+    routes.add("POST", "/pages/edit", local, inspect);
     routes.add("GET", "/slow", slow);
+    routes.add("POST", "/cache", cached);
+    routes.add("GET", "/malformed", malformed);
     routes.add("POST", "/é", inspect);
     routes.add("POST", "/inspect", inspect);
     routes.add("PUT", "/echo", echo);
@@ -119,6 +193,7 @@ fn listen(ready: IntChannel) {
             protocols: ["h2", "http/1.1"]
         };
         let mut server = HttpServer::new("127.0.0.1", 0 as uint16, 16, tls, routes.handler());
+        routes.after(stamp);
         routes.add("GET", "/pages/e", invalid);
         routes.add("DELETE", "/fast", invalid);
         routes.add("GET", "/absent", invalid);
@@ -126,6 +201,7 @@ fn listen(ready: IntChannel) {
         server.startDual(8, 128);
     } else {
         let mut server = HttpServer::new("127.0.0.1", 0 as uint16, 16, routes.handler());
+        routes.after(stamp);
         routes.add("GET", "/pages/e", invalid);
         routes.add("DELETE", "/fast", invalid);
         routes.add("GET", "/absent", invalid);

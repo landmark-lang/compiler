@@ -1,6 +1,6 @@
 [package]
 name = "landmark-frontend"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 description = "The Landmark compiler, package manager and SDK installer"
 license-file = "LICENSE"
