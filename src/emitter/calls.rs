@@ -488,7 +488,8 @@ impl Generator<'_> {
         );
         let mut list = String::new();
         for (i, (t, v)) in params.iter().zip(args).enumerate() {
-            code += &format!("{} arg{i}={}; ", t.c(), self.convert(v, t, false)?.code);
+            let argument = self.convert(v, t, false)?;
+            code += &self.temporary_binding(&format!("arg{i}"), &argument, result, false)?;
             list += &format!(",arg{i}");
         }
         Ok(Value::new(
@@ -712,7 +713,11 @@ impl Generator<'_> {
             if x.place {
                 pre += &format!("{} *recv=&({}); ", owner.c(), x.code);
             } else {
-                pre += &format!("{} temp={}; {} *recv=&temp; ", owner.c(), x.code, owner.c());
+                // A temporary such as tryRead().isSome() must release the
+                // active guard even though no local variable was declared.
+                let explicit_drop = self.semantics().destructor(&owner) == Some(id);
+                pre += &self.temporary_binding("temp", &x, &sig.result, explicit_drop)?;
+                pre += &format!("{} *recv=&temp; ", owner.c());
             }
             if self.semantics().destructor(&owner) == Some(id) {
                 if let Some(flag) = x.owner_flag {
@@ -733,8 +738,9 @@ impl Generator<'_> {
             values.push("recv".into());
         }
         for (i, v) in runtime_args.iter().enumerate() {
-            pre += &format!("{} arg_{id}_{i}={}; ", v.ty.c(), v.code);
-            values.push(format!("arg_{id}_{i}"));
+            let name = format!("arg_{id}_{i}");
+            pre += &self.temporary_binding(&name, v, &sig.result, false)?;
+            values.push(name);
         }
         // A native allocator gets its first Context through the task frame.
         // Context methods themselves receive an ordinary pointer to self.

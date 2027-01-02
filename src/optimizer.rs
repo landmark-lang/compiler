@@ -1072,7 +1072,7 @@ pub fn io_object(name: &str) -> bool {
     host_snapshot(name)
         || matches!(
             name,
-            "Mutex"
+            "MutexGate"
                 | "Condition"
                 | "ProcessOutput"
                 | "ProcessStatus"

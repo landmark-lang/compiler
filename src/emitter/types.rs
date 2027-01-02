@@ -12,7 +12,7 @@ impl Ty {
             "byte" | "Unit" => "uint8_t",
             "Context" => "lmk_Lifetime *",
             "Task" => "lm_Task *",
-            "Mutex" => "lm_Mutex *",
+            "MutexGate" => "lm_Mutex *",
             "Condition" => "lm_Condition *",
             "DynamicLibrary" => "lm_Library *",
             "ChildProcess" => "lm_Child *",

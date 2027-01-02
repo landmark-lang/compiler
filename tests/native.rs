@@ -2567,3 +2567,26 @@ fn shared_snapshot_boundaries() {
         "cannot transfer SharedRef[int] as output",
     );
 }
+
+/// A shared guard cannot replace the protected value. Neither loop-owned
+/// lock may be transferred to an independent scheduler.
+#[test]
+#[ignore = "requires the Landmark SDK"]
+fn guard_access_boundaries() {
+    let p = Project::new("guard-access");
+    p.fail(
+        r#"import "std:async/sync";
+        fn main(){let lock=RwLock[int]::new(__local, 1); lock.read().set(2);}"#,
+        "RwLockReadGuard[int]::set",
+    );
+    for lock in ["Mutex", "RwLock"] {
+        p.fail(
+            &format!(
+                r#"import "std:async/sync";
+                fn take(value: {lock}[int]) {{}}
+                fn main(){{let t=Thread::start(__local, take, {lock}[int]::new(__local, 1));}}"#
+            ),
+            "cannot transfer",
+        );
+    }
+}

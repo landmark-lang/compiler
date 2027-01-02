@@ -238,32 +238,32 @@ fn locking() {
     let observed = changed.generation();
     changed.notifyAll();
     changed.wait(observed);
-    let lock = RwLock::new(__local);
+    let lock = RwLock[int]::new(__local, 0);
     let gate = Channel[int]::new(__local, 1);
     let reader = spawn(
         __local,
         fn(): int {
-            return lock.withRead(fn(): int {
+            return lock.withRead(fn(guard): int {
                 return gate.receive().unwrap();
             });
         }
     );
     yieldNow();
-    expect(lock.withRead(fn(): int {
+    expect(lock.withRead(fn(guard): int {
         return 2;
     }) == 2, "concurrent readers");
-    let log = copy(__local, 0);
     let writer = spawn(__local, fn() {
-        lock.withWrite(fn() {
-            log.set(1);
+        lock.withWrite(fn(guard) {
+            guard.set(1);
         });
     });
     yieldNow();
+    expect(lock.tryRead().isNone(), "no barging ahead of a queued writer");
     let second = spawn(
         __local,
         fn() {
-            lock.withRead(fn() {
-                expect(log.deref().unwrap() == 1, "writer priority");
+            lock.withRead(fn(guard) {
+                expect(guard.get() == 1, "writer priority");
             });
         }
     );
@@ -274,31 +274,31 @@ fn locking() {
     await writer;
     await second;
     let blocked = spawn(__local, fn() {
-        lock.withRead(fn() {
+        lock.withRead(fn(guard) {
             gate.receive();
         });
     });
     yieldNow();
     let pending = spawn(__local, fn() {
-        lock.withWrite(fn() {
-            log.set(9);
+        lock.withWrite(fn(guard) {
+            guard.set(9);
         });
     });
     yieldNow();
     pending.cancel();
     await pending.outcome(__local);
     expect(pending.isCancelled(), "cancel writer");
-    lock.withRead(fn() {
-        expect(log.deref().unwrap() == 1, "writer removed");
+    lock.withRead(fn(guard) {
+        expect(guard.get() == 1, "writer removed");
     });
     blocked.cancel();
     await blocked.outcome(__local);
-    let failed = try(lock.withWrite(fn(): int {
+    let failed = try(lock.withWrite(fn(guard): int {
         raise(Error::new("failed", "ELOCK"));
         return 0;
     }));
     expect(failed.isErr(), "propagate callback error");
-    expect(lock.withWrite(fn(): int {
+    expect(lock.withWrite(fn(guard): int {
         return 4;
     }) == 4, "reuse after error");
 }

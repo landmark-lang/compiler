@@ -63,6 +63,35 @@ impl Generator<'_> {
         Ok(Some(name))
     }
 
+    /// A borrowed temporary has no lexical owner to run its destructor.
+    /// Evaluate the initializer before arming cleanup so a failed acquisition
+    /// cannot drop uninitialized storage. Leave named borrows and explicit
+    /// destruction alone. An owned result can carry the payload out of the
+    /// expression, as in tryAcquire().unwrap().
+    pub(super) fn temporary_binding(
+        &mut self,
+        name: &str,
+        value: &Value,
+        result: &Ty,
+        explicit_drop: bool,
+    ) -> Res<String> {
+        let c = value.ty.c();
+        let expr = &value.code;
+        if !value.place
+            && !explicit_drop
+            && self.semantics().needs_drop(&value.ty)?
+            && !self.semantics().needs_drop(result)?
+        {
+            let drop = self
+                .drop_helper(&value.ty)?
+                .ok_or("Missing temporary cleanup")?;
+            return Ok(format!(
+                "{c} init_{name}={expr}; {c} {name} __attribute__((cleanup({drop})))=init_{name}; "
+            ));
+        }
+        Ok(format!("{c} {name}={expr}; "))
+    }
+
     pub(super) fn own_binding(
         &mut self,
         s: &mut Scope,

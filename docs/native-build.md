@@ -320,7 +320,7 @@ Run `cargo test --locked --test native task_continuations -- --ignored` inside `
 
 ## Allocation contexts
 
-[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 6 and diagnose retained memory.
+[Lifetime arenas](lifetimes.md) explains how to choose an allocation destination, migrate calls to ABI 7 and diagnose retained memory.
 
 ## Option and the reference ABI
 
@@ -385,7 +385,7 @@ Keep a temporary pointer and all of its uses in one evaluated function or block.
 
 A scalar projection returns an unchanged primitive parameter or a scalar field of the receiver. It needs no allocation, conversion, call or suspension. The compiler retains ordinary frames for unsafe bodies, exports, closures, worker entries and functions that validate a `Context`. Optimized checkpoints read cancellation and propagation flags again after each call. Cleanup and error handling follow the same paths as a debug build.
 
-The hosted runtime uses native stack switching on supported ARM64 and System V x86-64 targets. Foreign code shares the thread's signal mask. For per-task signal masks, build with `LMK_USE_UCONTEXT=1` on a platform providing the system context API. Changing this option invalidates the native build cache. Rebuild all SDK ABI 6 packages and native components together.
+The hosted runtime uses native stack switching on supported ARM64 and System V x86-64 targets. Foreign code shares the thread's signal mask. For per-task signal masks, build with `LMK_USE_UCONTEXT=1` on a platform providing the system context API. Changing this option invalidates the native build cache. Rebuild all SDK ABI 7 packages and native components together.
 
 ## Modules, generics and base checks
 

@@ -174,15 +174,14 @@ fn main() {
         panic("early cancellation");
     }
 
-    let lock = Mutex::new(__local);
-    let entered = copy(__local, 0);
+    let lock = Mutex[int]::new(__local, 0);
     let holder = spawn(
         __local,
         fn(): int {
-            return lock.withLock(fn(): int {
-                entered.set(1);
+            return lock.withLock(fn(guard): int {
+                guard.set(1);
                 await sleep(__local, 10);
-                entered.set(2);
+                guard.set(2);
                 return 40;
             });
         }
@@ -190,7 +189,7 @@ fn main() {
     let waiter = spawn(
         __local,
         fn(): int {
-            return lock.withLock(fn(): int {
+            return lock.withLock(fn(guard): int {
                 panic("cancelled waiter");
                 return 0;
             });
@@ -199,8 +198,8 @@ fn main() {
     let next = spawn(
         __local,
         fn(): int {
-            return lock.withLock(fn(): int {
-                return entered.deref().unwrap();
+            return lock.withLock(fn(guard): int {
+                return guard.get();
             });
         }
     );

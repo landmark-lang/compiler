@@ -106,9 +106,11 @@ impl Generator<'_> {
                 format!("match_{id}"),
             )
         };
+        // A match on a temporary borrows the active payload until the
+        // selected arm finishes. Named subjects retain their lexical owner.
+        let subject = self.temporary_binding(&format!("subject_{id}"), &x, &t, false)?;
         Ok(Value::new(t,format!(
-            "({{ {} subject_{id}={}; {slot}switch(subject_{id}.tag){{{arms}default:lm_fail(\"Invalid enum tag\");}} {output}; }})",
-            x.ty.c(),x.code
+            "({{ {subject}{slot}switch(subject_{id}.tag){{{arms}default:lm_fail(\"Invalid enum tag\");}} {output}; }})"
         )))
     }
 }
